@@ -1,27 +1,41 @@
 # Poussières dans HelloPhotons
 
-Proposition du 22 décembre 2026. Seule l’application autonome est implémentée. L’objectif est de proposer la même correction facultative à deux endroits du parcours et de ne l’appliquer qu’une fois, dans le projet de traitement.
+## Examiner un empilement
 
-## À la fin d’un empilement sans flat
+1. Ouvre une image linéaire déjà empilée ou choisis **Poursuivre le traitement** à la fin de l’empilement. Identifie le champ, puis recadre l’image ou passe le recadrage.
+2. À **2 bis · Poussières**, choisis **Examiner les poussières** ou **Passer**. Le bilan de l’empilement peut signaler que tout ou partie des poses retenues est sans flat. La recherche couvre toujours les ombres et les halos clairs dans la même image.
+3. Vérifie les zones dans la fenêtre Poussières. Utilise **Fond de ciel** (B), **Avant / après** (C) et **Repères** (H). Décoche les zones à préserver. Les taches diffuses restent facultatives. Sélectionne une zone. Glisse le point blanc pour régler son rayon extérieur ou clique dans la zone pour replacer le centre. Entrée recalcule la correction. Échap annule le déplacement. ⌘Z rétablit la mesure précédente.
+4. **Appliquer à HelloPhotons** inscrit les seules zones cochées dans le projet. Si la sélection est vide, ferme la fenêtre et passe l’étape. **Annuler** ou fermer la fenêtre laisse le projet intact.
+5. Pour modifier la sélection, choisis **Revoir les poussières** tant que cette correction est le dernier traitement appliqué. La mesure repart des pixels précédents. Ensuite, poursuis avec **2 ter · Corriger les aberrations** ou **3 · Retirer le gradient**. Si les étapes suivantes ont déjà été appliquées, utilise l’historique ou crée une variante depuis l’étape enregistrée.
 
-Conserver le choix des calibrations, les exclusions, les contrôles du moteur et le FITS intégré tels quels. Dans le bilan, si des poses retenues sont sans flat, proposer « Vérifier les poussières après recadrage » avec le nombre de poses concernées. L’action principale « Poursuivre le traitement » reste la même. La proposition est un rappel, elle ne signifie pas qu’un défaut a été détecté.
+L’original, les brutes, les masters et le résultat de l’empilement restent intacts. Le contrôle porte sur l’image linéaire du projet après recadrage. Pour une mosaïque Bayer avant dématriçage, [l’application autonome](README.md#images-avec-matrice-de-bayer) conserve les photosites d’origine.
 
-1. Dans le bilan de `hp-stack`, rapprocher par empreinte les poses effectivement utilisées de `preparation.frames` et les `plan.groups[].lights`. Examiner le flat de `calibration.flat` dans chaque groupe. Ignorer les poses écartées. Si le rapprochement est incomplet ou ambigu, conserver l’état inconnu.
-2. Transmettre à `stackInput` dans `app/src/ui/stack-model.ts` les nombres de poses retenues et de poses sans flat. Les associer au résultat vérifié par `process()` dans `app/src/ui/stacking.ts`. Un ancien bilan sans ces champs reste lisible. Le traitement peut rouvrir sans le disque des prises.
-3. Si toutes les poses sont sans flat, présélectionner « Sans flat ». Pour une série mixte, préciser la proportion concernée et proposer aussi la recherche des halos clairs. Si toutes les poses ont un flat ou si l’information manque, laisser l’outil accessible à la demande. L’absence de bilan ne dit rien sur la calibration.
+## Construire l’éditeur
 
-## Sur une image déjà empilée
+Le paquet embarque le programme Qt et les deux modèles. Les installeurs exécutent cette préparation sur chaque plateforme. Pour un développement local, depuis la racine du dépôt avec Python 3.12 et les dépendances npm déjà installées, exécuter les commandes suivantes sur macOS ou Linux.
 
-Après l’identification et le recadrage (étape 2, effectué ou passé), rendre « Poussières » disponible avant la correction optique facultative et le retrait du gradient (étape 3). Pour un fichier importé, laisser choisir le mode selon le défaut visible. Un mauvais flat peut laisser à la fois un anneau clair et une ombre. Pour une image déjà traitée, permettre de revenir à l’état linéaire en conservant la recette précédente. Si cet état n’existe plus, indiquer qu’il faut repartir de l’empilement linéaire.
+```sh
+python3.12 -m venv target/hp-dust/env
+target/hp-dust/env/bin/python -m pip install -r tools/dust-lab/requirements-build.txt
+cd app
+HP_DUST_PYTHON="$PWD/../target/hp-dust/env/bin/python" npm run tauri build -- --bundles app
+```
 
-Lancer l’analyse à la demande sur les pixels à pleine résolution. Montrer les propositions, accepter les croix et rendre chaque zone désactivable. Réutiliser la comparaison de `app/src/ui/comparison.ts` avec une courbe d’affichage identique des deux côtés. Le contraste du fond et les repères servent uniquement à l’écran. Sans zone retenue, continuer sans modifier les pixels.
+La cible `app` correspond à macOS. Pour Linux, choisir `--bundles deb`. Sous Windows, utiliser le chemin complet de `target/hp-dust/env/Scripts/python.exe` dans `HP_DUST_PYTHON` et la cible `nsis`. Pour le développement, remplacer la commande de construction par `npm run tauri dev`. Une fois le programme préparé dans `target/hp-dust/dist`, la variable est facultative. La redéfinir après un changement du code Python. Sans éditeur, l’étape est indisponible et le parcours reste utilisable. La construction autonome utilise le même fichier `Poussieres.spec` sans l’option `-- --editor`.
 
-## Comment conserver une correction reproductible
+## Échange et rejeu
 
-- Enregistrer une opération facultative dans `crates/hp-process/src/steps.rs` sur le principe de `OPTICS`, sans renuméroter les étapes existantes. Dans `app/src-tauri/src/project.rs`, adapter la disponibilité, `last_image_step`, la source de l’aperçu et le rejeu. En particulier, `optics_available()` doit accepter une correction de poussières achevée après l’étape 2.
-- À court terme, isoler l’analyse dans un processus local qui appelle `dust.inspect_image` sur l’image linéaire recadrée. Normaliser sa réponse en un objet versionné contenant les propositions et les résultats des clics, même sans croix. Transmettre un tampon ou un FITS temporaire privé depuis le décodeur de HelloPhotons. Aucun aller-retour par le rendu écran. Nettoyer aussi après annulation ou échec. Le prototype autonome lit les FITS uniquement.
-- Dans les paramètres d’une entrée de recette (`crates/hp-core/src/recipe.rs`), garder la version du calcul, l’empreinte de l’état d’entrée, les dimensions, le repère des pixels, le mode, les croix et, par zone acceptée, centre affiné, rayon, signe et les 15 valeurs de `log_profile`. Origine au centre du premier pixel du tableau, indices à partir de zéro. Une nouvelle géométrie ou une autre source impose une nouvelle vérification. Pour modifier la sélection, repartir de l’état juste avant cette opération.
-- Rejouer le gain directement en Rust, sans relancer le réseau. Pour chaque pixel à distance normalisée `d/R`, interpoler linéairement le profil aux rayons 0,05 à 1,45 par pas de 0,10. Garder la première valeur au centre et zéro au-delà du dernier point. Multiplier les canaux finis par le même facteur `exp(-profil)`. Vérifier finitude, bornes, dimensions, rayon et absence de recouvrement avant application. Garder les pixels hors masque intacts. Comparer les résultats au moteur V3 sur des jeux de référence avant de figer la version.
+- Le numéro interne 12 identifie Poussières. L’optique reste au numéro 11 dans les projets existants. L’interface ordonne les deux options entre les étapes 2 et 3.
+- À la demande, `app/src-tauri/src/dust.rs` écrit un FITS flottant 32 bits sans métadonnées de prise de vue dans un répertoire temporaire privé. L’éditeur utilise les plans entiers de l’image, sans le rendu écran. Le choix de fichier et le dépôt d’une autre image sont désactivés dans cette fenêtre. L’éditeur renvoie une sélection JSON. Le répertoire est supprimé au retour du processus, y compris après annulation ou erreur.
+- La recette `dust.v1` conserve dimensions, canaux, option diffuse, croix et profils des zones cochées. Les centres des pixels commencent à (0, 0). Le moteur vérifie dimensions, rayon, signe, bornes et absence de recouvrement. Le projet refuse une réponse si l’image a changé entre-temps.
+- Le processus conserve son identifiant `dust.v1`. Le format de paramètres 1 reste lisible et ses zones sont rouvertes avec le détecteur V3. Le format 2 conserve aussi le détecteur d’origine, les gestes sur le rayon et, pour les zones ajustées, le demi-grand axe `radius`, le rapport des axes `axis_ratio`, l’angle en radians dans le plan des pixels et le rayon intérieur s’il est mesurable. Le profil intègre déjà la forme du bord intérieur. Le moteur tourne les coordonnées et divise l’ordonnée locale par le rapport des axes avant de calculer la distance et l’azimut. La taille du masque reste bornée par le disque circonscrit.
+- Le rejeu Rust dans `crates/hp-process/src/dust.rs` ne relance aucun modèle. Le profil de base contient 15 échantillons de 0,05 à 1,45 rayon par pas de 0,10. Le profil directionnel facultatif remplace le profil de base et utilise cinq lignes de vingt coefficients jusqu’à 1,95 rayon. Elles décrivent la moyenne et les termes en cos θ, sin θ, cos 2θ et sin 2θ. Les termes angulaires s’annulent au centre. Le niveau directionnel est borné entre 0 et 0,12 avant application du signe. Le gain commun aux canaux finis vaut `exp(-profil)`. Les pixels hors masque restent intacts.
+
+## Contrôles du 22 décembre 2026
+
+Sur Mac Apple Silicon, le calcul Rust donne les mêmes valeurs 32 bits que le calcul Python sur les mêmes pixels et les mêmes profils pour NGC 6960 (une ombre et un halo sélectionnés), IC 443 (quatre ombres) et IC 5070 (halo recentré avec profil directionnel). Cette comparaison vérifie le calcul, sans garantir que chaque proposition corresponde à une poussière.
+
+Le scénario natif `HP_AUTOTEST`, `HP_FILE` et `HP_UI_DUST=1` ouvre la fenêtre sur le fichier indiqué. Après validation de la sélection, il vérifie l’étape suivante, la sauvegarde, la réouverture et l’annulation suivie du rétablissement. Les tests de `test_editor.py` utilisent une image synthétique sans données privées.
 
 ## Exploiter les brutes quand elles sont encore accessibles
 
@@ -34,10 +48,3 @@ Pour retrouver une zone du résultat dans une brute, annuler le recadrage et les
 Sur douze brutes vérifiées par empreinte, l’empilement sans flat donne quatre propositions automatiques et deux supplémentaires après pointage. La version de contrôle avec flats n’en donne aucune. Les six zones ont été choisies sur l’empilement, ce qui en fait un essai ciblé.
 
 Pour chaque zone, on retrouve la position capteur médiane par inversion des alignements. On mesure sur les pixels verts la baisse de médiane dans la couronne de 0,40 à 0,95 rayon par rapport au voisinage de 1,20 à 1,65 rayon. Les six ombres sont présentes dans les douze brutes, avec une baisse médiane de 0,56 à 1,63 %. Les déplacements du ciel ne dépassent guère 21 pixels pour des rayons de 36 à 42 pixels. En suivant le ciel, on retrouve aussi presque toujours une baisse. La seule stabilité sur le capteur ne suffit donc pas à confirmer ces poussières.
-
-## Vérifications avant intégration
-
-1. Rejouer la même sélection sur IC 443 et vérifier l’accord avec la copie autonome, l’absence de changement hors masque, le retour arrière et la réouverture hors ligne.
-2. Comparer le résultat à une référence empilée avec de bons flats, à poses et géométrie identiques. Mesurer aussi la préservation des étoiles et des filaments. Inclure une série avec flat décalé, des champs mono, des halos et des champs propres.
-3. Couvrir les séries mixtes, les poses exclues, les anciens bilans, les rotations, les recadrages et les échelles différentes. Vérifier qu’ignorer l’outil reproduit le parcours actuel.
-4. Si des essais avec de grands décalages et plusieurs instruments confirment l’intérêt des mesures sur les brutes, les proposer en complément du modèle sur l’empilement.

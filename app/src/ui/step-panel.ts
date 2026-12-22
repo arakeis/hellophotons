@@ -217,7 +217,7 @@ export class StepPanel extends HTMLElement {
   resetDrafts(): void {this.#drafts.clear();this.#draftSource="";}
   applied(): void {this.captureDraft();this.#draftSource="";this.#skipDraftRestore=true;}
   get pendingChanges(): boolean {
-    const s=this.#step;if(!s || !this.#project || s.number===10)return false;
+    const s=this.#step;if(!s || !this.#project || s.number===10 || s.number===12)return false;
     if(s.number===1)return this.#identify.dirty;
     return s.number===7 && this.#stretch.greenDirty || s.state==="todo" && s.advice.level!=="unavailable" || this.adjusting(s);
   }
@@ -473,6 +473,11 @@ export class StepPanel extends HTMLElement {
   }
 
   private advice(s: StepView) {
+    if (s.number === 12 && s.state === "todo" && s.advice.level === "available"
+        && (this.flatCoverage === "none" || this.flatCoverage === "mixed")) {
+      const title = this.flatCoverage === "none" ? "Empilement sans flat" : "Certaines poses sont sans flat";
+      return { ...s.advice, title };
+    }
     if (s.number === 5 && this.bxtSettings && this.sharpParams) return this.bxtAvailable
       ? {level: "available", title: "BlurXTerminator · mode complet", sentence: "Ajuste séparément les étoiles et les détails de l’objet. Le flou est estimé automatiquement."} as const
       : {level: "unavailable", title: "BlurXTerminator indisponible", sentence: "Vérifie le CLI et sa licence dans Réglages ou choisis HelloPhotons."} as const;
@@ -545,7 +550,9 @@ export class StepPanel extends HTMLElement {
     const why = this.#error
       ? '<p class="why err" role="alert"></p>'
       : this.#running
-        ? this.#solvingSky
+        ? s.number === 12
+          ? '<p class="why" role="status">Vérifie les zones dans la fenêtre Poussières. Tu peux aussi la fermer sans modifier le projet.</p>'
+          : this.#solvingSky
           ? `<p class="why sky-status" role="status">${this.#catalog ? "Téléchargement et vérification du catalogue ASTAP " + this.#catalog + "…" : "Résolution du champ avec ASTAP…"}</p>`
           : this.opticsPreviewState === "running"
             ? `<p class="why" role="status">Calcul ${this.opticsName} sur l’image entière (${project ? (project.width * project.height / 1e6).toFixed(1).replace(".", ",") : ""} MP). Le résultat sera réutilisé à l’application.</p>`
@@ -572,11 +579,13 @@ export class StepPanel extends HTMLElement {
     const adjusting = this.adjusting(s);
     const updateGaia = s.number === 4 && s.adjustable && this.colorUsesGaia && !adjusting && !this.#running
       && appliedColor(project?.history ?? []) === "legacy-gaia";
+    const editDust = s.number === 12 && s.adjustable && advice.level === "available" && !this.#running;
     const editNoise = s.number === 6 && s.adjustable && !!this.noise.params && !adjusting && !this.#running && !this.noise.previewing;
     const editStretch = s.adjustable && this.isStretch(s) && !adjusting && !this.#running;
     const label = adjusting
       ? this.adjustmentLabel(s)
       : updateGaia ? "Prévisualiser le blanc solaire"
+      : editDust ? "Revoir les poussières"
       : editNoise ? "Ajuster la réduction du bruit"
       : editStretch
       ? "Ajuster l’étirement"
@@ -595,11 +604,11 @@ export class StepPanel extends HTMLElement {
     this.innerHTML = `
       <div class="sh">
         <span class="stile ${state === "ok" || (this.isExport(s) && s.state === "done" && !this.#running) ? "ok" : s.state === "skipped" ? "skip" : ""}">${picto(s.key, "")}</span>
-        <div><small>${s.number === 11 ? "Après le recadrage" : `Étape ${s.number} sur 10 · phase ${s.phase}`}</small><h2>${s.name}</h2></div>
+        <div><small>${s.number === 11 || s.number === 12 ? "Après le recadrage" : `Étape ${s.number} sur 10 · phase ${s.phase}`}</small><h2>${s.name}</h2></div>
       </div>
       <p class="lead">${s.number === 3 && this.graxpertGradient ? "Corrige les variations de luminosité du fond de ciel." : rich(s.lead)}</p>
-      ${project && s.number!==1 ? '<div class="processing-state" role="status" data-processing-state></div>' : ""}
-      ${s.optional && !done ? '<p class="optnote">Étape facultative : tu peux l’appliquer ou la passer.</p>' : ""}
+      ${project && s.number!==1 && (s.number!==12 || done) ? '<div class="processing-state" role="status" data-processing-state></div>' : ""}
+      ${s.optional && !done && s.number !== 12 ? '<p class="optnote">Étape facultative : tu peux l’appliquer ou la passer.</p>' : ""}
       ${isLoad ? this.loadInfo() : project && (!done || s.adjustable) ? `<div class="diag${vignette ? " vignette" : ""}"><div><b>${loadingTitle ?? advice.title}</b><small>${loadingTitle ? "" : advice.sentence}</small></div></div>` : ""}
       ${this.gaiaAvailable ? `<div class="gradient-tools" role="group" aria-label="Méthode de correction des couleurs">
         <button type="button" data-color-method="gaia" aria-pressed="${this.colorUsesGaia}" ${this.#running ? "disabled" : ""}>Étalonnage avec Gaia</button>
@@ -656,7 +665,7 @@ export class StepPanel extends HTMLElement {
       </div>` : ""}
       <div class="act" data-s="${state}">
         <div class="duo${showSkip || this.#running || s.number === 6 && this.noise.previewing ? " two" : ""}">
-          <hp-action-button ${opticsRunning || (s.number === 6 && (this.#running || this.noise.previewing)) ? "hidden" : ""}></hp-action-button>
+          <hp-action-button ${opticsRunning || (s.number === 12 && this.#running) || (s.number === 6 && (this.#running || this.noise.previewing)) ? "hidden" : ""}></hp-action-button>
           ${opticsRunning ? `<div class="optics-progress" role="progressbar"
             aria-label="Progression ${this.opticsName}" aria-valuemin="0" aria-valuemax="100">
             <span class="optics-percent" aria-hidden="true"></span>
@@ -688,7 +697,7 @@ export class StepPanel extends HTMLElement {
         ${next && project && !this.#running ? `<button type="button" class="next${done ? " go" : ""}" data-a="next">${picto(next.key, "")}<span>${done ? "Étape suivante" : "Ensuite"} : ${stepNumber(next.number)}. ${next.name}</span></button>` : ""}
       </div>
       ${project && s.state==="done" && !s.adjustable && variantPlan(project.history,project.restorable,s.number) ? '<button class="btn ghost" type="button" data-a="variant">Ajuster dans une variante…</button>' : ""}
-      ${s.number !== 11 ? `<button class="wiki-help" type="button" data-wiki-article="${stepArticles[s.number - 1]}">En savoir plus</button>` : ""}
+      ${s.number <= 10 ? `<button class="wiki-help" type="button" data-wiki-article="${stepArticles[s.number - 1]}">En savoir plus</button>` : ""}
       ${this.advanced(s)}`;
 
     if (graxpertFocus) this.querySelector<HTMLElement>("#" + graxpertFocus)?.focus({preventScroll: true});
@@ -699,7 +708,7 @@ export class StepPanel extends HTMLElement {
     if (error) error.textContent = this.#error;
     const previewEvent=this.longPreviewEvent;
     btn.label = previewEvent ? this.previewLabel(previewEvent) : continueWithoutCorrection ? "Continuer sans corriger" : chooseSky ? "Choisir où mesurer" : label;
-    btn.state = chooseSky || editStretch || editNoise || updateGaia ? "avail" : adjusting && !this.#running && !this.blocked(s) ? "reco" : this.#running ? state : identify ? (confirmed ? "ok" : "reco") : isLoad ? (project ? "avail" : "reco") : state;
+    btn.state = chooseSky || editDust || editStretch || editNoise || updateGaia ? "avail" : adjusting && !this.#running && !this.blocked(s) ? "reco" : this.#running ? state : identify ? (confirmed ? "ok" : "reco") : isLoad ? (project ? "avail" : "reco") : state;
     if (skipped && !this.#running) {
       btn.label = !resume ? "Étape passée" : direct ? "Réactiver cette étape" : "Réactiver dans une variante…";
       btn.state = resume ? "avail" : "off";
@@ -707,6 +716,10 @@ export class StepPanel extends HTMLElement {
     btn.addEventListener("run", () => {
       if (skipped) {
         if (resume) this.emit({ type: "variant", step: s.number });
+        return;
+      }
+      if (s.number === 12 && (editDust || state === "avail")) {
+        this.emit({ type: "run", step: s.number, params: null });
         return;
       }
       if (continueWithoutCorrection) {

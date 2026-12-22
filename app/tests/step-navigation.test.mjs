@@ -1,9 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { completedTransition, nextPendingStep } from "../src/ui/step-navigation.ts";
+import { completedTransition, nextPendingStep, stepNumber } from "../src/ui/step-navigation.ts";
 
 const step = (number, state = "todo", level = "available") => ({
   number, state, advice: {level}, name: `Étape ${number}`,
+});
+
+test("Poussières est proposée entre le recadrage et les aberrations, sans changer les identifiants", () => {
+  const steps = [step(2, "skipped"), step(3), step(11), step(12)];
+  assert.equal(completedTransition(steps, 2).next.number, 12);
+  assert.equal(stepNumber(12), "2 bis");
+  assert.equal(stepNumber(11), "2 ter");
+  for (const state of ["done", "skipped"]) {
+    steps[3].state = state;
+    assert.equal(completedTransition(steps, 12).next.number, 11);
+    assert.equal(completedTransition(steps, 12).automatic, state === "skipped");
+  }
+  steps[3] = step(12, "todo", "unavailable");
+  assert.equal(nextPendingStep(steps, 2).number, 11);
 });
 
 test("la transition suit l’ordre du parcours, y compris les aberrations après le recadrage", () => {

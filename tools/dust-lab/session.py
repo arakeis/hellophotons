@@ -1,128 +1,136 @@
 """Une image linéaire en mémoire. Les vues d'écran ne sont jamais exportées."""
 
-import os
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-from astropy.io import fits
 from scipy import ndimage as nd
 
+import bayer
 import dust
-
-
-def read_image(path):
-    # Détacher les pixels du fichier. Garder la précision et la géométrie d'origine.
-    with fits.open(path, mode="readonly", memmap=False) as hd:
-        if len(hd) != 1 or hd[0].data is None:
-            raise ValueError("Choisis un FITS contenant une seule image.")
-        image = hd[0].data
-        header = hd[0].header.copy()
-        if image.ndim != 2 and not (image.ndim == 3 and image.shape[0] in (1, 3)):
-            raise ValueError("Un empilement mono ou RVB est nécessaire.")
-        if (image.ndim == 2 or image.shape[0] == 1) and header.get("BAYERPAT", "").strip():
-            raise ValueError(
-                "Cette image porte une matrice de Bayer. Ouvre l’empilement dématricé."
-            )
-        if min(image.shape[-2:]) < 180:
-            raise ValueError("L’image doit mesurer au moins 180 pixels de côté.")
-        if image.dtype.kind != "f" and image.dtype.itemsize not in (2, 4):
-            raise ValueError(
-                "Choisis un FITS linéaire en 16 ou 32 bits entiers, ou en virgule flottante."
-            )
-        if image.dtype.kind != "f":
-            # 32 bits entiers ont besoin de 64 bits flottants pour conserver leurs valeurs.
-            image = image.astype("f" if image.dtype.itemsize == 2 else "d")
-        for key in ("BSCALE", "BZERO", "BLANK", "CHECKSUM", "DATASUM"):
-            header.remove(key, ignore_missing=True, remove_all=True)
-        for channel in image.reshape(-1, *image.shape[-2:]):
-            med = np.nanmedian(channel)
-            if not np.isfinite(med) or med <= 0:
-                raise ValueError(
-                    "Le fond doit être positif. Utilise le FITS linéaire avant retrait du gradient."
-                )
-        image.flags.writeable = False
-        return image, header
-
-
-def save_image(target, header, data, selected, mode, diffuse):
-    """Écriture exclusive, puis relecture du FITS. Ne jamais écraser une autre image."""
-    target = Path(target)
-    if target.suffix.lower() not in (".fit", ".fits", ".fts"):
-        raise ValueError("Utilise l’extension .fits pour la copie.")
-    if not selected:
-        raise ValueError("Sélectionne au moins une correction.")
-    h = header.copy()
-    h.add_history(f"hp-dust v3 mode={mode} diffuse={diffuse} n={len(selected)}")
-    for c in selected:
-        h.add_history(
-            f"hp-dust {c['id']} {c['sign']} {c.get('guided', 'auto')} x={c['x']:.2f} y={c['y']:.2f} R={c['radius']:.2f}"
-        )
-    # L'ouverture exclusive protège aussi les liens, y compris si un fichier vient d'apparaître.
-    with os.fdopen(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
-        identity = os.fstat(stream.fileno())
-        try:
-            fits.PrimaryHDU(data=data, header=h).writeto(stream, checksum=True)
-            stream.flush()
-            with fits.open(target, mode="readonly") as check:
-                if check[0].verify_checksum() != 1 or check[0].verify_datasum() != 1:
-                    raise OSError("La relecture de la copie a échoué.")
-        except Exception:
-            stream.close()
-            if target.exists() and os.path.samestat(identity, target.stat()):
-                target.unlink()
-            raise
+from image_io import Header, bayer_pattern, read_image, save_image
 
 
 @dataclass
 class Source:
     path: Path
     data: np.ndarray
-    header: fits.Header
+    header: Header
     maps: tuple
+    pattern: str | None = None
+
+    @property
+    def original(self):
+        return self.data, self.pattern
 
     @classmethod
     def load(cls, path, progress):
-        progress("Lecture du FITS…")
+        progress("Lecture de l’image…")
         im, header = read_image(path)
         progress("Mesure du fond de ciel…")
-        return cls(Path(path), im, header, dust.prepare(im))
+        pattern = bayer_pattern(im, header)
+        return cls(Path(path), im, header, dust.prepare(im, pattern), pattern)
 
 
 class Session:
-    def __init__(self, source, mode, diffuse, progress=lambda _s: None):
-        if mode not in ("missing", "residual"):
+    def __init__(self, source, mode="auto", diffuse=False, progress=lambda _s: None, *, model="v4"):
+        if mode not in dust.MODES:
             raise ValueError("Mode inconnu.")
+        self.model = model
         self.source = source
         self.mode = mode
         self.diffuse = diffuse
         progress("Recherche des poussières…")
-        self.candidates = dust.detect(source.maps, mode, diffuse=diffuse)
+        self.candidates = dust.detect(
+            source.maps, mode, model, diffuse=diffuse, original=source.original
+        )
         self.automatic = len(self.candidates)
-        self.weights = dust.weights("v3")
+        self.weights = dust.weights(model)
         self.marks = []
         self.enabled = {c["id"] for c in self.candidates}
         progress("Calcul de l’aperçu…")
         self.result = source.data.copy()
         for c in self.candidates:
             dust.apply(self.result, c)
-        self.display = Display(source.data, self.result)
+        self.display = Display(source.data, self.result, source.pattern)
 
     def point(self, x, y):
         h, w = self.source.data.shape[-2:]
         if not (0 <= x < w and 0 <= y < h):
             raise ValueError("La croix doit être dans le champ.")
-        hit = dust.assist(*self.source.maps, *self.weights, self.mode, self.candidates, [(x, y)])[0]
+        hit = dust.assist(
+            *self.source.maps,
+            *self.weights,
+            self.mode,
+            self.candidates,
+            [(x, y)],
+            self.diffuse,
+            original=self.source.original,
+            model=self.model,
+        )[0]
         if hit["status"] == "added":
             self.marks.append(hit)
             self.select(self.enabled | {hit["id"]})
         return hit
 
+    def recenter(self, index, x, y, *, radius=None):
+        if not 1 <= index <= len(self.candidates):
+            raise ValueError("Zone inconnue.")
+        old = self.candidates[index - 1]
+        item = dust.refit(
+            self.source.maps,
+            self.weights,
+            self.mode,
+            self.candidates,
+            old,
+            x,
+            y,
+            self.diffuse,
+            original=self.source.original,
+            radius=radius,
+        )
+        if item is None:
+            return False
+        self._replace(item)
+        mark = {"id": index, "x": x, "y": y, "status": "recentered", "previous": old}
+        if radius is not None:
+            mark.update(status="resized", radius=radius)
+        self.marks.append(mark)
+        return True
+
+    def _replace(self, item):
+        # Effacer toute l'ancienne empreinte avant d'appliquer le gain sur l'original.
+        index = item["id"]
+        enabled = self.enabled
+        self.select(enabled - {index})
+        self.candidates[index - 1] = item
+        self.select(enabled)
+
+    def replay_marks(self, marks):
+        """Les numéros automatiques peuvent changer avec le mode de recherche."""
+        for mark in marks:
+            previous = mark.get("previous")
+            if previous is None:
+                self.point(mark["x"], mark["y"])
+                continue
+            for c in self.candidates:
+                if (
+                    c["sign"] == previous["sign"]
+                    and abs(c["radius"] - previous["radius"]) < 0.001
+                    and np.hypot(c["x"] - previous["x"], c["y"] - previous["y"])
+                    <= 0.5 * c["radius"]
+                ):
+                    self.recenter(c["id"], mark["x"], mark["y"], radius=mark.get("radius"))
+                    break
+
     def undo_point(self):
         if self.marks:
             mark = self.marks.pop()
-            self.select(self.enabled - {mark["id"]})
-            self.candidates.pop()
+            if "previous" in mark:
+                self._replace(mark["previous"])
+            else:
+                self.select(self.enabled - {mark["id"]})
+                self.candidates.pop()
             return mark
 
     def select(self, ids):
@@ -138,20 +146,38 @@ class Session:
             else:
                 # Ne retirer que le gain de cette zone, même si les rectangles se croisent.
                 yy, xx = np.ogrid[y0:y1, x0:x1]
-                mask = np.hypot(xx - c["x"], yy - c["y"]) <= 1.45 * c["radius"]
+                mask = np.hypot(xx - c["x"], yy - c["y"]) <= dust.support_radius(c)
                 dest = self.result[..., y0:y1, x0:x1]
                 np.copyto(dest, self.source.data[..., y0:y1, x0:x1], where=mask)
             self.display.refresh(self.result, x0, y0, x1, y1)
         self.enabled = ids
+
+    def selection(self):
+        """Recette autonome, dans le référentiel de l'image reçue de HelloPhotons."""
+        data = self.source.data
+        h, w = data.shape[-2:]
+        return {
+            "version": 2
+            if self.model == "v4" or any("axis_ratio" in c for c in self.candidates)
+            else 1,
+            "detector": self.model,
+            "width": w,
+            "height": h,
+            "channels": 1 if data.ndim == 2 else data.shape[0],
+            "diffuse": self.diffuse,
+            "zones": [c for c in self.candidates if c["id"] in self.enabled],
+            "marks": self.marks,
+        }
 
     def save(self, path):
         save_image(
             path,
             self.source.header,
             self.result,
-            [c for c in self.candidates if c["id"] in self.enabled],
+            self.selection()["zones"],
             self.mode,
             self.diffuse,
+            self.model,
         )
 
 
@@ -160,7 +186,9 @@ class Session:
 class Display:
     block = 4
 
-    def __init__(self, original, result):
+    def __init__(self, original, result, pattern=None):
+        self.pattern = pattern
+        original = bayer.demosaic(original, pattern)
         h, w = original.shape[-2:]
         self.h = h
         self.w = w
@@ -172,8 +200,10 @@ class Display:
             width = max(mid - lo, mid * 0.001)
             self.curves.append((mid - 1.6 * width, width, max(hi - mid, 10 * width)))
         self.before = self.photo(original)
-        self.after = self.photo(result)
         self.field = self.reduced(original)
+        del original
+        result = bayer.demosaic(result, pattern)
+        self.after = self.photo(result)
         self.changed = self.reduced(result)
         valid = np.isfinite(self.field)
         self.plane = nd.gaussian_filter(np.where(valid, self.field, 0), 32) / nd.gaussian_filter(
@@ -220,10 +250,24 @@ class Display:
         return np.where(valid, tone, 0).clip(0, 255).astype("u1")
 
     def refresh(self, result, x0, y0, x1, y1):
-        self.after[y0:y1, x0:x1] = self.photo(result[..., y0:y1, x0:x1])
+        # Le dématriçage dépend des voisins immédiats. Aligner la tuile sur
+        # les blocs du fond et conserver une bordure paire pour la phase Bayer.
         b = self.block
-        x, y, u, v = x0 // b, y0 // b, (x1 + b - 1) // b, (y1 + b - 1) // b
-        self.changed[y:v, x:u] = self.reduced(result[..., y * b : v * b, x * b : u * b])
+        margin = 1 if self.pattern else 0
+        left = max(0, (x0 - margin) // b * b)
+        top = max(0, (y0 - margin) // b * b)
+        right = min(self.w, (x1 + margin + b - 1) // b * b)
+        bottom = min(self.h, (y1 + margin + b - 1) // b * b)
+        if self.pattern:
+            x, y = max(0, left - 2), max(0, top - 2)
+            patch = bayer.demosaic(result[..., y : bottom + 2, x : right + 2], self.pattern)
+            tile = patch[:, top - y : bottom - y, left - x : right - x]
+        else:
+            tile = result[..., top:bottom, left:right]
+        self.after[top:bottom, left:right] = self.photo(tile)
+        reduced = self.reduced(tile)
+        y, x = top // b, left // b
+        self.changed[y : y + reduced.shape[0], x : x + reduced.shape[1]] = reduced
         self._corrected = None
 
     def pixels(self, background):

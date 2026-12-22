@@ -6,6 +6,7 @@ from pathlib import Path
 
 import numpy as np
 from astropy.io import fits
+from scipy import ndimage as nd
 
 import dust
 from session import Display, Session, Source, read_image
@@ -26,7 +27,7 @@ class SessionTests(unittest.TestCase):
         fits.writeto(
             self.path,
             np.ones((200, 200), dtype="f"),
-            fits.Header({"BAYERPAT": "RGGB"}),
+            fits.Header({"BAYERPAT": "RGBW"}),
             overwrite=True,
         )
         with self.assertRaises(ValueError):
@@ -98,6 +99,100 @@ class SessionTests(unittest.TestCase):
                 np.testing.assert_array_equal(before, scratch.pixels(view)[0])
                 np.testing.assert_array_equal(after, scratch.pixels(view)[1])
         np.testing.assert_array_equal(image, s.source.data)
+
+    def test_recenter_replaces_one_profile_without_stacking_and_can_be_undone(self):
+        y, x = np.mgrid[-240:241, -240:241]
+        r = np.hypot(y, x)
+        ring = nd.gaussian_filter(((r > 30) & (r < 60)).astype("f"), 4.8)
+        image = 1 + 0.008 * ring
+        fits.writeto(self.path, image)
+        source = Source.load(self.path, lambda _: None)
+        s = Session(source, "residual", False)
+        self.assertEqual(len(s.candidates), 1)
+        original = s.candidates[0].copy()
+        initial = s.result.copy()
+        self.assertFalse(s.recenter(1, 288, 233))
+        self.assertEqual(s.candidates, [original])
+        self.assertFalse(s.marks)
+        np.testing.assert_array_equal(s.result, initial)
+
+        self.assertTrue(s.recenter(1, 238.25, 243.5))
+        self.assertEqual(len(s.candidates), 1)
+        c = s.candidates[0]
+        self.assertEqual((c["x"], c["y"]), (238.25, 243.5))
+        for key in ("radius", "id", "sign"):
+            self.assertEqual(c[key], original[key])
+        self.assertNotEqual(c["log_profile"], original["log_profile"])
+        expected = image.copy()
+        dust.apply(expected, c)
+        np.testing.assert_array_equal(s.result, expected)
+        self.assertFalse(np.array_equal(s.result, initial))
+        np.testing.assert_array_equal(s.display.after, Display(image, expected).after)
+        s.save(self.root / "recentre.fits")
+        np.testing.assert_array_equal(fits.getdata(self.root / "recentre.fits"), expected)
+
+        replay = Session(source, "residual", True)
+        replay.replay_marks(s.marks)
+        np.testing.assert_array_equal(replay.result, expected)
+        s.select(set())
+        self.assertTrue(s.recenter(1, 242, 238))
+        self.assertFalse(s.enabled)
+        np.testing.assert_array_equal(s.result, image)
+        s.undo_point()
+        s.select({1})
+        np.testing.assert_array_equal(s.result, expected)
+        s.undo_point()
+        self.assertEqual(s.candidates, [original])
+        np.testing.assert_array_equal(s.result, initial)
+        np.testing.assert_array_equal(s.source.data, image)
+
+        # Même sur une couronne nette, refuser un chevauchement ou une inversion du signe.
+        s.candidates.append(dict(original, id=2, x=425))
+        self.assertFalse(s.recenter(1, 249, 238))
+        s.candidates.pop()
+        s.candidates[0] = dict(original, sign="dark")
+        self.assertFalse(s.recenter(1, 242, 238))
+        self.assertFalse(s.marks)
+
+    def test_auto_corrects_both_signs_independently_on_one_image(self):
+        y, x = np.mgrid[-220:221, -416:417]
+        defect = np.zeros_like(x, dtype=float)
+        for center, sign in ((-186, -1), (186, 1)):
+            r = np.hypot(x - center, y)
+            defect += sign * nd.gaussian_filter(((r > 24) & (r < 60)).astype("f"), 10)
+        image = np.exp(x * 0.00004 + y * 0.00002 + 0.09 * defect).astype("f")
+        fits.writeto(self.path, image)
+        s = Session(Source.load(self.path, lambda _: None))
+        ids = {c["sign"]: c["id"] for c in s.candidates}
+        self.assertEqual(len(s.candidates), 2)
+        self.assertEqual(set(ids), {"dark", "bright"})
+        self.assertEqual(dust.analyze(self.path), s.candidates)
+        self.assertEqual(dust.analyze(self.path, "residual"), s.candidates)
+        self.assertEqual([c["sign"] for c in dust.analyze(self.path, "missing")], ["dark"])
+        both = s.result.copy()
+        self.assertTrue(np.all(both[x < 0] >= image[x < 0]))
+        self.assertTrue(np.all(both[x > 0] <= image[x > 0]))
+        self.assertTrue(np.any(both > image) and np.any(both < image))
+        for sign, side in (("dark", x < 0), ("bright", x > 0)):
+            s.select({ids[sign]})
+            np.testing.assert_array_equal(s.result[side], both[side])
+            np.testing.assert_array_equal(s.result[~side], image[~side])
+        s.select(set())
+        np.testing.assert_array_equal(s.result, image)
+        s.select(set(ids.values()))
+        np.testing.assert_array_equal(s.result, both)
+        s.save(self.root / "mixed.fits")
+        np.testing.assert_array_equal(fits.getdata(self.root / "mixed.fits"), both)
+        guided = []
+        dust.assist(
+            *s.source.maps,
+            *s.weights,
+            "auto",
+            guided,
+            [(230, 220), (602, 220)],
+            original=s.source.original,
+        )
+        self.assertEqual([c["sign"] for c in guided], ["dark", "bright"])
 
 
 if __name__ == "__main__":

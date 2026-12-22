@@ -2,13 +2,51 @@
 
 Étude locale du 22 décembre 2026. Le réseau classe les formes et un calcul séparé estime la correction. Le seul fichier astronomique requis à l’usage est l’empilement linéaire. Les brutes et les flats servent à vérifier le résultat au laboratoire.
 
-**V3 expérimentale du 22 décembre 2026.** Les deux réseaux de la V2 sont inchangés. La sélection examine les anneaux faibles sur douze secteurs et écarte certaines structures colorées. Un mode facultatif vise les taches diffuses. Le score classe les propositions. Vérifier les zones avant toute application. Une image seule ne permet pas de garantir une calibration photométrique.
+**V4 expérimentale du 22 décembre 2026.** La V4 conserve les deux réseaux et la sélection de la V3. Elle mesure ensuite chaque zone sur les pixels d’origine. La sélection examine les anneaux faibles sur douze secteurs et écarte certaines structures colorées. Un mode facultatif vise les taches diffuses. Le score classe les propositions. Vérifier les zones avant toute application. Une image seule ne permet pas de garantir une calibration photométrique.
 
 ## Application autonome
 
-Sur Mac Apple Silicon, ouvrir le paquet `Poussieres.app` et y déposer un FITS. Consulter le [guide de prise en main](LIRE-MOI.txt) et la [proposition pour HelloPhotons](INTEGRATION.md). L’application utilise le même moteur V3 que la commande ci-dessous. Elle accepte également les FITS entiers de 16 ou 32 bits et les convertit en flottants pour la copie. Une seule image mono ou RVB, au moins 180 pixels par côté, avec un fond positif. Les brutes Bayer sont refusées. Choisir soi-même un empilement encore linéaire.
+Sur Mac Apple Silicon, ouvrir le paquet `Poussieres.app` et y déposer un FITS ou un XISF de PixInsight. Consulter le [guide de prise en main](LIRE-MOI.txt) et le [guide pour HelloPhotons](INTEGRATION.md). L’application utilise le même moteur V4 que la commande ci-dessous. Elle accepte également les FITS entiers de 16 ou 32 bits et les convertit en flottants pour la copie. Choisir une image linéaire mono, RVB ou Bayer, avec au moins 180 pixels par côté et un fond positif.
 
-La liste est cochée à l’ouverture. Décocher les erreurs, compléter par des clics et comparer avant de sauvegarder. La vue « Fond de ciel » met en évidence les variations locales sur le vert ou l’image mono. Seuls les pixels linéaires servent à l’export. Le FITS de sortie est créé à un nouvel emplacement puis relu pour vérifier ses sommes de contrôle.
+**Recherche automatique.** À l’ouverture, l’application cherche simultanément les ombres et les halos clairs. La mesure du contraste local détermine le sens de la correction pour chaque zone, même si les deux types apparaissent sur la même photo. Le bilan décrit les traces repérées sans déduire si un flat a été appliqué.
+
+La liste est cochée à l’ouverture. Le bilan compte toutes les propositions. Le compteur « Zones » indique le nombre de zones cochées sur le total. Décocher les erreurs, compléter par des clics et comparer avant de sauvegarder. Seuls les pixels linéaires servent à l’export. La copie est créée à un nouvel emplacement. L’application relit le bloc de pixels et vérifie sa somme de contrôle avant d’annoncer la réussite.
+
+### Mesure du rayon en V4
+
+Sélectionner une zone pour l’agrandir. **R ext.** indique le rayon extérieur sur le grand axe, en pixels de l’image, quel que soit le zoom. Le contour suit la forme utilisée pour la correction. Les pointillés intérieurs apparaissent quand le creux est suffisamment net. L’épaisseur correspond à la différence des deux rayons. L’aplatissement vaut 1 moins le rapport du petit axe au grand axe. Le dixième de pixel affiché sert au réglage et ne garantit pas la précision de la mesure.
+
+Glisser le point blanc horizontalement pour modifier le rayon, ou cliquer dans la zone pour replacer le centre. La valeur proposée change pendant le geste. **Entrée** remesure la correction sur l’original avec le centre et le rayon choisis. **Échap** annule le geste. **⌘Z** retrouve la mesure précédente. Le signe, l’orientation et l’aplatissement restent fixes. La fenêtre empêche l’export pendant un réglage. Vérifier la correction avec **C** et masquer les repères avec **H**.
+
+La détection initiale fournit toujours un centre approximatif et un rayon de grille. Le calcul local échantillonne ensuite 80 directions et 78 distances par interpolation sur les pixels d’origine. Il estime en même temps un fond incliné, le contraste, le flou des bords et la géométrie d’une couronne elliptique. Une perte robuste limite l’influence des étoiles. Quand les variations entre directions voisines augmentent, un rappel vers l’estimation de départ limite l’effet du bruit. Le profil de base retient 90 % du contraste ajusté et plafonne à 0,04 en logarithme. Une couronne forte déjà validée par la V3 conserve la mesure directionnelle, reprise dans le repère de l’ellipse.
+
+Les rayons sont limités à 70–140 % du rayon de départ. Le rapport des axes reste entre 0,75 et 1. Les corrections doivent rester séparées et dans l’image. Si l’ajustement automatique échoue, **R ≈** signale que le profil de départ est conservé. Un réglage manuel refusé laisse la correction précédente intacte. La couronne mesurée et le support du gain ont des tailles différentes, car la correction s’éteint progressivement au-delà du bord.
+
+Sur NGC 6960 avec flat décalé, les trois propositions initiales de rayon 42 px donnent des rayons extérieurs de 44,1, 39,9 et 37,3 px. Sur les quatre ombres d’IC 443 sans flat, ils valent 46,5, 43,6, 50,0 et 44,5 px. À zones de comparaison fixes (disques initiaux de 1,5 rayon avec pente estimée entre 1,55 et 2 rayons), l’écart moyen absolu en logarithme à la référence avec flat diminue sur six zones sur sept par rapport à la V3. Sur la deuxième ombre d’IC 443, il passe de 0,285 % à 0,287 %. Ces deux champs ont servi à la mise au point. Le résultat ne prédit pas la performance sur de nouvelles images.
+
+### Images avec matrice de Bayer
+
+Ouvrir directement une image FITS ou XISF non dématricée. Le bandeau indique le motif au premier pixel, par exemple « Bayer RGGB ». Les quatre motifs RGGB, GRBG, GBRG et BGGR sont reconnus à partir du champ XISF `ColorFilterArray`, du mot-clé `BAYERPAT` ou d’un motif dans `COLORTYP`. Les décalages `XBAYROFF` et `YBAYROFF` sont pris en compte. Un fichier à trois canaux reste RVB même si son en-tête mentionne encore la matrice du capteur.
+
+Une interpolation bilinéaire fournit les couleurs pour le détecteur et la visionneuse. Les croix restent dans les coordonnées du capteur. Le gain s’applique directement aux photosites de la mosaïque originale. La copie contient un seul plan en virgule flottante, de mêmes dimensions, avec les indications nécessaires à son dématriçage ultérieur. Les photosites hors des zones corrigées gardent leurs valeurs.
+
+Privilégier une image linéaire déjà corrigée du signal électronique. Sur une pose isolée, le bruit peut masquer des anneaux. Utiliser **Fond de ciel** puis pointer leur centre. La correction reste soumise à la confirmation du profil par le détecteur. Une image à un seul plan sans indication de matrice est traitée comme monochrome.
+
+### Examiner les poussières
+
+La barre sous la photo propose trois vues de la même image. La touche **N** alterne entre Couleur et N&B sur un empilement RVB. Une image monochrome s’ouvre directement en N&B. La touche **B** active « Fond de ciel » pour accentuer les variations locales du canal vert ou de l’image mono. Appuyer à nouveau sur **B** ramène à la vue précédente.
+
+Le curseur **Luminosité** va de 40 à 160 %. Cliquer sur le pourcentage pour revenir à 100 %. La vue et la luminosité s’appliquent aux deux côtés de la comparaison (**C**). Les textes et les repères (**H**) restent lisibles. Ces réglages sont conservés pendant la réanalyse et réinitialisés à l’ouverture d’une autre image. Ils ne modifient ni la détection, ni les pixels exportés.
+
+### Fichiers PixInsight
+
+Glisser le fichier `.xisf` dans la fenêtre. La copie proposée porte le suffixe `-corrige.xisf`. Seule la première image est corrigée. Conserver le fichier source accessible jusqu’à la fin de l’export pour recopier les blocs annexes.
+
+- Lecture des XISF 1.0 monolithiques en niveaux de gris ou RVB, échantillons Float32, Float64, UInt8, UInt16 ou UInt32, plans séparés ou canaux entrelacés. Les blocs peuvent être bruts ou compressés par zlib, LZ4, LZ4HC ou Zstandard, avec ou sans brassage d’octets.
+- Les flottants gardent leur précision et les valeurs hors de l’intervalle 0 à 1. Les entiers XISF sont ramenés à cet intervalle. Les FITS en unités du capteur conservent leurs valeurs numériques.
+- À l’export XISF, les pixels corrigés sont flottants et sans compression. La copie peut être plus volumineuse. Elle conserve les mots-clés utiles, les propriétés de l’image, la solution astrométrique et les éventuelles cartes de rejet, de pente ou de recadrage reconnues. L’ancienne miniature est retirée. Le journal des corrections est ajouté aux entrées HISTORY.
+- L’export en FITS conserve l’image et les mots-clés compatibles. Pour conserver les données propres à PixInsight et les cartes annexes, choisir XISF.
+- Pour cette version, utiliser une image sans couche alpha, sans décalage de niveau XISF, dont le bloc principal décompressé fait moins de 2 Gio. Si le fichier regroupe plusieurs images indépendantes, enregistrer l’intégration séparément dans PixInsight.
 
 Pour lancer la fenêtre depuis les sources, dans ce dossier avec Python 3.12 sur macOS Apple Silicon.
 
@@ -18,7 +56,7 @@ python3.12 -m venv .venv
 .venv/bin/python desktop.py
 # Ou ouvrir directement un fichier
 .venv/bin/python desktop.py image.fits
-.venv/bin/python -m unittest -q test_model test_session
+.venv/bin/python -m unittest -q test_model test_session test_xisf test_bayer test_display test_editor test_geometry
 ```
 
 Pour reconstruire le paquet Mac dans un répertoire temporaire, depuis le même environnement.
@@ -40,26 +78,34 @@ Python 3.12 testé sur Mac arm64. Exécuter dans le dossier décompressé. Le ca
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 .venv/bin/python dust.py image.fits
-.venv/bin/python dust.py image.fits --mode residual
+.venv/bin/python dust.py image.xisf --mode auto
 ```
 
-La V3 est sélectionnée par défaut. Les options `--model v1` et `--model v2` permettent de reproduire les essais précédents. **Les numéros de sélection changent entre les modèles.** Relancer la détection sur le fichier avec le modèle et le mode choisis avant de reprendre une sélection.
+La V4 est sélectionnée par défaut. Les options `--model v1`, `--model v2` et `--model v3` permettent de reproduire les essais précédents. **Les numéros de sélection changent entre les modèles.** Relancer la détection sur le fichier avec le modèle et le mode choisis avant de reprendre une sélection.
 
-Utiliser un FITS flottant, mono ou RVB, à une seule image, avec un fond de ciel positif, avant retrait du gradient et étirement. Le mode par défaut cherche les ombres d’un flat absent. Le mode `residual` inclut les anneaux clairs possibles après un mauvais flat. Les coordonnées commencent à zéro, dans l’ordre des lignes du tableau FITS. Les rayons sont en pixels. Une liste vide signifie que le détecteur s’abstient.
+Utiliser une image FITS ou XISF, mono, RVB ou Bayer, avec un fond de ciel positif, avant retrait du gradient et étirement. Le mode par défaut `auto` recherche les ombres et les halos clairs sur la même image. Chaque zone est classée séparément selon son contraste avec le ciel local. Le mode historique `residual` donne le même résultat. Pour reproduire une ancienne recherche limitée aux ombres, préciser `--mode missing`. Refaire la liste des zones avant de reprendre les numéros d’une ancienne sélection. Les coordonnées commencent à zéro, dans l’ordre des lignes du tableau de pixels. Les rayons sont en pixels. Une liste vide signifie que le détecteur s’abstient.
 
-Avec la V3, ajouter `--diffuse` pour chercher aussi les grandes ombres presque pleines. Associer cette option à `--mode residual` pour inclure les surcorrections claires. Cette recherche expérimentale risque de confondre une structure du ciel avec une poussière. Reprendre exactement les mêmes options lors de la sélection.
+Avec la V3 ou la V4, ajouter `--diffuse` pour chercher aussi les grandes taches presque pleines de l’un ou l’autre signe. Cette recherche expérimentale risque de confondre une structure du ciel avec une poussière. Reprendre exactement les mêmes options lors de la sélection.
 
 La commande suivante illustre une sélection de deux propositions. Les identifiants sont propres au fichier et au mode choisis. Employer exactement les mêmes fichier, version et mode pour relire puis appliquer une sélection.
 
 ```sh
-.venv/bin/python dust.py image.fits --mode residual --accept 1 2 --output essai.fits
+.venv/bin/python dust.py image.xisf --mode auto --accept 1 2 --output essai.xisf
 ```
 
-Aucune écriture du FITS sans sélection et nouveau chemin. Le programme refuse d’écraser un fichier existant. Les identifiants, centres et rayons utiles se retrouvent dans le rapport JSON. Les centres et rayons appliqués sont inscrits dans HISTORY. Aucun appel réseau dans le moteur. La prise en charge du XISF et le branchement dans HelloPhotons restent à réaliser.
+Aucune écriture d’image sans sélection et nouveau chemin. Le programme refuse d’écraser un fichier existant. Les identifiants, centres et rayons utiles se retrouvent dans le rapport JSON. Les centres et rayons appliqués sont inscrits dans HISTORY. Aucun appel réseau dans le moteur. HelloPhotons utilise le même éditeur à l’étape 2 bis.
 
 ## Guider la détection par des croix
 
-La détection automatique reste active. En V3, répéter `--point X Y` pour indiquer les centres approximatifs. Les coordonnées commencent à zéro dans le tableau FITS. Tenir compte du retournement vertical éventuel de la visionneuse. Les croix sont des coordonnées séparées, jamais dessinées sur les pixels d’entrée.
+Les croix recherchent aussi bien une ombre qu’un halo clair. L’option « Inclure les taches diffuses » concerne la forme de la trace. Son activation réexamine la dernière croix non confirmée si elle est restée en place. Chaque zone reste désactivable séparément.
+
+En ligne de commande, si la recherche a été limitée aux ombres avec `--mode missing`, une croix sur un halo clair reste `unconfirmed`, avec `reason` égal à `bright`. Relancer avec `--mode auto` et les mêmes coordonnées. Vérifier les nouveaux identifiants avant de sélectionner les zones.
+
+**Recentrer une zone existante.** Sélectionner la zone dans la liste ou cliquer sur son cercle pour l’agrandir. Avec les repères visibles (**H**), cliquer dans le cercle sélectionné pour poser la croix jaune. Les flèches la déplacent d’un pixel, **Maj** et les flèches de dix pixels. **Entrée** mesure le profil au centre exact de la croix. **Échap** annule le placement. Après validation, **⌘Z** rétablit le centre précédent.
+
+Le calcul repart de l’image linéaire d’origine. La zone garde son numéro, son rayon, son signe et sa case cochée ou décochée. Les modèles vérifient le nouveau profil sans rechercher de centre voisin. Si le profil est incertain, si le ciel de référence manque ou si une autre correction est trop proche, l’ancienne correction reste en place. Ajuster alors la croix ou annuler avant d’enregistrer. L’historique de la copie indique `recentered` avec les coordonnées retenues. Un halo clair intense peut rester visible après correction, car le gain est limité.
+
+La détection automatique reste active. En V3 ou V4, répéter `--point X Y` pour indiquer les centres approximatifs. Les coordonnées commencent à zéro dans le tableau de pixels. Tenir compte du retournement vertical éventuel de la visionneuse. Les croix sont des coordonnées séparées, jamais dessinées sur les pixels d’entrée.
 
 ```sh
 .venv/bin/python dust.py image.fits --point 540 780 --point 1320 936
@@ -67,7 +113,11 @@ La détection automatique reste active. En V3, répéter `--point X Y` pour indi
 
 Avec des croix, le JSON contient les propositions dans `candidates` et les réponses dans `points`, dans l’ordre des clics. Les identifiants automatiques restent les mêmes. Une croix peut ajouter une proposition (`added`), désigner une zone existante (`matched`), signaler un recouvrement (`overlap`) ou rester sans confirmation (`unconfirmed`). Seul `--accept` accompagné de `--output` applique les corrections. Répéter alors les mêmes croix dans le même ordre. En Python, utiliser `dust.inspect_image(chemin, "missing", points=[(540, 780), (1320, 936)])`.
 
-Le modèle explore quatorze rayons de 30 à 240 pixels. Il déplace le centre au maximum de 40 % du rayon, dans la limite de 30 pixels. Il cherche une couronne continue avec les deux réseaux et vérifie la cohérence des couleurs. Si trois traces automatiques ou davantage ont le même rayon et le même signe, leur profil médian fournit une seconde façon de confirmer une trace faible. Dans ce cas, le profil est testé sur 24 axes. Les propositions issues de clics ne servent jamais à former ce profil. Les clics visent les anneaux. L’option `--diffuse` étend seulement la sélection automatique.
+Pour le pointage, le détecteur explore d’abord quatorze rayons de 30 à 240 pixels. Il déplace le centre au maximum de 40 % du rayon, dans la limite de 30 pixels. Il cherche une couronne continue avec les deux réseaux et vérifie la cohérence des couleurs. Si trois traces automatiques ou davantage ont le même rayon initial et le même signe, leur profil médian fournit une seconde façon de confirmer une trace faible. Dans ce cas, le profil est testé sur 24 axes. Les propositions issues de clics ne servent jamais à former ce profil.
+
+Pour une ombre au centre presque plein, cocher « Inclure les taches diffuses » **avant de cliquer**, ou combiner `--diffuse` et `--point X Y`. La même option active la recherche automatique et la vérification des clics. La vérification guidée teste quatre rayons supplémentaires pour les grandes taches. Les deux réseaux doivent confirmer la forme. Au moins deux canaux en RVB, ou le canal unique en monochrome, doivent confirmer le contraste sur au moins 20 des 24 paires de directions. Une couleur franchement contradictoire entraîne un refus. Un canal incertain réduit la force du gain commun. Le ciel de référence est recherché jusqu’à quatre rayons. Si le bord empêche de réunir dix paires de directions, une seconde mesure va jusqu’à trois rayons.
+
+Une tache retenue apparaît dans la liste et porte la mention « diffuse ». Cliquer sur la ligne puis appuyer sur **C** pour comparer. Si aucune zone n’est ajoutée, les flèches déplacent la croix et **Entrée** relance la mesure. L’export nécessite au moins une zone cochée.
 
 Un clic peut tomber sur une étoile ou un filament. Le modèle peut se tromper ou s’abstenir. Contrôler le signe, la taille et la zone avant application. Le mode guidé a été mis au point sur un champ réel et reste expérimental. Les essais publics automatiques ci-dessous n’emploient aucune croix.
 
@@ -80,7 +130,15 @@ Un clic peut tomber sur une étoile ou un filament. Le modèle peut se tromper o
 5. Contrôler l’accord entre secteurs et couleurs. Les taches pleines doivent obtenir deux scores élevés. Si le creux annulaire est peu marqué, comparer le centre au ciel proche puis au ciel jusqu’à quatre rayons. Cette mesure évite de confondre le centre clair d’un grand anneau sombre avec une petite tache claire. Écarter les propositions sans assez de références. Pour éviter les doubles corrections, ne conserver qu’une proposition sur deux zones en recouvrement. En monochrome, le contrôle entre couleurs n’apporte aucune information.
 6. Pour les anneaux faibles, abaisser le seuil de recherche de 0,002 à 0,0012 en logarithme. Une seconde lecture exige le bon signe sur au moins 22 des 24 paires opposées et un relief dans au moins 11 des 12 secteurs. Ces candidats passent après ceux de la sélection initiale. En mode `--diffuse`, tester aussi les centres peu creusés de rayon supérieur ou égal à 60 pixels avec deux scores élevés et un accord sur au moins 95 % des directions.
 7. Une fois les doublons éliminés, comparer les différences entre canaux sur l’empreinte et à l’extérieur. Une variation de couleur persistante face aux fluctuations entre directions est un motif d’abstention. Cette règle peut aussi écarter des poussières réelles.
-8. Mesurer un profil radial de transmission sur le ciel. Limiter sa force à 80 % du profil estimé, après plafonnement à 0,05 en logarithme naturel. Appliquer le même gain progressif aux valeurs d’origine des trois canaux, sans recréer de texture. En dehors de 1,5 rayon, les valeurs restent intactes.
+8. Mesurer un profil radial de transmission sur le ciel. Le profil de base applique 80 % de l’estimation plafonnée à 0,05 en logarithme naturel, avec une transition vers zéro à 1,45 rayon. Le même facteur multiplie les trois canaux de l’original, sans recréer de texture.
+
+### Anneaux fortement marqués dans Poussières 3.6
+
+Sur une couronne très marquée, le plafond du profil de base peut conduire à corriger le centre et la couronne avec la même intensité. La V3 examine à nouveau les anneaux continus et isolés dont les secteurs et les couleurs concordent. La mesure repart des médianes de blocs de 6 × 6 pixels de l’original. Le filtre qui atténue les étoiles pour la détection peut élargir les ombres et ne sert donc pas à cette seconde mesure.
+
+Pour chaque canal, estimer la pente du ciel entre 1,75 et 1,95 rayon en écartant les valeurs aberrantes. Combiner les contrastes par leur médiane. Si le pic dépasse 0,05 en logarithme et que le ciel environnant est suffisamment régulier, estimer le profil moyen et ses deux premières harmoniques autour du centre retenu. Elles permettent de suivre un anneau plus fort d’un côté ou légèrement allongé. L’intensité estimée est retenue à 98 %, plafonnée à 0,12 en logarithme et ramenée progressivement à zéro à 1,95 rayon. Au-delà, les pixels restent intacts. Le profil de base est conservé si la mesure échoue ou si la correction étendue empiète sur une autre zone.
+
+L’historique de la copie signale les zones concernées par `directional profile`. La correction modifie aussi le flux des étoiles dans la zone, comme toute multiplication par un gain local. Elle conserve leurs rapports de couleurs. Pour comparer des mesures de flux, il faut une référence calibrée.
 
 Un empilement peut mélanger plusieurs positions d’une même poussière. La transmission estimée est une approximation, surtout si les poses ont subi des décalages de fond ou des rotations. Un signal perdu ou saturé ne peut pas être retrouvé ainsi.
 
@@ -111,7 +169,7 @@ Le mode `residual` de la V2 propose quatre zones. Face à l’empilement avec le
 
 La commande `python compare.py decale.fits reference.fits --mode residual` évalue ces propositions sur des empilements déjà alignés. Ce contrôle simule un défaut de calibration sur de vraies images. Une série acquise avec une poussière qui a vraiment bougé reste à étudier.
 
-La V3 conserve les trois corrections favorables et ne propose plus la zone claire défavorable. Elle ne propose rien sur le témoin avec flats. Ce champ a servi à la mise au point de la sélection.
+La V3 conserve les trois corrections favorables et ne propose plus la zone claire défavorable. Le contrôle en mode `auto` retrouve deux ombres et un halo clair. Avec seulement les zones 2 et 3 cochées, la copie FITS contient 34 980 valeurs éclaircies et 34 956 valeurs atténuées sur les trois canaux. Décocher les deux restitue les pixels d’origine. Elle ne propose rien sur le témoin avec flats. Ce champ a servi à la mise au point de la sélection.
 
 ## Essais de développement
 
@@ -185,6 +243,8 @@ Les sources suivantes sont sous [CC BY 4.0](https://creativecommons.org/licenses
 - [Peter Sloan, University of Bath, 2023](https://doi.org/10.15125/BATH-01225), série M51. Quatre flats de Flats.zip (Blue 001, Green 002, Luminance 003 et 014). La partie Bath de `profils.npz` contient 280 profils candidats obtenus par normalisation, combinaison médiane, mesure radiale et sélection automatique. Ils ne constituent pas 280 poussières certifiées.
 - [Erik Tollerud et Matthew Craig, Palomar](https://doi.org/10.5281/zenodo.3254683), Large Field Camera, puce 0. Trois flats g′, images 014 à 016, zone de lecture excédentaire écartée. La partie Palomar de `profils.npz` contient 26 profils normalisés réservés aux essais.
 
-## Suite proposée pour HelloPhotons
+## Poussières dans HelloPhotons
 
-Priorité à une série avec vrai flat décalé, à des instruments absents de l’apprentissage et à des images monochromes. La V3 se limite à des propositions individuelles, à contrôler avant application. Conserver un moteur partagé entre l’outil autonome et HelloPhotons, avec une sélection explicite sur le FITS ou XISF linéaire, après recadrage et avant retrait du gradient.
+L’étape facultative **2 bis · Poussières** ouvre le même éditeur après le recadrage. Le bouton **Appliquer à HelloPhotons** transmet les zones cochées au projet. L’application autonome conserve son bouton **Enregistrer une copie**. Voir le [parcours et la construction](INTEGRATION.md).
+
+Pour les prochaines validations, privilégier les séries avec un vrai flat décalé, les instruments absents de l’apprentissage et les images monochromes.

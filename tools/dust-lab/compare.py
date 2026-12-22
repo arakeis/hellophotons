@@ -14,7 +14,7 @@ def run():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("sans", type=Path)
     parser.add_argument("avec", type=Path)
-    parser.add_argument("--model", choices=["v1", "v2", "v3"], default="v3")
+    parser.add_argument("--model", choices=["v1", "v2", "v3", "v4"], default="v4")
     parser.add_argument("--mode", choices=["missing", "residual"], default="missing")
     parser.add_argument("--point", action="append", nargs=2, type=float, metavar=("X", "Y"))
     args = parser.parse_args()
@@ -28,8 +28,10 @@ def run():
         y, x, R = c["y"], c["x"], c["radius"]
         i, j = int(x), int(y)
         r0 = int(2 * R)
-        yy, xx = np.mgrid[j - r0 : j + r0 + 1, i - r0 : i + r0 + 1]
-        sl = np.s_[:, j - r0 : j + r0 + 1, i - r0 : i + r0 + 1]
+        y0, y1 = max(0, j - r0), min(a.shape[1], j + r0 + 1)
+        x0, x1 = max(0, i - r0), min(a.shape[2], i + r0 + 1)
+        yy, xx = np.mgrid[y0:y1, x0:x1]
+        sl = np.s_[:, y0:y1, x0:x1]
         U = (xx - x) / R
         V = (yy - y) / R
         d = np.hypot(U, V)

@@ -1,37 +1,74 @@
-Poussières · V3 expérimentale pour Mac Apple Silicon
+Poussières · 4.0 expérimentale pour Mac Apple Silicon
 22 décembre 2026
 
 Ouvre Poussieres.app. Le calcul se fait entièrement sur le Mac. Les deux
 modèles sont fournis. Cette version de travail a une signature locale et
 n’est pas notariée par Apple. macOS peut en bloquer le premier lancement.
 
-1. Dépose ton empilement FITS dans la fenêtre. Pars de l’image linéaire,
-   idéalement recadrée, avant retrait du gradient et étirement. Utilise
-   une seule image mono ou RVB dématricée avec un fond de ciel positif.
-   Les brutes et les flats ne sont pas nécessaires.
+1. Dépose une image linéaire FITS ou XISF dans la fenêtre. Utilise une
+   image mono, RVB ou Bayer avec un fond de ciel positif, avant retrait
+   du gradient et étirement.
 
-2. Choisis « Sans flat » pour les ombres ou « Flat imparfait » pour
-   rechercher aussi les anneaux clairs. « Inclure les taches diffuses »
-   élargit la recherche et peut retenir des nébulosités.
+   Si tu lis « Bayer RGGB » ou un autre motif dans le bandeau, tu peux
+   pointer les anneaux sur l’aperçu en couleur. La copie reste une mosaïque
+   à dématricer plus tard. Sur une pose isolée, le bruit peut masquer des
+   anneaux. Essaie la touche B et clique près de leur centre.
+
+2. À l’ouverture, Poussières recherche les ombres et les halos clairs
+   sur la même photo. Le bilan compte toutes les zones proposées.
+   « Zones · 2 / 3 » signifie que deux des trois zones sont cochées.
+
+   Coche « Inclure les taches diffuses » pour examiner aussi les marques
+   presque pleines. Si la dernière croix est restée en place après un
+   refus, elle sera réexaminée. Vérifie les propositions sur les nébulosités.
 
 3. Les propositions sont cochées au départ. Clique sur une ligne pour
    examiner la zone. Décoche ce que tu veux préserver. Si un anneau
    manque, clique près de son centre. La croix marque ton clic, le cercle
    montre la zone trouvée. Si le profil est trop incertain, le clic reste
-   sans correction. ⌘Z annule le dernier pointage.
+   sans correction. Déplace la croix avec les flèches et appuie sur Entrée
+   pour réessayer. ⌘Z annule le dernier pointage accepté.
 
-4. Utilise B pour mieux voir le fond de ciel, C pour comparer en déplaçant
-   la séparation, H pour masquer les repères. La molette zoome et un
-   glissement déplace l’image. 0 cadre le champ et 1 affiche à 100 %.
+   Sélectionne une zone pour l’agrandir. R ext. donne le rayon extérieur
+   sur le grand axe. Le pointillé intérieur marque le bord du creux quand
+   il est mesurable. R ≈ indique une taille approximative.
 
-5. Choisis « Enregistrer la copie » et donne un nouveau nom au FITS.
+   Glisse le point blanc pour régler le rayon. Clique dans la zone pour
+   déplacer la croix, puis ajuste-la avec les flèches. Entrée recalcule
+   la correction sur l’original. Échap annule le geste. Après validation,
+   ⌘Z rétablit la mesure précédente. Si le nouveau profil est incertain,
+   la correction précédente reste en place.
+
+   Sur un anneau marqué et isolé, Poussières adapte la correction à la
+   luminosité de chaque côté. Le gain décroît jusqu’à près de deux rayons.
+   Vérifie aussi le ciel autour du cercle et les étoiles dans la zone.
+   Repars toujours du fichier d’origine pour essayer un autre réglage.
+
+4. Appuie sur N pour alterner entre Couleur et N&B. La touche B active
+   « Fond de ciel » pour faire ressortir les anneaux. Appuie à nouveau sur B
+   pour retrouver la vue précédente. Règle la luminosité de 40 à 160 %.
+   Un clic sur le pourcentage rétablit 100 %.
+
+   Utilise C pour comparer en déplaçant la séparation et H pour masquer
+   les repères. Les deux côtés partagent les mêmes réglages d’affichage.
+   La molette zoome et un glissement déplace l’image. 0 cadre le champ
+   et 1 affiche à 100 %.
+
+5. Choisis « Enregistrer la copie » et conserve le format proposé
+   ou sélectionne FITS ou XISF.
    Seules les zones cochées sont corrigées. Le fichier d’origine reste
    intact. L’application relit et vérifie la copie. Le contraste de
    l’aperçu, les cercles et les croix ne sont jamais exportés.
 
 Un vrai flat reste préférable quand il existe. La correction est locale
 et estimée. Contrôle les filaments et les halos d’étoiles avant de valider.
-Cette version ne traite ni le vignettage global ni les fichiers XISF.
+Cette version ne traite pas le vignettage global.
+
+Pour PixInsight, garde le format XISF. Le fichier -corrige.xisf conserve
+les propriétés de l’image et les cartes de rejet ou de recadrage reconnues.
+Laisse l’original accessible jusqu’à la fin de l’export. La copie utilise
+des pixels flottants sans compression et peut donc être plus volumineuse.
+Le format FITS conserve l’image et les mots-clés FITS compatibles.
 
 Sources/README.md décrit les modèles, les essais et l’origine des données.
 Sources/INTEGRATION.md présente les pistes pour HelloPhotons.

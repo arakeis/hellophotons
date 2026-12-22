@@ -12,6 +12,7 @@ pub mod color_profile;
 pub mod crop;
 pub mod deconvolution;
 pub mod denoise;
+pub mod dust;
 
 pub mod ghs;
 pub mod gradient;

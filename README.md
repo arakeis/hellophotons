@@ -22,7 +22,7 @@ Le moteur est écrit en **Rust**, l’application repose sur **Tauri 2** et son 
 ## Ce que permet l’application
 
 - **Empiler ses poses** : inventaire, calibration par darks et flats, alignement, pondération, rejet et bilan du résultat.
-- **Préparer l’image linéaire** : identification du champ, recadrage, correction optique, gradient, couleurs, netteté et réduction du bruit.
+- **Préparer l’image linéaire** : identification du champ, recadrage, [correction facultative des poussières](tools/dust-lab/INTEGRATION.md), correction optique, gradient, couleurs, netteté et réduction du bruit.
 - **Révéler l’objet** : étirement GHS, séparation des étoiles, finition et réintégration des étoiles.
 - **Reprendre son travail** : projets autonomes, historique, variantes et recettes de traitement.
 - **Exporter** : PNG, JPEG, TIFF 16 bits, FITS et XISF ; lecture des formats FITS, XISF et TIFF.
@@ -48,6 +48,8 @@ npm run tauri dev
 ```
 
 Le script `npm run tauri` prépare le binaire auxiliaire ASTAP et configure son inclusion. Utiliser ce script pour lancer ou empaqueter l’application.
+
+Pour disposer de la fenêtre Poussières en développement ou dans un paquet local, [préparer l’éditeur](tools/dust-lab/INTEGRATION.md#construire-léditeur) avec Python 3.12. Les installeurs la préparent pendant la compilation. L’utilisateur final n’a rien à installer séparément.
 
 ### Construire l’application
 

@@ -1,28 +1,44 @@
-"""hp-dust, expérience V3. Le calcul se fait localement. Voir README.md."""
+"""hp-dust, expérience V4. Le calcul se fait localement. Voir README.md."""
 
 import argparse
 import json
 from pathlib import Path
 
 import numpy as np
-from astropy.io import fits
 from scipy import ndimage as nd
 from scipy import signal
 from scipy.special import softmax
 
+import bayer
+import geometry
 from context_cnn import WEIGHTS, context, predict
+from image_io import IMAGE_SUFFIXES, bayer_pattern, read_image, save_image
 
 STEP = 6
+GUIDE_SCALE = 1.17
+MODES = ("auto", "missing", "residual")
+
+
+def _include_halos(mode):
+    """Le signe est local à chaque zone. « residual » est le nom historique du mode mixte."""
+    if mode not in MODES:
+        raise ValueError("Mode inconnu.")
+    return mode != "missing"
+
+
 # Coordonnées sur 20 anneaux et 48 rayons, jusqu'à deux fois le rayon estimé.
 r = np.arange(0.05, 2, 0.1, dtype=float)[:, None]
 a = np.arange(48) * np.pi / 24
 dx = r * np.cos(a)
 dy = r * np.sin(a)
 scales = (5, 7, 10, 14, 20, 28, 40)
+GUIDED_RADII = (5, 6, 7, 8, 9, 10, 12, 14, 17, 20, 24, 28, 34, 40)
 
 
-def _reduce(im):
+def _reduce(im, pattern=None):
     """Un même échantillonnage pour la luminance et pour les mesures chromatiques."""
+    # L’image de mesure garde les coordonnées des photosites de la mosaïque.
+    im = bayer.demosaic(im, pattern)
     if im.ndim == 2:
         im = im[None]
     h, w = im.shape[-2:]
@@ -55,17 +71,22 @@ def _channels(reduced):
     return np.array(maps), np.logical_and.reduce(masks)
 
 
+def _reduced_file(f):
+    image, header = read_image(f)
+    return _reduce(image, bayer_pattern(image, header))
+
+
 def sky(f):
-    return _background(np.median(_reduce(fits.getdata(f)), axis=0))
+    return _background(np.median(_reduced_file(f), axis=0))
 
 
 def channels(f):
-    return _channels(_reduce(fits.getdata(f)))
+    return _channels(_reduced_file(f))
 
 
-def prepare(im):
+def prepare(im, pattern=None):
     """Cartes légères réutilisées à chaque nouvelle croix sur le même original."""
-    reduced = _reduce(im)
+    reduced = _reduce(im, pattern)
     z, v = _background(np.median(reduced, axis=0))
     rgb, ok = _channels(reduced)
     return z, v & ok, rgb
@@ -163,22 +184,28 @@ def features(z, rgb, out):
     return np.column_stack((amp, color, err, ring, agree))
 
 
-def outer_reference(z, valid, candidates):
+def outer_reference(z, valid, candidates, *, near_edge=False):
     """Distinguer une tache du centre de signe opposé d'une couronne plus large."""
     # Une tache doit garder son contraste face au ciel mesuré plus loin.
     # Les directions opposées annulent la pente et les secteurs sans ciel sont écartés.
     verdict = []
     for x, y, b, contrast in candidates:
-        pos = np.array([0.15, 0.35, 0.55, 1.45, 1.65, 1.85, 2.8, 3.2, 3.6, 4.0])[:, None]
-        coords = [y + b * pos * np.sin(a), x + b * pos * np.cos(a)]
-        ok = nd.map_coordinates(
-            valid.astype(np.uint8, copy=False), coords, order=0, mode="constant", cval=0
-        ).astype(bool)
-        patches = nd.map_coordinates(z, coords, order=1, mode="constant", cval=0.0)
-        usable = np.all(ok[:, :24] & ok[:, 24:], axis=0)
-        if usable.sum() < 10:
+        # Rapprocher la référence uniquement si le ciel à quatre rayons
+        # manque, jamais pour inverser une mesure défavorable.
+        for extent in (4.0, 3.0) if near_edge else (4.0,):
+            far_radii = extent * np.array([0.7, 0.8, 0.9, 1.0])
+            pos = np.array([0.15, 0.35, 0.55, 1.45, 1.65, 1.85, *far_radii])[:, None]
+            coords = [y + b * pos * np.sin(a), x + b * pos * np.cos(a)]
+            ok = nd.map_coordinates(
+                valid.astype(np.uint8, copy=False), coords, order=0, mode="constant", cval=0
+            ).astype(bool)
+            usable = np.all(ok[:, :24] & ok[:, 24:], axis=0)
+            if usable.sum() >= 10:
+                break
+        else:
             verdict.append(False)
             continue
+        patches = nd.map_coordinates(z, coords, order=1, mode="constant", cval=0.0)
         measure = (patches[:, :24] + patches[:, 24:])[:, usable] * 0.5
         inside, near, far = (np.median(part) for part in np.split(measure, [3, 6]))
         local = (inside - near) * np.sign(contrast)
@@ -231,7 +258,7 @@ def continuous_ring(z, candidates):
 
 def filter_candidates(z, v, rgb, w, allow_bright=True, cnn=None, refine=False, diffuse=False):
     if diffuse and not refine:
-        raise ValueError("Les taches diffuses nécessitent la V3.")
+        raise ValueError("Les taches diffuses nécessitent la V3 ou la V4.")
     if refine and cnn is None:
         raise ValueError("La sélection V3 requiert le réseau de contexte.")
     c = proposals(z, v, 0.0012 if refine else 0.002)
@@ -344,9 +371,133 @@ def gain(x, y, b, h, X, Y):
     return np.interp(np.hypot(X - x, Y - y) / b, r[:15, 0], h, right=0)
 
 
+def _ring_contrast(samples):
+    """Estimer la pente du ciel hors couronne, en écartant les pics stellaires."""
+    basis = np.stack((np.ones_like(dx), dx, dy), axis=-1)
+    outer = basis[-3:].reshape(-1, 3)
+    sky = samples[-3:].ravel()
+    keep = np.ones(len(sky), bool)
+    for _ in range(3):
+        plane = np.linalg.lstsq(outer[keep], sky[keep], rcond=None)[0]
+        error = abs(sky - outer @ plane)
+        keep = error <= max(0.0005, 3.8 * np.median(error))
+    return samples - basis @ plane
+
+
+def _measure_ring(original, c):
+    """Reprendre les médianes de la zone sans le filtre anti-étoiles de détection."""
+    image, pattern = original
+    x, y, b, _ = c[0]
+    # Même grille de six pixels que le détecteur, avec une bordure pour
+    # l'interpolation. Le pas pair conserve la phase d'une éventuelle mosaïque.
+    x0, y0 = np.floor(np.array([x, y]) - 2 * b - 1).astype(int)
+    x1, y1 = np.ceil(np.array([x, y]) + 2 * b + 2).astype(int)
+    h, w = image.shape[-2:]
+    if x0 < 0 or y0 < 0 or x1 * STEP > w or y1 * STEP > h:
+        return None
+    patch = image[..., y0 * STEP : y1 * STEP, x0 * STEP : x1 * STEP]
+    planes = bayer.demosaic(patch, pattern).reshape(-1, y1 - y0, STEP, x1 - x0, STEP)
+    levels = np.median(planes, axis=(2, 4))
+    local = np.array([[x - x0, y - y0, b, 0]])
+    contrasts = []
+    for level in levels:
+        samples = polar(np.log(np.where(level > 0, level, np.nan)), local)[0]
+        if not np.isfinite(samples).all():
+            return None
+        contrasts.append(_ring_contrast(samples))
+    return np.median(contrasts, axis=0)
+
+
+def _strong_ring(original, z, rgb, item, candidates):
+    """Réserver la correction étendue aux couronnes fortes, continues et isolées."""
+    if (
+        original is None
+        or item.get("guided") == "diffuse"
+        or item["score"] < 0.85
+        or max(map(abs, item["log_profile"])) < 0.03
+    ):
+        return
+    sign = 1 if item["sign"] == "bright" else -1
+    x, y = ((item[k] + 0.5) / STEP - 0.5 for k in ("x", "y"))
+    c = np.array([[x, y, item["radius"] / STEP, sign]])
+    amplitude, color, scatter, relief, agreement = features(z, rgb, c)[0]
+    if (
+        amplitude < 0.04
+        or color > 0.25
+        or scatter > 0.18
+        or relief < 0.25
+        or agreement < 0.85
+        or not continuous_ring(z, c)[0]
+    ):
+        return
+    # Travailler dans le sens du défaut. La référence à 1,75–1,95 rayon
+    # doit être nettement plus régulière que le signal à corriger.
+    contrast = _measure_ring(original, c)
+    if contrast is None:
+        return
+    contrast *= sign
+    coefficients = _harmonics(contrast)
+    if coefficients is None:
+        return
+    extended = dict(item, log_harmonics=coefficients)
+    if not _overlaps(extended, candidates):
+        item.update(extended)
+
+
+def _harmonics(contrast):
+    median = np.median(contrast, axis=1, keepdims=True)
+    peak = median[3:10].max()
+    if peak < 0.05 or np.percentile(abs(contrast[-3:]), 85) > 0.25 * peak:
+        return None
+    # Ne conserver que les variations larges autour de la croix. Les deux
+    # premières harmoniques décrivent une dissymétrie et un allongement.
+    bounded = median + np.clip(contrast - median, -0.4 * peak, 0.4 * peak)
+    smooth = nd.median_filter(bounded, (1, 3), mode="wrap")
+    modes = np.array([np.cos(a), np.sin(a), np.cos(2 * a), np.sin(2 * a)])
+    coeff = np.vstack((smooth.mean(1), 2 * modes @ smooth.T / len(a)))
+    coeff = nd.gaussian_filter1d(coeff, 0.55, axis=1)
+    coeff *= 0.98 * np.clip((1.95 - r[:, 0]) / 0.32, 0, 1)
+    # Le profil de base reste la référence commune aux familles de traces.
+    return coeff.tolist()
+
+
+def _adjust(original, zone, candidates, *, locked=False):
+    item = geometry.measure(original, zone, locked=locked)
+    if item is None or _overlaps(item, candidates):
+        return None
+    h, w = original[0].shape[-2:]
+    extent = support_radius(item)
+    if not (extent <= item["x"] < w - extent and extent <= item["y"] < h - extent):
+        return None
+    if "log_harmonics" in zone:
+        samples = geometry.sample_ellipse(original, item, dx, dy)
+        if samples is None:
+            return None
+        contrast = _ring_contrast(samples) * (1 if item["sign"] == "bright" else -1)
+        item["log_harmonics"] = _harmonics(contrast)
+        if item["log_harmonics"] is None:
+            return None
+    return item
+
+
+def _directional_gain(c, u, v):
+    """Un gain unique pour toutes les couleurs, sans déplacer le centre choisi."""
+    distance = np.hypot(u, v) / c["radius"]
+    angle = np.arctan2(v, u)
+    mean, *modes = c["log_harmonics"]
+    level = np.interp(distance, r[:, 0], mean, right=0)
+    # Au centre, la correction est indépendante de la direction.
+    for i, values in enumerate(modes):
+        phase = (1 + i // 2) * angle
+        wave = np.sin(phase) if i % 2 else np.cos(phase)
+        level += wave * np.interp(distance, np.r_[0, r[:, 0]], [0, *values], right=0)
+    sign = 1 if c["sign"] == "bright" else -1
+    return sign * np.clip(level, 0, 0.12)
+
+
 def weights(model):
     """Retourner les poids flottants, sans charger PyTorch ni désérialiser de code."""
-    if model not in ("v1", "v2", "v3"):
+    if model not in ("v1", "v2", "v3", "v4"):
         raise ValueError(f"Modèle inconnu {model}")
     with np.load(Path(__file__).with_name("dust-v0.npz")) as data:
         radial = dict(data)
@@ -356,29 +507,73 @@ def weights(model):
         return radial, dict(data)
 
 
-def local_search(z, rgb, distance, point, w, cnn, mode, templates):
-    """Tester des centres proches de la croix, sans dépasser 30 pixels de déplacement."""
+def diffuse_support(rgb, candidates, amplitude):
+    """Compter les canaux qui confirment la tache sur des directions opposées."""
+    # Une tache presque pleine a peu de relief entre le centre et la couronne.
+    # Comparer la partie intérieure au ciel proche, paire de directions par paire.
+    samples = np.stack([polar(channel, candidates) for channel in rgb], axis=1)
+    pairs = (samples[..., :24] + samples[..., 24:]) * 0.5
+    delta = np.median(pairs[:, :, 3:9], axis=2) - np.median(pairs[:, :, 13:17], axis=2)
+    delta *= np.sign(candidates[:, 3, None, None])
+    level = np.median(delta, axis=2)
+    scatter = np.median(abs(delta - level[..., None]), axis=2)
+    scale = amplitude[:, None]
+    coherent = ((delta > 0.25 * scale[..., None]).sum(axis=2) >= 20) & (
+        abs(level - scale) < 0.45 * scale
+    )
+    # Un canal bruité peut être indécis. Une couleur qui contredit franchement
+    # l'ombre, ou un canal plat mesuré avec précision, interdit la correction.
+    uncertain = (level >= 0) & (abs(level - scale) <= 1.5 * scatter)
+    count = coherent.sum(axis=1)
+    return np.where((coherent | uncertain).all(axis=1) & (count >= min(2, len(rgb))), count, 0)
+
+
+def local_search(z, rgb, distance, point, w, cnn, mode, templates, diffuse=False):
+    """Mesurer les deux signes à 30 pixels de la croix au plus, avec priorité aux ombres sans flat."""
     x, y = (np.asarray(point, dtype=float) + 0.5) / STEP - 0.5
-    radii = [5, 6, 7, 8, 9, 10, 12, 14, 17, 20, 24, 28, 34, 40]
     # Même voisinage à chaque essai, quel que soit l'ordre des clics.
     iy, ix = np.mgrid[-4:5, -4:5]
     offsets = np.column_stack([ix.ravel(), iy.ravel()])
     offsets = offsets[np.linalg.norm(offsets, axis=1) <= 4]
-    c = np.array([(x + u, y + v, b, 0) for b in radii for u, v in offsets * min(1.25, b * 0.10)])
+    c = np.array(
+        [(x + u, y + v, b, 0) for b in GUIDED_RADII for u, v in offsets * min(1.25, b * 0.10)]
+    )
+    if diffuse:
+        # Des centres fixes à l’échelle des cartes rendent les grands rayons
+        # reproductibles quand la croix se déplace légèrement à faible zoom.
+        yy, xx = np.mgrid[-5:6, -5:6]
+        xx, yy = xx + round(x), yy + round(y)
+        nearby = np.hypot(xx - x, yy - y) <= 5
+        extra = [(u, v, b, 0) for b in (22, 26, 31, 37) for u, v in zip(xx[nearby], yy[nearby])]
+        c = np.vstack([c, extra])
+    return _measure_local(z, rgb, distance, c, w, cnn, mode, templates, diffuse)
+
+
+def _measure_local(z, rgb, distance, c, w, cnn, mode, templates, diffuse):
     room = nd.map_coordinates(distance, c[:, :2].T[::-1], order=1)
     c = c[room > 2 * c[:, 2] + 2]
     pr, m = evaluate(z, c, w)
     c[:, 3] = m[:, 4:9].mean(1)
     p = pr[:, 1:].max(1)
-    eligible = (
-        (p >= 0.03)
-        & (abs(c[:, 3]) >= 0.00125)
-        & ((pr[:, 1] > pr[:, 2]) == (c[:, 3] < 0))
-        & ((c[:, 3] < 0) | (mode == "residual"))
+    eligible = (p >= 0.03) & (abs(c[:, 3]) >= 0.00125) & ((pr[:, 1] > pr[:, 2]) == (c[:, 3] < 0))
+    # Partager la mesure radiale. Sans flat, ne tester les halos pour le
+    # diagnostic qu'après un échec de la recherche habituelle des ombres.
+    groups = (
+        (eligible,)
+        if _include_halos(mode)
+        else (eligible & (c[:, 3] < 0), eligible & (c[:, 3] > 0))
     )
-    if not eligible.any():
-        return None
-    c, m, p = c[eligible], m[eligible], p[eligible]
+    for mask in groups:
+        if mask.any():
+            match = _match_local(
+                z, rgb, distance, c[mask], m[mask], p[mask], cnn, templates, diffuse
+            )
+            if match is not None:
+                return match
+    return None
+
+
+def _match_local(z, rgb, distance, c, m, p, cnn, templates, diffuse):
     q = polar(z, c)
     cnn_score = np.concatenate(
         [
@@ -411,7 +606,7 @@ def local_search(z, rgb, distance, point, w, cnn, mode, templates):
         & (agree >= 0.80)
         & (ring >= 0.10)
     )
-    keep = (regular | family) & (amp >= 0.0015)
+    keep = (regular | family) & (amp >= 0.0015) & np.isin(c[:, 2], GUIDED_RADII)
     score = np.sqrt(p * cnn_score)
     rank = score * agree / (1 + err + col * 0.25)
     for i in np.argsort(-rank):
@@ -422,17 +617,48 @@ def local_search(z, rgb, distance, point, w, cnn, mode, templates):
         if not consistent_color(rgb, c[i : i + 1])[0]:
             return None
         return c[i], m[i], score[i], "ring" if regular[i] else "family"
-    return None
+    if not diffuse:
+        return None
+
+    # Seconde lecture réservée aux croix et explicitement activée. Le centre
+    # peut être plein, mais les deux réseaux et les secteurs doivent s’accorder.
+    ids = np.flatnonzero(
+        (c[:, 2] >= 10)
+        & (p >= 0.90)
+        & (cnn_score >= 0.90)
+        & (amp >= 0.0035)
+        & (err < 0.30)
+        & (abs(ring) < 0.55)
+        & (agree >= 0.90)
+    )
+    if not len(ids):
+        return None
+    support = diffuse_support(rgb, c[ids], amp[ids])
+    if not support.any():
+        return None
+    # Conserver au moins dix paires de directions pour le ciel lointain,
+    # même si la prise de vue s'arrête à proximité du cercle.
+    quality = score[ids] * agree[ids] * support / (1 + err[ids])
+    best = np.argmax(quality)
+    i = ids[best]
+    candidate = c[i : i + 1]
+    if (
+        not consistent_color(rgb, candidate)[0]
+        or not outer_reference(z, distance > 0, candidate, near_edge=True)[0]
+    ):
+        return None
+    # Un gain commun préserve les rapports de couleur. Réduire sa force si
+    # l'une des couleurs ne permet pas de confirmer la tache.
+    return c[i], m[i] * (support[best] / len(rgb)), score[i], "diffuse"
 
 
-def assist(z, valid, rgb, w, cnn, mode, candidates, points):
-    """Conserver les identifiants automatiques. Une zone ne reçoit qu'une correction."""
+def _templates(candidates):
     groups = {}
     for item in candidates:
         if "guided" in item:
             continue
-        key = (item["radius"] / STEP, -1 if item["sign"] == "dark" else 1)
-        h = np.array(item["log_profile"])
+        key = (item.get("seed_radius", item["radius"]) / STEP, -1 if item["sign"] == "dark" else 1)
+        h = np.array(item.get("seed_profile", item["log_profile"]))
         groups.setdefault(key, []).append(h / max(abs(h).max(), 1e-8))
     templates = {}
     for key, group in groups.items():
@@ -440,6 +666,82 @@ def assist(z, valid, rgb, w, cnn, mode, candidates, points):
             h = np.pad(np.median(group, axis=0), (0, 5))
             h -= h.mean()
             templates[key] = h / max(np.linalg.norm(h), 1e-8)
+    return templates
+
+
+def _guided_candidate(index, match):
+    (u, v, b, t), m, score, method = match
+    h = guarded(m[None], np.array([[u, v, b, t, score, 0]]))[0]
+    return {
+        "id": index,
+        "x": float((u + 0.5) * STEP - 0.5),
+        "y": float((v + 0.5) * STEP - 0.5),
+        "radius": float(b * STEP),
+        "sign": "dark" if t < 0 else "bright",
+        "score": float(score),
+        "log_profile": h.tolist(),
+        "guided": method,
+    }
+
+
+def support_radius(c):
+    return (1.95 if "log_harmonics" in c else 1.45) * c["radius"]
+
+
+def _overlaps(item, candidates):
+    return any(
+        d["id"] != item["id"]
+        and np.hypot(d["x"] - item["x"], d["y"] - item["y"])
+        < support_radius(item) + support_radius(d) + 0.05 * (item["radius"] + d["radius"])
+        for d in candidates
+    )
+
+
+def refit(
+    maps, weights, mode, candidates, current, x, y, diffuse=False, *, original=None, radius=None
+):
+    """Remesurer à centre imposé, en gardant le signe et le rayon choisi."""
+    z, valid, rgb = maps
+    if (
+        not np.isfinite([x, y]).all()
+        or np.hypot(x - current["x"], y - current["y"]) > GUIDE_SCALE * current["radius"]
+    ):
+        return None
+    proposed = dict(current, x=x, y=y)
+    if radius is not None or "axis_ratio" in current:
+        if original is None:
+            return None
+        proposed.setdefault("seed_radius", current["radius"])
+        if radius is not None:
+            lo, hi = geometry.limits(current)
+            if not lo <= radius <= hi:
+                return None
+            proposed["radius"] = float(radius)
+        if np.hypot(x - current["x"], y - current["y"]) > 0.45 * current["radius"]:
+            return None
+        proposed["guided"] = "resized" if radius is not None else "recentered"
+        return _adjust(original, proposed, candidates, locked=True)
+    if _overlaps(proposed, candidates):
+        return None
+    u, v = (np.array([x, y]) + 0.5) / STEP - 0.5
+    grid = np.array([[u, v, current["radius"] / STEP, 0.0]])
+    distance = nd.distance_transform_edt(np.pad(valid, 1))[1:-1, 1:-1]
+    match = _measure_local(z, rgb, distance, grid, *weights, mode, _templates(candidates), diffuse)
+    if match is None:
+        return None
+    item = _guided_candidate(current["id"], match)
+    if item["sign"] != current["sign"] or (not _include_halos(mode) and item["sign"] == "bright"):
+        return None
+    item.update(x=x, y=y, guided="recentered")
+    _strong_ring(original, z, rgb, item, candidates)
+    return item
+
+
+def assist(
+    z, valid, rgb, w, cnn, mode, candidates, points, diffuse=False, *, original=None, model="v4"
+):
+    """Conserver les identifiants automatiques. Une zone ne reçoit qu'une correction."""
+    templates = _templates(candidates)
     distance = nd.distance_transform_edt(np.pad(valid, 1))[1:-1, 1:-1]
     feedback = []
     for x, y in points:
@@ -451,51 +753,63 @@ def assist(z, valid, rgb, w, cnn, mode, candidates, points):
         if near:
             mark.update(status="matched", id=near["id"])
             continue
-        match = local_search(z, rgb, distance, (x, y), w, cnn, mode, templates)
+        match = local_search(z, rgb, distance, (x, y), w, cnn, mode, templates, diffuse)
         if match is None:
             continue
-        (u, v, b, t), m, score, method = match
-        cx, cy, radius = (u + 0.5) * STEP - 0.5, (v + 0.5) * STEP - 0.5, b * STEP
-        if any(
-            np.hypot(d["x"] - cx, d["y"] - cy) < 1.5 * (radius + d["radius"]) for d in candidates
-        ):
+        item = _guided_candidate(len(candidates) + 1, match)
+        if _overlaps(item, candidates):
             mark.update(status="overlap")
             continue
-        h = guarded(m[None], np.array([[u, v, b, t, score, 0]]))[0]
-        item = {
-            "id": len(candidates) + 1,
-            "x": float(cx),
-            "y": float(cy),
-            "radius": float(radius),
-            "sign": "dark" if t < 0 else "bright",
-            "score": float(score),
-            "log_profile": h.tolist(),
-            "guided": method,
-        }
+        if item["sign"] == "bright" and not _include_halos(mode):
+            # Un diagnostic n'ajoute aucune zone et ne donne aucun droit d'export.
+            mark["reason"] = "bright"
+            continue
+        _strong_ring(original, z, rgb, item, candidates)
+        if model == "v4" and original is not None:
+            item = _adjust(original, item, candidates) or item
         candidates.append(item)
         mark.update(status="added", id=item["id"])
     return feedback
 
 
-def analyze(f, mode, model="v3", diffuse=False):
+def analyze(f, mode="auto", model="v4", diffuse=False):
     return inspect_image(f, mode, model, diffuse)["candidates"]
 
 
-def inspect_image(f, mode, model="v3", diffuse=False, points=()):
+def inspect_image(f, mode="auto", model="v4", diffuse=False, points=()):
+    image, header = read_image(f)
+    return inspect_pixels(image, mode, model, diffuse, points, bayer_pattern(image, header))
+
+
+def inspect_pixels(image, mode="auto", model="v4", diffuse=False, points=(), pattern=None):
     points = list(points)
     if points:
-        if model != "v3":
-            raise ValueError("Le pointage nécessite la V3.")
-        header = fits.getheader(f)
-        if any(not (0 <= x < header["NAXIS1"] and 0 <= y < header["NAXIS2"]) for x, y in points):
+        if model not in ("v3", "v4"):
+            raise ValueError("Le pointage nécessite la V3 ou la V4.")
+        h, w = image.shape[-2:]
+        if any(not (0 <= x < w and 0 <= y < h) for x, y in points):
             raise ValueError("Chaque croix doit être à l’intérieur de l’image.")
-    maps = prepare(fits.getdata(f))
-    candidates = detect(maps, mode, model, diffuse)
-    feedback = assist(*maps, *weights(model), mode, candidates, points) if points else []
+    maps = prepare(image, pattern)
+    original = (image, pattern)
+    candidates = detect(maps, mode, model, diffuse, original=original)
+    feedback = (
+        assist(
+            *maps,
+            *weights(model),
+            mode,
+            candidates,
+            points,
+            diffuse,
+            original=original,
+            model=model,
+        )
+        if points
+        else []
+    )
     return {"candidates": candidates, "points": feedback}
 
 
-def detect(maps, mode, model="v3", diffuse=False):
+def detect(maps, mode="auto", model="v4", diffuse=False, *, original=None):
     z, valid, rgb = maps
     w, cnn = weights(model)
     out, m = filter_candidates(
@@ -503,9 +817,9 @@ def detect(maps, mode, model="v3", diffuse=False):
         valid,
         rgb,
         w,
-        allow_bright=mode == "residual",
+        allow_bright=_include_halos(mode),
         cnn=cnn,
-        refine=model == "v3",
+        refine=model in ("v3", "v4"),
         diffuse=diffuse,
     )
     h = guarded(m, out)
@@ -521,33 +835,50 @@ def detect(maps, mode, model="v3", diffuse=False):
         }
         for k, (x, y, b, t, p, i) in enumerate(out)
     ]
+    if model in ("v3", "v4"):
+        for item in candidates:
+            _strong_ring(original, z, rgb, item, candidates)
+    if model == "v4" and original is not None:
+        for i, item in enumerate(candidates):
+            candidates[i] = _adjust(original, item, candidates) or item
     return candidates
 
 
 def footprint(c):
     """Rectangle englobant utilisé pour écrire et rafraîchir la même zone."""
-    x, y, b = c["x"], c["y"], c["radius"]
-    return (int(x - 1.6 * b), int(y - 1.6 * b), int(x + 1.6 * b) + 1, int(y + 1.6 * b) + 1)
+    x, y, radius = c["x"], c["y"], support_radius(c)
+    return (int(x - radius), int(y - radius), int(x + radius) + 1, int(y + radius) + 1)
 
 
 def apply(data, c):
     x, y, b = c["x"], c["y"], c["radius"]
     i0, j0, i1, j1 = footprint(c)
     Y, X = np.mgrid[j0:j1, i0:i1]
-    g = gain(x, y, b, c["log_profile"], X, Y)
+    u, v = geometry.axes(c, X - x, Y - y)
+    if "log_harmonics" in c:
+        g = _directional_gain(c, u, v)
+    else:
+        g = gain(0, 0, b, c["log_profile"], u, v)
     view = data[..., j0:j1, i0:i1]
     np.multiply(view, np.exp(-g), out=view, where=(g != 0) & np.isfinite(view))
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(
-        description="Étude de poussières sur image astronomique linéaire FITS."
+        description="Étude de poussières sur image astronomique linéaire FITS ou XISF."
     )
     p.add_argument("file", type=Path)
-    p.add_argument("--mode", choices=["missing", "residual"], default="missing")
-    p.add_argument("--model", choices=["v1", "v2", "v3"], default="v3")
     p.add_argument(
-        "--diffuse", action="store_true", help="Inclure les taches diffuses en V3 (expérimental)."
+        "--mode",
+        choices=MODES,
+        default="auto",
+        help="Recherche automatique des ombres et halos clairs. « missing » limite aux ombres, « residual » est un alias de « auto ».",
+    )
+    p.add_argument("--model", choices=["v1", "v2", "v3", "v4"], default="v4")
+    p.add_argument(
+        "--diffuse",
+        action="store_true",
+        help="Inclure les taches diffuses en V3 et V4 (expérimental).",
     )
     p.add_argument(
         "--point",
@@ -555,47 +886,38 @@ if __name__ == "__main__":
         nargs=2,
         type=float,
         metavar=("X", "Y"),
-        help="Croix en pixels sur le FITS, origine zéro. Option répétable en V3.",
+        help="Croix en pixels sur l’image, origine zéro. Option répétable en V3 et V4.",
     )
     p.add_argument("--accept", type=int, nargs="+")
     p.add_argument("--output", type=Path)
     args = p.parse_args()
-    if args.diffuse and args.model != "v3":
-        p.error("--diffuse nécessite --model v3.")
+    if args.diffuse and args.model not in ("v3", "v4"):
+        p.error("--diffuse nécessite --model v3 ou v4.")
     if bool(args.accept) != bool(args.output):
         p.error("Préciser les identifiants des zones et la nouvelle sortie ensemble.")
-    if args.output and args.output.suffix.lower() not in (".fit", ".fits", ".fts"):
-        p.error("La sortie doit être un fichier FITS.")
+    if args.output and args.output.suffix.lower() not in IMAGE_SUFFIXES:
+        p.error("La sortie doit être un fichier FITS ou XISF.")
     if args.output and (args.output.exists() or args.output.resolve() == args.file.resolve()):
         p.error("La sortie doit être un nouveau fichier.")
-    with fits.open(args.file) as hd:
-        im = hd[0].data
-        if (
-            len(hd) != 1
-            or im is None
-            or im.dtype.kind != "f"
-            or not (im.ndim == 2 or (im.ndim == 3 and im.shape[0] in (1, 3)))
-        ):
-            p.error("FITS à une seule image flottante, mono ou RVB, attendu.")
-        if not all(k > 0 for k in im.shape) or min(im.shape[-2:]) < 180:
-            p.error("Image trop petite pour rechercher les anneaux.")
-        if not np.all(np.nanmedian(im, axis=(-1, -2)) > 0):
-            p.error("Le fond doit être positif sur chaque canal.")
-        try:
-            report = inspect_image(args.file, args.mode, args.model, args.diffuse, args.point or [])
-        except ValueError as exc:
-            p.error(str(exc))
+    try:
+        image, header = read_image(args.file)
+        report = inspect_pixels(
+            image,
+            args.mode,
+            args.model,
+            args.diffuse,
+            args.point or [],
+            bayer_pattern(image, header),
+        )
         cs = report["candidates"]
         print(json.dumps(report if args.point else cs, indent=2, allow_nan=False))
         if args.accept:
             if not set(args.accept) <= {item["id"] for item in cs}:
                 p.error("Identifiant inconnu.")
-            for c in cs:
-                if c["id"] in args.accept:
-                    apply(im, c)
-                    if "guided" in c:
-                        hd[0].header.add_history(f"hp-dust guided {c['guided']} id={c['id']}")
-                    hd[0].header.add_history(
-                        f"hp-dust {args.model} {args.mode} diffuse={args.diffuse} x={c['x']} y={c['y']} R={c['radius']}"
-                    )
-            hd.writeto(args.output, overwrite=False, checksum=True)
+            selected = [c for c in cs if c["id"] in args.accept]
+            result = image.copy()
+            for c in selected:
+                apply(result, c)
+            save_image(args.output, header, result, selected, args.mode, args.diffuse, args.model)
+    except (OSError, ValueError) as exc:
+        p.error(str(exc))

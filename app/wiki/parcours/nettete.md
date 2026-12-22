@@ -17,7 +17,7 @@ Avec BlurXTerminator activé, **Corriger les aberrations** apparaît après le r
 
 ## Deux passes avec BlurXTerminator
 
-À l’étape 5, choisis **HelloPhotons** ou **BlurXTerminator**. La correction de l’étape 2 bis reste facultative. Avec BlurXTerminator en mode complet, **Netteté des étoiles** affine les étoiles et **Détails de l’objet** renforce les structures comme les filaments d’une nébuleuse. Le moteur estime automatiquement le flou. Commence à 50 % sur chaque curseur et change un seul réglage à la fois.
+À l’étape 5, choisis **HelloPhotons** ou **BlurXTerminator**. La correction optique de l’étape 2 ter reste facultative. Avec BlurXTerminator en mode complet, **Netteté des étoiles** affine les étoiles et **Détails de l’objet** renforce les structures comme les filaments d’une nébuleuse. Le moteur estime automatiquement le flou. Commence à 50 % sur chaque curseur et change un seul réglage à la fois.
 
 Clique sur **Prévisualiser BlurXTerminator** pour calculer l’image entière et ouvrir le comparateur. La loupe utilise ce même résultat. Si des anneaux apparaissent autour des étoiles, baisse le premier curseur. Si les filaments deviennent granuleux, baisse le second. Relance l’aperçu après chaque modification. **Appliquer avec BlurXTerminator** conserve le résultat si les réglages sont inchangés.
 

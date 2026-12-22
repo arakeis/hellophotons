@@ -7,6 +7,7 @@ const time = (secs: number) =>
   new Date(secs * 1000).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 const settingNames = new Map([
+  ["zones", "Zones corrigées"], ["diffuse", "Taches diffuses"],
   ["strength", "Intensité"], ["intensity", "Intensité"], ["protection", "Protection des détails"],
   ["protectStars", "Protection des étoiles"], ["engine", "Moteur"],
   ["contrast", "Contraste local"], ["saturation", "Saturation"], ["palette", "Palette"],
@@ -18,7 +19,8 @@ const settingNames = new Map([
 ]);
 
 function settings(entry: HistoryLine): HTMLDetailsElement | null {
-  const fields = Object.entries(entry.params ?? {});
+  const fields = Object.entries(entry.params ?? {}).filter(([key]) =>
+    entry.step !== 12 || key === "zones" || key === "diffuse");
   if (!fields.length) return null;
   const details = document.createElement("details");
   details.className = "history-settings";
@@ -37,6 +39,14 @@ function settings(entry: HistoryLine): HTMLDetailsElement | null {
         && typeof value.name === "string" ? value.name : null;
       data.textContent = profile ?? (value === null ? "—" : value === true ? "Oui" : value === false ? "Non"
         : typeof value === "string" ? value : JSON.stringify(value));
+      if (entry.step === 12 && key === "zones" && Array.isArray(value)) {
+        data.textContent = value.map(zone => {
+          const type = zone?.sign === "bright" ? "Halo clair" : "Ombre";
+          const pixels = (v: number) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+          const label = zone?.axis_ratio == null ? "Rayon estimé" : "Rayon extérieur";
+          return `${type} · ${label} ${pixels(zone?.radius)} px · centre (${pixels(zone?.x)} / ${pixels(zone?.y)})`;
+        }).join(" / ");
+      }
       list.append(field, data);
     }
     details.append(list);

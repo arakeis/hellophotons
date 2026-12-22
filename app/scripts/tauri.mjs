@@ -39,11 +39,31 @@ function prepare(target) {
   } finally { rmSync(temp, {recursive: true, force: true}); }
 }
 
+// Poussières garde Qt et ses modèles dans un programme local séparé.
+// Un clone qui ne prépare pas l'éditeur conserve le rejeu Rust des recettes.
+function dustBundle(target) {
+  const python = process.env.HP_DUST_PYTHON;
+  if (python) {
+    execFileSync(python, ["-m", "PyInstaller", "--noconfirm", "--distpath", "../../target/hp-dust/dist",
+      "--workpath", "../../target/hp-dust/build", "Poussieres.spec", "--", "--editor"],
+      {cwd: "../tools/dust-lab", stdio: "inherit"});
+  }
+  const mac = target.includes("apple-darwin");
+  const name = mac ? "Poussieres.app" : "Poussieres";
+  const source = "../../target/hp-dust/dist/" + name;
+  if (!existsSync(join("src-tauri",source))) {
+    console.warn("Éditeur Poussières absent. Voir tools/dust-lab/INTEGRATION.md.");
+    return {};
+  }
+  return mac ? {macOS:{files:{"Helpers/Poussieres.app":source}}} : {resources:{[source]:"Poussieres"}};
+}
+
 const args = process.argv.slice(2);
 if (["build", "dev"].includes(args[0]) && !args.includes("--help")) {
   const index = args.findIndex(a => a === "--target" || a === "-t");
-  prepare(index >= 0 ? args[index+1] : execFileSync("rustc", ["-vV"], {encoding:"utf8"}).match(/^host: (.+)$/m)[1].trim());
-  args.splice(1, 0, "--config", JSON.stringify({bundle:{externalBin:["binaries/hp-astap"]}}));
+  const target = index >= 0 ? args[index+1] : execFileSync("rustc", ["-vV"], {encoding:"utf8"}).match(/^host: (.+)$/m)[1].trim();
+  prepare(target);
+  args.splice(1, 0, "--config", JSON.stringify({bundle:{externalBin:["binaries/hp-astap"], ...dustBundle(target)}}));
 }
 const result = spawnSync(process.execPath, ["node_modules/@tauri-apps/cli/tauri.js", ...args], {stdio:"inherit"});
 process.exitCode = result.status ?? 1;

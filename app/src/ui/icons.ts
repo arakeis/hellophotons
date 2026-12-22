@@ -32,6 +32,7 @@ export const SPINNER = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><c
 const PICTO: Record<string, string> = {
   load: '<rect x="5" y="8" width="30" height="24" rx="3"/><circle cx="20" cy="20" r="6"/><path d="M20 10v4M20 26v4M10 20h4M26 20h4"/>',
   crop: '<path d="M11 4v25h25"/><path d="M4 11h25v25"/><circle cx="20" cy="20" r="2.5" fill="currentColor" stroke="none"/>',
+  dust: '<circle cx="17" cy="21" r="12"/><circle cx="17" cy="21" r="6" stroke-dasharray="2 3"/><path d="M29 4v10M24 9h10"/><circle cx="33" cy="30" r="2"/>',
   grad: '<rect x="5" y="7" width="30" height="26" rx="3"/><path d="M5 26 35 14" stroke-dasharray="3 3"/><path d="M24 30l9-9" stroke-width="3"/><circle cx="14" cy="17" r="2.5" fill="currentColor" stroke="none"/>',
   color: '<circle cx="15" cy="16" r="8"/><circle cx="25" cy="16" r="8"/><circle cx="20" cy="25" r="8"/>',
   sharp: '<circle cx="11" cy="20" r="7" stroke-dasharray="2 2.5"/><path d="M19 20h5m-2-2.5 2.5 2.5-2.5 2.5"/><circle cx="31" cy="20" r="3.5" fill="currentColor"/>',

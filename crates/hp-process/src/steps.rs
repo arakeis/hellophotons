@@ -5,7 +5,7 @@ use serde::Serialize;
 /// Une étape du parcours, telle que l'interface l'affiche.
 #[derive(Clone, Copy, Debug, Serialize)]
 pub struct Step {
-    /// Numéro, de 1 à 10.
+    /// Identifiant stable. Les options 11 et 12 sont insérées après le recadrage.
     pub number: u8,
     /// Clé stable, utilisée pour le pictogramme et le mini-wiki. Exemple : `"stretch"`.
     pub key: &'static str,
@@ -151,9 +151,23 @@ pub const OPTICS: Step = Step {
     )
 };
 
+/// Ajout sans renuméroter la correction optique dans les anciennes recettes.
+pub const DUST: Step = Step {
+    phase: 1,
+    ..step(
+        12,
+        "dust",
+        "Poussières",
+        true,
+        true,
+        "Examiner les poussières",
+        "Recherche les ombres et les halos clairs laissés par les poussières.",
+    )
+};
+
 /// L'étape de numéro `n`, s'il existe.
 pub fn by_number(n: u8) -> Option<&'static Step> {
-    STEPS.iter().chain(std::iter::once(&OPTICS)).find(|s| s.number == n)
+    STEPS.iter().chain([&DUST, &OPTICS]).find(|s| s.number == n)
 }
 
 #[cfg(test)]
@@ -168,7 +182,8 @@ mod tests {
         }
         assert_eq!(by_number(7).unwrap().key, "stretch");
         assert_eq!(by_number(7).unwrap().phase, 2);
-        assert!(by_number(12).is_none());
+        assert!(by_number(13).is_none());
+        assert_eq!(by_number(12).unwrap().phase, 1);
         assert_eq!(by_number(11).unwrap().phase, 1);
     }
 

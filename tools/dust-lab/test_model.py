@@ -107,8 +107,63 @@ class DustTests(unittest.TestCase):
             self.assertLess(np.hypot(cs[0]["x"] - 452.5, cs[0]["y"] - 452.5), 12)
             self.assertEqual(cs[0]["sign"], "dark" if sign < 0 else "bright")
         empty = []
-        dust.assist(z, valid, z[None], w, cnn, "missing", empty, [(463, 442)])
+        halo, edge = dust.assist(
+            z, valid, z[None], w, cnn, "missing", empty, [(463, 442), (12, 12)]
+        )
         self.assertFalse(empty)
+        self.assertEqual(halo["reason"], "bright")
+        self.assertEqual(halo["status"], "unconfirmed")
+        self.assertIsNone(halo["id"])
+        self.assertNotIn("reason", edge)
+
+    def test_guided_diffuse_near_edge_requires_opt_in_and_sky(self):
+        y, x = np.mgrid[:180, :180]
+        r = np.hypot(y - 58, x - 88)
+        slope = (x * 0.00003 + y * 0.00001).astype("f")
+        disc = dust.nd.gaussian_filter((r < 26).astype("f"), 5.2) * 0.007
+        valid = np.ones_like(x, bool)
+        w, cnn = dust.weights("v3")
+        click = (533, 338)
+        for sign, mode in [(-1, "missing"), (1, "residual")]:
+            z = slope + sign * disc
+            cs = []
+            args = z, valid, z[None], w, cnn
+            dust.assist(*args, mode, cs, [click])
+            self.assertFalse(cs)
+            if sign > 0:
+                halo = dust.assist(*args, "missing", cs, [click], diffuse=True)[0]
+                self.assertEqual(halo["reason"], "bright")
+                self.assertFalse(cs)
+            marks = dust.assist(*args, mode, cs, [click, click], diffuse=True)
+            self.assertEqual([m["status"] for m in marks], ["added", "matched"])
+            self.assertEqual(cs[0]["guided"], "diffuse")
+            self.assertLessEqual(np.hypot(cs[0]["x"] - click[0], cs[0]["y"] - click[1]), 30)
+            self.assertEqual(cs[0]["radius"], 156)
+            c = np.array([[88, 58, 26, sign * 0.007]])
+            self.assertFalse(dust.outer_reference(z, valid, c)[0])
+            self.assertTrue(dust.outer_reference(z, valid, c, near_edge=True)[0])
+            self.assertFalse(dust.outer_reference(z, r < 73, c, near_edge=True)[0])
+
+    def test_guided_diffuse_rejects_colored_objects_and_filaments(self):
+        y, x = np.mgrid[:180, :180]
+        r = np.hypot(y - 58, x - 88)
+        disc = dust.nd.gaussian_filter((r < 26).astype("f"), 5.2) * 0.007
+        valid = np.ones_like(x, bool)
+        slope = (x * 0.00003 + y * 0.00001).astype("f")
+        z = slope - disc
+        stripe = slope - dust.nd.gaussian_filter((abs(x - 88) < 18).astype("f"), 5) * 0.007
+        w, cnn = dust.weights("v3")
+        for field, rgb in [
+            (z, np.stack([slope, z, z])),
+            (z, np.stack([slope + disc, z, z])),
+            (stripe, stripe[None]),
+        ]:
+            candidates = []
+            result = dust.assist(
+                field, valid, rgb, w, cnn, "residual", candidates, [(533, 338)], diffuse=True
+            )
+            self.assertEqual(result[0]["status"], "unconfirmed")
+            self.assertFalse(candidates)
 
     def test_click_on_uniform_sky_and_invalid_coordinates(self):
         with TemporaryDirectory() as folder:
@@ -146,6 +201,59 @@ class DustTests(unittest.TestCase):
             np.testing.assert_array_equal(data[0] * 4, data[2])
             self.assertTrue(np.all(np.isnan(data[:, 89, 89])))
             self.assertLess(float((data[0, 90, 90] - 1) * sign), 0)
+
+    def test_strong_rings_on_gradient_restore_known_sky_and_stars(self):
+        y, x = np.mgrid[-300:301, -300:301]
+        radius = np.hypot(y, x) / 60
+        angle = np.arctan2(y, x)
+        ring = dust.nd.gaussian_filter(((radius < 1) & (radius > 0.38)).astype(float), 11.4)
+        ring *= 1 + 0.1 * np.cos(angle) + 0.11 * np.sin(2 * angle)
+        sky = np.exp(x * 0.00026 - y * 0.00034)
+        for sx, sy, height in [(23, -10, 0.2), (-95, 8, 0.95), (101, -45, 1.3)]:
+            sky += height * np.exp(-((x - sx) ** 2 + (y - sy) ** 2) / 5.5)
+        reference = np.stack((sky * 0.72, sky, sky * 0.68))
+        for model in ("v3", "v4"):
+            for sign in (-1, 1):
+                image = reference * np.exp(sign * 0.1 * ring)
+                report = dust.inspect_pixels(image, "residual", model, False, [])
+                (zone,) = report["candidates"]
+                self.assertIn("log_harmonics", zone)
+                result = image.copy()
+                dust.apply(result, zone)
+                error = np.log(result / reference)
+                self.assertLess(np.mean(abs(error[:, radius < 1.6])), 0.004)
+                self.assertGreater((sign * error).min(), -0.01)
+                self.assertLess(abs(error[:, 290, 323]).max(), 0.01)
+                ratios = result / image
+                self.assertLess(np.ptp(ratios, axis=0).max(), 1e-12)
+                self.assertLessEqual(np.max(abs(np.log(ratios))), 0.120001)
+                outside = (
+                    np.hypot(x + 300 - zone["x"], y + 300 - zone["y"]) >= 1.95 * zone["radius"]
+                )
+                np.testing.assert_array_equal(result[:, outside], image[:, outside])
+
+    def test_extended_profile_requires_room_and_an_annular_signal(self):
+        y, x = np.mgrid[-300:301, -300:301]
+        r = np.hypot(y, x)
+        ring = dust.nd.gaussian_filter(((r < 60) & (r > 25)).astype(float), 9)
+        strong = np.exp(0.10 * ring)
+        weak = np.exp(0.01 * ring)
+        (small,) = dust.inspect_pixels(weak, "residual", "v3", False, [])["candidates"]
+        self.assertNotIn("log_harmonics", small)
+        z, valid, rgb = dust.prepare(strong)
+        (zone,) = dust.detect((z, valid, rgb), "residual", original=(strong, None))
+        self.assertIn("log_harmonics", zone)
+        base = {k: v for k, v in zone.items() if k != "log_harmonics"}
+        neighbor = dict(base, id=2, x=zone["x"] + 3.2 * zone["radius"])
+        self.assertFalse(dust._overlaps(base, [neighbor]))
+        self.assertTrue(dust._overlaps(zone, [neighbor]))
+        dust._strong_ring((strong, None), z, rgb, base, [base, neighbor])
+        self.assertNotIn("log_harmonics", base)
+        # Le ciel extérieur ne confirme pas le profil fourni par le détecteur.
+        bad_sky = strong.copy()
+        bad_sky[r > 1.6 * zone["radius"]] = np.nan
+        dust._strong_ring((bad_sky, None), z, rgb, base, [])
+        self.assertNotIn("log_harmonics", base)
 
 
 if __name__ == "__main__":

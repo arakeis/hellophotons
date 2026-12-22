@@ -33,6 +33,7 @@ impl Registry {
     pub fn new() -> Self {
         let mut r = Self::empty();
         r.register(2, Arc::new(Crop::default()));
+        r.register(crate::steps::DUST.number, Arc::new(crate::dust::Dust));
         r.register(3, Arc::new(Gradient));
         r.register(4, Arc::new(Color));
         r.register(5, Arc::new(Deconvolution));

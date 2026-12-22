@@ -6,6 +6,7 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 root = Path(SPECPATH)
+editor = "--editor" in sys.argv
 icns = None
 if sys.platform == "darwin":
     cache = Path(workpath)
@@ -23,7 +24,7 @@ if sys.platform == "darwin":
             image.save(str(icons / f"icon_{n}x{n}{suffix}.png"))
     icns = str(cache / "Poussieres.icns")
     subprocess.run(["iconutil","-c","icns",str(icons),"-o",icns],check=True)
-inputs = Analysis([str(root/"desktop.py")], pathex=[str(root)],
+inputs = Analysis([str(root/("editor.py" if editor else "desktop.py"))], pathex=[str(root)],
     datas=[(str(root / name), ".") for name in ("dust-v0.npz","context-v2.npz")],
     excludes=["matplotlib","IPython","pytest","tkinter","PySide6.QtQml","PySide6.QtQuick"])
 pyz = PYZ(inputs.pure)
@@ -31,16 +32,19 @@ engine = EXE(pyz, inputs.scripts, [], exclude_binaries=True, name="Poussieres", 
              upx=False,argv_emulation=False)
 dist = COLLECT(engine, inputs.binaries, inputs.datas, name="Poussieres", upx=False)
 if sys.platform == "darwin":
-    app = BUNDLE(dist, name="Poussieres.app", icon=icns, bundle_identifier="fr.hellophotons.dust",
+    app = BUNDLE(dist, name="Poussieres.app", icon=icns, bundle_identifier="fr.hellophotons.dust.editor" if editor else "fr.hellophotons.dust",
         info_plist={
             "CFBundleDisplayName":"Poussières",
-            "CFBundleVersion":"3.0.0",
-            "CFBundleShortVersionString":"3.0",
+            "CFBundleVersion":"4.0.0",
+            "CFBundleShortVersionString":"4.0",
             "CFBundleDevelopmentRegion":"fr",
             "CFBundleLocalizations":["fr"],
             "NSHighResolutionCapable":True,
-            "CFBundleDocumentTypes":[{
+            "CFBundleDocumentTypes":[] if editor else [{
                 "CFBundleTypeName":"FITS", "CFBundleTypeRole":"Viewer",
                 "CFBundleTypeExtensions":["fits","fit","fts"], "LSHandlerRank":"Alternate"
+            }, {
+                "CFBundleTypeName":"XISF", "CFBundleTypeRole":"Viewer",
+                "CFBundleTypeExtensions":["xisf"], "LSHandlerRank":"Alternate"
             }],
         })

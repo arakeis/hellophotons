@@ -22,6 +22,7 @@ pub fn algorithm(id: &str) -> (&str, u32) {
         "load" => ("load", 1),
         "identify" => ("identify", 1),
         "crop" => ("crop", 1),
+        "dust.v1" => ("dust", 1),
         "gradient.integre" => ("gradient.integre", 1),
         crate::graxpert::GRADIENT => ("gradient.graxpert", 2),
         "color.balance" => ("color.balance", 1),
@@ -369,7 +370,7 @@ pub fn effects(q: &mut Quality, before: &Image, after: &Image, step: u8) {
     if before.width() != after.width() || before.height() != after.height() || before.channels() != after.channels() {
         return;
     }
-    if matches!(step, 4 | 5 | 6 | 8 | 9 | 11) {
+    if matches!(step, 4 | 5 | 6 | 8 | 9 | 11 | 12) {
         let points = candidates(before);
         for (k, v) in stellar(after, &points, Some(before), true) {
             q.effects.insert(format!("matched.{k}"), v);

@@ -1,8 +1,8 @@
 import type { StepView } from "../types";
 
 /** Ignore les étapes déjà traitées, passées ou indisponibles dans cette version. */
-export const stepOrder = (number: number): number => number === 11 ? 2.5 : number;
-export const stepNumber = (number: number): string => number === 11 ? "2 bis" : String(number);
+export const stepOrder = (number: number): number => number === 12 ? 2.25 : number === 11 ? 2.5 : number;
+export const stepNumber = (number: number): string => number === 12 ? "2 bis" : number === 11 ? "2 ter" : String(number);
 
 export function nextPendingStep(steps: readonly StepView[], after = 0): StepView | undefined {
   return [...steps].sort((a, b) => stepOrder(a.number) - stepOrder(b.number))

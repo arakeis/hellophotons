@@ -15,7 +15,7 @@ use hp_process::boost::{Bands, BoostParams, Palette};
 use hp_process::color::{ColorAnalysis, ColorParams, Filter};
 use hp_process::denoise::{Basis, Settings};
 use hp_process::gradient::GradientAnalysis;
-use hp_process::steps::{OPTICS, STEPS, Step, by_number};
+use hp_process::steps::{DUST, OPTICS, STEPS, Step, by_number};
 use serde::{Deserialize, Serialize};
 
 use crate::{quality, rc_astro::Cli, recipe_sd};
@@ -568,6 +568,16 @@ impl Project {
                 "Image encore linéaire",
                 "En PNG ou JPEG, elle paraîtra presque noire. En FITS, XISF ou TIFF, un autre logiciel pourra l'étirer.",
             ),
+            (12, _) if !self.dust_available() => Advice::new(
+                Level::Unavailable,
+                "Après le recadrage",
+                "Examine les poussières sur l’image linéaire avant la correction optique et le gradient.",
+            ),
+            (12, _) if crate::dust::editor().is_none() => Advice::new(
+                Level::Unavailable,
+                "Éditeur Poussières absent",
+                "Cette version de HelloPhotons ne contient pas l’éditeur. Tu peux poursuivre le traitement.",
+            ),
             (11, _) if self.optics_available() => Advice::new(
                 Level::Available,
                 "Correction optique",
@@ -663,7 +673,7 @@ impl Project {
         let img = self.current.image();
         let steps = STEPS
             .iter()
-            .chain(std::iter::once(&OPTICS))
+            .chain([&DUST, &OPTICS])
             .map(|s| self.step_view(s, registry))
             .collect();
         let history = self.recipe.entries().iter().map(HistoryLine::from).collect();
@@ -705,12 +715,8 @@ impl Project {
 
     /// Si le dernier changement d’image est un étirement, indique sa provenance.
     pub fn stretch_result_custom(&self) -> Option<bool> {
-        self.recipe
-            .entries()
-            .iter()
-            .rev()
-            .find(|e| ((2..=9).contains(&e.step) || e.step == OPTICS.number) && e.action == Action::Applied)
-            .filter(|e| e.step == 7)
+        self.last_image_step()
+            .filter(|&step| step == 7)
             .and_then(|_| self.recipe.entries().iter().rev().find(|e| e.process == "stretch.ghs"))
             .map(|e| e.params["custom"].as_bool().unwrap_or(false))
     }
@@ -788,11 +794,18 @@ impl Project {
         Ok(())
     }
 
+    pub fn dust_available(&self) -> bool {
+        self.identity.is_some()
+            && !self.ctx.stretched
+            && self.recipe.last_action(2).is_some()
+            && (matches!(self.last_image_step(), None | Some(2)) || self.can_adjust(DUST.number))
+    }
+
     pub fn optics_available(&self) -> bool {
         self.identity.is_some()
             && !self.ctx.stretched
             && self.recipe.last_action(2).is_some()
-            && matches!(self.last_image_step(), None | Some(2 | 11))
+            && matches!(self.last_image_step(), None | Some(2 | 11 | 12))
     }
 
     fn last_image_step(&self) -> Option<u8> {
@@ -800,7 +813,10 @@ impl Project {
             .entries()
             .iter()
             .rev()
-            .find(|e| ((2..=9).contains(&e.step) || e.step == OPTICS.number) && e.action == Action::Applied)
+            .find(|e| {
+                ((2..=9).contains(&e.step) || e.step == OPTICS.number || e.step == DUST.number)
+                    && e.action == Action::Applied
+            })
             .map(|e| e.step)
     }
 
@@ -879,6 +895,9 @@ impl Project {
     /// Passe une étape : une ligne dans l'historique, l'image ne change pas.
     pub fn skip(&mut self, step: u8) -> Result<(), String> {
         let s = by_number(step).ok_or("étape inconnue")?;
+        if step == DUST.number && (!self.dust_available() || self.recipe.last_action(step).is_some()) {
+            return Err("La vérification des poussières ne peut pas être passée ici.".into());
+        }
         if !s.skippable {
             return Err(format!("l'étape « {} » ne peut pas être passée", s.name));
         }
@@ -1184,7 +1203,7 @@ impl Project {
         }
         self.preview = None;
         self.finish_preview = None;
-        if matches!(step, 3 | 4 | 5 | 6 | 11) && !self.ctx.stretched {
+        if matches!(step, 3 | 4 | 5 | 6 | 11 | 12) && !self.ctx.stretched {
             // Garder l’éclaircissement vu avant le traitement : le recalculer
             // masquerait la correction du gradient et changerait le « avant ».
             result.stretch = if step == 3 && process == crate::graxpert::GRADIENT {
@@ -1293,7 +1312,7 @@ mod tests {
 
     #[test]
     fn linear_corrections_keep_the_visible_source_curve() {
-        for step in [3, 4, 5, 6, 11] {
+        for step in [3, 4, 5, 6, 11, 12] {
             let mut p = project();
             let source = p.current.clone();
             let mut image = source.image().clone();
@@ -1465,6 +1484,52 @@ mod tests {
         let last = p.recipe.entries().last().unwrap();
         assert_eq!(last.label, "Image exportée : PNG, TIFF 16 bits");
         assert_eq!(last.params["formats"], serde_json::json!(["png", "tiff16"]));
+    }
+
+    #[test]
+    fn dust_is_optional_and_restarts_from_the_uncorrected_image() {
+        let registry = Registry::new();
+        let process = registry.for_step(DUST.number).unwrap();
+        let mut p = project();
+        p.confirm(Identity {
+            object: "IC 443".into(),
+            object_kind: ObjectKind::Nebula,
+            image_type: ImageType::Mono,
+        });
+        assert!(!p.dust_available());
+        p.skip(2).unwrap();
+        let original = p.current.clone();
+        let mut skipped = p.clone();
+        skipped.skip(DUST.number).unwrap();
+        assert!(Arc::ptr_eq(&skipped.current, &original));
+        assert!(skipped.optics_available());
+        assert!(p.dust_available());
+        let params = serde_json::json!({"version":1,"width":300,"height":200,"channels":1,
+            "zones":[{"x":145.5,"y":98,"radius":42,"sign":"dark","log_profile":vec![-0.01;15]}]});
+        for _ in 0..2 {
+            let source = p.source(DUST.number);
+            assert!(Arc::ptr_eq(&original, &source));
+            let out = run_step(
+                process.as_ref(),
+                DUST.number,
+                source.image(),
+                &p.ctx,
+                &params,
+                &Job::new(),
+            )
+            .unwrap();
+            p.apply(DUST.number, process.id(), "Poussières", params.clone(), out, 1);
+            assert!(p.can_adjust(DUST.number) && p.optics_available());
+            assert!(!p.can_adjust(2));
+            assert_eq!(p.default_params(DUST.number, None, &registry).unwrap(), params);
+            assert!(p.skip(DUST.number).is_err());
+        }
+        let corrected = p.current.clone();
+        assert_ne!(original.image(), corrected.image());
+        assert!(Arc::ptr_eq(&corrected, &p.source(11)));
+        let out = Shown::new(corrected.image().clone(), false);
+        p.apply(11, "optics.integrated.v6", "Optique", Params::Null, out, 1);
+        assert!(!p.dust_available());
     }
 
     #[test]

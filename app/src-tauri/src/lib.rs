@@ -10,6 +10,7 @@ mod annotation;
 mod astrometry;
 pub mod batch;
 mod color_preview;
+mod dust;
 mod finishing;
 mod gaia;
 mod graxpert;
@@ -663,6 +664,9 @@ async fn run_step(
     if reducing && step != 7 {
         return Err("La réduction du vert appartient à l’étirement.".into());
     }
+    if step == hp_process::steps::DUST.number {
+        return dust::review(&state, on_progress).await;
+    }
     if step == 6 {
         return noise_apply::apply(&state, params, on_progress).await;
     }
@@ -1251,6 +1255,7 @@ struct AutotestConfig {
     stars: bool,
     gaia: bool,
     graxpert: bool,
+    dust: bool,
     frames: bool,
     stacking: bool,
     review: bool,
@@ -1268,8 +1273,9 @@ fn autotest_config() -> Option<AutotestConfig> {
     let contract = std::env::var_os("HP_UI_CONTRACT").is_some();
     let gaia = std::env::var_os("HP_UI_GAIA").is_some();
     let graxpert = std::env::var_os("HP_UI_GRAXPERT").is_some();
+    let dust = std::env::var_os("HP_UI_DUST").is_some();
     let stacking = std::env::var_os("HP_UI_STACK").is_some();
-    if stars || contract || gaia || graxpert || stacking {
+    if stars || contract || gaia || graxpert || dust || stacking {
         // Un dossier neuf par scénario, aucun projet existant ne peut être remplacé.
         let dir = tempfile::Builder::new()
             .prefix("hp-verification-")
@@ -1285,6 +1291,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         stars,
         gaia,
         graxpert,
+        dust,
         stacking,
         review: std::env::var("HP_UI_STACK").as_deref() == Ok("review"),
         separate: matches!(
@@ -1364,6 +1371,10 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             register_updater(app.handle())?;
+            #[cfg(target_os = "linux")]
+            if let Ok(dir) = app.path().resource_dir() {
+                let _ = dust::RESOURCES.set(dir);
+            }
             app.manage(AppState {
                 catalog_root: app.path().app_local_data_dir().ok().map(|dir| dir.join("astap")),
                 ..AppState::default()

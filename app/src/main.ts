@@ -342,7 +342,7 @@ async function showStep(n: number, previewStretch = true) {
   const saved = recordedStep();
   if (isPendingOpticsStep(s)) setCompare(false, false);
   let params: Record<string, unknown> | null = null;
-  if (!saved && project && s.number !== 1 && s.advice.level !== "unavailable") {
+  if (!saved && project && s.number !== 1 && s.number !== 12 && s.advice.level !== "unavailable") {
     params = await invoke<Record<string, unknown>>("default_params", { step: n }).catch(() => null);
   }
   if (selection !== stepSelection) return;
@@ -1132,6 +1132,7 @@ function setStackOrigin(origin: Origin | null) {
   stackOrigin = origin;
   panel.flatCoverage = origin?.flatCoverage;
   if (changed && !busy && current === 3) panel.updateGradientSuggestion();
+  if (changed && !busy && current === 12) panel.refreshAnalysis();
   $("stack-origin").hidden = !origin;
 }
 const stack = new Stacking(
@@ -1411,6 +1412,11 @@ async function confirmProjectReplacement(): Promise<boolean> {
 }
 
 void getCurrentWindow().onCloseRequested(async event => {
+  if (current === 12 && busy && !allowClose) {
+    event.preventDefault();
+    setNote("Ferme la fenêtre Poussières ou annule l’examen avant de quitter.");
+    return;
+  }
   if (allowClose || (!stack.pending && (!project || savedProjectState === projectFingerprint()))) return;
   event.preventDefault();
   if (!await stack.canQuit()) return;
@@ -1732,7 +1738,7 @@ async function correctOptics(apply: boolean, enteringStep = false): Promise<void
 async function runStep(step: number, params: unknown, reduceGreen = false) {
   if (busy) return;
   if(step===6 && project?.noiseReplaysLater && !revisionVariantProtected && !await createVariant(6,true))return;
-  const adjusting = steps()[step - 1]?.adjustable === true;
+  const adjusting = steps().find(s => s.number === step)?.adjustable === true;
   const graxpert = step === 3 && panel.graxpertGradient;
   busy = true;
   panel.running = true;
@@ -2862,6 +2868,40 @@ async function autotestStarFinish(path:string,folder:string) {
 }
 
 /** HP_UI_CONTRACT avec un FITS vérifie la chaîne optique réelle, sans écrire sur la source. */
+// Test natif interactif. La validation passe par la vraie fenêtre Poussières.
+async function autotestDust(path: string, folder: string) {
+  const opened = await invoke<Opened>("open_image", {path});
+  const identity = opened.project.proposed;
+  if (!identity) throw new Error("Identification absente.");
+  await invoke("confirm_identification", {identity});
+  const start = await invoke<ProjectView>("skip_step", {step: 2});
+  setProject(start);
+  await showNextStep(2);
+  await refreshImage();
+  const button = panel.querySelector<HTMLButtonElement>("hp-action-button button");
+  if (current !== 12 || !button || button.disabled) throw new Error("Éditeur indisponible après le recadrage.");
+  await invoke("autotest_trace", {message:"Étape Poussières disponible."});
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  button.click();
+  while (busy) await new Promise(resolve => setTimeout(resolve, 100));
+  const entry = project?.history.at(-1);
+  const zones = entry?.params?.zones;
+  if (entry?.step !== 12 || !Array.isArray(zones) || !zones.length || !project?.canCompare
+      || nextPendingStep(steps(), 12)?.number !== 11) {
+    throw new Error("Correction absente. " + (panel.querySelector(".err")?.textContent ?? ""));
+  }
+  const saved = await join(folder, "Poussieres.hellophotons");
+  await invoke("save_project", {path:saved, step:12, workspace:workspace()});
+  const [restored, step] = await invoke<[ProjectView, number]>("open_project", {path:saved});
+  if (step !== 12 || JSON.stringify(restored.history.at(-1)?.params) !== JSON.stringify(entry.params))
+    throw new Error("Sélection perdue à la réouverture.");
+  const before = await invoke<ProjectView>("restore_history", {previous:true});
+  const after = await invoke<ProjectView>("restore_history");
+  if (before.history.length !== start.history.length || after.history.at(-1)?.step !== 12)
+    throw new Error("Retour arrière ou rétablissement impossible.");
+  return JSON.stringify({passed:true, saved, signs:zones.map(z => z.sign)});
+}
+
 async function autotestOptics(path: string, folder: string) {
   const expectedVersion = 6;
   const opened = await invoke<Opened>("open_image", {path});
@@ -2926,7 +2966,7 @@ async function autotestOptics(path: string, folder: string) {
     throw new Error("Aperçus SD absents ou dimensions incorrectes après réouverture.");
   $("sd-next").click();
   await photo.decode();
-  if (!choices.selectedOptions[0].textContent?.includes("2 bis")) throw new Error("Aperçu SD optique absent.");
+  if (!choices.selectedOptions[0].textContent?.includes(stepNumber(11))) throw new Error("Aperçu SD optique absent.");
   gallery.close();
   const regionsChecked = samples.map(({region,changed})=>({...region,changed}));
   return JSON.stringify({passed:true,previewMs,changed,regionsChecked,entry},null,2);
@@ -3111,7 +3151,7 @@ async function receiveDocuments(check: boolean) {
 const initialStep = showStep(1);
 
 // Lancement automatique (variable d'environnement HP_AUTOTEST) : utile pour les mesures sans clic.
-void invoke<{ file?: string;association:boolean;contract:boolean;stars:boolean;gaia:boolean;graxpert:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ file?: string;association:boolean;contract:boolean;stars:boolean;gaia:boolean;graxpert:boolean;dust:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   await initialStep;
   if (!cfg || cfg.association) {
     await receiveDocuments(!!cfg);
@@ -3140,9 +3180,9 @@ void invoke<{ file?: string;association:boolean;contract:boolean;stars:boolean;g
     }
     return;
   }
-  if (cfg.contract && cfg.file && /\.fits?$/i.test(cfg.file)) {
+  if (cfg.file && (cfg.dust || cfg.contract && /\.fits?$/i.test(cfg.file))) {
     try {
-      const result = await autotestOptics(cfg.file,cfg.folder);
+      const result = cfg.dust ? await autotestDust(cfg.file, cfg.folder) : await autotestOptics(cfg.file,cfg.folder);
       await invoke("finish_autotest",{report:result,passed:true});
     } catch (error) {
       await invoke("finish_autotest",{report:JSON.stringify({passed:false,error:String(error)}),passed:false});

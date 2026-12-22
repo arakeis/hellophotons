@@ -34,7 +34,7 @@ pub async fn correct_optics(
     state: State<'_, AppState>,
 ) -> Result<Outcome, String> {
     if native && sharpen.is_some() {
-        return Err("La correction optique native est réservée à l’étape 2 bis.".into());
+        return Err("La correction optique native est réservée à l’étape 2 ter.".into());
     }
     let options = options.unwrap_or_default();
     options.validate()?;
@@ -49,7 +49,7 @@ pub async fn correct_optics(
             return Err("La netteté nécessite une image linéaire et une étape modifiable.".into());
         }
         if sharpen.is_none() && !p.optics_available() {
-            return Err("La correction optique se fait après le recadrage et avant les autres traitements.".into());
+            return Err("La correction optique se fait après le recadrage et avant le retrait du gradient.".into());
         }
         let path = if native {
             None
