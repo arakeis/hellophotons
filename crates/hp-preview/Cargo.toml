@@ -1,0 +1,15 @@
+[package]
+name = "hp-preview"
+description = "Aperçus pour l'écran : réduction, tuiles, conversion 8 bits."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+hp-core.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+
+[dev-dependencies]
+hp-io.workspace = true

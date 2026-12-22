@@ -1,0 +1,12 @@
+[package]
+name = "genfits"
+description = "Génère une image FITS de test (galaxie, étoiles, gradient, bruit)."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+hp-core.workspace = true
+hp-io.workspace = true
+rayon.workspace = true

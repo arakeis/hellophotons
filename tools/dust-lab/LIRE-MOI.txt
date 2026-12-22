@@ -1,0 +1,38 @@
+Poussières · V3 expérimentale pour Mac Apple Silicon
+22 décembre 2026
+
+Ouvre Poussieres.app. Le calcul se fait entièrement sur le Mac. Les deux
+modèles sont fournis. Cette version de travail a une signature locale et
+n’est pas notariée par Apple. macOS peut en bloquer le premier lancement.
+
+1. Dépose ton empilement FITS dans la fenêtre. Pars de l’image linéaire,
+   idéalement recadrée, avant retrait du gradient et étirement. Utilise
+   une seule image mono ou RVB dématricée avec un fond de ciel positif.
+   Les brutes et les flats ne sont pas nécessaires.
+
+2. Choisis « Sans flat » pour les ombres ou « Flat imparfait » pour
+   rechercher aussi les anneaux clairs. « Inclure les taches diffuses »
+   élargit la recherche et peut retenir des nébulosités.
+
+3. Les propositions sont cochées au départ. Clique sur une ligne pour
+   examiner la zone. Décoche ce que tu veux préserver. Si un anneau
+   manque, clique près de son centre. La croix marque ton clic, le cercle
+   montre la zone trouvée. Si le profil est trop incertain, le clic reste
+   sans correction. ⌘Z annule le dernier pointage.
+
+4. Utilise B pour mieux voir le fond de ciel, C pour comparer en déplaçant
+   la séparation, H pour masquer les repères. La molette zoome et un
+   glissement déplace l’image. 0 cadre le champ et 1 affiche à 100 %.
+
+5. Choisis « Enregistrer la copie » et donne un nouveau nom au FITS.
+   Seules les zones cochées sont corrigées. Le fichier d’origine reste
+   intact. L’application relit et vérifie la copie. Le contraste de
+   l’aperçu, les cercles et les croix ne sont jamais exportés.
+
+Un vrai flat reste préférable quand il existe. La correction est locale
+et estimée. Contrôle les filaments et les halos d’étoiles avant de valider.
+Cette version ne traite ni le vignettage global ni les fichiers XISF.
+
+Sources/README.md décrit les modèles, les essais et l’origine des données.
+Sources/INTEGRATION.md présente les pistes pour HelloPhotons.
+Les bibliothèques et leurs licences sont décrites dans Notices.

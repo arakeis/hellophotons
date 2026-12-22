@@ -1,0 +1,23 @@
+[package]
+name = "hp-stack"
+description = "Inventaire, calibration et empilement de poses astronomiques"
+edition.workspace = true
+license.workspace = true
+publish = false
+version.workspace = true
+
+[dependencies]
+hp-core.workspace = true
+hp-io.workspace = true
+rayon.workspace = true
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.10"
+zerocopy = "0.8"
+base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+tempfile = "3"
+sysinfo = { version = "0.40", default-features = false, features = ["disk", "system"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"

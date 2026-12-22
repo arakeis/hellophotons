@@ -1,0 +1,53 @@
+[package]
+name = "hellophotons"
+description = "Application HelloPhotons (Tauri) : fait le lien entre l'interface et le moteur."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[lib]
+name = "hellophotons_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+base64 = "0.22"
+jpeg-encoder = "0.7"
+hp-analyze.workspace = true
+hp-core.workspace = true
+hp-external.workspace = true
+hp-io.workspace = true
+hp-preview.workspace = true
+hp-process.workspace = true
+hp-stack.workspace = true
+sysinfo = { version = "0.40", default-features = false, features = ["system"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+rayon.workspace = true
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "form", "blocking"] }
+font8x8 = "0.3"
+cdshealpix = "0.10"
+flate2 = "1"
+quick-xml = "0.42"
+
+sha2 = "0.10"
+tempfile = "3"
+zip = { version = "9.9", default-features = false, features = ["deflate-flate2"] }
+
+[dev-dependencies]
+jpeg-decoder = "0.3"
+genfits = { path = "../../tools/genfits" }
+
+[target.'cfg(any(target_os = "macos", target_os = "linux"))'.dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
+[features]
+default = ["custom-protocol"]
+custom-protocol = ["tauri/custom-protocol"]

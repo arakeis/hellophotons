@@ -1,0 +1,1587 @@
+/* Espace de travail indépendant du canevas et des gestes de post-traitement. */
+#stacking {
+  margin: 0;
+  padding: 0;
+  width: 100vw;
+  max-width: none;
+  height: 100vh;
+  max-height: none;
+  border: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.96rem;
+  --pad: clamp(14px, 2.8vw, 46px);
+  overflow: hidden;
+}
+#stacking .sk-layout {
+  display: grid;
+  height: 100%;
+
+}
+#stacking header,
+#stacking footer,
+#stacking .sk-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+#stacking header,
+#stacking footer {
+  grid-column: 1 / -1;
+  background: var(--panel);
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+}
+#stacking header strong {
+  font:
+    600 1.17rem Outfit,
+    system-ui;
+}
+#stacking header > span {
+  flex: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--mute);
+}
+#stacking footer {
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+}
+#stacking footer div,
+#stacking .grow {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+#stacking footer div {
+  font-size: 0.9em;
+  max-height: 16vh;
+  overflow-y: auto;
+}
+#stacking button,
+#stacking select,
+#stacking input:not([type="checkbox"], [type="range"]) {
+  font: inherit;
+  font-size: 0.92em;
+  color: var(--ink);
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  padding: 7px 12px;
+  min-height: 36px;
+  border-radius: 8px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+#stacking button:hover:enabled {
+  border-color: var(--reco);
+}
+#stacking button:disabled,
+#stacking select:disabled {
+  opacity: 0.48;
+}
+#stacking button.primary {
+  color: #081426;
+  background: var(--reco);
+  border-color: var(--reco);
+  font-weight: 650;
+}
+#stacking button.primary:hover:enabled {
+  background: #89c3ff;
+}
+#stacking .sk-body {
+  overflow: auto;
+}
+#stacking main {
+  padding: var(--pad);
+  margin: auto;
+  max-width: 1220px;
+  display: grid;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+#stacking main > small:first-child {
+  color: var(--reco);
+  font-weight: 550;
+  margin-bottom: -10px;
+}
+#stacking h1 {
+  font-size: clamp(1.45rem, 2.3vw, 2rem);
+}
+#stacking h2 {
+  font-size: 1.22rem;
+}
+#stacking h3 {
+  font-size: 1.05rem;
+}
+#stacking p {
+  color: var(--avail);
+  margin: 3px 0;
+}
+#stacking small {
+  font-size: 0.88em;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
+#stacking .warn {
+  color: var(--run);
+}
+#stacking article,
+#stacking details {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+#stacking details {
+  display: block;
+  padding: 12px 15px;
+}
+#stacking details > :not(summary) {
+  margin-top: 10px;
+}
+#stacking details > button {
+  margin-right: 6px;
+  text-align: left;
+}
+#stacking details details,
+#stacking article details {
+  background: var(--bg);
+}
+#stacking summary {
+  color: #acd0ff;
+  cursor: pointer;
+}
+#stacking label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 0.94em;
+  color: var(--avail);
+}
+#stacking label.sk-check {
+  flex-direction: row;
+  align-items: center;
+  padding: 5px;
+}
+#stacking .sk-line label:has(select) {
+  flex: 1 1 170px;
+}
+#stacking input[type="number"] {
+  width: 100px;
+}
+#stacking input,
+#stacking progress {
+  accent-color: var(--reco);
+}
+#stacking .sk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+#stacking .sk-root {
+  border-left: 3px solid var(--reco);
+}
+#stacking .sk-node {
+  border-left: 3px dashed var(--off);
+}
+#stacking .sk-node.linked {
+  border-left: 3px solid var(--ok);
+}
+#stacking .sk-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+#stacking .sk-stats span {
+  font-size: 0.9em;
+  color: var(--mute);
+}
+#stacking .sk-stats b {
+  display: block;
+  font-size: 1.17rem;
+  color: var(--ink);
+}
+#stacking table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  font-size: 0.88em;
+}
+#stacking td,
+#stacking th {
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  padding: 5px;
+}
+#stacking .sk-bars,
+#stacking .sk-weights {
+  position: relative;
+  height: 76px;
+  margin: 8px 0;
+  background: var(--bg);
+}
+#stacking .sk-bars button,
+#stacking .sk-weights button {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-width: 2px;
+  min-height: 0;
+  border-radius: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-bottom: 6px solid var(--reco);
+}
+#stacking .sk-bars i {
+  position: absolute;
+  bottom: 3px;
+  left: 0;
+  width: 94%;
+  background: var(--ok);
+}
+#stacking .sk-bars .removed {
+  filter: grayscale(1);
+  opacity: 0.5;
+}
+#stacking .sk-bars button:is(:hover, :focus) {
+  outline: 2px solid white;
+  z-index: 1;
+}
+#stacking .sk-weights {
+  display: flex;
+  align-items: end;
+  gap: 1px;
+  height: 140px;
+}
+#stacking .sk-weights button {
+  position: relative;
+  background: var(--reco);
+  border: none;
+  flex: 1;
+}
+#stacking .sk-weights button.active,
+#stacking .sk-weights button:hover {
+  background: var(--run);
+}
+#stacking .sk-weights::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 var(--mean);
+  border-top: 1px dashed white;
+  pointer-events: none;
+}
+#stacking img {
+  display: block;
+  max-width: 100%;
+  max-height: 52vh;
+  margin: auto;
+  object-fit: contain;
+}
+#stacking .sk-wait {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #060910df;
+  z-index: 4;
+}
+#stacking .sk-wait article {
+  width: min(810px, 94vw);
+  max-height: 90vh;
+  overflow: auto;
+  padding: var(--pad);
+  gap: 18px;
+}
+#stacking .sk-wait progress {
+  width: 100%;
+  height: 12px;
+}
+#stacking .sk-wait pre {
+  height: 19vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: 0.84em;
+}
+@media (max-width: 920px) {
+  #stacking .sk-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #stacking header,
+  #stacking footer {
+    padding: 7px;
+  }
+}
+
+/* Récapitulatif : poses − darks ÷ flats = image (maquette 27). */
+#stacking .sk-simple {
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  background:
+    radial-gradient(60% 55% at 84% 50%, #3a1e2466, transparent),
+    radial-gradient(50% 60% at 20% 55%, #17305888, transparent),
+    var(--bg);
+}
+#stacking .sk-simple header {
+  background: #121722d9;
+}
+#stacking .sk-simple main {
+  max-width: none;
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  gap: 0;
+  position: relative;
+}
+#stacking .sk-simple .sk-body {
+  display: grid;
+}
+/* La suite de l’écran se devine quand elle dépasse la fenêtre. */
+#stacking .sk-body.below {
+  -webkit-mask-image: linear-gradient(#000 calc(100% - 3.5em), #0003);
+  mask-image: linear-gradient(#000 calc(100% - 3.5em), #0003);
+}
+#stacking .sk-sum,
+#stacking .sk-simple footer,
+#stacking .sk-live {
+  font-size: clamp(0.96rem, 0.32vw + 0.62rem, 1.3rem);
+}
+#stacking .sk-sum {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(10px, 3vh, 54px) clamp(18px, 3vw, 80px) 6px;
+  gap: clamp(6px, 1.4vh, 20px);
+}
+#stacking .sk-sum .head {
+  text-align: center;
+}
+#stacking .sk-sum .head > p {
+  color: #cdd6e6;
+  font-size: 1.08em;
+  margin-top: 0.45em;
+}
+#stacking .sk-sum h1 {
+  font: 620 clamp(1.7rem, 2.7vw, 2.9rem) / 1.1 Outfit, system-ui;
+  letter-spacing: -0.025em;
+}
+#stacking .sk-sum .target {
+  display: grid;
+  gap: 6px;
+  width: min(640px, 100%);
+  margin: 12px auto 0;
+  text-align: left;
+}
+#stacking .sk-sum .rows {
+  display: grid;
+  gap: 8px;
+  width: min(900px, 100%);
+  margin: 0 auto;
+}
+#stacking .sk-sum .rows .sk-line2:first-child {
+  border-top: 0;
+}
+#stacking .sk-eq {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1.35fr);
+  gap: 0.5em;
+  grid-template-rows: minmax(clamp(10em, 31vh, 30em), 1fr) auto;
+  text-align: center;
+}
+/* Une question à lire passe avant la taille de la pile. */
+#stacking .sk-sum.tight .sk-eq {
+  grid-template-rows: minmax(clamp(8.5em, 24vh, 26em), 1fr) auto;
+}
+#stacking .sk-sum.tight .sk-pile {
+  --s: clamp(6.5em, min(11vw, 16vh), 22em);
+}
+#stacking .sk-sum.tight .sk-pile.big {
+  --s: clamp(7em, min(13vw, 17.5vh), 26em);
+}
+#stacking .sk-eq > :nth-child(1) {
+  grid-column: 1;
+}
+#stacking .sk-eq > :nth-child(2) {
+  grid-column: 2;
+}
+#stacking .sk-eq > :nth-child(3) {
+  grid-column: 3;
+}
+#stacking .sk-eq > :nth-child(4) {
+  grid-column: 4;
+}
+#stacking .sk-eq > :nth-child(5) {
+  grid-column: 5;
+}
+#stacking .sk-eq > :nth-child(6) {
+  grid-column: 6;
+}
+#stacking .sk-eq > :nth-child(7) {
+  grid-column: 7;
+}
+#stacking .sk-eq .op {
+  grid-row: 1;
+  align-self: center;
+  font: 300 3.5em/1 Outfit, system-ui;
+  color: #8fa3c4;
+}
+#stacking .sk-part {
+  display: grid;
+  grid-row: 1 / 3;
+  grid-template-rows: subgrid;
+}
+#stacking .stage {
+  display: grid;
+  place-items: center;
+  position: relative;
+  perspective: 1400px;
+}
+#stacking .sk-pile {
+  --s: clamp(7.5em, min(11vw, 21vh), 26em);
+  /* Les longues séries se tassent au lieu de déborder. */
+  --dz: calc(var(--s) * min(0.0155, 0.66 / max(1, var(--c, 1))));
+  --f: 0;
+  width: var(--s);
+  height: var(--s);
+  position: relative;
+  transform-style: preserve-3d;
+  transform: translateY(calc(var(--c, 0) * var(--dz) * 0.42)) rotateX(57deg) rotateZ(-40deg);
+}
+#stacking .sk-pile.big {
+  --s: clamp(8.5em, min(13vw, 22.5vh), 32em);
+}
+#stacking .sk-pile > * {
+  position: absolute;
+  inset: 0;
+  border-radius: 5px;
+  border: 1px solid #0009;
+  border-left-color: #ffffff40;
+  border-bottom-color: #ffffff55;
+  background: #1a2438 center / cover;
+  transform: translateZ(calc(var(--n) * var(--dz)));
+  transition: transform 0.4s;
+}
+#stacking .sk-part:hover .sk-pile {
+  --dz: calc(var(--s) * min(0.018, 0.76 / max(1, var(--c, 1))));
+}
+#stacking .sk-pile .top {
+  box-shadow: 0 0 0 1px #fff5;
+}
+#stacking .sk-pile .soft {
+  border-left-color: var(--run);
+  border-bottom-color: var(--run);
+}
+#stacking .sk-pile .flat {
+  background-color: #a9b4c9;
+}
+#stacking .sk-pile > .master {
+  border-width: 2px;
+  box-shadow: 0 0 0 2px #7dbbff88;
+}
+#stacking .sk-pile .floor {
+  border: 0;
+  background: #000;
+  filter: blur(18px);
+  opacity: 0.75;
+  transform: translateZ(-6px) scale(1.08);
+}
+#stacking .sk-pile .miss {
+  border: 2.5px dashed #8fa3c4;
+  background: #ffffff08;
+  transform: none;
+}
+#stacking .sk-pile .miss.ask {
+  border-color: var(--run);
+  background: #f2b54418;
+}
+/* Une évocation, faite d’une pose floutée : le résultat n’existe pas encore. */
+#stacking .sk-pile .im {
+  border: 0;
+  border-radius: 7px;
+  overflow: hidden;
+  box-shadow:
+    0 0 60px 12px #ff8d6a55,
+    0 0 0 2px #ffd9c6aa;
+  transform: translate3d(calc(var(--n) * 12%), calc(var(--n) * -12%), calc(var(--s) * (0.18 + var(--n) * 0.12)));
+}
+#stacking .sk-pile .im i {
+  position: absolute;
+  inset: -12%;
+  background: #6b3a2c center / 150%;
+  filter: blur(calc(var(--s) * 0.028)) saturate(1.45) brightness(1.4);
+}
+#stacking .sk-part .more h2 {
+  font: 620 1.25em/1.25 Outfit, system-ui;
+  display: flex;
+  gap: 0.5em;
+  justify-content: center;
+  align-items: center;
+}
+#stacking .sk-part .more p {
+  color: var(--mute);
+  font-size: 0.95em;
+  max-width: 25em;
+  margin: 0.2em auto 0;
+}
+#stacking .sk-part .more p.warn {
+  color: var(--run);
+}
+#stacking .sk-part .more .sk-line {
+  justify-content: center;
+}
+#stacking .sk-part .sk-ask {
+  margin-top: 0.5em;
+  text-align: left;
+  font-size: 0.94em;
+}
+#stacking .sk-simple footer {
+  background: none;
+  border: 0;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 18px clamp(12px, 2.4vh, 26px);
+}
+#stacking .sk-simple footer div {
+  flex: none;
+  max-height: none;
+  color: var(--mute);
+}
+#stacking .sk-simple footer div.warn {
+  color: var(--run);
+}
+#stacking .sk-simple footer .sk-line {
+  justify-content: center;
+  font-size: 1em;
+}
+#stacking .sk-simple footer .primary {
+  min-height: 48px;
+  padding: 10px 28px;
+  border-radius: 11px;
+  font-size: 1.1em;
+}
+#stacking .sk-veil {
+  position: fixed;
+  inset: 0;
+  background: #04060bb8;
+  z-index: 3;
+}
+#stacking .sk-sheet {
+  position: fixed;
+  z-index: 4;
+  inset: 0;
+  margin: auto;
+  width: min(46em, 92vw);
+  height: fit-content;
+  max-height: 86vh;
+  overflow: auto;
+  background: var(--panel);
+  border: 1px solid #40506c;
+  border-radius: 16px;
+  padding: 24px;
+  display: grid;
+  gap: 8px;
+}
+#stacking .sk-sheet h2 {
+  font: 620 1.45em/1.25 Outfit, system-ui;
+  outline: none;
+}
+#stacking .sk-sheet .views {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9em, 1fr));
+  gap: 14px;
+  margin: 8px 0;
+}
+#stacking .sk-sheet figure {
+  margin: 0;
+  max-width: 17em;
+}
+#stacking .sk-sheet figure i {
+  display: block;
+  aspect-ratio: 1.3;
+  border-radius: 9px;
+  background: #1a2438 center / cover;
+  margin-bottom: 6px;
+}
+#stacking .sk-sheet figcaption {
+  font-size: 0.93em;
+  color: #c8d1e1;
+}
+#stacking .sk-sheet .sk-line {
+  margin-top: 8px;
+}
+@media (max-width: 900px) {
+  #stacking .sk-eq {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #stacking .sk-eq,
+  #stacking .sk-part {
+    grid-template-rows: none;
+  }
+  #stacking .sk-eq > :nth-child(n) {
+    grid-area: auto;
+  }
+  #stacking .sk-part .stage {
+    min-height: 34vh;
+  }
+  #stacking .sk-eq .op {
+    justify-self: center;
+  }
+}
+
+/* Calcul en cours : la pile, l’aperçu et le journal (maquette 28). */
+#stacking .sk-wait.sk-full {
+  background: var(--bg);
+  place-items: stretch;
+}
+#stacking .sk-live {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 0.82fr) minmax(0, 1.18fr);
+  height: 100vh;
+  overflow: hidden;
+  background: radial-gradient(60% 60% at 25% 60%, #17305877, transparent);
+}
+#stacking .sk-live .left {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: clamp(18px, 4vh, 54px) clamp(18px, 2.6vw, 60px) 18px;
+}
+#stacking .sk-live .title {
+  outline: none;
+  font: 620 clamp(1.5rem, 2.5vw, 2.6rem) / 1.12 Outfit, system-ui;
+  letter-spacing: -0.025em;
+}
+#stacking .sk-live .title + p {
+  color: #cdd6e6;
+  margin-top: 0.4em;
+}
+#stacking .sk-live .track {
+  list-style: none;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin: 1.2em 0 0;
+  padding: 0;
+}
+#stacking .track li {
+  border-top: 4px solid #33415a;
+  padding-top: 6px;
+  color: var(--mute);
+  font-size: 0.95em;
+  position: relative;
+}
+#stacking .track li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -4px;
+  height: 4px;
+  width: calc(var(--p, 0) * 100%);
+  background: var(--ok);
+  transition: width 0.4s;
+}
+#stacking .track .on {
+  color: #fff;
+  font-weight: 620;
+}
+#stacking .track .on::before {
+  background: var(--run);
+}
+#stacking .track .wk,
+#stacking .chain .wk {
+  border: 0;
+  padding: 0;
+  min-height: 0;
+  background: none;
+  font-size: 1em;
+  border-radius: 0;
+}
+#stacking .sk-pile.live {
+  --s: clamp(8.5em, min(14.5vw, 28vh), 32em);
+  --dz: calc(var(--s) * 0.0135 * (1 - var(--f)));
+}
+#stacking .sk-pile.live > [data-card] {
+  transform: translate3d(calc(var(--x) * 1%), calc(var(--y) * 1%), calc(var(--n) * var(--dz))) rotate(calc(var(--r) * 1deg));
+  filter: brightness(0.62) saturate(0.6);
+  transition:
+    transform 0.55s cubic-bezier(0.2, 0.8, 0.3, 1),
+    filter 0.4s,
+    opacity 0.4s;
+}
+#stacking .sk-pile.live > .al {
+  transform: translateZ(calc(var(--n) * var(--dz)));
+}
+#stacking .sk-pile.live > .lit {
+  filter: none;
+}
+#stacking .sk-pile.live > .now {
+  filter: brightness(1.7);
+  box-shadow:
+    0 0 0 2px var(--run),
+    0 0 30px 6px #f2b54488;
+}
+#stacking .sk-pile.live > .out {
+  opacity: 0.25;
+  filter: grayscale(1);
+  transform: translate3d(-62%, 0, calc(var(--n) * var(--dz)));
+}
+#stacking .sk-pile.done > [data-result] {
+  box-shadow:
+    0 0 0 2px #ffd9c6aa,
+    0 0 60px 14px #ff8d6a66;
+}
+#stacking .sk-live .count {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7em;
+  flex-wrap: wrap;
+  min-height: 2.2em;
+  font-variant-numeric: tabular-nums;
+}
+#stacking .sk-live .chain {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: baseline;
+  gap: 0.6em;
+}
+#stacking .sk-live .chain small,
+#stacking .sk-live .chain i {
+  color: var(--mute);
+  font-style: normal;
+}
+#stacking .sk-live .chain span {
+  color: var(--mute);
+}
+#stacking .sk-live .chain .on {
+  color: #fff;
+}
+/* La place de la coche est réservée : la ligne ne bouge pas à chaque pose. */
+#stacking .sk-live .chain span:first-of-type::after {
+  content: " ✓";
+  color: transparent;
+}
+#stacking .sk-live .chain .done:first-of-type::after {
+  color: var(--ok);
+}
+#stacking .sk-live .count strong {
+  font: 620 1.5em Outfit, system-ui;
+}
+#stacking .sk-live .count > span {
+  color: #cdd6e6;
+}
+#stacking .sk-live .view {
+  position: relative;
+  overflow: hidden;
+  background: #05070c;
+  border-left: 1px solid var(--line);
+}
+#stacking .sk-live .view > img,
+#stacking .sk-live .stars {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+#stacking .sk-live .view > img:not([src]) {
+  display: none;
+}
+#stacking .sk-live .stars {
+  fill: none;
+  stroke: #7dffc0;
+  stroke-width: 1.6;
+}
+#stacking .sk-live .scan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 16%;
+  transform: translateY(-100%);
+  background: linear-gradient(transparent, var(--c));
+  border-bottom: 2px solid #fff;
+  opacity: 0.75;
+  mix-blend-mode: screen;
+  transition: top 0.5s linear;
+}
+#stacking .sk-live .tag,
+#stacking .sk-live .grain {
+  position: absolute;
+  background: #0b0e14d9;
+  border-radius: 12px;
+  padding: 10px 16px;
+}
+#stacking .sk-live .tag {
+  left: 18px;
+  top: 16px;
+}
+#stacking .sk-live .tag b {
+  display: block;
+}
+#stacking .sk-live .tag small,
+#stacking .sk-live .grain small {
+  color: #c2ccdd;
+}
+#stacking .sk-live .grain {
+  right: 18px;
+  bottom: 16px;
+  width: 17em;
+}
+#stacking .sk-live .grain b {
+  font: 620 1.5em Outfit, system-ui;
+  display: block;
+}
+#stacking .sk-live .grain svg {
+  display: block;
+  width: 100%;
+  height: 3.4em;
+  margin-top: 6px;
+  overflow: visible;
+  fill: none;
+  stroke: #7dffc0;
+  stroke-width: 2.5;
+}
+#stacking .sk-live [hidden] {
+  display: none;
+}
+#stacking .sk-live footer {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 26px;
+  align-items: center;
+  padding: 12px clamp(18px, 2.6vw, 60px);
+}
+#stacking .sk-live footer div {
+  flex: none;
+  max-height: none;
+  overflow: visible;
+}
+#stacking .sk-live .pulse {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+#stacking .sk-live .beat {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--ok);
+  flex: none;
+}
+#stacking .sk-live .slow .beat {
+  background: var(--run);
+}
+#stacking .sk-live footer .bars {
+  display: flex;
+  align-items: end;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 3em;
+  width: 13em;
+  overflow: hidden;
+  border-bottom: 1px solid #43516b;
+}
+#stacking .sk-live .bars i {
+  width: 6px;
+  flex: none;
+  background: #4b8fd8;
+  border-radius: 2px 2px 0 0;
+}
+#stacking .sk-live .bars i:last-child {
+  background: #fff;
+}
+#stacking .sk-live .life {
+  color: var(--mute);
+  display: block;
+  min-width: 16em;
+  font-variant-numeric: tabular-nums;
+}
+#stacking .sk-live .slow .life {
+  color: #ffd79d;
+}
+#stacking .sk-live footer .log {
+  font: 0.86rem/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  height: 6em;
+  overflow: hidden;
+  -webkit-mask: linear-gradient(transparent, #000 45%);
+  mask: linear-gradient(transparent, #000 45%);
+}
+#stacking .sk-live footer .log.full {
+  height: 34vh;
+  overflow: auto;
+  -webkit-mask: none;
+  mask: none;
+}
+#stacking .sk-live footer .log div {
+  white-space: pre;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #93a0b8;
+}
+#stacking .sk-live footer .log div:last-child {
+  color: #fff;
+}
+#stacking .sk-live .log em {
+  font-style: normal;
+  color: #7dbbff;
+  display: inline-block;
+  min-width: 34ch;
+}
+#stacking .sk-live .btns {
+  display: grid;
+  gap: 7px;
+}
+@media (max-width: 900px) {
+  #stacking .sk-live {
+    grid-template: minmax(0, 1fr) minmax(0, 1fr) auto / minmax(0, 1fr);
+  }
+  #stacking .sk-live .left .stage {
+    display: none;
+  }
+  #stacking .sk-live .pulse > div .bars {
+    width: 7em;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #stacking .sk-pile > *,
+  #stacking .sk-pile.live > [data-card],
+  #stacking .track li::before,
+  #stacking .sk-live .scan {
+    transition: none;
+  }
+}
+
+/* Lignes à lire ou à trancher. */
+#stacking .sk-line2 {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr) auto;
+  gap: 4px 12px;
+  align-items: center;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+@media (max-width: 720px) {
+  #stacking .sk-line2 {
+    grid-template-columns: 26px minmax(0, 1fr);
+  }
+  #stacking .sk-line2 > .sk-line {
+    grid-column: 2;
+  }
+}
+#stacking .sk-line2 strong {
+  font-weight: 600;
+}
+#stacking .sk-ic {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: var(--ok);
+  color: #062015;
+}
+#stacking .sk-ic.ask {
+  background: var(--run);
+  color: #271a00;
+  border-radius: 5px;
+}
+#stacking .sk-ic.none {
+  background: none;
+  border: 2px solid var(--mute);
+  color: var(--ink);
+}
+#stacking .sk-ic.none i {
+  width: 8px;
+  height: 2px;
+  background: currentColor;
+}
+#stacking button.link {
+  background: none;
+  border-color: transparent;
+  color: #98cbff;
+}
+#stacking .sk-ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  background: #24211f;
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+#stacking .sk-ask span {
+  flex: 1 1 230px;
+  color: #ffd79d;
+}
+#stacking .sk-ask button[aria-pressed="true"] {
+  border-color: var(--reco);
+  background: #1d3350;
+}
+
+/* Accueil : une pose et le résultat, puis une seule action (maquette 26). */
+#stacking .sk-first {
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+}
+#stacking .sk-first main {
+  padding: 0;
+  margin: 0;
+  max-width: none;
+  gap: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1.32fr) minmax(400px, 1fr);
+}
+#stacking .sk-hero {
+  --split: 50%;
+  margin: 0;
+  position: relative;
+  overflow: hidden;
+  background: #04060b;
+}
+#stacking .sk-hero img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-height: none;
+  object-fit: cover;
+}
+#stacking .sk-hero .one {
+  clip-path: inset(0 calc(100% - var(--split)) 0 0);
+}
+#stacking .sk-hero .tag {
+  position: absolute;
+  top: 18px;
+  background: #0b0e14c9;
+  border-radius: 99px;
+  padding: 5px 13px;
+  font-weight: 600;
+  font-size: 0.92em;
+  pointer-events: none;
+}
+#stacking .sk-hero .a {
+  left: 18px;
+}
+#stacking .sk-hero .b {
+  right: 18px;
+}
+#stacking .sk-hero figcaption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 90px 30px 24px;
+  background: linear-gradient(transparent, #04060be8 62%);
+  pointer-events: none;
+  text-shadow: 0 1px 5px #000;
+}
+#stacking .sk-hero strong {
+  display: block;
+  font:
+    620 1.5em/1.25 Outfit,
+    system-ui;
+  max-width: 25ch;
+}
+#stacking .sk-hero p {
+  color: #ccd5e4;
+  margin-top: 6px;
+}
+#stacking .sk-first svg {
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+#stacking .sk-start {
+  overflow: auto;
+  padding: clamp(22px, 4.6vh, 54px) clamp(22px, 3.1vw, 56px);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+#stacking .sk-start > * {
+  width: 100%;
+  max-width: 600px;
+  flex: none;
+}
+#stacking .sk-start > [data-recent]:empty {
+  display: none;
+}
+#stacking .sk-start h1 {
+  font: 620 2em/1.15 Outfit, system-ui;
+  letter-spacing: -0.02em;
+}
+#stacking .sk-start .lead {
+  color: #c8d1e1;
+  font-size: 1.06em;
+  margin-top: 9px;
+}
+#stacking .sk-drop {
+  border: 2px dashed #45587a;
+  border-radius: 18px;
+  background: #151d2c;
+  padding: clamp(20px, 4vh, 38px) 22px;
+  display: grid;
+  justify-items: center;
+  gap: 13px;
+  text-align: center;
+}
+#stacking section.sk-drop {
+  border-style: solid;
+}
+#stacking .sk-drop .big {
+  width: 66px;
+  height: 66px;
+  color: #7dbbff;
+}
+#stacking .sk-drop strong,
+#stacking .sk-drop h2 {
+  font: 650 1.16em/1.4 Inter, system-ui;
+}
+#stacking .sk-drop .primary {
+  min-height: 48px;
+  padding: 10px 24px;
+  border-radius: 10px;
+  font-size: 1.04em;
+}
+#stacking .sk-drop progress {
+  width: 100%;
+  height: 8px;
+}
+#stacking .sk-first .link {
+  padding: 3px 4px;
+  min-height: 28px;
+}
+#stacking .sk-first .link:hover {
+  text-decoration: underline;
+  border-color: transparent;
+}
+/* Garder la hauteur de la zone : seul le texte change au survol. */
+#stacking.sk-over .sk-drop {
+  border: 2px solid var(--reco);
+  background: #1a2f4c;
+}
+#stacking.sk-over .sk-drop button {
+  visibility: hidden;
+}
+#stacking.sk-over:not(:has(.sk-first))::after {
+  content: attr(data-drop);
+  position: absolute;
+  inset: 12px;
+  display: grid;
+  place-items: center;
+  border: 3px solid var(--reco);
+  border-radius: 18px;
+  background: #0f1d30e6;
+  font: 620 1.5rem Outfit, system-ui;
+  z-index: 5;
+}
+#stacking .sk-count {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+#stacking .sk-count div {
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px;
+}
+#stacking .sk-count b {
+  display: block;
+  font:
+    620 1.6em Outfit,
+    system-ui;
+}
+#stacking .sk-safe,
+#stacking .sk-places div {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  color: var(--mute);
+  font-size: 0.94em;
+}
+#stacking .sk-safe svg {
+  width: 19px;
+  height: 19px;
+  color: var(--ok);
+}
+#stacking .sk-start [data-recent] h2 {
+  font: 600 0.95em Inter, system-ui;
+  color: var(--mute);
+  margin-bottom: 9px;
+}
+#stacking .sk-recents {
+  display: grid;
+  gap: 8px;
+}
+#stacking .sk-start [data-recent] details {
+  margin-top: 8px;
+}
+#stacking .sk-recent {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 13px;
+  align-items: center;
+  text-align: left;
+  padding: 9px 13px 9px 9px;
+  border-radius: 11px;
+  width: 100%;
+}
+#stacking .sk-recent .pic {
+  width: 52px;
+  height: 42px;
+  border-radius: 7px;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: #04060b;
+  color: var(--mute);
+}
+#stacking .sk-recent img {
+  width: 52px;
+  height: 42px;
+  object-fit: cover;
+}
+#stacking .sk-recent svg {
+  width: 24px;
+  height: 24px;
+}
+#stacking .sk-recent small {
+  display: block;
+}
+#stacking .sk-recent em {
+  font-style: normal;
+  color: #98cbff;
+  font-size: 0.92em;
+}
+#stacking .sk-places {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+  display: grid;
+  gap: 5px;
+}
+#stacking .sk-places small {
+  flex: none;
+}
+#stacking .sk-first [inert] button {
+  opacity: 0.45;
+}
+#stacking h1:focus,
+#stacking .sk-drop h2:focus {
+  outline: none;
+}
+#stacking .sk-places span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#stacking .sk-places svg {
+  width: 18px;
+  height: 18px;
+}
+#stacking .sk-places section {
+  background: var(--bg);
+  border-radius: 10px;
+  padding: 10px 14px;
+}
+@media (max-width: 860px) {
+  #stacking .sk-first main {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: clamp(120px, 30vh, 240px) minmax(0, 1fr);
+  }
+  #stacking .sk-start {
+    border: 0;
+    border-top: 1px solid var(--line);
+  }
+  #stacking .sk-hero figcaption {
+    padding: 40px 18px 12px;
+  }
+  #stacking .sk-hero strong {
+    font-size: 1.1em;
+  }
+  #stacking .sk-hero p {
+    display: none;
+  }
+}
+/* Le cadre du clavier reste dans le bouton, sans mordre sur le texte voisin. */
+#stacking .sk-sum .link:focus-visible {
+  outline-offset: -6px;
+}
+
+/* Choix du champ, des nuits et des séries avant le récapitulatif. */
+#stacking .sk-route {
+  align-self: center;
+  width: min(94%, 1060px);
+  margin: auto;
+  padding: clamp(15px, 2.4vh, 36px) 0;
+  display: grid;
+  gap: clamp(12px, 1.8vh, 24px);
+  font-size: clamp(1rem, 0.62rem + .45vw, 1.25rem);
+}
+#stacking .sk-route h1 {
+  font: 620 clamp(1.7rem, 2.7vw, 2.8rem) / 1.15 Outfit, system-ui;
+  letter-spacing: -.025em;
+  margin-bottom: .28em;
+}
+#stacking .sk-photo {
+  background: var(--bg) center / cover no-repeat;
+  border-radius: 7px;
+  width: 5.2em;
+  aspect-ratio: 1.55;
+  flex: none;
+  display: grid;
+  place-items: center;
+  color: var(--mute);
+}
+#stacking .sk-objects {
+  display: grid;
+  gap: 1.4em;
+  grid-template-columns: repeat(auto-fit,minmax(min(345px,100%),1fr));
+}
+#stacking .sk-objects button {
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--panel);
+  font-size: 1em;
+  padding: 0;
+  text-align: left;
+}
+#stacking .sk-objects button:hover,
+#stacking .sk-results button[aria-pressed="true"] {
+  border-color: var(--reco);
+  background: #192b42;
+}
+#stacking .sk-objects .sk-photo,
+#stacking .sk-route figure .sk-photo {
+  width: 100%;
+  aspect-ratio: 1.85;
+  border-radius: 0;
+}
+#stacking .sk-objects button > span:last-child {
+  display: block;
+  padding: 1.3em 1.4em;
+}
+#stacking .sk-objects b {
+  font: 620 1.65em Outfit, system-ui;
+}
+#stacking .sk-objects strong,
+#stacking .sk-route small,
+#stacking .sk-issue small,
+#stacking .sk-results small,
+#stacking .sk-dark-action small {
+  display: block;
+  margin-top: .35em;
+}
+#stacking .sk-objects i {
+  float: right;
+  font: 1.65em/1.65 system-ui;
+  color: var(--reco);
+  width: 1.65em;
+  background: #1d3755;
+  border-radius: 50%;
+  text-align: center;
+}
+#stacking .sk-modes {
+  display: grid;
+  gap: .65em;
+}
+#stacking label.sk-mode, #stacking label.sk-night, #stacking .sk-issue {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 1.1em;
+  font-size: 1em;
+  padding: .8em 0;
+  border-bottom: 1px solid var(--line);
+}
+#stacking label.sk-mode {
+  padding: 1em 1.25em;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 12px;
+  cursor: pointer;
+}
+#stacking .sk-mode:has(input:checked) {
+  border-color: var(--reco);
+  background: #192b42;
+}
+#stacking .sk-mode svg {
+  width: 4em;
+  fill: none;
+  stroke: var(--reco);
+  stroke-width: 1.7;
+}
+#stacking .sk-route input[type="radio"], #stacking input[type="checkbox"] {
+  width: 1.15em;
+  height: 1.15em;
+  min-height: 0;
+  flex: none;
+}
+#stacking .sk-night > span:last-child {
+  margin-left:auto;
+}
+#stacking .sk-night.off { color: var(--mute); }
+#stacking .sk-route figure {margin:0; min-width:0}
+#stacking .sk-route figure .sk-photo {border-radius: 12px; aspect-ratio: 2.2}
+#stacking .sk-route figcaption {margin-top: .6em}
+#stacking .sk-caution {border-left: 3px solid var(--run); padding-left:1em}
+#stacking .sk-issue > div, #stacking .sk-simple footer .grow {flex:1}
+#stacking .sk-issue {flex-wrap:wrap}
+#stacking .sk-issue:last-child {border-bottom:0}
+#stacking .sk-issues {gap:0}
+#stacking .sk-filters select {width:100%; min-height:40px}
+#stacking .sk-route table {font-size:1em}
+#stacking .sk-route td {padding: .55em .4em}
+@media (max-height: 760px) {
+  #stacking .sk-route {padding-block: 12px; gap: 10px}
+  #stacking .sk-route article {padding: .65em; gap: .45em}
+  #stacking .sk-route figure .sk-photo {aspect-ratio: 2.65}
+  #stacking .sk-filters .sk-photo {width: 4em}
+  #stacking .sk-route td {padding-block: .35em}
+}
+#stacking .sk-results, #stacking .sk-actions {
+  display:flex;
+  align-items:stretch;
+  justify-content:center;
+  gap:.65em;
+  flex-wrap:wrap;
+  margin-top: .75em;
+}
+#stacking .sk-results button {
+  text-align:left;
+  display:flex;
+  align-items:center;
+  gap: .7em;
+  max-width:min(100%,36em);
+}
+@media (min-width: 981px) and (max-width: 1120px) {
+  #stacking .sk-results button {max-width:calc(50% - .5em)}
+  #stacking .sk-results .sk-photo {width: 4em}
+}
+#stacking .sk-dark-action {display:flex;align-items:center;gap:.7em}
+#stacking .sk-simple footer {
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  padding-block: .65em;
+}
+#stacking .sk-simple footer .sk-line {width:min(100%,1200px)}
+#stacking .sk-simple footer div[role="status"]:empty {display:none}
+#stacking .sk-simple footer .primary {min-height:50px}
+#stacking .sk-sum:has(.sk-results) .sk-eq {grid-template-rows:minmax(9em,21vh) auto}
+#stacking .sk-sum:has(.sk-results) {padding-top:1em}
+#stacking .sk-sum:has(.sk-results) h1 {font-size:1.75em}
+#stacking .sk-sum:has(.sk-results) .sk-pile.big {--s:clamp(6.5em,min(12vw,15vh),18em)}
+@media (max-height: 760px) {
+  #stacking .sk-sum:has(.sk-results) .sk-eq {grid-template-rows: minmax(7.5em, 18vh) auto}
+  #stacking label.sk-mode, #stacking label.sk-night {padding-block: .62em}
+}
+#stacking .sk-simple .sk-body.below {mask-image:none;-webkit-mask-image:none}
+#stacking .sk-route :focus-visible, #stacking .sk-issues :focus-visible {outline:2px solid var(--reco);outline-offset:3px}
+#stacking .sk-route h1:focus {outline:0}
+@media (max-width: 980px) {
+  #stacking .sk-simple footer .sk-line {gap:6px}
+  #stacking .sk-simple footer .primary {padding:8px 14px}
+  #stacking .sk-filters .sk-photo, #stacking .sk-night small {display:none}
+  #stacking .sk-route td, #stacking .sk-route th {padding:.6em .2em}
+  #stacking .sk-simple footer .grow {display:none}
+}
+
+/* Les étapes partagent la pile, la largeur utile et les actions fixes du récapitulatif. */
+#stacking .sk-simple main { grid-template-columns: minmax(0,1fr); min-width: 0 }
+#stacking .sk-simple .sk-body { grid-template-columns: minmax(0,1fr); min-height: 0 }
+#stacking .sk-simple footer { background: var(--panel); border-top: 1px solid var(--line); padding-block: 10px }
+#stacking .sk-simple footer .sk-line { width: 100%; overflow: visible }
+#stacking .sk-simple header select { width: auto; max-width: 42vw }
+#stacking .sk-project { position: relative; padding: 8px 12px; z-index: 3 }
+#stacking .sk-project > div {
+  position: absolute; top: 100%; right: 0; width: max-content; padding: 10px; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 12px; display: grid; gap: 5px; box-shadow: 0 12px 40px #0009;
+}
+#stacking .sk-sum { padding-bottom: 16px; min-width: 0; justify-content: space-evenly }
+#stacking .sk-sum .sk-eq { flex: 0 1 auto; grid-template-rows: clamp(10em,29vh,24em) auto }
+#stacking .stage button.hit { position: absolute; inset: 0; width: 100%; height: 100%; background: none; border: 0 }
+#stacking .sk-center { justify-content:center }
+#stacking .sk-center label { max-width: 32em }
+#stacking .sk-step > details { background: none; padding: 8px 0; border: 0; border-top: 1px solid var(--line); border-radius: 0 }
+#stacking .sk-step > details > summary { padding: .35em; text-align: center }
+#stacking .sk-lots { display:flex; flex-wrap:wrap; gap: 16px; justify-content: center; text-align: center }
+#stacking .sk-lots .sk-part { flex: 1 1 12em; max-width: 28em; grid-template-rows: clamp(10em,30vh,22em) auto }
+#stacking .sk-lots .sk-pile { --s: clamp(8em,min(14vw,21vh),20em) }
+#stacking .sk-part .more button { color: var(--reco); border: none; background: transparent; font-weight: 600 }
+#stacking .sk-issues[hidden] { display: none }
+#stacking .sk-inspect { display: grid; grid-template-columns: minmax(0,1.15fr) minmax(0,1fr); gap: 3vw; align-items: center }
+#stacking .sk-inspect > * { min-width: 0 }
+#stacking .sk-frame { position:relative; aspect-ratio:var(--ratio); width:min(100%,calc(41vh * var(--ratio))); margin:auto }
+#stacking .sk-frame :is(img,.sk-photo) { width:100%; height:100%; max-height:none; background-size:contain; background-repeat:no-repeat; border-radius:10px }
+#stacking .edge { position:absolute; border:6px solid transparent; pointer-events:none }
+#stacking .edge.edge-left { right:100%; border-left-color:var(--run); transform:translateY(-50%) }
+#stacking .edge.edge-right { left:100%; border-right-color:var(--run); transform:translateY(-50%) }
+#stacking .edge.edge-top { bottom:100%; border-top-color:var(--run); transform:translateX(-50%) }
+#stacking .edge.edge-bottom { top:100%; border-bottom-color:var(--run); transform:translateX(-50%) }
+#stacking .sk-reading { display:grid; gap:.55em; grid-template-columns:minmax(0,1fr) }
+#stacking .sk-reading .measure { display:flex; justify-content:space-between; padding:.7em 0; border-top:1px solid var(--line) }
+#stacking .sk-reading details { padding:.35em; background:none; border:none }
+#stacking .sk-reading .measure b { color:var(--ink) }
+#stacking .sk-film { display:grid; gap:1.2em; grid-template-columns:repeat(auto-fit,minmax(min(23em,100%),1fr)); max-height:16vh; overflow:auto }
+#stacking .strip { display:flex; gap:6px; overflow-x:auto; padding:5px 3px }
+#stacking .strip button { flex:1 0 3.2em; max-width:6.5em; padding:0; position:relative }
+#stacking .strip i { display:block; aspect-ratio:1.55; background:center/cover; border-radius:6px }
+#stacking .strip b { position:absolute; right:3px; top:2px; padding:0 4px; background:var(--run); color:var(--bg); border-radius:3px }
+#stacking .strip button.removed { border:1px dashed var(--run) }
+#stacking .strip button.removed i { opacity:.45 }
+#stacking .strip button[aria-pressed=true] { outline:2px solid var(--reco); outline-offset:1px }
+#stacking .sk-detail { width:min(768px,94vw); max-height:94vh; grid-template-columns:minmax(0,1fr) }
+#stacking .sk-trace { height:min(408px,50vh); overflow:hidden; display:grid; place-content:center; background:black }
+#stacking .sk-trace img { max-width:none; max-height:none }
+#stacking .sk-trace img:not(:nth-child(2)) { display:none }
+#stacking [data-viewport] { cursor:ew-resize; touch-action:none; user-select:none }
+#stacking .sk-compare [data-viewport] { position:relative; overflow:hidden; height:min(43vh,448px); background:#06090e; border-radius:10px }
+#stacking .sk-compare .layer { position:absolute; inset:0; display:grid; place-content:center }
+#stacking .sk-compare .before { clip-path:inset(0 calc(100% - var(--split)) 0 0) }
+#stacking .sk-compare .layer img { max-height:none; max-width:none }
+#stacking .sk-compare [data-scale=fit] .field { display:block }
+#stacking .sk-compare [data-scale=fit] .field img { width:100%; height:100%; object-fit:contain }
+#stacking .sk-compare [data-scale=fit] .detail,
+#stacking [data-detail] [data-viewport]:not([data-scale=fit]) .field { display:none }
+#stacking .sk-compare [data-scale=zoom] img { transform:scale(6); image-rendering:pixelated }
+#stacking .sk-compare .sk-line { justify-content:center; margin-top:.5em }
+#stacking [data-comparator] button[aria-pressed=true], #stacking [data-trace][aria-pressed=true] { background:#203952; border-color:var(--reco) }
+#stacking .sk-hero .split span { top:62px }
+#stacking .sk-hero .hero-toggle { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:2 }
+#stacking .sk-hero:has(.split[hidden]) .tag.a { display:none }
+@media (max-width:900px) {
+  #stacking .sk-sum .sk-eq { grid-template-rows:none }
+  #stacking .sk-eq .sk-part { grid-template-columns: 35% 1fr; align-items:center }
+  #stacking .sk-eq .sk-part .stage { min-height:9em }
+  #stacking .sk-eq .op { display:none }
+}
+@media (max-width:680px) {
+  #stacking .sk-inspect { grid-template-columns:minmax(0,1fr) }
+  #stacking .sk-eq .sk-pile { --s: 17vw }
+  #stacking .sk-hero .hero-toggle { top:56px }
+  #stacking .sk-hero .split span { top:106px }
+  #stacking .sk-simple footer .primary { padding:8px 14px }
+}
+
+#stacking .sk-project summary { min-height:20px }
+#stacking .sk-step > details > summary { justify-content:center; min-height:24px }
+#stacking .sk-reading p { margin:0 }
+@media (max-height:740px) {
+  #stacking .sk-step { gap:7px; padding-block:12px }
+  #stacking .sk-reading { gap:6px }
+  #stacking .sk-reading .measure { padding:7px 0 }
+  #stacking .sk-step > details { padding-block:4px }
+}

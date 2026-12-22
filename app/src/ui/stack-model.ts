@@ -1,0 +1,711 @@
+// Le projet garde les choix par empreinte. Un dossier retrouvé ne peut donc
+// ni remplacer une calibration, ni transmettre une correction à la nuit suivante.
+export const kinds = {
+  light: "Brutes",
+  dark: "Darks",
+  flat: "Flats",
+  darkFlat: "Dark-flats",
+  bias: "Bias",
+  unknown: "À identifier",
+  result: "Résultats antérieurs",
+};
+export type Kind = keyof typeof kinds;
+export const roles = ["dark", "flat", "darkFlat", "bias"] as const;
+export type Role = (typeof roles)[number];
+export interface Metrics {
+  brightStructure?: boolean;
+  stars: number;
+  width: number;
+  round: number;
+  background: number;
+  noise: number;
+  gradient: number;
+  saturation: number;
+  invalid: number;
+  trail: number[] | null;
+}
+export interface Labels {
+  kind: Kind;
+  object: string;
+  filter: string;
+  creator: string;
+}
+export interface Frame extends Labels {
+  path: string;
+  hash: string;
+  bytes: number;
+  master: boolean;
+  camera: string;
+  date: string;
+  night: string;
+  exposure: number;
+  temp: number | null;
+  gain: number | null;
+  offset: number | null;
+  focal: number | null;
+  bin: number[];
+  width: number;
+  height: number;
+  channels: number;
+  bayer: string;
+  bits: number;
+  library: boolean;
+  metrics: Metrics | null;
+  /** Connu du projet, mais absent du dernier inventaire. */
+  missing?: boolean;
+}
+export interface Issue {
+  path: string;
+  reason: string;
+  creator?: string;
+}
+export type Calibration = Record<Role, Frame[]> & { confirmSetup: boolean };
+export interface Group {
+  lights: Frame[];
+  calibration: Calibration;
+}
+export interface Settings {
+  priority: "balanced" | "sharp" | "faint";
+  method: "weighted" | "mean" | "median";
+  reject: "auto" | "sigma" | "winsor" | "none";
+  low: number;
+  high: number;
+  normalize: "global" | "none" | "local";
+  drizzle: boolean;
+  /** Absent des projets enregistrés avant la correction des pixels défectueux. */
+  cosmetic?: boolean;
+}
+export interface Plan {
+  groups: Group[];
+  folder: string;
+  reference: string | null;
+  settings: Settings;
+  confirmedFilter: boolean;
+  economic: boolean;
+}
+export interface Aligned {
+  hash: string;
+  metrics: Metrics;
+  weight: number;
+  registration: {
+    transform: { a: number; b: number; tx: number; ty: number };
+    gain: number;
+    matched: number;
+    checked: number;
+    residual: number;
+    zones: (number | null)[];
+    overlap: number;
+    before?: number | null;
+    zoneBefore?: (number | null)[];
+    zoneCounts?: number[];
+  };
+}
+export interface Prep {
+  reference: number;
+  frames: Aligned[];
+  bounds: { width: number; height: number; channels: number; scale: number };
+  masters: { frame: Frame; sources: string[]; correction: string | null }[];
+  workspace: number;
+  free: number | null;
+  seconds: number;
+  key: string;
+  asides?: Aside[];
+}
+export interface Aside {
+  hash: string;
+  name: string;
+  reason: string;
+}
+export interface CalibrationView extends Pair {
+  detail?: (Pair & { x: number; y: number; channel: number; raw: number; corrected: number }) | null;
+}
+export interface Pair {
+  before: string;
+  after: string;
+}
+export interface Report {
+  plan: Plan;
+  preparation: Prep;
+  path: string;
+  fits: string;
+  hash: string;
+  released: number;
+  elapsedMs: number;
+  rejected: number;
+  available: number;
+  empty: number;
+  defects?: number[] | null;
+  comparison: Pair & {
+    witness: number;
+    watch: number;
+    stars: Pair[];
+    background: Pair;
+    dispersion: number[];
+    trail: Pair | null;
+    mask: string | null;
+  };
+}
+export interface Origin {
+  path: string;
+  hash: string;
+  project: string | null;
+  /** Absent si le bilan n'indique pas la calibration de chaque pose retenue. */
+  flatCoverage?: "none" | "mixed" | "all";
+}
+
+export function flatCoverage(r: Report): Origin["flatCoverage"] {
+  const calibrated = new Map<string, boolean>();
+  for (const group of r.plan.groups) {
+    const flats = group.calibration?.flat;
+    if (!Array.isArray(flats)) return undefined;
+    for (const { hash } of group.lights) {
+      if (!hash || calibrated.has(hash)) return undefined;
+      calibrated.set(hash, flats.length > 0);
+    }
+  }
+  // Les poses écartées à l'alignement ne participent pas au FITS.
+  const kept = r.preparation.frames;
+  if (!kept.length || kept.some(({ hash }) => !calibrated.has(hash))) return undefined;
+  const withFlat = kept.filter(({ hash }) => calibrated.get(hash)).length;
+  return withFlat === 0 ? "none" : withFlat === kept.length ? "all" : "mixed";
+}
+export interface Choice {
+  links: Partial<Record<Role, string[]>>;
+  confirmed: boolean;
+  /** Vrai : proposé par l’application et recalculé. Faux : choisi à la main. */
+  auto?: boolean;
+}
+export interface Recipe {
+  nights: "" | "together" | "separate";
+  settings: Settings;
+  references: Record<string, string>;
+  /** Réponse sur des flats d’une autre session. */
+  flats?: "yes" | "no";
+}
+export interface StackProject {
+  /** Périmètre choisi avant le tri. Les autres poses ne sont pas des rejets. */
+  scope?: { hashes: string[]; mode: "together" | "one" | "separate" };
+  /** Un classement proposé ne vaut jamais accord de calibration. */
+  inferredDarks?: string[];
+  paths: string[];
+  folder: string;
+  frames: Frame[];
+  issues: Issue[];
+  originals: Record<string, Labels>;
+  excluded: string[];
+  choices: Record<string, Choice>;
+  recipes: Record<string, Recipe>;
+  target: string;
+  reports: Report[];
+  // Les anciens projets ouvraient toujours la dernière intégration.
+  activeReport?: number;
+  triage?: Record<string, Triage>;
+}
+/** Tri d’une cible. */
+export interface Triage {
+  auto: boolean;
+  /** Poses écartées par la proposition. */
+  hashes: string[];
+  /** Poses moins nettes écartées à la demande. Seules comptent celles encore exclues. */
+  soft?: string[];
+}
+export function activeReport(p: StackProject) {
+  const i = p.activeReport;
+  return i !== undefined && Number.isInteger(i) && p.reports[i] ? i : Math.max(0, p.reports.length - 1);
+}
+export function originIndex(reports: Report[], origin: Origin) {
+  // Deux calculs identiques peuvent avoir le même FITS, mais des bilans distincts.
+  const exact = reports.findIndex((r) => r.hash === origin.hash && r.path === origin.path);
+  return exact >= 0 ? exact : reports.findIndex((r) => r.hash === origin.hash);
+}
+export function withoutAsides(plan: Plan, prep: Prep): Plan {
+  // Le moteur renvoie ses mesures pour les seules poses alignées, dans le même ordre.
+  const out = new Set((prep.asides ?? []).map((a) => a.hash));
+  const groups = plan.groups
+    .map((g) => ({ ...g, lights: g.lights.filter((f) => !out.has(f.hash)) }))
+    .filter((g) => g.lights.length);
+  return { ...plan, groups };
+}
+export const reportLights = (r: Report) => r.plan.groups.flatMap((g) => g.lights);
+export const reportNights = (r: Report) => [...new Set(reportLights(r).map((f) => f.night))];
+export function sameSeries(a: Report, b: Report) {
+  // Deux résultats de nuits séparées ne sont pas deux versions de la même nuit.
+  if (targetKey(reportLights(a)[0]) !== targetKey(reportLights(b)[0])) return false;
+  const nights = reportNights(b);
+  return reportNights(a).some((night) => nights.includes(night));
+}
+export function laterIntegration(reports: Report[], index: number) {
+  const current = reports[index];
+  for (let i = reports.length - 1; i > index; --i) {
+    if (current.hash !== reports[i].hash && sameSeries(current, reports[i])) return i;
+  }
+  return -1;
+}
+export function outputName(base: string, origin: Origin | null) {
+  // Même cible et même nombre de poses ne garantissent pas la même intégration.
+  return origin && /^[0-9a-f]{64}$/.test(origin.hash) ? base + "-" + origin.hash.slice(0, 8) : base;
+}
+export function stackInput(r: Report) {
+  const { width, height, channels } = r.preparation.bounds;
+  return { hash: r.hash, width, height, channels, poses: r.preparation.frames.length, seconds: r.preparation.seconds };
+}
+export const emptyProject = (): StackProject => ({
+  paths: [],
+  folder: "",
+  frames: [],
+  issues: [],
+  originals: {},
+  excluded: [],
+  choices: {},
+  recipes: {},
+  target: "",
+  reports: [],
+});
+export const defaults = (): Settings => ({
+  priority: "balanced",
+  method: "weighted",
+  reject: "auto",
+  normalize: "global",
+  low: 3.5,
+  high: 3.5,
+  drizzle: false,
+  cosmetic: true,
+});
+/** En dessous, aucune valeur ne se distingue assez sûrement des autres. */
+export const MIN_REJECT = 5;
+export function rejection(reject: Settings["reject"], poses: number) {
+  if (reject === "none") return "Sans rejet";
+  if (poses < MIN_REJECT) return `Sans rejet, il faut au moins ${MIN_REJECT} poses`;
+  return { auto: "Rejet automatique selon le bruit de chaque pose", sigma: "Rejet sigma", winsor: "Rejet winsorisé" }[reject];
+}
+export const labels = ({ object, filter, kind, creator }: Frame): Labels => ({ object, filter, kind, creator });
+// Le format de projet peut réordonner les clés d’un objet à la sauvegarde.
+export const sameLabels = (a: Labels | undefined, b: Labels) =>
+  !!a && a.kind === b.kind && a.filter === b.filter && a.object === b.object && a.creator === b.creator;
+export const sameLinks = (a: Choice["links"], b: Choice["links"]) =>
+  roles.every((k) => (a[k]?.length ?? 0) === (b[k]?.length ?? 0) && !a[k]?.some((h, i) => h !== b[k]?.[i]));
+export const fileName = (path: string) => path.split(/[\\/]/).pop()!;
+export const seconds = (frames: Frame[]) => frames.reduce((s, f) => s + f.exposure, 0);
+export const targetKey = (f: Frame) =>
+  JSON.stringify([f.object, f.filter, f.camera, f.width, f.height, f.channels, f.bin, f.bayer, f.bits]);
+export const groupKey = (f: Frame) => JSON.stringify([targetKey(f), f.night, f.exposure, f.gain, f.offset]);
+export const batchKey = (f: Frame) =>
+  JSON.stringify([
+    groupKey(f),
+    f.kind,
+    f.master ? f.hash : "",
+    f.library,
+    f.focal,
+    f.path.slice(0, -fileName(f.path).length),
+  ]);
+export const targetName = (f: Frame) =>
+  [f.object || "Cible inconnue", f.filter || "Filtre inconnu", f.camera || "Caméra inconnue"].join(" · ");
+export function batches(frames: Frame[], key: (f: Frame) => string): Frame[][] {
+  const groups = new Map<string, Frame[]>();
+  for (const f of frames) {
+    const k = key(f);
+    if (!groups.has(k)) groups.set(k, []);
+    groups.get(k)!.push(f);
+  }
+  return [...groups.values()];
+}
+// Un passage à minuit ne coupe pas une série de calibrations. Une longue pause
+// sépare deux séries de flats, car le montage a pu bouger entre elles.
+export function lots(frames: Frame[]) {
+  const series = (f: Frame) => ["dark", "flat", "darkFlat", "bias"].includes(f.kind);
+  const result = batches(
+    frames.filter((f) => !series(f)),
+    (f) => (f.kind === "result" ? JSON.stringify(["result", f.creator]) : batchKey(f)),
+  );
+  for (const set of batches(frames.filter(series), (f) => batchKey({ ...f, night: "" }))) {
+    let current: Frame[] = [];
+    for (const f of set.sort((a, b) => a.date.localeCompare(b.date))) {
+      const last = current.at(-1);
+      const gap = last ? (Date.parse(f.date) - Date.parse(last.date)) / 1000 - last.exposure : 0;
+      const close = Number.isFinite(gap) ? gap < 1800 : last?.night === f.night;
+      if (last && !close && (f.kind === "flat" || last.night !== f.night)) {
+        result.push(current);
+        current = [];
+      }
+      current.push(f);
+    }
+    if (current.length) result.push(current);
+  }
+  return result.sort((a, b) => a[0].date.localeCompare(b[0].date));
+}
+const degrees = (t: number) => t.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+export function temperatures(frames: Frame[]) {
+  const values = frames.flatMap((f) => (f.temp == null ? [] : [f.temp]));
+  if (!values.length) return "Température inconnue";
+  const lo = Math.min(...values),
+    hi = Math.max(...values);
+  return (
+    (lo === hi ? degrees(lo) : degrees(lo) + " à " + degrees(hi)) +
+    " °C" +
+    (values.length === frames.length ? "" : " · " + (frames.length - values.length) + " inconnue(s)")
+  );
+}
+export const targets = (p: StackProject) =>
+  batches(
+    p.frames.filter((f) => !f.library && !f.master && f.kind === "light"),
+    targetKey,
+  );
+export function selected(p: StackProject) {
+  const all = targets(p).find((g) => targetKey(g[0]) === p.target) ?? [];
+  if (!p.scope) return all;
+  const ids = new Set(p.scope.hashes);
+  return all.filter((f) => ids.has(f.hash));
+}
+export const retained = (p: StackProject) => selected(p).filter((f) => !p.excluded.includes(f.hash));
+export const recipe = (p: StackProject): Recipe =>
+  (p.recipes[p.target] ??= { nights: "", settings: defaults(), references: {} });
+export const choice = (p: StackProject, f: Frame): Choice =>
+  (p.choices[groupKey(f)] ??= { links: {}, confirmed: false });
+/** Cible ouverte par défaut : la plus longuement photographiée. */
+export function mainTarget(p: StackProject) {
+  const best = targets(p).sort((a, b) => seconds(b) - seconds(a) || b.length - a.length)[0];
+  return best ? targetKey(best[0]) : "";
+}
+/** Suit des fichiers dont le contenu a changé sans perdre les choix du projet. */
+export function rehash(p: StackProject, changed: Map<string, string>) {
+  const swap = (h: string) => changed.get(h) ?? h;
+  if (p.scope) p.scope.hashes = p.scope.hashes.map(swap);
+  if (p.inferredDarks) p.inferredDarks = p.inferredDarks.map(swap);
+  p.excluded = p.excluded.map(swap);
+  for (const t of Object.values(p.triage ?? {})) {
+    t.hashes = t.hashes.map(swap);
+    if (t.soft) t.soft = t.soft.map(swap);
+  }
+  for (const c of Object.values(p.choices)) for (const k of roles) if (c.links[k]) c.links[k] = c.links[k]!.map(swap);
+  for (const r of Object.values(p.recipes)) for (const key in r.references) r.references[key] = swap(r.references[key]);
+}
+/** Reporte un nouvel inventaire dans le projet, sans toucher aux choix faits à la main. */
+export function merge(p: StackProject, frames: Frame[], issues: Issue[]) {
+  const old = new Map(p.frames.map((f) => [f.hash, f]));
+  const known = new Set(frames.map((f) => f.hash));
+  const places = new Map(frames.map((f) => [f.path, f]));
+  for (const f of frames) {
+    const prior = old.get(f.hash);
+    if (prior && p.originals[f.hash]) Object.assign(f, labels(prior));
+  }
+  // Un fichier réécrit au même endroit remplace l’ancien. Une autre prise qui
+  // porte le même nom n’hérite de rien.
+  const changed = new Map<string, string>(),
+    replaced = new Set<string>();
+  const shot = (f: Frame) => JSON.stringify([f.date, f.exposure, f.width, f.height, f.channels, f.bits]);
+  for (const f of p.frames) {
+    const next = places.get(f.path);
+    if (known.has(f.hash) || !next) continue;
+    if (shot(f) !== shot(next)) {
+      replaced.add(f.hash);
+      delete p.originals[f.hash];
+      continue;
+    }
+    if (old.has(next.hash)) continue;
+    changed.set(f.hash, next.hash);
+    if (p.originals[f.hash]) {
+      p.originals[next.hash] = labels(next);
+      Object.assign(next, labels(f));
+      delete p.originals[f.hash];
+    }
+  }
+  rehash(p, changed);
+  p.excluded = p.excluded.filter((h) => !replaced.has(h));
+  const manual = Object.values(p.choices).filter((c) => !c.auto);
+  const linked = (h: string) => manual.some((c) => Object.values(c.links).some((items) => items.includes(h)));
+  for (const f of p.frames) {
+    if (known.has(f.hash) || changed.has(f.hash) || replaced.has(f.hash) || (f.library && !linked(f.hash))) continue;
+    issues.push({ path: f.path, reason: "Fichier absent. Retrouve l’original pour réutiliser cette sélection." });
+    frames.push({ ...f, missing: true });
+  }
+  for (const issue of issues) issue.creator = p.issues.find((i) => i.path === issue.path)?.creator;
+  p.frames = frames.sort((a, b) => a.date.localeCompare(b.date) || a.path.localeCompare(b.path));
+  p.issues = issues;
+  const nights = new Set([...old.values()].filter((f) => f.kind === "light").map((f) => targetKey(f) + f.night));
+  for (const f of frames) {
+    if (old.has(f.hash) || f.kind !== "light") continue;
+    const r = p.recipes[targetKey(f)],
+      c = p.choices[groupKey(f)];
+    if (r && !nights.has(targetKey(f) + f.night)) {
+      // Une réponse donnée pour d’autres nuits ne vaut pas pour celle-ci.
+      r.nights = "";
+      delete r.flats;
+    }
+    if (c) {
+      // Avant le récapitulatif, une validation était toujours faite à la main.
+      if (c.confirmed) c.auto ??= false;
+      c.confirmed = false;
+    }
+  }
+  if (frames.some((f) => !old.has(f.hash) && f.kind === "flat"))
+    for (const r of Object.values(p.recipes)) delete r.flats;
+}
+/** Retire du projet les fichiers absents annoncés, pas ceux des autres cibles. */
+export function forgetMissing(p: StackProject, lost: Frame[]) {
+  const gone = new Set(lost.filter((f) => f.missing).map((f) => f.hash));
+  p.frames = p.frames.filter((f) => !gone.has(f.hash));
+  for (const h of gone) delete p.originals[h];
+  if (p.scope) p.scope.hashes = p.scope.hashes.filter((h) => !gone.has(h));
+  if (p.inferredDarks) p.inferredDarks = p.inferredDarks.filter((h) => !gone.has(h));
+  // Les exclusions restent : une pose écartée le sera encore si son disque revient.
+  for (const c of Object.values(p.choices)) {
+    if (!roles.some((k) => c.links[k]?.some((h) => gone.has(h)))) continue;
+    c.confirmed = false;
+    if (c.auto) c.links = {};
+    else {
+      for (const k of roles) c.links[k] = (c.links[k] ?? []).filter((h) => !gone.has(h));
+      if (!c.links.flat!.length) c.links.darkFlat = [];
+      c.auto = false;
+    }
+  }
+}
+export function median(values: number[]) {
+  const v = values.slice().sort((a, b) => a - b);
+  return (v[Math.floor(v.length / 2)] + v[Math.floor((v.length - 1) / 2)]) / 2;
+}
+export function quality(group: Frame[]) {
+  const criteria = [
+    ["stars", "Détections", true],
+    ["width", "Largeur (px)", false],
+    ["round", "Rondeur", true],
+    ["background", "Fond", false],
+    ["gradient", "Variation", false],
+  ] as const;
+  const refs = criteria.map(([k]) => median(group.flatMap((f) => (f.metrics ? [f.metrics[k]] : []))));
+  return group.map((f) => {
+    const m = f.metrics;
+    const items = criteria.map(([k, name, higher], i) => {
+      const value = m?.[k] ?? NaN,
+        ref = refs[i];
+      const ratio = higher ? value / ref : ref / value;
+      return { name, value, ref, points: Math.round(100 * Math.min(1, ratio)) };
+    });
+    const worst = items.slice().sort((a, b) => a.points - b.points)[0];
+    const score =
+      group.length < 2 ||
+      !m ||
+      m.stars < 4 ||
+      items.some((x) => x.ref <= 0 || x.value < 0 || !Number.isFinite(x.points))
+        ? null
+        : worst.points;
+    const alerts = [
+      score == null ? "Note indisponible" : score < 70 ? worst.name : "",
+      m?.trail ? "Traînée possible" : "",
+      m && m.saturation > 0.01 ? "Saturation" : "",
+      m && m.invalid > 0 ? "Pixels manquants" : "",
+    ].filter(Boolean);
+    return { f, items, score, alerts };
+  });
+}
+// Le signal thermique double environ tous les 6 °C. Au-delà de 3 °C d’écart,
+// la soustraction laisse un résidu visible. On prévient sans interdire.
+function temperatureGap(a: Frame[], b: Frame[]) {
+  const mid = (v: Frame[]) => median(v.flatMap((f) => (f.temp == null ? [] : [f.temp])));
+  const gap = Math.abs(mid(a) - mid(b));
+  return Number.isFinite(gap) ? gap : 0;
+}
+// Juste au-dessus de la limite, « 3 °C » ne se comprendrait pas.
+const gapText = (gap: number) => degrees(gap < 3.5 ? Math.max(3.1, gap) : Math.round(gap)) + " °C d’écart";
+const heatNote = (gap: number) => gapText(gap) + " de température";
+/**
+ * Un flat court reçoit beaucoup de lumière et presque pas de signal thermique. Jusqu’à
+ * cette durée en secondes, la température de ses dark-flats ne compte pas.
+ */
+export const DARK_FLAT_SECONDS = 10;
+/** Règles réglables dans l’application. Zéro : la température compte toujours. */
+export const limits = { darkFlatSeconds: DARK_FLAT_SECONDS };
+/** Valeur saisie dans les Réglages, ou rien si elle n’est pas utilisable. */
+export function darkFlatLimit(text: string | null) {
+  const n = text?.trim() ? Number(text) : NaN;
+  return n >= 0 && n <= 60 ? n : undefined;
+}
+export const heatMatters = (role: Role, seconds: number) =>
+  role === "dark" || (role === "darkFlat" && seconds > limits.darkFlatSeconds);
+/** Écart de température laissé de côté parce que les flats sont courts. */
+export function ignoredHeat({ flat, darkFlat }: Record<Role, Frame[]>) {
+  const gap = temperatureGap(darkFlat, flat);
+  if (gap <= 3 || heatMatters("darkFlat", darkFlat[0].exposure)) return "";
+  const { exposure } = darkFlat[0],
+    length = exposure.toLocaleString("fr-FR", { maximumSignificantDigits: 2 });
+  const why = exposure > DARK_FLAT_SECONDS ? "selon ton réglage" : "car une pose aussi courte capte très peu de signal thermique";
+  return `Dark-flats de ${length} s : ${gapText(gap)} avec les flats, ignoré ${why}. La limite de ${limits.darkFlatSeconds.toLocaleString("fr-FR")} s se change dans Réglages, rubrique Empilement.`;
+}
+/** Calibration concernée par une remarque : celle des brutes ou celle des flats. */
+export interface Remark {
+  on: "dark" | "flat";
+  text: string;
+}
+/** Points à lire avant de valider les associations d’un groupe. */
+export function cautions(cal: Record<Role, Frame[]>, lights: Frame[]) {
+  const notes: Remark[] = [];
+  const black = cal.dark.length || cal.bias.length;
+  if (cal.flat.length && !cal.flat[0].master && !cal.darkFlat.length && !cal.bias.length)
+    notes.push({ on: "flat", text: "Flat sans dark-flat ni bias : son niveau noir reste inclus et le vignettage sera mal corrigé." });
+  if (cal.flat.length && !black)
+    notes.push({ on: "flat", text: "Flat sans dark ni bias pour les brutes : la division déforme aussi le niveau noir." });
+  const dark = temperatureGap(cal.dark, lights);
+  if (dark > 3) notes.push({ on: "dark", text: `Dark et brutes : ${heatNote(dark)}. Le signal thermique sera mal retiré.` });
+  const flat = temperatureGap(cal.darkFlat, cal.flat);
+  if (flat > 3 && heatMatters("darkFlat", cal.darkFlat[0].exposure)) notes.push({ on: "flat", text: `Dark-flat et flat : ${heatNote(flat)}.` });
+  return notes;
+}
+export const sameLength = (a: number, b: number) => a > 0 && b > 0 && Math.abs(a - b) <= 1e-6 * Math.max(a, b, 1);
+/** Réglages renseignés et différents : ni le même niveau noir, ni la même échelle. */
+export const clashes = (a: Frame, b: Frame) =>
+  [
+    [a.gain, b.gain],
+    [a.offset, b.offset],
+  ].some(([x, y]) => x != null && y != null && x !== y);
+/** Le moteur ne sait dématricer que ces motifs. */
+export const knownBayer = (f: Frame) => ["", "RGGB", "GRBG", "GBRG", "BGGR"].includes(f.bayer);
+/** Même tolérance que le moteur. Une focale absente ne tranche pas. */
+export function flatExclusion(f: Frame, light: Frame) {
+  if (!f.master && (f.metrics?.saturation ?? 0) > 0.1) return "saturé";
+  if (f.focal && light.focal && f.focal > 0 && light.focal > 0 && Math.abs(f.focal - light.focal) > light.focal * 0.01)
+    return "hors plage";
+  return "";
+}
+/** Écarts qui interdisent une association, comme les contrôle le moteur. */
+export function mismatch(role: Role, f: Frame, r: Frame, filter: string) {
+  const differs = (a: number | null, b: number | null) => a != null && b != null && a !== b;
+  return [
+    f.missing ? "fichier introuvable" : "",
+    f.width !== r.width ||
+    f.height !== r.height ||
+    f.channels !== r.channels ||
+    String(f.bin) !== String(r.bin) ||
+    f.bayer !== r.bayer
+      ? "format du capteur"
+      : "",
+    f.camera && r.camera && f.camera.toLowerCase() !== r.camera.toLowerCase() ? "caméra" : "",
+    differs(f.gain, r.gain) ? "gain" : "",
+    differs(f.offset, r.offset) ? "offset" : "",
+    role === "flat" && (!f.filter || f.filter.toLowerCase() !== filter.toLowerCase()) ? "filtre" : "",
+    // Un master flottant est remis à l’échelle, pas un entier d’une autre profondeur.
+    role !== "flat" && f.bits !== r.bits && (!f.master || (f.bits > 0 && r.bits > 0)) ? "profondeur" : "",
+    // Des images entre 0 et 1 et un master flottant plus grand : unité inconnue.
+    role !== "flat" && f.master && f.bits < 0 && r.bits < 0 && (r.metrics?.background ?? 2) <= 1 && (f.metrics?.background ?? 0) > 1
+      ? "échelle"
+      : "",
+    role === "flat" && flatExclusion(f, r) === "hors plage" ? "focale incompatible" : "",
+    role === "flat" && !f.master && f.metrics && (f.metrics.saturation > 0.1 || f.metrics.background <= 0)
+      ? "flat nul ou saturé"
+      : "",
+  ].filter(Boolean);
+}
+type Linked = Record<Role, Frame[]>;
+/** Le dark des brutes contient déjà le niveau que retirerait le bias. */
+export const doubleBias = ({ dark, flat, darkFlat, bias }: Linked) =>
+  !!dark.length && !!bias.length && (!flat.length || flat[0].master || !!darkFlat.length);
+/** Raison pour laquelle le moteur refuserait ces associations. */
+export function refusal(light: Frame, cal: Linked): Remark | undefined {
+  const flat = cal.flat[0];
+  if (doubleBias(cal)) return { on: "dark", text: "Le dark inclut déjà le bias. Retire le bias inutilisé." };
+  if (cal.darkFlat.length && !flat) return { on: "flat", text: "Des dark-flats sont reliés sans flat. Retire-les ou choisis un flat." };
+  if (cal.darkFlat.length && flat.master) return { on: "flat", text: "Un master flat est déjà corrigé. Retire les dark-flats." };
+  for (const role of roles) {
+    const items = cal[role];
+    if (!items.length) continue;
+    const reference = role === "darkFlat" ? flat : light;
+    const timed = role === "dark" || role === "darkFlat" ? reference : cal.darkFlat.length ? items[0] : null;
+    const errors = new Set(
+      items.flatMap((f) => [
+        ...(f.kind === role || (role === "darkFlat" && f.kind === "dark") ? [] : ["type d’image"]),
+        ...mismatch(role, f, reference, light.filter),
+        ...(role !== "bias" && timed && !sameLength(f.exposure, timed.exposure) ? ["durée"] : []),
+        ...(f.gain != null && items[0].gain != null && f.gain !== items[0].gain ? ["gain"] : []),
+        ...(f.offset != null && items[0].offset != null && f.offset !== items[0].offset ? ["offset"] : []),
+        ...(f.master && items.length > 1 ? ["plusieurs masters"] : []),
+      ]),
+    );
+    if (errors.size)
+      return {
+        on: role === "dark" || role === "bias" ? "dark" : "flat",
+        text: `${kinds[role]} à choisir à nouveau : ${[...errors].join(", ")}.`,
+      };
+  }
+}
+export function candidates(p: StackProject, light: Frame, role: Role) {
+  const flat = p.frames.find((f) => choice(p, light).links.flat?.includes(f.hash));
+  const reference = role === "darkFlat" ? flat : light;
+  if (!reference || (role === "darkFlat" && reference.master)) return [];
+  const items = p.frames.filter(
+    (f) =>
+      !f.missing &&
+      (f.kind === role || (role === "darkFlat" && f.kind === "dark")) &&
+      (!(role === "dark" || role === "darkFlat") || sameLength(f.exposure, reference.exposure)),
+  );
+  // Un flat saturé ne doit pas disqualifier les autres fichiers du lot.
+  const refs = role === "flat" ? retained(p).filter(x => groupKey(x) === groupKey(light)) : [];
+  const groups = role === "flat" ? batches(items, (f) => flatExclusion(f, light)) : [items];
+  return groups.flatMap(lots)
+    .map((frames) => {
+      const errors = [...new Set(frames.flatMap((f) => mismatch(role, f, reference, light.filter)))];
+      if (role === "flat" && !errors.includes("focale incompatible") &&
+          refs.some(x => flatExclusion(frames[0],x) === "hors plage")) errors.push("focale incompatible");
+      const gap = heatMatters(role, frames[0].exposure) ? temperatureGap(frames, [reference]) : 0;
+      return { frames, errors, warnings: gap > 3 ? [heatNote(gap)] : [] };
+    })
+    .sort((a, b) => a.errors.length - b.errors.length || a.warnings.length - b.warnings.length || b.frames[0].date.localeCompare(a.frames[0].date));
+}
+export function calibration(p: StackProject, f: Frame): Calibration {
+  const c = choice(p, f);
+  const get = (role: Role) =>
+    (c.links[role] ?? []).map((hash) => {
+      const item = p.frames.find((x) => x.hash === hash);
+      if (!item || (item.kind !== role && !(role === "darkFlat" && item.kind === "dark")))
+        throw Error(`${kinds[role]} à retrouver ou à sélectionner à nouveau.`);
+      return { ...item, kind: role };
+    });
+  return {
+    dark: get("dark"),
+    flat: get("flat"),
+    darkFlat: get("darkFlat"),
+    bias: get("bias"),
+    confirmSetup: c.confirmed,
+  };
+}
+export function plans(p: StackProject, economic: boolean): Plan[] {
+  const keep = retained(p),
+    r = recipe(p),
+    nights = batches(keep, (f) => f.night);
+  if (!keep.length) throw Error("Aucune brute retenue.");
+  if (keep.some((f) => f.missing)) throw Error("Des brutes retenues sont introuvables.");
+  if (!p.folder) throw Error("Choisis un dossier de travail.");
+  if (nights.length > 1 && !r.nights) throw Error("Confirme le filtre ou sépare les nuits.");
+  return (r.nights === "separate" ? nights : [keep]).map((set) => {
+    if (set.length < 2) throw Error("Il faut au moins deux poses par résultat.");
+    if (!knownBayer(set[0])) throw Error("Motif de Bayer inconnu.");
+    if (set.some((f) => !(f.exposure > 0))) throw Error("Durée de pose absente.");
+    const settings = batches(set, (f) => JSON.stringify([f.gain, f.offset])).map((g) => g[0]);
+    if (settings.some((a) => settings.some((b) => clashes(a, b))))
+      throw Error("Des poses de gain ou d’offset différents ne se combinent pas. Garde un seul réglage.");
+    if (r.settings.drizzle && set.length < 3) throw Error("Le Drizzle demande au moins trois poses par résultat.");
+    const groups = batches(set, groupKey).map((lights) => {
+      if (!choice(p, lights[0]).confirmed) throw Error("Vérifie les associations de chaque groupe.");
+      const linked = calibration(p, lights[0]);
+      const error = lights.map(f => refusal(f,linked)).find(Boolean);
+      if (error) throw Error(error.text);
+      return { lights, calibration: linked };
+    });
+    const reference = r.references[set[0].night] ?? null;
+    return {
+      groups,
+      settings: { ...r.settings },
+      confirmedFilter: r.nights === "together",
+      economic,
+      folder: p.folder,
+      reference: set.some((f) => f.hash === reference) ? reference : null,
+    };
+  });
+}
+export function weights(prep: Prep, s: Settings) {
+  const values = prep.frames.map(({ metrics: m, registration: r }) => {
+    if (s.method !== "weighted") return 1;
+    const n = Math.max(1e-10, m.noise * r.gain),
+      w = Math.max(0.5, m.width);
+    return s.priority === "sharp" ? 1 / w ** 2 : s.priority === "faint" ? 1 / n ** 2 : 1 / (w * n ** 2);
+  });
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  return values.map((v) => v / mean);
+}

@@ -1,0 +1,1162 @@
+//! Projet autonome : manifeste JSON versionné et images XISF flottantes dans un seul fichier.
+use std::{
+    cell::RefCell,
+    collections::{HashMap, HashSet},
+    fs::File,
+    io::{BufReader, BufWriter, Read, Seek, Write},
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+use hp_core::{Action, Context, Recipe, recipe::SdPreview};
+use hp_preview::DisplayStretch;
+use serde::{Deserialize, Serialize};
+use tauri::{Manager, State};
+
+use super::{BeforeStretch, HistoryLine, Identity, NoiseCheckpoint, Project, ProjectView, Shown};
+use crate::{AppState, star_layers::Layers};
+
+const SIGNATURE: &[u8; 8] = b"HPROJ\x01\0\0";
+const HISTORY_LIMIT: usize = 14;
+const DEFAULT_CACHE_MIB: usize = 1024;
+const MIB: usize = 1024 * 1024;
+const MAX_MANIFEST: u64 = 16 * 1024 * 1024;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FrameView {
+    width: usize,
+    height: usize,
+    stretched: bool,
+    can_compare: bool,
+}
+
+pub struct Timeline {
+    pub past: Vec<Project>,
+    future: Vec<Project>,
+    cache_mib: usize,
+    revision: u64,
+}
+
+impl Default for Timeline {
+    fn default() -> Self {
+        Self {
+            past: Vec::new(),
+            future: Vec::new(),
+            cache_mib: DEFAULT_CACHE_MIB,
+            revision: 0,
+        }
+    }
+}
+
+impl Timeline {
+    pub fn clear(&mut self) {
+        self.past.clear();
+        self.future.clear();
+    }
+
+    pub fn record(&mut self, project: &Project) {
+        if self.past.last().is_some_and(|p| {
+            p.recipe == project.recipe && Arc::ptr_eq(&p.current, &project.current) && p.wcs == project.wcs
+        }) {
+            return;
+        }
+        let mut snapshot = project.clone();
+        snapshot.preview = None;
+        snapshot.finish_preview = None;
+        self.future.clear();
+        if self.past.len() == HISTORY_LIMIT {
+            self.past.remove(0);
+        }
+        self.past.push(snapshot);
+        self.revision += 1;
+        self.trim();
+    }
+
+    fn trim(&mut self) {
+        while self.retained_bytes() > self.cache_mib * MIB {
+            if self.past.len() > 1 {
+                self.past.remove(0);
+            } else if self.future.pop().is_none() {
+                break;
+            }
+        }
+    }
+
+    fn retained_bytes(&self) -> usize {
+        let Some(active) = self.past.last() else { return 0 };
+        let mut seen: HashSet<_> = images(active).map(|shown| Arc::as_ptr(&shown.pyramid)).collect();
+        self.past[..self.past.len() - 1]
+            .iter()
+            .chain(&self.future)
+            .flat_map(images)
+            .filter(|shown| seen.insert(Arc::as_ptr(&shown.pyramid)))
+            .map(|shown| shown.pyramid.bytes())
+            .sum()
+    }
+
+    /// Consultation sans déplacement du curseur. Une reprise des réglages remplace
+    /// le résultat de l’étape, mais conserve sa véritable image de départ.
+    pub fn snapshot(&self, step: u8) -> Option<&Project> {
+        let entries = self.past.last()?.recipe.entries();
+        let target = if step == 1 {
+            entries.iter().position(|e| e.process == "load")?
+        } else {
+            entries.iter().rposition(|e| e.step == step)?
+        };
+        // Identification, export et étapes passées conservent les mêmes pixels.
+        let limit = entries[target + 1..]
+            .iter()
+            .position(|e| e.action == Action::Applied && !matches!(e.step, 1 | 10))
+            .map_or(entries.len(), |i| target + 1 + i);
+        self.past.iter().rev().find(|p| {
+            let prefix = p.recipe.entries();
+            (target + 1..=limit).contains(&prefix.len()) && entries.starts_with(prefix)
+        })
+    }
+
+    pub fn view(&self, project: &Project, registry: &hp_process::Registry) -> ProjectView {
+        let mut view = project.view(registry);
+        for step in &mut view.steps {
+            if step.state != "todo" && !step.adjustable && step.step.number != 10 {
+                step.frame = self.snapshot(step.step.number).map(|p| FrameView {
+                    width: p.current.image().width(),
+                    height: p.current.image().height(),
+                    stretched: p.ctx.stretched,
+                    can_compare: step.state == "done" && step.step.number != 1 && p.can_compare(),
+                });
+            }
+        }
+        let recipe = project.recipe.entries();
+        view.restorable = self
+            .past
+            .iter()
+            .rev()
+            .skip(1)
+            .map(|snapshot| snapshot.recipe.entries().len())
+            .filter(|&len| len < recipe.len())
+            .collect();
+        view.can_redo = !self.future.is_empty();
+        view.can_undo = self.past.len() > 1;
+        if let Some(last) = self.future.last() {
+            let upcoming = last.recipe.entries();
+            if upcoming.starts_with(recipe) {
+                view.future_history = upcoming[recipe.len()..].iter().map(HistoryLine::from).collect();
+            }
+        }
+        view.revision = self.revision;
+        view
+    }
+
+    fn restore(&mut self, index: Option<usize>) -> Option<Project> {
+        if let Some(index) = index {
+            let at = self.past.iter().rposition(|p| p.recipe.entries().len() == index)?;
+            self.restore_at(at)
+        } else if let Some(project) = self.future.first().cloned() {
+            self.future.remove(0);
+            self.past.push(project.clone());
+            self.revision += 1;
+            self.trim();
+            Some(project)
+        } else {
+            None
+        }
+    }
+
+    fn restore_at(&mut self, at: usize) -> Option<Project> {
+        let project = self.past.get(at)?.clone();
+        let mut future = self.past.split_off(at + 1);
+        future.append(&mut self.future);
+        self.future = future;
+        self.revision += 1;
+        self.trim();
+        Some(project)
+    }
+
+    fn undo(&mut self) -> Option<Project> {
+        self.restore_at(self.past.len().checked_sub(2)?)
+    }
+}
+
+fn images(project: &Project) -> impl Iterator<Item = &Arc<Shown>> {
+    std::iter::once(&project.current)
+        .chain(project.previous.iter())
+        .chain(project.before_stretch.iter().map(|b| &b.image))
+        .chain(project.noise_checkpoint.iter().flat_map(|n| [&n.before, &n.after]))
+        .chain(
+            project
+                .star_layers
+                .iter()
+                .flat_map(|l| [&l.original, &l.object, &l.stars]),
+        )
+        .chain(project.green_original.iter())
+}
+
+#[derive(PartialEq, Eq, Hash, Serialize, Deserialize)]
+struct FrameRef {
+    index: usize,
+    stretched: bool,
+    linked: bool,
+    #[serde(default)]
+    display: Option<Vec<Vec<(u16, u8)>>>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct StateRecord {
+    name: String,
+    recipe: Recipe,
+    #[serde(default)]
+    preview_ids: Vec<Option<usize>>,
+    identity: Option<Identity>,
+    stretched: bool,
+    header: Vec<(String, String)>,
+    wcs: Option<hp_analyze::wcs::Wcs>,
+    crop_source_wcs: Option<hp_analyze::wcs::Wcs>,
+    image: FrameRef,
+    previous: Option<FrameRef>,
+    offset: Option<(usize, usize)>,
+    before_stretch: Option<(FrameRef, usize)>,
+    noise: Option<(FrameRef, FrameRef, usize, Option<Identity>)>,
+    stars: Option<[FrameRef; 3]>,
+    green: Option<(FrameRef, u8)>,
+    #[serde(default)]
+    green_suggested: bool,
+    #[serde(default)]
+    analysis: Option<hp_analyze::Analysis>,
+    #[serde(default)]
+    color: Option<hp_process::color::ColorAnalysis>,
+}
+
+struct Frames(
+    Vec<Arc<Shown>>,
+    RefCell<HashMap<FrameRef, Arc<Shown>>>,
+    RefCell<HashMap<(usize, usize), Arc<Shown>>>,
+);
+
+impl Frames {
+    fn star_layers(&self, original: FrameRef, object: FrameRef) -> Result<Layers, String> {
+        let key = (original.index, object.index);
+        let original = self.shown(original)?;
+        let object = self.shown(object)?;
+        let cached = self.2.borrow().get(&key).cloned();
+        let stars = if let Some(stars) = cached {
+            stars
+        } else {
+            let stars = Layers::new(original.clone(), object.clone()).stars;
+            self.2.borrow_mut().insert(key, stars.clone());
+            stars
+        };
+        Ok(Layers {
+            original,
+            object,
+            stars,
+        })
+    }
+
+    fn reference(&mut self, image: &Arc<Shown>, stretched: bool, linked: bool) -> FrameRef {
+        let index = self
+            .0
+            .iter()
+            .position(|old| Arc::ptr_eq(&old.pyramid, &image.pyramid))
+            .unwrap_or_else(|| {
+                self.0.push(image.clone());
+                self.0.len() - 1
+            });
+        FrameRef {
+            index,
+            stretched,
+            linked,
+            display: Some(image.stretch.transitions()),
+        }
+    }
+
+    fn shown(&self, frame: FrameRef) -> Result<Arc<Shown>, String> {
+        if let Some(shown) = self.1.borrow().get(&frame) {
+            return Ok(shown.clone());
+        }
+        let old = self
+            .0
+            .get(frame.index)
+            .ok_or("Référence d’image invalide dans le projet.")?;
+        let stretch = if let Some(curves) = &frame.display {
+            let display =
+                DisplayStretch::from_transitions(curves).ok_or("Courbe d’affichage invalide dans le projet.")?;
+            // Les projets du 21/12 ont aussi enregistré les trois courbes d’avant
+            // sur les images linéaires déjà étalonnées. Corriger uniquement leur vue.
+            if frame.linked && !frame.stretched && curves.len() == 3 {
+                display.linked_to_green()
+            } else {
+                display
+            }
+        } else if frame.stretched {
+            DisplayStretch::identity(old.image().channels())
+        } else if frame.linked {
+            old.linked_stretch().clone()
+        } else {
+            old.stretch.clone()
+        };
+        let shown = Arc::new(Shown::with_pyramid(old.pyramid.clone(), stretch));
+        self.1.borrow_mut().insert(frame, shown.clone());
+        Ok(shown)
+    }
+}
+
+fn stored(project: &Project, frames: &mut Frames) -> StateRecord {
+    let stretched = project.ctx.stretched;
+    let linked = project.recipe.last_action(4) == Some(hp_core::Action::Applied);
+    StateRecord {
+        name: project.name.clone(),
+        recipe: project.recipe.clone(),
+        preview_ids: Vec::new(),
+        identity: project.identity.clone(),
+        stretched,
+        header: project.header.clone(),
+        wcs: project.wcs,
+        crop_source_wcs: project.crop_source_wcs,
+        image: frames.reference(&project.current, stretched, linked),
+        previous: project
+            .previous
+            .as_ref()
+            .map(|p| frames.reference(p, stretched, linked && !project.can_adjust(4))),
+        offset: project.previous_offset,
+        before_stretch: project
+            .before_stretch
+            .as_ref()
+            .map(|b| (frames.reference(&b.image, false, linked), b.recipe_len)),
+        noise: project.noise_checkpoint.as_ref().map(|n| {
+            (
+                frames.reference(&n.before, false, linked),
+                frames.reference(&n.after, false, linked),
+                n.index,
+                n.identity.clone(),
+            )
+        }),
+        stars: project.star_layers.as_ref().map(|l| {
+            [
+                frames.reference(&l.original, true, false),
+                frames.reference(&l.object, true, false),
+                frames.reference(&l.stars, true, false),
+            ]
+        }),
+        green: project
+            .green_original
+            .as_ref()
+            .map(|g| (frames.reference(g, true, false), project.green_intensity)),
+        green_suggested: project.green_suggested,
+        analysis: project.analysis.clone(),
+        color: project.color.clone(),
+    }
+}
+
+fn context(identity: Option<&Identity>, stretched: bool) -> Context {
+    Context {
+        object: identity.map_or_default(|identity| identity.object_kind),
+        narrowband: identity.is_some_and(|identity| identity.image_type == hp_analyze::ImageType::BiBand),
+        stretched,
+    }
+}
+
+fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, String> {
+    let image = frames.shown(meta.image)?;
+    if meta
+        .before_stretch
+        .as_ref()
+        .is_some_and(|(_, len)| *len > meta.recipe.entries().len())
+        || meta
+            .noise
+            .as_ref()
+            .is_some_and(|(_, _, index, _)| *index >= meta.recipe.entries().len())
+    {
+        return Err("Historique des traitements invalide dans le projet.".into());
+    }
+    let mut p = Project::open_shown(meta.name, image);
+    p.ctx = context(meta.identity.as_ref(), meta.stretched);
+    p.identity = meta.identity;
+    p.recipe = meta.recipe;
+    p.previous = meta
+        .previous
+        .map(|mut frame| {
+            // Les anciens projets marquaient aussi l’avant de l’étape 4 comme étalonné.
+            if p.last_image_step() == Some(4) && frame.display.is_some() {
+                frame.linked = false;
+            }
+            frames.shown(frame)
+        })
+        .transpose()?;
+    p.previous_offset = meta.offset;
+    p.header = meta.header;
+    p.analysis = meta
+        .analysis
+        .or_else(|| Some(hp_analyze::analyze(p.current.image(), &p.header, &[])));
+    if let Some(wcs) = meta.wcs {
+        p.set_wcs(wcs);
+    }
+    p.crop_source_wcs = meta.crop_source_wcs;
+    p.color = meta.color;
+    p.green_suggested = meta.green_suggested;
+    p.before_stretch = meta
+        .before_stretch
+        .map(|(frame, recipe_len)| {
+            Ok::<_, String>(BeforeStretch {
+                image: frames.shown(frame)?,
+                recipe_len,
+            })
+        })
+        .transpose()?;
+    p.noise_checkpoint = meta
+        .noise
+        .map(|(before, after, index, identity)| {
+            Ok::<_, String>(NoiseCheckpoint {
+                before: frames.shown(before)?,
+                after: frames.shown(after)?,
+                index,
+                context: context(identity.as_ref(), false),
+                identity,
+            })
+        })
+        .transpose()?;
+    p.star_layers = meta
+        .stars
+        .map(|[original, object, _stars]| {
+            // Le calque est une différence signée. Le lecteur d'image normalise
+            // les pixels : le reconstruire évite de perdre ses valeurs négatives
+            // et garantit la même recomposition avant et après sauvegarde.
+            frames.star_layers(original, object)
+        })
+        .transpose()?;
+    if let Some((frame, intensity)) = meta.green {
+        p.green_original = Some(frames.shown(frame)?);
+        p.green_intensity = intensity;
+    }
+    Ok(p)
+}
+
+#[derive(Serialize, Deserialize)]
+struct Manifest {
+    #[serde(default)]
+    preview_count: usize,
+    states: Vec<StateRecord>,
+    cursor: usize,
+    count: usize,
+    step: u8,
+    #[serde(default)]
+    workspace: Option<Workspace>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Workspace {
+    #[serde(default)]
+    stack_origin: Option<StackOrigin>,
+    fitted: bool,
+    center: [f64; 2],
+    scale: f64,
+    split: Option<f64>,
+    raw: bool,
+    stars_amount: u8,
+    stars_size: u8,
+    #[serde(default)]
+    pub(crate) stars_v2: Option<crate::star_layers::StarFinish>,
+    #[serde(default)]
+    export: Option<ExportWorkspace>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StackOrigin {
+    path: String,
+    hash: String,
+    project: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    flat_coverage: Option<FlatCoverage>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum FlatCoverage {
+    None,
+    Mixed,
+    All,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportWorkspace {
+    formats: Vec<hp_io::ExportFormat>,
+    jpeg_quality: u8,
+    recipe: bool,
+    annotation: crate::annotation::Options,
+    append_date: bool,
+    append_equipment: bool,
+}
+
+pub(crate) fn save(
+    path: &Path,
+    past: &[Project],
+    future: &[Project],
+    step: u8,
+    workspace: Option<Workspace>,
+) -> Result<(), String> {
+    let mut frames = Frames(Vec::new(), RefCell::default(), RefCell::default());
+    // Une même action peut appartenir à tous les états de l'historique.
+    // Les JPEG sont stockés une seule fois après les blocs XISF, hors du
+    // manifeste limité à 16 Mio. Les anciens lecteurs ignorent cette annexe.
+    let mut previews = Vec::new();
+    let mut ids = HashMap::new();
+    let mut states = Vec::new();
+    for project in past.iter().chain(future) {
+        let mut state = stored(project, &mut frames);
+        for slot in state.recipe.previews_mut() {
+            state.preview_ids.push(slot.take().map(|preview| {
+                *ids.entry(Arc::as_ptr(&preview)).or_insert_with(|| {
+                    previews.push(preview);
+                    previews.len() - 1
+                })
+            }));
+        }
+        states.push(state);
+    }
+    let meta = serde_json::to_vec(&Manifest {
+        preview_count: previews.len(),
+        states,
+        cursor: past.len(),
+        count: frames.0.len(),
+        step,
+        workspace,
+    })
+    .map_err(err)?;
+    if meta.len() as u64 > MAX_MANIFEST {
+        return Err("Historique trop volumineux pour ce projet.".into());
+    }
+    let dir = path.parent().ok_or("Dossier du projet introuvable.")?;
+    let mut temporary = tempfile::NamedTempFile::new_in(dir).map_err(err)?;
+    {
+        let mut out = BufWriter::new(temporary.as_file_mut());
+        out.write_all(SIGNATURE).map_err(err)?;
+        out.write_all(&(meta.len() as u64).to_le_bytes()).map_err(err)?;
+        out.write_all(&meta).map_err(err)?;
+        for shown in frames.0 {
+            let mut chunk = Vec::new();
+            hp_io::write_xisf(
+                &mut chunk,
+                shown.image(),
+                &[],
+                hp_io::XisfOptions {
+                    compression: Some(hp_io::Codec::Lz4),
+                    shuffle: true,
+                },
+            )
+            .map_err(err)?;
+            out.write_all(&(chunk.len() as u64).to_le_bytes()).map_err(err)?;
+            out.write_all(&chunk).map_err(err)?;
+        }
+        for preview in previews {
+            let bytes = serde_json::to_vec(&preview).map_err(err)?;
+            out.write_all(&(bytes.len() as u64).to_le_bytes()).map_err(err)?;
+            out.write_all(&bytes).map_err(err)?;
+        }
+        out.flush().map_err(err)?;
+    }
+    temporary.as_file().sync_all().map_err(err)?;
+    temporary.persist(path).map_err(err)?;
+    Ok(())
+}
+
+fn read_size(reader: &mut impl Read, max: u64) -> Result<usize, String> {
+    let mut buf = [0; 8];
+    reader.read_exact(&mut buf).map_err(err)?;
+    let size = u64::from_le_bytes(buf);
+    if size == 0 || size > max {
+        return Err("Taille de bloc invalide dans le projet.".into());
+    }
+    usize::try_from(size).map_err(err)
+}
+
+pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), String> {
+    let file = File::open(path).map_err(err)?;
+    let total = file.metadata().map_err(err)?.len();
+    let mut input = BufReader::new(file);
+    let mut signature = [0; 8];
+    input.read_exact(&mut signature).map_err(err)?;
+    if &signature != SIGNATURE {
+        return Err("Format ou version de projet incompatible.".into());
+    }
+    let json_size = read_size(&mut input, MAX_MANIFEST.min(total.saturating_sub(16)))?;
+    let mut meta = vec![0; json_size];
+    input.read_exact(&mut meta).map_err(err)?;
+    let mut manifest: Manifest = serde_json::from_slice(&meta).map_err(err)?;
+    if manifest.cursor == 0
+        || manifest.cursor > manifest.states.len()
+        || manifest.states.len() > HISTORY_LIMIT
+        || manifest.count == 0
+        || manifest.count > HISTORY_LIMIT * 12
+        || manifest.preview_count > manifest.states.iter().map(|s| s.recipe.entries().len()).sum::<usize>()
+    {
+        return Err("Historique invalide dans le projet.".into());
+    }
+    let mut frames = Frames(
+        Vec::with_capacity(manifest.count),
+        RefCell::default(),
+        RefCell::default(),
+    );
+    for _ in 0..manifest.count {
+        let remaining = total.saturating_sub(input.stream_position().map_err(err)? + 8);
+        let size = read_size(&mut input, remaining.min(1_200_000_000))?;
+        let mut chunk = vec![0; size];
+        input.read_exact(&mut chunk).map_err(err)?;
+        let image = hp_io::read_project_frame(&chunk).map_err(err)?.image;
+        frames.0.push(Arc::new(Shown::new(image, false)));
+    }
+    let mut previews = Vec::<Arc<SdPreview>>::new();
+    for _ in 0..manifest.preview_count {
+        let remaining = total.saturating_sub(input.stream_position().map_err(err)? + 8);
+        let mut bytes = vec![0; read_size(&mut input, remaining.min(4 * 1024 * 1024))?];
+        input.read_exact(&mut bytes).map_err(err)?;
+        previews.push(serde_json::from_slice(&bytes).map_err(err)?);
+    }
+    for state in &mut manifest.states {
+        if state.preview_ids.is_empty() {
+            continue;
+        }
+        if state.preview_ids.len() != state.recipe.entries().len() {
+            return Err("Historique des aperçus SD incomplet.".into());
+        }
+        for (slot, id) in state.recipe.previews_mut().zip(&state.preview_ids) {
+            if let Some(i) = id {
+                *slot = Some(previews.get(*i).ok_or("Aperçu SD introuvable.")?.clone());
+            }
+        }
+    }
+    let mut past = manifest
+        .states
+        .into_iter()
+        .map(|state| restored(state, &frames))
+        .collect::<Result<Vec<_>, _>>()?;
+    let future = past.split_off(manifest.cursor);
+    Ok((
+        Timeline {
+            past,
+            future,
+            ..Timeline::default()
+        },
+        manifest.step,
+        manifest.workspace,
+    ))
+}
+
+fn err(error: impl std::fmt::Display) -> String {
+    format!("Projet HelloPhotons · {error}")
+}
+
+#[tauri::command]
+pub async fn save_project(
+    path: PathBuf,
+    step: u8,
+    workspace: Option<Workspace>,
+    state: State<'_, AppState>,
+) -> Result<(), String> {
+    let (past, future) = {
+        let guard = state.project.read().expect("verrou");
+        let project = guard.as_ref().ok_or("Aucune image ouverte.")?;
+        let mut history = state.timeline.lock().expect("verrou");
+        history.record(project);
+        (history.past.clone(), history.future.clone())
+    };
+    tauri::async_runtime::spawn_blocking(move || save(&path, &past, &future, step, workspace))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
+pub async fn open_project(
+    path: PathBuf,
+    state: State<'_, AppState>,
+) -> Result<(ProjectView, u8, Option<Workspace>), String> {
+    let (mut timeline, step, workspace) = tauri::async_runtime::spawn_blocking(move || load(&path))
+        .await
+        .map_err(err)??;
+    let mut active = timeline.past.last().cloned().ok_or("Projet vide.")?;
+    configure(&mut active, &state);
+    let mut project = state.project.write().expect("verrou");
+    let mut history = state.timeline.lock().expect("verrou");
+    timeline.cache_mib = history.cache_mib;
+    timeline.revision = history.revision + 1;
+    timeline.trim();
+    let view = timeline.view(&active, &state.registry);
+    *project = Some(active);
+    *history = timeline;
+    *state.generation.lock().expect("verrou") += 1;
+    Ok((view, step, workspace))
+}
+
+fn configure(project: &mut Project, state: &AppState) {
+    let external = state.external_status.read().expect("verrou");
+    project.optics_cli = external.cli(crate::rc_astro::Tool::Correct);
+    project.star_engine_available = external.stars.available || state.starnet.read().expect("verrou").is_some();
+}
+
+#[tauri::command]
+pub fn restore_history(
+    index: Option<usize>,
+    previous: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ProjectView, String> {
+    let mut target = state.project.write().expect("verrou");
+    let mut history = state.timeline.lock().expect("verrou");
+    let restored = if previous == Some(true) {
+        history.undo()
+    } else {
+        history.restore(index)
+    };
+    let mut project = restored.ok_or("Aucun instantané disponible pour cette action.")?;
+    configure(&mut project, &state);
+    let view = history.view(&project, &state.registry);
+    *target = Some(project);
+    *state.generation.lock().expect("verrou") += 1;
+    Ok(view)
+}
+
+#[tauri::command]
+pub fn history_cache(limit_mib: usize, state: State<'_, AppState>) -> Option<ProjectView> {
+    let project = state.project.read().expect("verrou");
+    let mut history = state.timeline.lock().expect("verrou");
+    history.cache_mib = limit_mib.clamp(128, 4096);
+    history.trim();
+    project.as_ref().map(|p| history.view(p, &state.registry))
+}
+
+#[tauri::command]
+pub fn recovery_path(app: tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_local_data_dir().map_err(err)?;
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    Ok(dir.join("recuperation.hellophotons"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn calibrated_sky_stays_neutral_without_changing_the_previous_view() {
+        let frame = |levels: [f32; 3]| {
+            let data = levels
+                .into_iter()
+                .flat_map(|v| (0..64 * 64).map(move |i| v + (i % 7 - 3) as f32 * 0.0001))
+                .collect();
+            hp_core::Image::from_planes(64, 64, 3, data).unwrap()
+        };
+        let sky = 0.01127;
+        let mut p = Project::open("iris.fits".into(), frame([0.01123, sky, 0.01328]));
+        let source = p.current.clone();
+        let neutral = frame([sky; 3]);
+        let rgb = |curve: &DisplayStretch| [0, 1, 2].map(|c| curve.apply(c, sky));
+        let target = source.stretch.apply(1, sky);
+        assert!(target > 0 && source.stretch.apply(2, sky) == 0);
+        assert_eq!(rgb(source.color_display(true, false)), [target; 3]);
+        p.apply(
+            4,
+            "color.gaia",
+            "Gaia",
+            serde_json::json!({}),
+            Shown::new(neutral.clone(), false),
+            0,
+        );
+        assert_eq!(rgb(&p.current.stretch), [target; 3]);
+        let mut frames = Frames(vec![], RefCell::default(), RefCell::default());
+        let mut record = stored(&p, &mut frames);
+        // Ancien manifeste : mêmes trois courbes et même drapeau des deux côtés.
+        record.image.display = Some(source.stretch.transitions());
+        record.previous.as_mut().unwrap().linked = true;
+        let mut reopened = restored(record, &frames).unwrap();
+        assert_eq!(reopened.current.image(), &neutral);
+        assert_eq!(rgb(&reopened.current.stretch), [target; 3]);
+        assert_eq!(reopened.source(4).stretch.transitions(), source.stretch.transitions());
+        reopened.apply(
+            5,
+            "sharp",
+            "Netteté",
+            serde_json::json!({}),
+            Shown::new(neutral, false),
+            0,
+        );
+        assert_eq!(rgb(&reopened.current.stretch), [target; 3]);
+    }
+
+    #[test]
+    fn history_cache_counts_only_pyramids_not_used_by_the_active_project() {
+        let image = hp_core::Image::black(90, 60, 1).unwrap();
+        let mut project = Project::open("test.fits".into(), image.clone());
+        let mut history = Timeline {
+            cache_mib: 0,
+            ..Timeline::default()
+        };
+        history.record(&project);
+        project.skip(2).unwrap();
+        history.record(&project);
+        assert_eq!(history.past.len(), 2);
+        assert_eq!(history.retained_bytes(), 0);
+        project.current = Arc::new(Shown::new(image, true));
+        history.record(&project);
+        assert_eq!(history.past.len(), 1);
+        assert!(Arc::ptr_eq(&history.past[0].current, &project.current));
+    }
+
+    #[test]
+    fn undo_restores_distinct_snapshots_with_the_same_recipe_length() {
+        let image = hp_core::Image::black(2, 1, 1).unwrap();
+        let mut project = Project::open("test.fits".into(), image);
+        let mut timeline = Timeline::default();
+        timeline.record(&project);
+        assert!(timeline.undo().is_none());
+        project.wcs = Some(hp_analyze::wcs::Wcs {
+            reference: [0.0, 0.0],
+            sky: [10.0, 25.0],
+            cd: [[-0.01, 0.0], [0.0, 0.01]],
+        });
+        timeline.record(&project);
+        assert!(timeline.undo().unwrap().wcs.is_none());
+        assert_eq!(timeline.restore(None).unwrap().wcs, project.wcs);
+    }
+    #[test]
+    fn project_reopens_pixels_and_history_without_original() {
+        let image = hp_core::Image::from_planes(2, 1, 1, vec![0.2, 0.9]).unwrap();
+        let mut project = Project::open("fichier déplacé.fits".into(), image.clone());
+        let mut timeline = Timeline::default();
+        timeline.record(&project);
+        project.skip(2).unwrap();
+        timeline.record(&project);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.hellophotons");
+        save(&path, &timeline.past, &[], 3, None).unwrap();
+        let (mut timeline, step, workspace) = load(&path).unwrap();
+        assert_eq!(step, 3);
+        assert!(workspace.is_none());
+        assert_eq!(timeline.past.last().unwrap().current.image(), &image);
+        assert_eq!(timeline.past.last().unwrap().recipe, project.recipe);
+        assert_eq!(timeline.restore(Some(1)).unwrap().recipe.entries().len(), 1);
+        assert_eq!(timeline.restore(None).unwrap().recipe, project.recipe);
+    }
+
+    #[test]
+    fn browsing_reopened_steps_preserves_the_active_recipe_and_redo() {
+        let image = |w, v| hp_core::Image::from_planes(w, 2, 1, vec![v; w * 2]).unwrap();
+        let mut p = Project::open("test.fits".into(), image(8, 0.1));
+        let mut timeline = Timeline::default();
+        timeline.record(&p);
+        p.confirm(Identity::proposed(&hp_analyze::analyze(p.current.image(), &[], &[])));
+        timeline.record(&p);
+        let crop = serde_json::json!({
+            "frame": {"x": 2, "y": 0, "width": 4, "height": 2},
+            "auto": {"x": 0, "y": 0, "width": 8, "height": 2},
+            "ratio": "free", "rotate": 0, "mirror": false
+        });
+        p.apply(2, "crop", "Recadrage", crop, Shown::new(image(4, 0.1), false), 0);
+        timeline.record(&p);
+        for (step, value) in [(11, 0.2), (3, 0.3), (4, 0.4), (4, 0.5)] {
+            p.apply(
+                step,
+                "test",
+                "Test",
+                serde_json::json!({}),
+                Shown::new(image(4, value), false),
+                0,
+            );
+            timeline.record(&p);
+        }
+        p.skip(6).unwrap();
+        timeline.record(&p);
+        p.apply(
+            7,
+            "stretch.ghs",
+            "Étirement",
+            serde_json::json!({}),
+            Shown::new(image(4, 0.6), true),
+            0,
+        );
+        timeline.record(&p);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.hellophotons");
+        save(&path, &timeline.past, &[], 3, None).unwrap();
+        let (mut history, _, _) = load(&path).unwrap();
+        let active = history.past.last().unwrap();
+        let recipe = active.recipe.clone();
+        let view = history.view(active, &hp_process::Registry::new());
+        assert_eq!(view.steps[0].frame.as_ref().unwrap().width, 8);
+        let frame = view.steps[1].frame.as_ref().unwrap();
+        assert_eq!(frame.width, 4);
+        assert!(frame.can_compare && !frame.stretched);
+        assert_eq!(history.snapshot(2).unwrap().previous_offset, Some((2, 0)));
+        assert!(!view.steps[5].frame.as_ref().unwrap().can_compare);
+        assert_eq!(history.snapshot(6).unwrap().current.image(), &image(4, 0.5));
+        assert_eq!(history.snapshot(11).unwrap().current.image(), &image(4, 0.2));
+        let colors = history.snapshot(4).unwrap();
+        assert_eq!(colors.current.image(), &image(4, 0.5));
+        assert_eq!(colors.previous.as_ref().unwrap().image(), &image(4, 0.3));
+        assert_eq!(history.past.last().unwrap().recipe, recipe);
+        let before_skip = history.restore(Some(7)).unwrap();
+        assert_eq!(before_skip.recipe.last_action(6), None);
+        assert!(history.snapshot(7).is_none());
+        assert_eq!(
+            history.restore(None).unwrap().recipe.last_action(6),
+            Some(Action::Skipped)
+        );
+        assert_eq!(history.restore(None).unwrap().recipe, recipe);
+        history.past.drain(..4);
+        assert!(history.snapshot(11).is_none());
+    }
+
+    #[test]
+    fn noise_previews_are_shared_in_session_but_not_saved_in_project() {
+        let image = hp_core::Image::from_planes(2, 1, 1, vec![0.2, 0.9]).unwrap();
+        let project = Project::open("session.fits".into(), image);
+        let source = project.source(6);
+        let cli = crate::rc_astro::Cli {
+            path: "/missing/rc-astro".into(),
+            version: None,
+        };
+        source
+            .rc_noise
+            .lock()
+            .unwrap()
+            .insert(cli.clone(), 43, source.pyramid.clone());
+        *source.integrated_noise.lock().unwrap() =
+            Some((hp_process::denoise::Settings::default(), source.pyramid.clone()));
+        let mut timeline = Timeline::default();
+        timeline.record(&project);
+        assert!(
+            timeline.past[0]
+                .source(6)
+                .rc_noise
+                .lock()
+                .unwrap()
+                .get(&cli, 43)
+                .is_some()
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("session.hellophotons");
+        save(&path, &timeline.past, &[], 6, None).unwrap();
+        let (loaded, _, _) = load(&path).unwrap();
+        let source = loaded.past.last().unwrap().source(6);
+        assert!(source.rc_noise.lock().unwrap().get(&cli, 43).is_none());
+        assert!(source.integrated_noise.lock().unwrap().is_none());
+    }
+
+    #[test]
+    fn star_recomposition_preserves_negative_residuals_after_reopening() {
+        let original = Arc::new(Shown::new(
+            hp_core::Image::from_planes(2, 1, 1, vec![0.2, 0.8]).unwrap(),
+            true,
+        ));
+        let object = Arc::new(Shown::new(
+            hp_core::Image::from_planes(2, 1, 1, vec![0.3, 0.2]).unwrap(),
+            true,
+        ));
+        let adjusted = hp_core::Image::from_planes(2, 1, 1, vec![0.35, 0.25]).unwrap();
+        let layers = Layers::new(original, object);
+        let expected = layers.compose(&adjusted, 100, 100);
+        let mut project = Project::open("signed-stars.fits".into(), adjusted);
+        project.star_layers = Some(layers);
+        let mut timeline = Timeline::default();
+        timeline.record(&project);
+        project.skip(2).unwrap();
+        timeline.record(&project);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stars.hellophotons");
+        save(&path, &timeline.past, &[], 10, None).unwrap();
+        let (loaded, _, _) = load(&path).unwrap();
+        let restored = loaded.past.last().unwrap();
+        let layers = restored.star_layers.as_ref().unwrap();
+        assert!(layers.stars.image().plane(0)[0] < 0.0);
+        assert!(Arc::ptr_eq(
+            &layers.stars,
+            &loaded.past[0].star_layers.as_ref().unwrap().stars
+        ));
+        assert_eq!(layers.compose(restored.current.image(), 100, 100), expected);
+    }
+
+    #[test]
+    #[ignore = "nécessite un projet réparé et son export PNG de contrôle"]
+    fn real_repaired_project_reopens_and_matches_export() {
+        let project_path = std::env::var_os("HP_PROJECT_PATH").unwrap();
+        let export_path = std::env::var_os("HP_EXPORT_PATH").unwrap();
+        let (timeline, step, _) = load(Path::new(&project_path)).unwrap();
+        assert_eq!(step, 10);
+        let project = timeline.past.last().unwrap();
+        let layers = project.star_layers.as_ref().unwrap();
+        assert!(layers.stars.image().data().iter().any(|v| *v < 0.0));
+        let image = layers.compose(project.current.image(), 100, 100);
+        let mut encoded = Vec::new();
+        hp_io::write_png(&mut encoded, &image).unwrap();
+        let exported = std::fs::read(export_path).unwrap();
+        assert!(
+            encoded == exported,
+            "Le PNG après réouverture diffère de l’export avant sauvegarde ({} / {} octets).",
+            encoded.len(),
+            exported.len()
+        );
+    }
+
+    #[test]
+    fn project_preserves_linear_color_values_beyond_display_limits() {
+        let image = hp_core::Image::from_planes(2, 1, 3, vec![-0.03, 1.52, 0.1, 1., 0.05, 0.92]).unwrap();
+        let project = Project::open("couleurs.fits".into(), image.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("couleurs.hellophotons");
+        save(&path, &[project], &[], 4, None).unwrap();
+        let (timeline, _, _) = load(&path).unwrap();
+        assert_eq!(timeline.past.last().unwrap().current.image(), &image);
+    }
+
+    #[test]
+    fn project_restores_the_gaia_profile_from_the_applied_recipe() {
+        let image = hp_core::Image::black(90, 60, 3).unwrap();
+        let mut project = Project::open("couleurs.fits".into(), image);
+        let profile = hp_process::color_profile::ResponseProfile::from_csv(
+            "Caméra et filtre",
+            "nm,r,v,b\n400,0,0.2,0.8\n700,0.8,0.2,0",
+        )
+        .unwrap();
+        let settings = hp_process::color::ColorParams {
+            response_profile: Some(profile.clone()),
+            ..Default::default()
+        };
+        project.apply(
+            4,
+            "color.gaia",
+            "Couleurs étalonnées",
+            serde_json::to_value(&settings).unwrap(),
+            crate::project::Shown::new(project.current.image().clone(), false),
+            0,
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("couleurs.hellophotons");
+        save(&path, &[project], &[], 4, None).unwrap();
+        let (timeline, _, _) = load(&path).unwrap();
+        let restored = timeline.past.last().unwrap();
+        let params = restored.default_params(4, None, &hp_process::Registry::new()).unwrap();
+        let settings = hp_process::color::ColorParams::parse(&params).unwrap();
+        assert_eq!(settings.response_profile, Some(profile));
+    }
+
+    #[test]
+    fn project_reads_archives_without_workspace_or_saved_curves() {
+        let image = hp_core::Image::black(90, 60, 1).unwrap();
+        let project = Project::open("ancien.fits".into(), image.clone());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("ancien.hellophotons");
+        save(&path, &[project], &[], 2, None).unwrap();
+        let data = std::fs::read(&path).unwrap();
+        let end = 16 + u64::from_le_bytes(data[8..16].try_into().unwrap()) as usize;
+        let mut meta: serde_json::Value = serde_json::from_slice(&data[16..end]).unwrap();
+        meta.as_object_mut().unwrap().remove("workspace");
+        let active = meta["states"][0].as_object_mut().unwrap();
+        active.remove("analysis");
+        active.remove("color");
+        active
+            .get_mut("image")
+            .unwrap()
+            .as_object_mut()
+            .unwrap()
+            .remove("display");
+        let json = serde_json::to_vec(&meta).unwrap();
+        let mut previous = Vec::new();
+        previous.extend_from_slice(SIGNATURE);
+        previous.extend_from_slice(&(json.len() as u64).to_le_bytes());
+        previous.extend_from_slice(&json);
+        previous.extend_from_slice(&data[end..]);
+        std::fs::write(&path, previous).unwrap();
+        let (timeline, step, workspace) = load(&path).unwrap();
+        assert_eq!(step, 2);
+        assert!(workspace.is_none());
+        assert_eq!(timeline.past[0].current.image(), &image);
+    }
+
+    #[test]
+    #[ignore = "nécessite le FITS et la solution astrométrique de M8"]
+    fn real_m8_reopens_with_display_workspace_and_redo() {
+        let input = PathBuf::from(std::env::var_os("HP_REAL_M8").unwrap());
+        let file = hp_io::read_fits(&input.join("field.fits")).unwrap();
+        let wcs = crate::astrometry::read_solution(&std::fs::read_to_string(input.join("field.wcs")).unwrap()).unwrap();
+        let mut project = Project::open("original-indisponible.fits".into(), file.image);
+        project.analysis = Some(hp_analyze::analyze(
+            project.current.image(),
+            &[],
+            &[("Instrument:Telescope:Name".into(), "Champ M8".into())],
+        ));
+        project.header = file.header;
+        project.set_wcs(wcs);
+        let before = project.current.clone();
+        let mut history = Timeline::default();
+        history.record(&project);
+        let registry = hp_process::Registry::new();
+        let process = registry.for_step(7).unwrap();
+        let params = process.default_params(before.image(), &project.ctx);
+        let stretched = super::super::run_step(
+            process.as_ref(),
+            7,
+            before.image(),
+            &project.ctx,
+            &params,
+            &hp_core::Job::new(),
+        )
+        .unwrap();
+        project.apply(7, process.id(), process.done_label(), params, stretched, 0);
+        history.record(&project);
+        history.undo().unwrap();
+        let workspace = Workspace {
+            stack_origin: Some(StackOrigin {
+                path: "absent/bilan.hpstack.json".into(),
+                hash: "a".repeat(64),
+                project: None,
+                flat_coverage: Some(FlatCoverage::None),
+            }),
+            fitted: false,
+            center: [1432.0, 1932.0],
+            scale: 1.31,
+            split: Some(0.35),
+            raw: true,
+            stars_amount: 65,
+            stars_size: 80,
+            stars_v2: None,
+            export: Some(ExportWorkspace {
+                formats: vec![hp_io::ExportFormat::Fits, hp_io::ExportFormat::Png],
+                jpeg_quality: 90,
+                recipe: true,
+                annotation: crate::annotation::Options {
+                    catalog: true,
+                    signature: "Lagune".into(),
+                    ..crate::annotation::Options::default()
+                },
+                append_date: true,
+                append_equipment: false,
+            }),
+        };
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("m8.hellophotons");
+        save(&file, &history.past, &history.future, 7, Some(workspace.clone())).unwrap();
+        let (mut restored, step, saved_workspace) = load(&file).unwrap();
+        assert_eq!(step, 7);
+        assert_eq!(saved_workspace, Some(workspace));
+        let reopened = restored.past.last().unwrap();
+        assert_eq!(reopened.current.image(), before.image());
+        assert_eq!(
+            reopened.analysis.as_ref().unwrap().header.telescope.as_deref(),
+            Some("Champ M8")
+        );
+        assert_eq!(reopened.wcs, Some(wcs));
+        assert_eq!(reopened.current.stretch.transitions(), before.stretch.transitions());
+        let future = restored.restore(None).unwrap();
+        assert_eq!(future.current.image(), project.current.image());
+        assert_eq!(
+            future.current.stretch.transitions(),
+            project.current.stretch.transitions()
+        );
+        assert_eq!(
+            future.previous.unwrap().stretch.transitions(),
+            project.previous.unwrap().stretch.transitions()
+        );
+        if let Some(output) = std::env::var_os("HP_M8_PROJECT") {
+            std::fs::copy(&file, output).unwrap();
+        }
+    }
+}

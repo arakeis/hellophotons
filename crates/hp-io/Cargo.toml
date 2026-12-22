@@ -1,0 +1,28 @@
+[package]
+name = "hp-io"
+description = "Lecture et écriture des fichiers image (FITS d'abord)."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+hp-core.workspace = true
+thiserror.workspace = true
+rayon.workspace = true
+# Lecture FITS : licence MIT ou Apache-2.0, éditée par le CDS (Observatoire de Strasbourg).
+fitsrs = "0.4"
+quick-xml = "0.42"
+flate2 = "1"
+lz4_flex = "0.14"
+ruzstd = "0.9"
+sha1 = "0.11"
+sha2 = "0.11"
+tiff = "0.11"
+# Export : PNG (MIT ou Apache-2.0) et JPEG (MIT ou Apache-2.0, plus la licence IJG, permissive).
+png = "0.18"
+jpeg-encoder = "0.7"
+serde.workspace = true
+
+[dev-dependencies]
+jpeg-decoder = "0.3"

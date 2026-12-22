@@ -1,0 +1,2959 @@
+[
+  {
+    "key": "And",
+    "name": "Andromeda",
+    "min": 21.0,
+    "max": 52.5,
+    "ra": 0.57,
+    "objects": [
+      "M 31",
+      "M 32",
+      "M 110"
+    ],
+    "stars": [
+      {
+        "name": "Alpheratz",
+        "mag": 2.07
+      },
+      {
+        "name": "Mirach",
+        "mag": 2.07
+      },
+      {
+        "name": "Almach",
+        "mag": 2.1
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7686",
+        "mag": 5.6
+      },
+      {
+        "name": "NGC 752",
+        "mag": 5.7
+      }
+    ]
+  },
+  {
+    "key": "Ant",
+    "name": "Antlia",
+    "min": -39.75,
+    "max": -24.0,
+    "ra": 10.05,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Ant",
+        "mag": 4.28
+      },
+      {
+        "name": "ε Ant",
+        "mag": 4.51
+      },
+      {
+        "name": "ι Ant",
+        "mag": 4.6
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2997",
+        "mag": 9.41
+      },
+      {
+        "name": "NGC 3223",
+        "mag": 10.96
+      }
+    ]
+  },
+  {
+    "key": "Aps",
+    "name": "Apus",
+    "min": -82.5,
+    "max": -67.5,
+    "ra": 15.95,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Aps",
+        "mag": 3.83
+      },
+      {
+        "name": "γ Aps",
+        "mag": 3.86
+      },
+      {
+        "name": "β Aps",
+        "mag": 4.23
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 4499",
+        "mag": 8.56
+      },
+      {
+        "name": "NGC 5833",
+        "mag": 11.93
+      }
+    ]
+  },
+  {
+    "key": "Aqr",
+    "name": "Aquarius",
+    "min": -25.5,
+    "max": 2.75,
+    "ra": 22.3,
+    "objects": [
+      "M 2",
+      "M 72",
+      "M 73"
+    ],
+    "stars": [
+      {
+        "name": "Sadalsuud",
+        "mag": 2.9
+      },
+      {
+        "name": "Sadalmelik",
+        "mag": 2.95
+      },
+      {
+        "name": "Skat",
+        "mag": 3.27
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7293",
+        "mag": 7.3
+      },
+      {
+        "name": "NGC 7009",
+        "mag": 8.0
+      }
+    ]
+  },
+  {
+    "key": "Aql",
+    "name": "Aquila",
+    "min": -12.03,
+    "max": 18.5,
+    "ra": 19.54,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Altair",
+        "mag": 0.76
+      },
+      {
+        "name": "Tarazed",
+        "mag": 2.72
+      },
+      {
+        "name": "Okab",
+        "mag": 2.99
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6709",
+        "mag": 6.7
+      },
+      {
+        "name": "NGC 6755",
+        "mag": 7.5
+      }
+    ]
+  },
+  {
+    "key": "Ara",
+    "name": "Ara",
+    "min": -67.5,
+    "max": -45.5,
+    "ra": 17.16,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Ara",
+        "mag": 2.84
+      },
+      {
+        "name": "β Ara",
+        "mag": 2.84
+      },
+      {
+        "name": "ζ Ara",
+        "mag": 3.12
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6397",
+        "mag": 5.17
+      },
+      {
+        "name": "IC 4651",
+        "mag": 6.9
+      }
+    ]
+  },
+  {
+    "key": "Ari",
+    "name": "Aries",
+    "min": 9.92,
+    "max": 30.67,
+    "ra": 2.55,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Hamal",
+        "mag": 2.01
+      },
+      {
+        "name": "Sheratan",
+        "mag": 2.64
+      },
+      {
+        "name": "Bharani",
+        "mag": 3.61
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 772",
+        "mag": 10.3
+      },
+      {
+        "name": "NGC 821",
+        "mag": 10.77
+      }
+    ]
+  },
+  {
+    "key": "Aur",
+    "name": "Auriga",
+    "min": 28.0,
+    "max": 56.0,
+    "ra": 5.8,
+    "objects": [
+      "M 36",
+      "M 37",
+      "M 38"
+    ],
+    "stars": [
+      {
+        "name": "Capella",
+        "mag": 0.08
+      },
+      {
+        "name": "Menkalinan",
+        "mag": 1.9
+      },
+      {
+        "name": "Mahasim",
+        "mag": 2.65
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2281",
+        "mag": 5.4
+      },
+      {
+        "name": "NGC 1857",
+        "mag": 7.0
+      }
+    ]
+  },
+  {
+    "key": "Boo",
+    "name": "Boötes",
+    "min": 8.0,
+    "max": 55.5,
+    "ra": 14.54,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Arcturus",
+        "mag": -0.05
+      },
+      {
+        "name": "Izar",
+        "mag": 2.35
+      },
+      {
+        "name": "Muphrid",
+        "mag": 2.68
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 5466",
+        "mag": 9.7
+      },
+      {
+        "name": "NGC 5248",
+        "mag": 9.97
+      }
+    ]
+  },
+  {
+    "key": "Cae",
+    "name": "Caelum",
+    "min": -49.0,
+    "max": -27.25,
+    "ra": 4.67,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Cae",
+        "mag": 4.44
+      },
+      {
+        "name": "γ¹ Cae",
+        "mag": 4.55
+      },
+      {
+        "name": "β Cae",
+        "mag": 5.04
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1679",
+        "mag": 11.62
+      },
+      {
+        "name": "NGC 1572",
+        "mag": 12.47
+      }
+    ]
+  },
+  {
+    "key": "Cam",
+    "name": "Camelopardalis",
+    "min": 52.5,
+    "max": 86.5,
+    "ra": 5.95,
+    "objects": [],
+    "stars": [
+      {
+        "name": "β Cam",
+        "mag": 4.03
+      },
+      {
+        "name": "HIP 16228",
+        "mag": 4.21
+      },
+      {
+        "name": "α Cam",
+        "mag": 4.26
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1502",
+        "mag": 6.9
+      },
+      {
+        "name": "NGC 2403",
+        "mag": 8.43
+      }
+    ]
+  },
+  {
+    "key": "Cnc",
+    "name": "Cancer",
+    "min": 7.0,
+    "max": 33.5,
+    "ra": 8.56,
+    "objects": [
+      "M 44",
+      "M 67"
+    ],
+    "stars": [
+      {
+        "name": "Tarf",
+        "mag": 3.53
+      },
+      {
+        "name": "Asellus Australis",
+        "mag": 3.94
+      },
+      {
+        "name": "ι Cnc",
+        "mag": 4.03
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2775",
+        "mag": 10.24
+      },
+      {
+        "name": "NGC 2513",
+        "mag": 11.63
+      }
+    ]
+  },
+  {
+    "key": "CVn",
+    "name": "Canes Venatici",
+    "min": 28.5,
+    "max": 53.0,
+    "ra": 13.05,
+    "objects": [
+      "M 3",
+      "M 51",
+      "M 63",
+      "M 94",
+      "M 106"
+    ],
+    "stars": [
+      {
+        "name": "Cor Caroli",
+        "mag": 2.89
+      },
+      {
+        "name": "Chara",
+        "mag": 4.24
+      },
+      {
+        "name": "24 CVn",
+        "mag": 4.68
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 4631",
+        "mag": 9.24
+      },
+      {
+        "name": "NGC 5195",
+        "mag": 9.58
+      }
+    ]
+  },
+  {
+    "key": "CMa",
+    "name": "Canis Major",
+    "min": -33.0,
+    "max": -11.0,
+    "ra": 6.74,
+    "objects": [
+      "M 41"
+    ],
+    "stars": [
+      {
+        "name": "Sirius",
+        "mag": -1.44
+      },
+      {
+        "name": "Adhara",
+        "mag": 1.5
+      },
+      {
+        "name": "Wezen",
+        "mag": 1.83
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2354",
+        "mag": 6.5
+      },
+      {
+        "name": "NGC 2360",
+        "mag": 7.2
+      }
+    ]
+  },
+  {
+    "key": "CMi",
+    "name": "Canis Minor",
+    "min": 0.0,
+    "max": 13.5,
+    "ra": 7.52,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Procyon",
+        "mag": 0.4
+      },
+      {
+        "name": "Gomeisa",
+        "mag": 2.89
+      },
+      {
+        "name": "γ CMi",
+        "mag": 4.33
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2470",
+        "mag": 12.69
+      }
+    ]
+  },
+  {
+    "key": "Cap",
+    "name": "Capricornus",
+    "min": -28.0,
+    "max": -9.0,
+    "ra": 20.9,
+    "objects": [
+      "M 30"
+    ],
+    "stars": [
+      {
+        "name": "Deneb Algedi",
+        "mag": 2.85
+      },
+      {
+        "name": "Dabih",
+        "mag": 3.05
+      },
+      {
+        "name": "Algedi",
+        "mag": 3.58
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6907",
+        "mag": 11.16
+      },
+      {
+        "name": "IC 5078",
+        "mag": 12.65
+      }
+    ]
+  },
+  {
+    "key": "Car",
+    "name": "Carina",
+    "min": -75.0,
+    "max": -50.75,
+    "ra": 8.91,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Canopus",
+        "mag": -0.62
+      },
+      {
+        "name": "Miaplacidus",
+        "mag": 1.67
+      },
+      {
+        "name": "Avior",
+        "mag": 1.86
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3532",
+        "mag": 3.0
+      },
+      {
+        "name": "NGC 2516",
+        "mag": 3.8
+      }
+    ]
+  },
+  {
+    "key": "Cas",
+    "name": "Cassiopeia",
+    "min": 46.0,
+    "max": 77.0,
+    "ra": 1.03,
+    "objects": [
+      "M 52",
+      "M 103"
+    ],
+    "stars": [
+      {
+        "name": "Cih",
+        "mag": 2.15
+      },
+      {
+        "name": "Schedar",
+        "mag": 2.24
+      },
+      {
+        "name": "Caph",
+        "mag": 2.28
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 457",
+        "mag": 6.4
+      },
+      {
+        "name": "NGC 129",
+        "mag": 6.5
+      }
+    ]
+  },
+  {
+    "key": "Cen",
+    "name": "Centaurus",
+    "min": -64.0,
+    "max": -29.5,
+    "ra": 12.95,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Rigil Kentaurus",
+        "mag": -0.01
+      },
+      {
+        "name": "Hadar",
+        "mag": 0.61
+      },
+      {
+        "name": "Menkent",
+        "mag": 2.06
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3766",
+        "mag": 5.3
+      },
+      {
+        "name": "NGC 5138",
+        "mag": 5.33
+      }
+    ]
+  },
+  {
+    "key": "Cep",
+    "name": "Cepheus",
+    "min": 52.75,
+    "max": 88.0,
+    "ra": 22.75,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Alderamin",
+        "mag": 2.45
+      },
+      {
+        "name": "Errai",
+        "mag": 3.21
+      },
+      {
+        "name": "Alfirk",
+        "mag": 3.23
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7160",
+        "mag": 6.1
+      },
+      {
+        "name": "NGC 7234",
+        "mag": 7.7
+      }
+    ]
+  },
+  {
+    "key": "Cet",
+    "name": "Cetus",
+    "min": -25.5,
+    "max": 9.92,
+    "ra": 1.52,
+    "objects": [
+      "M 77"
+    ],
+    "stars": [
+      {
+        "name": "Diphda",
+        "mag": 2.04
+      },
+      {
+        "name": "Menkar",
+        "mag": 2.54
+      },
+      {
+        "name": "η Cet",
+        "mag": 3.46
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 127",
+        "mag": 9.2
+      },
+      {
+        "name": "NGC 247",
+        "mag": 9.21
+      }
+    ]
+  },
+  {
+    "key": "Cha",
+    "name": "Chamaleon",
+    "min": -82.5,
+    "max": -75.0,
+    "ra": 10.67,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Cha",
+        "mag": 4.05
+      },
+      {
+        "name": "γ Cha",
+        "mag": 4.11
+      },
+      {
+        "name": "β Cha",
+        "mag": 4.24
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3195",
+        "mag": 11.6
+      },
+      {
+        "name": "NGC 2915",
+        "mag": 12.61
+      }
+    ]
+  },
+  {
+    "key": "Cir",
+    "name": "Circinus",
+    "min": -70.0,
+    "max": -55.0,
+    "ra": 14.61,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Cir",
+        "mag": 3.18
+      },
+      {
+        "name": "β Cir",
+        "mag": 4.07
+      },
+      {
+        "name": "γ Cir",
+        "mag": 4.48
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 5823",
+        "mag": 7.9
+      },
+      {
+        "name": "NGC 5315",
+        "mag": 9.8
+      }
+    ]
+  },
+  {
+    "key": "Col",
+    "name": "Columba",
+    "min": -43.0,
+    "max": -27.25,
+    "ra": 5.72,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Phact",
+        "mag": 2.65
+      },
+      {
+        "name": "Wazn",
+        "mag": 3.12
+      },
+      {
+        "name": "δ Col",
+        "mag": 3.85
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1792",
+        "mag": 10.16
+      },
+      {
+        "name": "NGC 1808",
+        "mag": 10.21
+      }
+    ]
+  },
+  {
+    "key": "Com",
+    "name": "Coma Berenices",
+    "min": 14.0,
+    "max": 34.0,
+    "ra": 12.65,
+    "objects": [
+      "M 53",
+      "M 64",
+      "M 85",
+      "M 88",
+      "M 91",
+      "M 98",
+      "M 99",
+      "M 100"
+    ],
+    "stars": [
+      {
+        "name": "β Com",
+        "mag": 4.23
+      },
+      {
+        "name": "Diadem",
+        "mag": 4.32
+      },
+      {
+        "name": "γ Com",
+        "mag": 4.35
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 4725",
+        "mag": 9.38
+      },
+      {
+        "name": "NGC 4494",
+        "mag": 9.8
+      }
+    ]
+  },
+  {
+    "key": "CrA",
+    "name": "Corona Australis",
+    "min": -45.5,
+    "max": -37.0,
+    "ra": 18.5,
+    "objects": [],
+    "stars": [
+      {
+        "name": "β CrA",
+        "mag": 4.1
+      },
+      {
+        "name": "Meridiana",
+        "mag": 4.11
+      },
+      {
+        "name": "γ CrA",
+        "mag": 4.23
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 1297",
+        "mag": 10.7
+      },
+      {
+        "name": "IC 4808",
+        "mag": 12.65
+      }
+    ]
+  },
+  {
+    "key": "CrB",
+    "name": "Corona Borealis",
+    "min": 26.0,
+    "max": 40.0,
+    "ra": 15.81,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Alphecca",
+        "mag": 2.22
+      },
+      {
+        "name": "Nusakan",
+        "mag": 3.66
+      },
+      {
+        "name": "γ CrB",
+        "mag": 3.81
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6137",
+        "mag": 12.45
+      },
+      {
+        "name": "NGC 6086",
+        "mag": 12.8
+      }
+    ]
+  },
+  {
+    "key": "Crv",
+    "name": "Corvus",
+    "min": -24.5,
+    "max": -11.0,
+    "ra": 12.32,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Gienah",
+        "mag": 2.58
+      },
+      {
+        "name": "Kraz",
+        "mag": 2.65
+      },
+      {
+        "name": "Algorab",
+        "mag": 2.94
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 4038",
+        "mag": 10.2
+      },
+      {
+        "name": "NGC 4361",
+        "mag": 10.9
+      }
+    ]
+  },
+  {
+    "key": "Crt",
+    "name": "Crater",
+    "min": -24.5,
+    "max": -6.0,
+    "ra": 11.3,
+    "objects": [],
+    "stars": [
+      {
+        "name": "δ Crt",
+        "mag": 3.56
+      },
+      {
+        "name": "γ Crt",
+        "mag": 4.06
+      },
+      {
+        "name": "Alkes",
+        "mag": 4.08
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3962",
+        "mag": 10.65
+      },
+      {
+        "name": "NGC 3887",
+        "mag": 10.93
+      }
+    ]
+  },
+  {
+    "key": "Cru",
+    "name": "Crux ",
+    "min": -64.0,
+    "max": -55.0,
+    "ra": 12.33,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Acrux",
+        "mag": 0.77
+      },
+      {
+        "name": "Mimosa",
+        "mag": 1.25
+      },
+      {
+        "name": "Gacrux",
+        "mag": 1.59
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 4609",
+        "mag": 6.9
+      },
+      {
+        "name": "NGC 4103",
+        "mag": 7.4
+      }
+    ]
+  },
+  {
+    "key": "Cyg",
+    "name": "Cygnus",
+    "min": 27.5,
+    "max": 60.92,
+    "ra": 20.54,
+    "objects": [
+      "M 29",
+      "M 39"
+    ],
+    "stars": [
+      {
+        "name": "Deneb",
+        "mag": 1.25
+      },
+      {
+        "name": "Sadr",
+        "mag": 2.23
+      },
+      {
+        "name": "Aljanah",
+        "mag": 2.48
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6871",
+        "mag": 5.2
+      },
+      {
+        "name": "NGC 6811",
+        "mag": 6.8
+      }
+    ]
+  },
+  {
+    "key": "Del",
+    "name": "Delphinus",
+    "min": 2.0,
+    "max": 20.5,
+    "ra": 20.58,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Rotanev",
+        "mag": 3.64
+      },
+      {
+        "name": "Sualocin",
+        "mag": 3.77
+      },
+      {
+        "name": "Aldulfin",
+        "mag": 4.03
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7006",
+        "mag": 10.46
+      },
+      {
+        "name": "NGC 6891",
+        "mag": 10.5
+      }
+    ]
+  },
+  {
+    "key": "Dor",
+    "name": "Dorado",
+    "min": -70.0,
+    "max": -49.0,
+    "ra": 5.09,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Dor",
+        "mag": 3.3
+      },
+      {
+        "name": "β Dor",
+        "mag": 3.76
+      },
+      {
+        "name": "γ Dor",
+        "mag": 4.26
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2070",
+        "mag": 7.25
+      },
+      {
+        "name": "NGC 1955",
+        "mag": 8.87
+      }
+    ]
+  },
+  {
+    "key": "Dra",
+    "name": "Draco",
+    "min": 47.5,
+    "max": 86.0,
+    "ra": 16.85,
+    "objects": [
+      "M 102"
+    ],
+    "stars": [
+      {
+        "name": "Eltanin",
+        "mag": 2.24
+      },
+      {
+        "name": "Athebyne",
+        "mag": 2.73
+      },
+      {
+        "name": "Rastaban",
+        "mag": 2.79
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6543",
+        "mag": 9.01
+      },
+      {
+        "name": "NGC 4125",
+        "mag": 9.71
+      }
+    ]
+  },
+  {
+    "key": "Equ",
+    "name": "Equuleus",
+    "min": 2.0,
+    "max": 12.5,
+    "ra": 21.1,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Kitalpha",
+        "mag": 3.92
+      },
+      {
+        "name": "δ Equ",
+        "mag": 4.47
+      },
+      {
+        "name": "γ Equ",
+        "mag": 4.7
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7015",
+        "mag": 12.53
+      },
+      {
+        "name": "NGC 7046",
+        "mag": 12.68
+      }
+    ]
+  },
+  {
+    "key": "Eri",
+    "name": "Eridanus",
+    "min": -58.5,
+    "max": 0.0,
+    "ra": 3.65,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Achernar",
+        "mag": 0.45
+      },
+      {
+        "name": "Cursa",
+        "mag": 2.78
+      },
+      {
+        "name": "Acamar",
+        "mag": 2.88
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1269",
+        "mag": 8.7
+      },
+      {
+        "name": "NGC 1535",
+        "mag": 9.6
+      }
+    ]
+  },
+  {
+    "key": "For",
+    "name": "Fornax",
+    "min": -40.0,
+    "max": -24.38,
+    "ra": 2.68,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Dalim",
+        "mag": 3.8
+      },
+      {
+        "name": "β For",
+        "mag": 4.45
+      },
+      {
+        "name": "ν For",
+        "mag": 4.68
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1316",
+        "mag": 8.48
+      },
+      {
+        "name": "NGC 1360",
+        "mag": 9.4
+      }
+    ]
+  },
+  {
+    "key": "Gem",
+    "name": "Gemini",
+    "min": 10.0,
+    "max": 35.5,
+    "ra": 7.03,
+    "objects": [
+      "M 35"
+    ],
+    "stars": [
+      {
+        "name": "Pollux",
+        "mag": 1.16
+      },
+      {
+        "name": "Castor",
+        "mag": 1.58
+      },
+      {
+        "name": "Alhena",
+        "mag": 1.93
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2129",
+        "mag": 6.7
+      },
+      {
+        "name": "NGC 2395",
+        "mag": 8.0
+      }
+    ]
+  },
+  {
+    "key": "Gru",
+    "name": "Grus",
+    "min": -57.0,
+    "max": -37.0,
+    "ra": 22.41,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Alnair",
+        "mag": 1.73
+      },
+      {
+        "name": "Tiaki",
+        "mag": 2.07
+      },
+      {
+        "name": "Aldhanab",
+        "mag": 3.0
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7424",
+        "mag": 10.18
+      },
+      {
+        "name": "IC 5267",
+        "mag": 10.43
+      }
+    ]
+  },
+  {
+    "key": "Her",
+    "name": "Hercules",
+    "min": 4.0,
+    "max": 51.5,
+    "ra": 17.2,
+    "objects": [
+      "M 13",
+      "M 92"
+    ],
+    "stars": [
+      {
+        "name": "Kornephoros",
+        "mag": 2.78
+      },
+      {
+        "name": "Rasalgethi",
+        "mag": 2.78
+      },
+      {
+        "name": "ζ Her",
+        "mag": 2.81
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6210",
+        "mag": 9.65
+      },
+      {
+        "name": "NGC 6229",
+        "mag": 9.86
+      }
+    ]
+  },
+  {
+    "key": "Hor",
+    "name": "Horologium",
+    "min": -67.5,
+    "max": -40.0,
+    "ra": 3.17,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Hor",
+        "mag": 3.85
+      },
+      {
+        "name": "δ Hor",
+        "mag": 4.93
+      },
+      {
+        "name": "β Hor",
+        "mag": 4.98
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1261",
+        "mag": 8.63
+      },
+      {
+        "name": "NGC 1433",
+        "mag": 9.95
+      }
+    ]
+  },
+  {
+    "key": "Hya",
+    "name": "Hydra",
+    "min": -35.0,
+    "max": 7.0,
+    "ra": 10.41,
+    "objects": [
+      "M 48",
+      "M 68",
+      "M 83"
+    ],
+    "stars": [
+      {
+        "name": "Alphard",
+        "mag": 1.99
+      },
+      {
+        "name": "γ Hya",
+        "mag": 2.99
+      },
+      {
+        "name": "ζ Hya",
+        "mag": 3.11
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3242",
+        "mag": 7.7
+      },
+      {
+        "name": "NGC 3621",
+        "mag": 9.55
+      }
+    ]
+  },
+  {
+    "key": "Hyi",
+    "name": "Hydrus",
+    "min": -82.5,
+    "max": -58.5,
+    "ra": 2.34,
+    "objects": [],
+    "stars": [
+      {
+        "name": "β Hyi",
+        "mag": 2.82
+      },
+      {
+        "name": "α Hyi",
+        "mag": 2.86
+      },
+      {
+        "name": "γ Hyi",
+        "mag": 3.26
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1511",
+        "mag": 11.3
+      },
+      {
+        "name": "NGC 1466",
+        "mag": 11.59
+      }
+    ]
+  },
+  {
+    "key": "Ind",
+    "name": "Indus",
+    "min": -75.0,
+    "max": -45.5,
+    "ra": 21.46,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Ind",
+        "mag": 3.11
+      },
+      {
+        "name": "β Ind",
+        "mag": 3.67
+      },
+      {
+        "name": "θ Ind",
+        "mag": 4.39
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7049",
+        "mag": 10.55
+      },
+      {
+        "name": "IC 5152",
+        "mag": 10.68
+      }
+    ]
+  },
+  {
+    "key": "Lac",
+    "name": "Lacerta",
+    "min": 34.5,
+    "max": 56.25,
+    "ra": 22.41,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Lac",
+        "mag": 3.76
+      },
+      {
+        "name": "1 Lac",
+        "mag": 4.14
+      },
+      {
+        "name": "5 Lac",
+        "mag": 4.34
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7243",
+        "mag": 6.4
+      },
+      {
+        "name": "NGC 7209",
+        "mag": 7.7
+      }
+    ]
+  },
+  {
+    "key": "Leo",
+    "name": "Leo",
+    "min": -6.0,
+    "max": 33.5,
+    "ra": 10.58,
+    "objects": [
+      "M 65",
+      "M 66",
+      "M 95",
+      "M 96",
+      "M 105"
+    ],
+    "stars": [
+      {
+        "name": "Regulus",
+        "mag": 1.36
+      },
+      {
+        "name": "Algieba",
+        "mag": 2.01
+      },
+      {
+        "name": "Denebola",
+        "mag": 2.14
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2903",
+        "mag": 8.91
+      },
+      {
+        "name": "NGC 3521",
+        "mag": 9.11
+      }
+    ]
+  },
+  {
+    "key": "LMi",
+    "name": "Leo Minor",
+    "min": 23.5,
+    "max": 42.0,
+    "ra": 10.23,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Praecipua",
+        "mag": 3.79
+      },
+      {
+        "name": "β LMi",
+        "mag": 4.2
+      },
+      {
+        "name": "21 LMi",
+        "mag": 4.49
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3344",
+        "mag": 9.98
+      },
+      {
+        "name": "NGC 3486",
+        "mag": 10.57
+      }
+    ]
+  },
+  {
+    "key": "Lep",
+    "name": "Lepus",
+    "min": -27.25,
+    "max": -11.0,
+    "ra": 5.48,
+    "objects": [
+      "M 79"
+    ],
+    "stars": [
+      {
+        "name": "Arneb",
+        "mag": 2.58
+      },
+      {
+        "name": "Nihal",
+        "mag": 2.81
+      },
+      {
+        "name": "ε Lep",
+        "mag": 3.19
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 418",
+        "mag": 9.44
+      },
+      {
+        "name": "NGC 1964",
+        "mag": 10.91
+      }
+    ]
+  },
+  {
+    "key": "Lib",
+    "name": "Libra",
+    "min": -29.5,
+    "max": 0.0,
+    "ra": 15.11,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Zubeneschamali",
+        "mag": 2.61
+      },
+      {
+        "name": "Zubenelgenubi",
+        "mag": 2.75
+      },
+      {
+        "name": "Brachium",
+        "mag": 3.25
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 5897",
+        "mag": 8.52
+      },
+      {
+        "name": "NGC 5812",
+        "mag": 11.23
+      }
+    ]
+  },
+  {
+    "key": "Lup",
+    "name": "Lupus",
+    "min": -55.0,
+    "max": -29.5,
+    "ra": 15.14,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Lup",
+        "mag": 2.3
+      },
+      {
+        "name": "β Lup",
+        "mag": 2.68
+      },
+      {
+        "name": "γ Lup",
+        "mag": 2.8
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 5822",
+        "mag": 6.5
+      },
+      {
+        "name": "NGC 5986",
+        "mag": 6.92
+      }
+    ]
+  },
+  {
+    "key": "Lyn",
+    "name": "Lynx",
+    "min": 33.5,
+    "max": 62.0,
+    "ra": 7.87,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Lyn",
+        "mag": 3.14
+      },
+      {
+        "name": "38 Lyn",
+        "mag": 3.82
+      },
+      {
+        "name": "HIP 44248",
+        "mag": 3.96
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2683",
+        "mag": 9.69
+      },
+      {
+        "name": "NGC 2419",
+        "mag": 10.05
+      }
+    ]
+  },
+  {
+    "key": "Lyr",
+    "name": "Lyra",
+    "min": 25.5,
+    "max": 47.5,
+    "ra": 18.77,
+    "objects": [
+      "M 56",
+      "M 57"
+    ],
+    "stars": [
+      {
+        "name": "Vega",
+        "mag": 0.03
+      },
+      {
+        "name": "Sulafat",
+        "mag": 3.25
+      },
+      {
+        "name": "Sheliak",
+        "mag": 3.52
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6791",
+        "mag": 9.5
+      },
+      {
+        "name": "NGC 6703",
+        "mag": 11.38
+      }
+    ]
+  },
+  {
+    "key": "Men",
+    "name": "Mensa",
+    "min": -85.0,
+    "max": -70.0,
+    "ra": 5.58,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Men",
+        "mag": 5.08
+      },
+      {
+        "name": "γ Men",
+        "mag": 5.18
+      },
+      {
+        "name": "β Men",
+        "mag": 5.3
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1848",
+        "mag": 9.73
+      },
+      {
+        "name": "NGC 2103",
+        "mag": 10.82
+      }
+    ]
+  },
+  {
+    "key": "Mic",
+    "name": "Microscopium",
+    "min": -45.5,
+    "max": -28.0,
+    "ra": 20.83,
+    "objects": [],
+    "stars": [
+      {
+        "name": "γ Mic",
+        "mag": 4.67
+      },
+      {
+        "name": "ε Mic",
+        "mag": 4.71
+      },
+      {
+        "name": "θ¹ Mic",
+        "mag": 4.8
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6925",
+        "mag": 11.35
+      },
+      {
+        "name": "NGC 6958",
+        "mag": 11.4
+      }
+    ]
+  },
+  {
+    "key": "Mon",
+    "name": "Monoceros",
+    "min": -11.0,
+    "max": 12.0,
+    "ra": 6.91,
+    "objects": [
+      "M 50"
+    ],
+    "stars": [
+      {
+        "name": "β Mon",
+        "mag": 3.76
+      },
+      {
+        "name": "α Mon",
+        "mag": 3.94
+      },
+      {
+        "name": "γ Mon",
+        "mag": 3.99
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2232",
+        "mag": 3.9
+      },
+      {
+        "name": "NGC 2301",
+        "mag": 6.0
+      }
+    ]
+  },
+  {
+    "key": "Mus",
+    "name": "Musca",
+    "min": -75.0,
+    "max": -64.0,
+    "ra": 12.45,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Mus",
+        "mag": 2.69
+      },
+      {
+        "name": "β Mus",
+        "mag": 3.04
+      },
+      {
+        "name": "δ Mus",
+        "mag": 3.61
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 4463",
+        "mag": 7.2
+      },
+      {
+        "name": "NGC 4815",
+        "mag": 8.6
+      }
+    ]
+  },
+  {
+    "key": "Nor",
+    "name": "Norma",
+    "min": -60.0,
+    "max": -42.0,
+    "ra": 15.92,
+    "objects": [],
+    "stars": [
+      {
+        "name": "γ² Nor",
+        "mag": 4.01
+      },
+      {
+        "name": "ε Nor",
+        "mag": 4.46
+      },
+      {
+        "name": "ι¹ Nor",
+        "mag": 4.63
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6087",
+        "mag": 5.4
+      },
+      {
+        "name": "NGC 6067",
+        "mag": 5.6
+      }
+    ]
+  },
+  {
+    "key": "Oct",
+    "name": "Octans",
+    "min": -90.0,
+    "max": -75.0,
+    "ra": 20.63,
+    "objects": [],
+    "stars": [
+      {
+        "name": "ν Oct",
+        "mag": 3.73
+      },
+      {
+        "name": "β Oct",
+        "mag": 4.13
+      },
+      {
+        "name": "δ Oct",
+        "mag": 4.31
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7098",
+        "mag": 11.53
+      },
+      {
+        "name": "NGC 6438",
+        "mag": 11.61
+      }
+    ]
+  },
+  {
+    "key": "Oph",
+    "name": "Ophiucus",
+    "min": -30.0,
+    "max": 14.33,
+    "ra": 17.19,
+    "objects": [
+      "M 9",
+      "M 10",
+      "M 12",
+      "M 14",
+      "M 19",
+      "M 62",
+      "M 107"
+    ],
+    "stars": [
+      {
+        "name": "Rasalhague",
+        "mag": 2.08
+      },
+      {
+        "name": "Sabik",
+        "mag": 2.43
+      },
+      {
+        "name": "ζ Oph",
+        "mag": 2.54
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 4665",
+        "mag": 4.2
+      },
+      {
+        "name": "NGC 6633",
+        "mag": 4.6
+      }
+    ]
+  },
+  {
+    "key": "Ori",
+    "name": "Orion",
+    "min": -11.0,
+    "max": 22.83,
+    "ra": 5.48,
+    "objects": [
+      "M 42",
+      "M 43",
+      "M 78"
+    ],
+    "stars": [
+      {
+        "name": "Rigel",
+        "mag": 0.18
+      },
+      {
+        "name": "Betelgeuse",
+        "mag": 0.45
+      },
+      {
+        "name": "Bellatrix",
+        "mag": 1.64
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2169",
+        "mag": 5.9
+      },
+      {
+        "name": "NGC 1662",
+        "mag": 6.4
+      }
+    ]
+  },
+  {
+    "key": "Pav",
+    "name": "Pavo",
+    "min": -75.0,
+    "max": -57.0,
+    "ra": 19.41,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Peacock",
+        "mag": 1.94
+      },
+      {
+        "name": "β Pav",
+        "mag": 3.42
+      },
+      {
+        "name": "δ Pav",
+        "mag": 3.55
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6752",
+        "mag": 6.28
+      },
+      {
+        "name": "NGC 6744",
+        "mag": 9.25
+      }
+    ]
+  },
+  {
+    "key": "Peg",
+    "name": "Pegasus",
+    "min": 1.75,
+    "max": 36.0,
+    "ra": 22.6,
+    "objects": [
+      "M 15"
+    ],
+    "stars": [
+      {
+        "name": "Enif",
+        "mag": 2.38
+      },
+      {
+        "name": "Scheat",
+        "mag": 2.44
+      },
+      {
+        "name": "Markab",
+        "mag": 2.49
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7331",
+        "mag": 9.41
+      },
+      {
+        "name": "NGC 7217",
+        "mag": 10.47
+      }
+    ]
+  },
+  {
+    "key": "Per",
+    "name": "Perseus",
+    "min": 30.67,
+    "max": 58.5,
+    "ra": 3.36,
+    "objects": [
+      "M 34",
+      "M 76"
+    ],
+    "stars": [
+      {
+        "name": "Mirfak",
+        "mag": 1.79
+      },
+      {
+        "name": "Algol",
+        "mag": 2.09
+      },
+      {
+        "name": "ζ Per",
+        "mag": 2.84
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 869",
+        "mag": 3.7
+      },
+      {
+        "name": "NGC 884",
+        "mag": 3.8
+      }
+    ]
+  },
+  {
+    "key": "Phe",
+    "name": "Phoenix",
+    "min": -58.5,
+    "max": -40.0,
+    "ra": 0.67,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Ankaa",
+        "mag": 2.4
+      },
+      {
+        "name": "β Phe",
+        "mag": 3.32
+      },
+      {
+        "name": "γ Phe",
+        "mag": 3.41
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7689",
+        "mag": 10.84
+      },
+      {
+        "name": "IC 5325",
+        "mag": 11.28
+      }
+    ]
+  },
+  {
+    "key": "Pic",
+    "name": "Pictor",
+    "min": -64.0,
+    "max": -43.0,
+    "ra": 5.57,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Pic",
+        "mag": 3.24
+      },
+      {
+        "name": "β Pic",
+        "mag": 3.85
+      },
+      {
+        "name": "γ Pic",
+        "mag": 4.5
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1930",
+        "mag": 12.37
+      },
+      {
+        "name": "NGC 1705",
+        "mag": 12.46
+      }
+    ]
+  },
+  {
+    "key": "Psc",
+    "name": "Pisces",
+    "min": -7.0,
+    "max": 33.0,
+    "ra": 0.54,
+    "objects": [
+      "M 74"
+    ],
+    "stars": [
+      {
+        "name": "Alpherg",
+        "mag": 3.62
+      },
+      {
+        "name": "γ Psc",
+        "mag": 3.7
+      },
+      {
+        "name": "Alrescha",
+        "mag": 3.82
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 488",
+        "mag": 10.26
+      },
+      {
+        "name": "NGC 524",
+        "mag": 10.35
+      }
+    ]
+  },
+  {
+    "key": "PsA",
+    "name": "Pisces Austrinus",
+    "min": -37.0,
+    "max": -25.5,
+    "ra": 22.17,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Fomalhaut",
+        "mag": 1.17
+      },
+      {
+        "name": "ε PsA",
+        "mag": 4.18
+      },
+      {
+        "name": "δ PsA",
+        "mag": 4.2
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 7314",
+        "mag": 11.22
+      },
+      {
+        "name": "IC 5271",
+        "mag": 11.54
+      }
+    ]
+  },
+  {
+    "key": "Pup",
+    "name": "Puppis",
+    "min": -50.75,
+    "max": -11.0,
+    "ra": 7.54,
+    "objects": [
+      "M 46",
+      "M 47",
+      "M 93"
+    ],
+    "stars": [
+      {
+        "name": "Naos",
+        "mag": 2.21
+      },
+      {
+        "name": "π Pup",
+        "mag": 2.71
+      },
+      {
+        "name": "Tureis",
+        "mag": 2.83
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2477",
+        "mag": 5.8
+      },
+      {
+        "name": "NGC 2546",
+        "mag": 6.3
+      }
+    ]
+  },
+  {
+    "key": "Pyx",
+    "name": "Pyxis",
+    "min": -36.75,
+    "max": -17.0,
+    "ra": 8.82,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Pyx",
+        "mag": 3.68
+      },
+      {
+        "name": "β Pyx",
+        "mag": 3.97
+      },
+      {
+        "name": "γ Pyx",
+        "mag": 4.02
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2627",
+        "mag": 8.4
+      },
+      {
+        "name": "NGC 2658",
+        "mag": 9.2
+      }
+    ]
+  },
+  {
+    "key": "Ret",
+    "name": "Reticulum",
+    "min": -67.5,
+    "max": -53.17,
+    "ra": 3.86,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Ret",
+        "mag": 3.33
+      },
+      {
+        "name": "β Ret",
+        "mag": 3.84
+      },
+      {
+        "name": "ε Ret",
+        "mag": 4.44
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1313",
+        "mag": 9.49
+      },
+      {
+        "name": "NGC 1543",
+        "mag": 10.17
+      }
+    ]
+  },
+  {
+    "key": "Sge",
+    "name": "Sagitta",
+    "min": 15.75,
+    "max": 21.25,
+    "ra": 19.62,
+    "objects": [
+      "M 71"
+    ],
+    "stars": [
+      {
+        "name": "γ Sge",
+        "mag": 3.51
+      },
+      {
+        "name": "δ Sge",
+        "mag": 3.68
+      },
+      {
+        "name": "Sham",
+        "mag": 4.39
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 4997",
+        "mag": 10.5
+      },
+      {
+        "name": "NGC 6886",
+        "mag": 11.4
+      }
+    ]
+  },
+  {
+    "key": "Sgr",
+    "name": "Sagittarius",
+    "min": -45.5,
+    "max": -12.03,
+    "ra": 19.06,
+    "objects": [
+      "M 8",
+      "M 17",
+      "M 18",
+      "M 20",
+      "M 21",
+      "M 22",
+      "M 23",
+      "M 24",
+      "M 25",
+      "M 28",
+      "M 54",
+      "M 55",
+      "M 69",
+      "M 70",
+      "M 75"
+    ],
+    "stars": [
+      {
+        "name": "Kaus Australis",
+        "mag": 1.79
+      },
+      {
+        "name": "Nunki",
+        "mag": 2.05
+      },
+      {
+        "name": "Ascella",
+        "mag": 2.6
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6716",
+        "mag": 7.5
+      },
+      {
+        "name": "NGC 6520",
+        "mag": 7.6
+      }
+    ]
+  },
+  {
+    "key": "Sco",
+    "name": "Scorpius",
+    "min": -45.5,
+    "max": -8.0,
+    "ra": 16.66,
+    "objects": [
+      "M 4",
+      "M 6",
+      "M 7",
+      "M 80"
+    ],
+    "stars": [
+      {
+        "name": "Antares",
+        "mag": 1.06
+      },
+      {
+        "name": "Shaula",
+        "mag": 1.62
+      },
+      {
+        "name": "Sargas",
+        "mag": 1.86
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6231",
+        "mag": 2.6
+      },
+      {
+        "name": "NGC 6281",
+        "mag": 5.4
+      }
+    ]
+  },
+  {
+    "key": "Scl",
+    "name": "Sculptor",
+    "min": -40.0,
+    "max": -25.5,
+    "ra": 0.36,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Scl",
+        "mag": 4.3
+      },
+      {
+        "name": "β Scl",
+        "mag": 4.38
+      },
+      {
+        "name": "γ Scl",
+        "mag": 4.41
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 288",
+        "mag": 8.13
+      },
+      {
+        "name": "NGC 55",
+        "mag": 8.54
+      }
+    ]
+  },
+  {
+    "key": "Sct",
+    "name": "Scutum",
+    "min": -16.0,
+    "max": -4.0,
+    "ra": 18.56,
+    "objects": [
+      "M 11",
+      "M 26"
+    ],
+    "stars": [
+      {
+        "name": "α Sct",
+        "mag": 3.85
+      },
+      {
+        "name": "β Sct",
+        "mag": 4.22
+      },
+      {
+        "name": "ζ Sct",
+        "mag": 4.66
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6664",
+        "mag": 7.8
+      },
+      {
+        "name": "NGC 6649",
+        "mag": 8.9
+      }
+    ]
+  },
+  {
+    "key": "Ser",
+    "name": "Serpens",
+    "min": -16.0,
+    "max": 26.0,
+    "ra": 16.38,
+    "objects": [
+      "M 5",
+      "M 16"
+    ],
+    "stars": [
+      {
+        "name": "Unukalhai",
+        "mag": 2.63
+      },
+      {
+        "name": "η Ser",
+        "mag": 3.23
+      },
+      {
+        "name": "μ Ser",
+        "mag": 3.54
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 4756",
+        "mag": 4.6
+      },
+      {
+        "name": "IC 4703",
+        "mag": 6.0
+      }
+    ]
+  },
+  {
+    "key": "Sex",
+    "name": "Sextans",
+    "min": -11.0,
+    "max": 7.0,
+    "ra": 10.17,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Sex",
+        "mag": 4.48
+      },
+      {
+        "name": "γ Sex",
+        "mag": 5.07
+      },
+      {
+        "name": "β Sex",
+        "mag": 5.08
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3115",
+        "mag": 9.09
+      },
+      {
+        "name": "NGC 3166",
+        "mag": 10.62
+      }
+    ]
+  },
+  {
+    "key": "Tau",
+    "name": "Taurus",
+    "min": -1.75,
+    "max": 30.67,
+    "ra": 4.3,
+    "objects": [
+      "M 1",
+      "M 45"
+    ],
+    "stars": [
+      {
+        "name": "Aldebaran",
+        "mag": 0.87
+      },
+      {
+        "name": "Elnath",
+        "mag": 1.65
+      },
+      {
+        "name": "Alcyone",
+        "mag": 2.85
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 1746",
+        "mag": 6.1
+      },
+      {
+        "name": "NGC 1647",
+        "mag": 6.4
+      }
+    ]
+  },
+  {
+    "key": "Tel",
+    "name": "Telescopium",
+    "min": -57.0,
+    "max": -45.5,
+    "ra": 19.17,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Tel",
+        "mag": 3.49
+      },
+      {
+        "name": "ζ Tel",
+        "mag": 4.1
+      },
+      {
+        "name": "ε Tel",
+        "mag": 4.52
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6584",
+        "mag": 8.17
+      },
+      {
+        "name": "NGC 6868",
+        "mag": 10.59
+      }
+    ]
+  },
+  {
+    "key": "Tri",
+    "name": "Triangulum",
+    "min": 25.0,
+    "max": 36.75,
+    "ra": 2.02,
+    "objects": [
+      "M 33"
+    ],
+    "stars": [
+      {
+        "name": "β Tri",
+        "mag": 3.0
+      },
+      {
+        "name": "Mothallah",
+        "mag": 3.42
+      },
+      {
+        "name": "γ Tri",
+        "mag": 4.03
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 925",
+        "mag": 10.12
+      },
+      {
+        "name": "NGC 672",
+        "mag": 10.92
+      }
+    ]
+  },
+  {
+    "key": "TrA",
+    "name": "Triangulum Australe",
+    "min": -70.0,
+    "max": -60.0,
+    "ra": 15.87,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Atria",
+        "mag": 1.91
+      },
+      {
+        "name": "β TrA",
+        "mag": 2.83
+      },
+      {
+        "name": "γ TrA",
+        "mag": 2.87
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6025",
+        "mag": 5.1
+      },
+      {
+        "name": "NGC 5938",
+        "mag": 11.49
+      }
+    ]
+  },
+  {
+    "key": "Tuc",
+    "name": "Tucana",
+    "min": -76.0,
+    "max": -57.0,
+    "ra": 23.79,
+    "objects": [],
+    "stars": [
+      {
+        "name": "α Tuc",
+        "mag": 2.87
+      },
+      {
+        "name": "γ Tuc",
+        "mag": 3.99
+      },
+      {
+        "name": "ζ Tuc",
+        "mag": 4.23
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 292",
+        "mag": 2.3
+      },
+      {
+        "name": "NGC 104",
+        "mag": 4.09
+      }
+    ]
+  },
+  {
+    "key": "UMa",
+    "name": "Ursa Major",
+    "min": 29.0,
+    "max": 73.5,
+    "ra": 10.85,
+    "objects": [
+      "M 40",
+      "M 81",
+      "M 82",
+      "M 97",
+      "M 101",
+      "M 108",
+      "M 109"
+    ],
+    "stars": [
+      {
+        "name": "Alioth",
+        "mag": 1.76
+      },
+      {
+        "name": "Dubhe",
+        "mag": 1.81
+      },
+      {
+        "name": "Alkaid",
+        "mag": 1.85
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 3184",
+        "mag": 9.84
+      },
+      {
+        "name": "NGC 2768",
+        "mag": 9.87
+      }
+    ]
+  },
+  {
+    "key": "UMi",
+    "name": "Ursa Minor",
+    "min": 66.0,
+    "max": 90.0,
+    "ra": 15.27,
+    "objects": [],
+    "stars": [
+      {
+        "name": "Polaris",
+        "mag": 1.97
+      },
+      {
+        "name": "Kochab",
+        "mag": 2.07
+      },
+      {
+        "name": "Pherkad",
+        "mag": 3.0
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 5832",
+        "mag": 12.26
+      },
+      {
+        "name": "NGC 6068",
+        "mag": 12.34
+      }
+    ]
+  },
+  {
+    "key": "Vel",
+    "name": "Vela",
+    "min": -56.5,
+    "max": -36.75,
+    "ra": 9.55,
+    "objects": [],
+    "stars": [
+      {
+        "name": "γ² Vel",
+        "mag": 1.75
+      },
+      {
+        "name": "Alsephina",
+        "mag": 1.93
+      },
+      {
+        "name": "Suhail",
+        "mag": 2.23
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "IC 2391",
+        "mag": 2.5
+      },
+      {
+        "name": "IC 2395",
+        "mag": 4.6
+      }
+    ]
+  },
+  {
+    "key": "Vir",
+    "name": "Virgo",
+    "min": -22.0,
+    "max": 15.0,
+    "ra": 13.18,
+    "objects": [
+      "M 49",
+      "M 58",
+      "M 59",
+      "M 60",
+      "M 61",
+      "M 84",
+      "M 86",
+      "M 87",
+      "M 89",
+      "M 90",
+      "M 104"
+    ],
+    "stars": [
+      {
+        "name": "Spica",
+        "mag": 0.98
+      },
+      {
+        "name": "Porrima",
+        "mag": 2.74
+      },
+      {
+        "name": "Vindemiatrix",
+        "mag": 2.85
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 4697",
+        "mag": 9.37
+      },
+      {
+        "name": "NGC 4365",
+        "mag": 9.43
+      }
+    ]
+  },
+  {
+    "key": "Vol",
+    "name": "Volans",
+    "min": -75.0,
+    "max": -64.0,
+    "ra": 7.81,
+    "objects": [],
+    "stars": [
+      {
+        "name": "β Vol",
+        "mag": 3.77
+      },
+      {
+        "name": "γ² Vol",
+        "mag": 3.78
+      },
+      {
+        "name": "ζ Vol",
+        "mag": 3.93
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 2442",
+        "mag": 10.63
+      },
+      {
+        "name": "NGC 2434",
+        "mag": 11.34
+      }
+    ]
+  },
+  {
+    "key": "Vul",
+    "name": "Vulpecula",
+    "min": 19.17,
+    "max": 29.0,
+    "ra": 20.2,
+    "objects": [
+      "M 27"
+    ],
+    "stars": [
+      {
+        "name": "Anser",
+        "mag": 4.44
+      },
+      {
+        "name": "23 Vul",
+        "mag": 4.5
+      },
+      {
+        "name": "31 Vul",
+        "mag": 4.56
+      }
+    ],
+    "deepSky": [
+      {
+        "name": "NGC 6940",
+        "mag": 6.3
+      },
+      {
+        "name": "NGC 6830",
+        "mag": 7.9
+      }
+    ]
+  }
+]

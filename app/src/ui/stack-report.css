@@ -1,0 +1,470 @@
+/* Maquette 31. Le bilan conserve l’en-tête et le pied fixe de l’empilement. */
+#stacking .sk-report {
+  width: min(94%, 1260px);
+  margin: auto;
+  padding-block: clamp(12px, 2vh, 28px);
+  font-size: clamp(0.96rem, 0.32vw + 0.62rem, 1.3rem);
+}
+#stacking .sk-report .bar,
+#stacking .sk-report-panel .bar,
+#stacking .sk-report .done,
+#stacking .sk-report .night,
+#stacking .sk-report .stat,
+#stacking .sk-report button,
+#stacking .sk-report-panel button,
+#stacking .sk-simple:has(.sk-report) footer button {
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+}
+#stacking .sk-report .bar,
+#stacking .sk-report-panel .bar,
+#stacking .sk-report .night {
+  justify-content: space-between;
+}
+#stacking .sk-report button,
+#stacking .sk-report-panel button {
+  font-weight: 550;
+  min-height: 40px;
+  line-height: 1.35;
+}
+#stacking .sk-report svg,
+#stacking .sk-report-panel svg,
+#stacking footer button svg {
+  width: 1.28em;
+  height: 1.28em;
+  flex: none;
+}
+#stacking .sk-report .heading {
+  margin-bottom: 1.2em;
+}
+#stacking .sk-report h1 {
+  font-size: clamp(26px, 2.7vw, 40px);
+  font-weight: 680;
+  letter-spacing: -0.04em;
+  margin: 0.14em 0;
+  outline: none;
+}
+#stacking .sk-report .done {
+  gap: 0.47em;
+  font-size: 0.95em;
+  font-weight: 600;
+  color: var(--ok);
+}
+#stacking .sk-report p {
+  color: var(--mute);
+  margin: 0;
+}
+#stacking .sk-report > :not(.layout, .heading) {
+  margin-bottom: 0.75em;
+}
+#stacking .sk-report > p.warn {
+  color: var(--run);
+}
+#stacking .sk-report .switch {
+  padding: 0.42em 0.76em 0.42em 0.42em;
+  flex: none;
+}
+#stacking .sk-report .switch img {
+  width: 3.3em;
+  aspect-ratio: 1.45;
+  object-fit: cover;
+  border-radius: 0.37em;
+}
+#stacking .sk-report .layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(316px, 1fr);
+  align-items: center;
+  gap: clamp(27px, 3vw, 54px);
+}
+#stacking .sk-report .photo {
+  position: relative;
+  display: block;
+  width: 100%;
+  border: 0;
+  background: #050609;
+  padding: 0;
+  cursor: zoom-in;
+  border-radius: 14px;
+  overflow: hidden;
+}
+#stacking .sk-report .photo img {
+  width: 100%;
+  max-height: min(65vh, 800px);
+}
+#stacking .sk-report .photo span {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  bottom: 1em;
+  right: 1em;
+  width: 2.55em;
+  height: 2.55em;
+  background: #0a101cd9;
+  color: #eef6ff;
+  border: 1px solid #d5e7ff66;
+  border-radius: 10px;
+}
+#stacking .sk-report .photo:hover span {
+  background: #1b324d;
+}
+#stacking .sk-report .no-photo {
+  display: grid;
+  place-items: center;
+  color: var(--mute);
+  min-height: 6em;
+}
+#stacking .sk-report aside {
+  display: grid;
+  gap: 1.4em;
+}
+#stacking .sk-report .time {
+  font:
+    650 clamp(36px, 3.15vw, 50px) / 1.13 Outfit,
+    system-ui;
+  letter-spacing: -0.045em;
+  margin-bottom: 0.1em;
+}
+#stacking .sk-report .stat {
+  gap: 1.3em;
+  margin-bottom: 1.2em;
+}
+#stacking .sk-report .stack {
+  display: block;
+  position: relative;
+  width: 6em;
+  height: 5.35em;
+  flex: none;
+  isolation: isolate;
+}
+#stacking .sk-report .stack i {
+  position: absolute;
+  left: 14%;
+  width: 72%;
+  height: 72%;
+  transform: scaleY(0.54) rotate(45deg);
+  background: var(--panel) center/cover var(--im, none);
+  border: 1.6px solid #b6d3f4aa;
+  border-radius: 5px;
+  box-shadow: 0 2px 6px #000b;
+}
+#stacking .sk-report .stack i:last-child {
+  border-color: #dbeaff;
+}
+#stacking .sk-report .nights {
+  display: grid;
+  gap: 0.85em;
+}
+#stacking .sk-report .night {
+  font-size: 0.95em;
+  margin-bottom: 0.45em;
+  flex-wrap: wrap;
+}
+#stacking .sk-report .night span {
+  color: var(--mute);
+}
+#stacking .sk-report .rule {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #5aa8ff24;
+}
+#stacking .sk-report .rule b {
+  background: var(--reco);
+  height: 100%;
+  display: block;
+  border-radius: inherit;
+}
+#stacking .sk-report .apart {
+  color: #ffcb83;
+  background: #f5b83d17;
+  width: 100%;
+  border: 0;
+  margin-top: 1.2em;
+  padding: 0.7em 0.83em;
+}
+#stacking .sk-report .apart:hover {
+  background: #f5b83d2d;
+}
+#stacking .sk-report .apart svg:last-child,
+#stacking .sk-report .details svg:last-child {
+  margin-left: auto;
+}
+#stacking .sk-report .inspect {
+  border-top: 1px solid var(--line);
+  padding-top: 1.35em;
+}
+#stacking .sk-report .thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(5.5em, 1fr));
+  gap: 0.8em;
+  margin-top: 1em;
+}
+#stacking .sk-report .thumbs button {
+  display: block;
+  border: none;
+  background: none;
+  padding: 0;
+  text-align: left;
+}
+#stacking .sk-report .thumbs img {
+  width: 100%;
+  aspect-ratio: 1.62;
+  object-fit: cover;
+  border-radius: 0.64em;
+  outline: 1px solid #bacbe632;
+  outline-offset: -1px;
+  margin-bottom: 0.53em;
+  max-height: 8em;
+}
+#stacking .sk-report .thumbs button:hover img {
+  outline: 2px solid var(--reco);
+}
+#stacking .sk-report .thumbs button:hover {
+  color: var(--reco);
+}
+#stacking .sk-report .details {
+  color: var(--reco);
+  background: none;
+  border: none;
+  padding: 0.15em 0;
+  width: 100%;
+  min-height: 34px;
+  padding-top: 1.2em;
+  margin-top: 1.35em;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+#stacking .sk-report .details:hover {
+  text-decoration: underline;
+}
+#stacking .sk-report-panel {
+  background: var(--panel);
+  color: var(--ink);
+  width: min(94%, 600px);
+  padding: clamp(16px, 3vw, 28px);
+  border: 1px solid #40506c;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px #0007;
+  max-height: 92vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+#stacking .sk-report-panel::backdrop {
+  background: #03060cc4;
+  backdrop-filter: blur(6px);
+}
+#stacking .sk-report-panel .bar {
+  position: sticky;
+  top: calc(-1 * clamp(16px, 3vw, 28px));
+  z-index: 1;
+  background: var(--panel);
+  padding-block: 1em;
+  margin-block: -1em 0.2em;
+}
+#stacking .sk-report-panel h2 {
+  font-size: 1.4em;
+}
+#stacking .sk-report-panel .close {
+  padding: 0;
+  width: 40px;
+  flex: none;
+  justify-content: center;
+}
+#stacking .sk-report-panel p {
+  margin-block: 0.75em;
+}
+#stacking .sk-report-panel figure {
+  background: #06090e;
+  border-radius: 10px;
+  overflow: hidden;
+  margin: 0;
+}
+#stacking .sk-report-panel figure img {
+  width: 100%;
+  max-height: 62vh;
+}
+#stacking .sk-report-panel[data-panel="full"] {
+  width: min(96%, 1480px);
+}
+#stacking .sk-report-panel[data-panel="full"] figure img {
+  max-height: calc(92vh - 10em);
+}
+#stacking .sk-report-panel .sector {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  margin-block: 1em;
+}
+#stacking .sk-report-panel .option {
+  width: 100%;
+  text-align: left;
+  padding: 0.8em;
+  gap: 1em;
+  margin-top: 0.7em;
+}
+#stacking .sk-report-panel .option img {
+  width: 22%;
+  margin: 0;
+  border-radius: 8px;
+}
+#stacking .sk-report-panel .option b {
+  display: block;
+  margin-bottom: 0.38em;
+}
+#stacking .sk-report-panel .option[aria-pressed="true"] {
+  border-color: var(--reco);
+  background: #192b42;
+}
+#stacking .sk-report-panel .option svg {
+  margin-left: auto;
+  color: var(--reco);
+}
+#stacking .sk-report-panel dl {
+  display: grid;
+  grid-template-columns: minmax(7em, auto) minmax(0, 1fr);
+  gap: 0.7em 1.5em;
+}
+#stacking .sk-report-panel dt {
+  color: var(--mute);
+}
+#stacking .sk-report-panel dd {
+  margin: 0;
+  text-align: right;
+}
+#stacking .sk-report-panel details {
+  background: var(--bg);
+  margin-top: 1em;
+}
+#stacking .sk-report-panel code {
+  font-size: 0.9em;
+  overflow-wrap: anywhere;
+}
+#stacking .sk-report-panel .sk-line {
+  margin-top: 1em;
+}
+#stacking .sk-report-panel .sk-line button {
+  flex: auto;
+  justify-content: center;
+}
+#stacking .sk-report :focus-visible:not(h1),
+#stacking .sk-report-panel :focus-visible {
+  outline: 2px solid var(--reco);
+  outline-offset: 3px;
+}
+@media (min-width: 941px) and (max-height: 900px) {
+  #stacking .sk-report {
+    max-width: 1180px;
+    padding-block: 12px;
+  }
+  #stacking .sk-report .heading {
+    margin-bottom: 1em;
+  }
+  #stacking .sk-report aside {
+    gap: 1em;
+  }
+  #stacking .sk-report .inspect {
+    padding-top: 1em;
+  }
+  #stacking .sk-report .details {
+    margin-top: 1em;
+    padding-top: 1em;
+  }
+}
+@media (min-width: 941px) and (max-height: 760px) {
+  #stacking .sk-report {
+    max-width: 1030px;
+    padding-block: 8px;
+  }
+  #stacking .sk-report .heading {
+    margin-bottom: 0.75em;
+  }
+  #stacking .sk-report h1 {
+    font-size: 1.85em;
+  }
+  #stacking .sk-report aside {
+    font-size: 14px;
+    gap: 0.85em;
+  }
+  #stacking .sk-report .inspect {
+    padding-top: 0.8em;
+  }
+  #stacking .sk-report .time {
+    font-size: 2.4em;
+  }
+  #stacking .sk-report .stat {
+    margin-bottom: 0.85em;
+  }
+  #stacking .sk-report .stack {
+    width: 5.2em;
+    height: 4.7em;
+  }
+  #stacking .sk-report .apart {
+    margin-top: 0.75em;
+  }
+}
+@media (max-width: 940px) {
+  #stacking .sk-report .layout {
+    display: block;
+  }
+  #stacking .sk-report aside {
+    margin-top: 1.3em;
+    grid-template-columns: 1fr 1fr;
+    gap: 1em 2em;
+    align-items: start;
+  }
+  #stacking .sk-report .time {
+    font-size: 2.15em;
+  }
+  #stacking .sk-report .stack {
+    width: 4.7em;
+    height: 4.4em;
+  }
+  #stacking .sk-report .stat {
+    gap: 0.95em;
+    margin: 0 0 1em;
+  }
+  #stacking .sk-report .night {
+    margin-bottom: 0.23em;
+    font-size: 0.9em;
+  }
+  #stacking .sk-report .nights {
+    gap: 0.7em;
+  }
+  #stacking .sk-report .inspect {
+    border: none;
+    padding: 0;
+  }
+  #stacking .sk-report .details {
+    margin-top: 0.9em;
+    padding-top: 0.85em;
+  }
+  #stacking .sk-report .thumbs {
+    gap: 0.7em;
+  }
+  #stacking .sk-simple:has(.sk-report) footer button {
+    font-size: 0.87em;
+    padding-inline: 0.65em;
+  }
+}
+@media (max-width: 670px) {
+  #stacking .sk-report .switch img,
+  #stacking .sk-report .switch span {
+    display: none;
+  }
+  #stacking .sk-report aside {
+    grid-template-columns: 1fr;
+    gap: 1.3em;
+  }
+  #stacking .sk-report .inspect {
+    border-top: 1px solid var(--line);
+    padding-top: 1em;
+  }
+  #stacking .sk-simple:has(.sk-report) footer button.primary {
+    order: -1;
+    width: 100%;
+    justify-content: center;
+  }
+}

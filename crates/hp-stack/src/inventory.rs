@@ -1,0 +1,332 @@
+use super::*;
+use chrono::{Duration, NaiveDateTime};
+use std::collections::HashSet;
+use std::io::Read;
+
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum Kind {
+    Light,
+    Dark,
+    Flat,
+    DarkFlat,
+    Bias,
+    Unknown,
+    Result,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Frame {
+    pub path: PathBuf,
+    pub hash: String,
+    pub bytes: u64,
+    pub kind: Kind,
+    pub master: bool,
+    pub object: String,
+    pub filter: String,
+    pub camera: String,
+    pub date: String,
+    pub night: String,
+    pub exposure: f64,
+    pub temp: Option<f64>,
+    pub gain: Option<f64>,
+    pub offset: Option<f64>,
+    pub focal: Option<f64>,
+    pub bin: [usize; 2],
+    pub width: usize,
+    pub height: usize,
+    pub channels: usize,
+    pub bayer: String,
+    pub bits: i32,
+    pub creator: String,
+    pub library: bool,
+    pub metrics: Option<Metrics>,
+}
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Problem {
+    pub path: PathBuf,
+    pub reason: String,
+}
+#[derive(Default, Serialize, Deserialize)]
+pub struct Inventory {
+    pub frames: Vec<Frame>,
+    pub issues: Vec<Problem>,
+}
+
+fn classify(kind: &str) -> (Kind, bool) {
+    let v = kind.to_ascii_lowercase().replace([' ', '-', '_'], "");
+    let master = v.contains("master");
+    let k = if v.contains("darkflat") || v.contains("flatdark") {
+        Kind::DarkFlat
+    } else if v.contains("dark") {
+        Kind::Dark
+    } else if v.contains("bias") || v.contains("offset") {
+        Kind::Bias
+    } else if v.contains("flat") {
+        Kind::Flat
+    } else if v.contains("stack") || v.contains("integrat") || master {
+        Kind::Result
+    } else if v.contains("light") || v.contains("object") {
+        Kind::Light
+    } else {
+        Kind::Unknown
+    };
+    (k, master)
+}
+impl Frame {
+    pub fn name(&self) -> String {
+        self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
+    }
+    pub fn scale(&self) -> f32 {
+        match self.bits {
+            8 => 255.,
+            16 => 65535.,
+            32 | 64 => 4294967295.,
+            _ => 1.,
+        }
+    }
+    pub fn load(&self) -> Result<Image> {
+        let b = fs::read(&self.path).map_err(|e| format!("{} · {e}", self.path.display()))?;
+        if digest(&b) != self.hash {
+            return Err(format!("{} a changé. Relance l’inventaire.", self.name()).into());
+        }
+        let f = hp_io::read_sensor_fits(&b)?;
+        let raw = describe(self.path.clone(), &f);
+        if (
+            raw.width,
+            raw.height,
+            raw.channels,
+            raw.bits,
+            raw.bin,
+            &raw.bayer,
+            &raw.camera,
+            raw.gain,
+            raw.offset,
+            raw.exposure,
+        ) != (
+            self.width,
+            self.height,
+            self.channels,
+            self.bits,
+            self.bin,
+            &self.bayer,
+            &self.camera,
+            self.gain,
+            self.offset,
+            self.exposure,
+        ) {
+            return Err(format!("{} · Métadonnées du capteur incohérentes.", self.name()).into());
+        }
+        Ok(f.image)
+    }
+    pub fn compatible(&self, other: &Self) -> bool {
+        self.width == other.width
+            && self.height == other.height
+            && self.channels == other.channels
+            && self.bin == other.bin
+            && self.bayer == other.bayer
+            && (self.camera.is_empty() || other.camera.is_empty() || self.camera.eq_ignore_ascii_case(&other.camera))
+            && (self.gain.is_none() || other.gain.is_none() || self.gain == other.gain)
+            && (self.offset.is_none() || other.offset.is_none() || self.offset == other.offset)
+    }
+}
+fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
+    let key = |k: &str| {
+        file.header
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, s)| s.trim().to_owned())
+            .unwrap_or_default()
+    };
+    let first = |ks: &[&str]| ks.iter().map(|k| key(k)).find(|x| !x.is_empty()).unwrap_or_default();
+    let num = |k: &str| key(k).parse::<f64>().ok().filter(|x| x.is_finite());
+    let (mut kind, mut master) = classify(&first(&["IMAGETYP", "FRAME", "OBSTYPE"]));
+    let combined = num("NCOMBINE").or(num("STACKCNT")).unwrap_or(0.) > 1.;
+    if key("HPSTACK") == "T" {
+        kind = Kind::Result
+    } else if !master && combined {
+        // Certains logiciels gardent le type des images et comptent les poses réunies.
+        if matches!(kind, Kind::Dark | Kind::Flat | Kind::DarkFlat | Kind::Bias) {
+            master = true
+        } else {
+            kind = Kind::Result
+        }
+    }
+    let date = key("DATE-OBS");
+    let night = date
+        .get(..19)
+        .and_then(|d| NaiveDateTime::parse_from_str(&d.replace(' ', "T"), "%Y-%m-%dT%H:%M:%S").ok())
+        .map(|dt| {
+            (dt - Duration::hours(if kind == Kind::Light { 12 } else { 0 }))
+                .date()
+                .to_string()
+        })
+        .unwrap_or_else(|| date.chars().take(10).collect());
+    let mut bayer = first(&["BAYERPAT", "COLORTYP"]).to_ascii_uppercase().replace(' ', "");
+    if file.image.channels() == 3 || matches!(bayer.as_str(), "MONO" | "NONE" | "RGB") {
+        bayer.clear();
+    }
+    if matches!(bayer.as_str(), "RGGB" | "BGGR" | "GBRG" | "GRBG") {
+        let dx = (num("XBAYROFF").unwrap_or(0.) as i32 & 1) as usize;
+        let dy = (num("YBAYROFF").unwrap_or(0.) as i32 & 1) as usize;
+        bayer = (0..4).map(|i| bayer.as_bytes()[i ^ (2 * dy + dx)] as char).collect();
+    }
+    let object = first(&["OBJECT", "OBJNAME"]);
+    Frame {
+        path,
+        hash: String::new(),
+        bytes: 0,
+        kind,
+        master,
+        object,
+        filter: key("FILTER"),
+        camera: key("INSTRUME"),
+        date,
+        night,
+        exposure: num("EXPTIME").or(num("EXPOSURE")).unwrap_or(0.),
+        temp: num("CCD-TEMP"),
+        gain: num("GAIN"),
+        offset: num("OFFSET"),
+        focal: num("FOCALLEN"),
+        bin: [
+            num("XBINNING").unwrap_or(1.) as usize,
+            num("YBINNING").unwrap_or(1.) as usize,
+        ],
+        width: file.image.width(),
+        height: file.image.height(),
+        channels: file.image.channels(),
+        bayer,
+        bits: num("BITPIX").unwrap_or(-32.) as i32,
+        creator: first(&["CREATOR", "SWCREATE", "PROGRAM"]),
+        library: false,
+        metrics: None,
+    }
+}
+pub fn inspect(path: &Path, library: bool) -> Result<Frame> {
+    let b = fs::read(path)?;
+    let image = hp_io::read_sensor_fits(&b)?;
+    let mut f = describe(path.to_owned(), &image);
+    f.hash = digest(&b);
+    f.bytes = b.len() as u64;
+    f.library = library;
+    if f.kind != Kind::Result {
+        f.metrics = Some(measure::analyse(&image.image, &f, f.kind == Kind::Light || f.kind == Kind::Unknown).0);
+    }
+    Ok(f)
+}
+fn visit(
+    path: &Path,
+    library: bool,
+    files: &mut Vec<(PathBuf, bool)>,
+    seen: &mut HashSet<PathBuf>,
+    issues: &mut Vec<Problem>,
+) -> Result<()> {
+    // Le chemin réel évite les doublons. L'inventaire garde celui du dossier choisi.
+    if !seen.insert(path.canonicalize().map_err(plain)?) {
+        return Ok(());
+    }
+    if path.is_dir() {
+        for entry in path.read_dir().map_err(plain)? {
+            let entry = entry?;
+            if entry.file_name().to_string_lossy().starts_with('.') || entry.file_type()?.is_symlink() {
+                continue;
+            }
+            if let Err(e) = visit(&entry.path(), library, files, seen, issues) {
+                issues.push(Problem {
+                    path: entry.path(),
+                    reason: e.to_string(),
+                });
+            }
+        }
+    } else if path.is_file() && hp_io::Format::from_path(path).is_some() {
+        files.push((path.to_owned(), library))
+    }
+    Ok(())
+}
+pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Result<Inventory> {
+    let mut output = Inventory::default();
+    let mut seen = HashSet::new();
+    let mut files = vec![];
+    for (input, lib) in [(paths, false), (library, true)] {
+        for path in input {
+            progress("Dossiers", 0, 0, &path.display().to_string())?;
+            if let Err(e) = visit(path, lib, &mut files, &mut seen, &mut output.issues) {
+                output.issues.push(Problem {
+                    path: path.clone(),
+                    reason: e.to_string(),
+                });
+            }
+        }
+    }
+    files.sort_by_key(|(p, lib)| (*lib, p.clone()));
+    let mut hashes = HashSet::new();
+    // Compte par type, après le message. La bibliothèque n'y figure que si elle est lue seule.
+    let tally = |frames: &[Frame]| {
+        [
+            Kind::Light,
+            Kind::Dark,
+            Kind::Flat,
+            Kind::DarkFlat,
+            Kind::Bias,
+            Kind::Unknown,
+            Kind::Result,
+        ]
+        .iter()
+        .map(|k| {
+            frames
+                .iter()
+                .filter(|f| f.kind == *k && (!f.library || paths.is_empty()))
+                .count()
+        })
+        .map(|n| n.to_string())
+        .collect::<Vec<_>>()
+        .join(",")
+    };
+    for (i, (path, lib)) in files.iter().enumerate() {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        progress(
+            "Inventaire",
+            i,
+            files.len(),
+            &format!("{name}\t{}", tally(&output.frames)),
+        )?;
+        if hp_io::Format::from_path(path) != Some(hp_io::Format::Fits) {
+            if !lib {
+                let mut buffer = vec![0; 65536];
+                let len = fs::File::open(path)
+                    .and_then(|mut f| f.read(&mut buffer))
+                    .unwrap_or_default();
+                let data = String::from_utf8_lossy(&buffer[..len]);
+                let author = ["PixInsight", "HelloPhotons", "Siril"]
+                    .into_iter()
+                    .find(|s| {
+                        data.split("Creation:Application")
+                            .nth(1)
+                            .is_some_and(|v| v.chars().take(220).collect::<String>().contains(s))
+                    })
+                    .unwrap_or("à identifier");
+                output.issues.push(Problem {
+                    path: path.clone(),
+                    reason: format!("Hors inventaire FITS · {author}"),
+                });
+            }
+            continue;
+        }
+        match inspect(path, *lib) {
+            Ok(f) if *lib && matches!(f.kind, Kind::Light | Kind::Result | Kind::Unknown) => continue,
+            Ok(f) if hashes.insert(f.hash.clone()) => output.frames.push(f),
+            Ok(_) => output.issues.push(Problem {
+                path: path.clone(),
+                reason: "Doublon identique".into(),
+            }),
+            Err(e) => output.issues.push(Problem {
+                path: path.clone(),
+                reason: e.to_string(),
+            }),
+        }
+    }
+    let end = format!("Analyse terminée\t{}", tally(&output.frames));
+    progress("Inventaire", files.len(), files.len(), &end)?;
+    Ok(output)
+}

@@ -1,0 +1,18 @@
+[package]
+name = "hp-process"
+description = "Plugins internes de HelloPhotons : le catalogue des 10 étapes et leurs traitements."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+hp-analyze.workspace = true
+hp-core.workspace = true
+rayon.workspace = true
+rustfft = "6"
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+genfits = { path = "../../tools/genfits" }

@@ -1,0 +1,127 @@
+# Construire les installeurs
+
+Le workflow **Installeurs HelloPhotons** prépare un DMG pour macOS Apple Silicon et Intel, un exécutable NSIS pour Windows x64, et des paquets AppImage et DEB pour Linux x64. L’envoi d’un tag de version, par exemple `v0.1.0`, déclenche les builds de test. Le numéro du tag doit correspondre à la version indiquée dans `app/src-tauri/tauri.conf.json`. Chaque cible vérifie la présence de ses paquets avant leur dépôt dans les artefacts de CI. Les builds de distribution signés se lancent manuellement depuis GitHub Actions. [Déclencheurs sur tags dans GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore)
+
+Pour construire localement depuis app, installer les dépendances avec npm ci, puis lancer npm run tauri build -- --bundles dmg sur macOS. Les dépendances système figurent dans le [workflow](../.github/workflows/installers.yml).
+
+Le script [tauri.mjs](../app/scripts/tauri.mjs) prépare ASTAP CLI pour les quatre cibles via `npm run tauri build` et `npm run tauri dev`. Il utilise curl et unzip (tar sous Windows), vérifie le SHA-256 publié sur SourceForge et configure le binaire auxiliaire Tauri `hp-astap`. L’archive est conservée localement dans `app/src-tauri/binaries`, hors Git. Une modification de l’archive officielle bloque la construction jusqu’à vérification et mise à jour de l’empreinte. Avant diffusion, contrôler les notices MPL, la disponibilité des sources de la version fournie, les conditions des catalogues et la signature du binaire auxiliaire. [Crédits](../CREDITS.md#astrométrie) · [Lot 15](lots/LOT-15.md)
+
+Le workflow a passé `actionlint`. Les scripts de contrôle ont été exécutés localement avec les paquets des quatre cibles et des cas de tag divergent, d’installeur absent, vide ou en double, et de signature manquante. Le déclenchement sur GitHub reste à vérifier. Le DMG arm64 local a été contrôlé avec `codesign` et `hdiutil verify`. Il utilise une signature ad hoc pour les essais. L’installation d’une mise à jour temporaire sur macOS arm64 a été vérifiée. Le DMG x86_64 a été construit avec Tauri depuis le Mac Apple Silicon. Le montage en lecture seule et `hdiutil verify` ont confirmé l’intégrité du DMG et le binaire Intel qu’il contient. L’essai sur un Mac Intel et la notarisation Apple restent à valider.
+
+Le lancement du DMG de test a révélé un arrêt immédiat quand la configuration de mise à jour était absente. La candidate actuelle enregistre le plugin uniquement sur un build configuré. Les deux modes sont couverts par des tests Rust. Le binaire de la candidate reconstruite est resté lancé pendant le contrôle. La session macOS verrouillée a empêché le contrôle visuel de la fenêtre.
+
+La matrice macOS monte chaque DMG en lecture seule, copie l’application dans un dossier temporaire et vérifie l’architecture du binaire. Dans la WebView, le scénario rouvre le projet synthétique, vérifie ses réglages d’affichage et rétablit son étirement. Le rapport `macos-runtime.json` associe le résultat à l’empreinte du DMG et indique si Rosetta a été utilisée.
+
+Le 18 décembre 2026, les applications arm64 et x86-64 ont été reconstruites avec Tauri, signées ad hoc et empaquetées localement avec `hdiutil`. Le scénario a réussi depuis les deux DMG sous WebKit avec la session verrouillée, en arm64 natif et en x86-64 sous Rosetta. Les deux applications ont également rouvert le projet M8 de 2 180 × 3 683 pixels et rétabli son étirement GHS sans le FITS d’origine. Les DMG, les empreintes et les rapports sont regroupés dans `target/verified-macos-current/v1-current.Vkci5A/`.
+
+Le contrôle visuel, VoiceOver et l’essai sur le runner Intel restent à exécuter. [Runners macOS Intel et Apple Silicon](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-private-repositories)
+
+Les paquets Linux x86-64 du code courant ont été reconstruits puis vérifiés le 18 décembre 2026 dans Ubuntu 22.04.5, avec un noyau x86-64 5.15.0-208 émulé par QEMU et un affichage Xvfb. Le DEB a été installé avec `dpkg`. L’AppImage a été lancée après la désinstallation du DEB et le noyau a enregistré le montage `fuse.HelloPhotons_0.1.0_amd64.AppImage`. Les deux paquets ont rouvert le projet M8 de 2 180 × 3 683 pixels sans le FITS d’origine, puis rétabli l’étirement GHS. [Prérequis FUSE](https://docs.appimage.org/user-guide/troubleshooting/fuse.html)
+
+| Paquet testé | SHA-256 |
+| --- | --- |
+| `HelloPhotons_0.1.0_amd64.deb` | `59ce47ee2535191cbbf4a5328d6f2b64b5d19222025eb2268fb430e4e5e5e3a3` |
+| `HelloPhotons_0.1.0_amd64.AppImage` | `83470c7e1d759bbbc3df9bdd5d52b5402b25fa9ad56377d932c3322e9ec545eb` |
+
+Les paquets, les deux rapports de réouverture et le relevé du montage sont conservés dans `target/verified-linux-current-amd64/`. L’empaquetage local a utilisé le plugin AppImage de linuxdeploy extrait avec QEMU.
+
+La tâche Linux de la matrice installe le DEB sur le runner, ouvre le projet synthétique de 32 × 24 pixels sous Xvfb et rétablit l’étirement. Elle désinstalle le DEB, puis répète le scénario avec l’AppImage et vérifie que le noyau signale son montage FUSE. Le script a passé les deux essais sous Ubuntu 22.04.5 x86‑64 émulé. Le rapport `target/verified-linux-current-amd64/linux-runtime.json` associe les résultats aux empreintes des deux paquets vérifiés. Le script s’exécute sur un Ubuntu de test sans installation HelloPhotons existante, avec Xvfb, xauth, FUSE 2 et les dépendances du DEB.
+
+```bash
+python3 scripts/test-linux-installers.py chemin/HelloPhotons_0.1.0_amd64.deb \
+  chemin/HelloPhotons_0.1.0_amd64.AppImage linux-runtime.json
+```
+
+Le contrôle `cargo-deny --locked check licenses` passe sur le code courant. Dans l’AppImage testée, 250 fichiers correspondent à des paquets de build. 76 ont la même empreinte SHA-256 et 174 conservent le même identifiant de build ELF. L’inventaire relève aussi 33 liens symboliques, 5 répertoires vides et 13 fichiers propres à HelloPhotons ou produits par l’empaquetage, dont les scripts de lancement, les caches GTK et les schémas compilés. Les rapports se trouvent dans `target/verified-linux-current-amd64/origins/`.
+
+Le build Linux conserve l’inventaire JSON avec les empreintes de l’AppImage, du runtime et de l’archive de notices, les liens symboliques et les correspondances avec les paquets binaires et sources de l’environnement de build. L’archive `appimage-notices.tar.gz` contient les 99 notices de l’AppImage testée, les 32 notices complémentaires sous `build-system/` et les 17 textes de licence référencés sous `usr/share/common-licenses/`. Le contenu et les empreintes ont été vérifiés avec la candidate Linux dans son environnement de build. Le résultat est conservé dans `target/verified-linux-current-amd64/exact-build-notices/`.
+
+Le runtime embarqué dans cette candidate indique la révision `fedfad51acc2860b2916a1eef32ba4a500ff31ef`. Le lanceur `AppRun.wrapped` correspond octet pour octet au binaire `AppRun-x86_64` utilisé lors du build. La revue des licences et la mise à disposition des sources requises restent ouvertes. [Runtime AppImage et notices de ses dépendances](https://github.com/AppImage/type2-runtime/blob/fedfad51acc2860b2916a1eef32ba4a500ff31ef/LICENSE) · [Crédits et sources des composants](../CREDITS.md)
+
+Pour refaire l’inventaire, lancer sur la machine de build Linux avec `squashfs-tools` et `binutils` installés.
+
+```bash
+python3 scripts/appimage-inventory.py chemin/HelloPhotons_0.1.0_amd64.AppImage inventaire-linux
+```
+
+Pour retrouver les versions sources Ubuntu, utiliser l’inventaire et l’horodatage de l’archive correspondant au build. Le script vérifie les signatures des fichiers `InRelease` avec le trousseau Ubuntu et les empreintes des index avant de produire le relevé des fichiers sources, leurs URL figées et leurs SHA-256. Il signale les versions absentes dans le rapport. [Vérification de l’archive Ubuntu](https://documentation.ubuntu.com/security/software-integrity/archive-verification/) · [Service Ubuntu Snapshot](https://snapshot.ubuntu.com/)
+
+```bash
+python3 scripts/appimage-ubuntu-sources.py inventaire-linux/appimage-inventory.json jammy 20261218T000000Z sources-linux --verify-downloads
+```
+
+Les 97 versions sources Ubuntu relevées dans l’AppImage figurent dans les index signés de l’instantané testé. Les 97 descripteurs `.dsc` ont les empreintes des index signés et listent les mêmes fichiers sources. Avec `--verify-downloads`, le script vérifie aussi la taille et l’empreinte SHA‑256 de chaque téléchargement en flux. Les 311 fichiers ont passé cette vérification le 18 décembre 2026. Le résultat par fichier se trouve dans `target/verified-linux-current-amd64/source-downloads/appimage-source-downloads.json`. La vérification n’extrait ni ne conserve les archives téléchargées.
+
+Le runtime embarqué correspond au binaire publié par AppImage et à l’artefact x86‑64 du même build. Les 16 seuls octets différents se trouvent dans la section `.digest_md5`. Le journal du build et les symboles de débogage attestent la présence de libfuse 3.15.0 avec le correctif AppImage, squashfuse 0.5.2, musl 1.2.5-r11, zlib 1.3.2-r1, zstd 1.5.6-r2 et mimalloc 2.1.7-r0. Le rapport `target/verified-linux-current-amd64/sources/appimage-runtime-origin.json` associe ces versions aux empreintes relevées. [Build x86‑64 en amont](https://github.com/AppImage/type2-runtime/actions/runs/39320578745/job/118293253809) · [Runtime publié](https://github.com/AppImage/type2-runtime/releases/tag/continuous) · [Recette de libfuse et squashfuse](https://github.com/AppImage/type2-runtime/blob/fedfad51acc2860b2916a1eef32ba4a500ff31ef/scripts/common/install-dependencies.sh)
+
+Le binaire `AppRun.wrapped` correspond à l’asset repris par Tauri et à l’asset publié par AppImageKit pour la révision `5735cc5bed206497cddfbd2a75e1982c2606c35d`. [Miroir Tauri](https://github.com/tauri-apps/binary-releases/releases/tag/apprun-old) · [Révision AppImageKit](https://github.com/AppImage/AppImageKit/commit/5735cc5bed206497cddfbd2a75e1982c2606c35d)
+
+L’archive de la candidate contient aussi huit textes de licence sous `appimage-components/`, pour le runtime, ses six bibliothèques et AppRun. Le relevé joint indique les versions, les liens vers l’amont et les empreintes des textes. Les notices sont jointes quand l’inventaire reconnaît les binaires. Une autre révision est signalée comme non reconnue dans l’inventaire. La version vérifiée de l’archive est conservée dans `target/verified-linux-current-amd64/packaging-notices/`.
+
+Le binaire Windows x64 d’essai a été compilé depuis macOS avec GNU/LLVM et empaqueté avec NSIS 3.11. Le contenu de l’installeur comprend le binaire x64 et son chargeur WebView2. La matrice de diffusion utilise Windows avec MSVC. L’installation et le rendu avec WebView2 sur Windows restent à vérifier.
+
+La tâche Windows exécute l’installeur NSIS en mode silencieux dans un dossier temporaire, puis lance l’exécutable installé. Comme les tâches macOS et Linux, elle doit afficher un projet synthétique autonome de 32 × 24 pixels, retrouver son centre, son zoom, son comparateur, son affichage linéaire et le dosage des étoiles, puis rétablir son instantané étiré sans le FITS source. Ce scénario a réussi sous macOS arm64, sous Rosetta et sous Ubuntu x86‑64 émulé avec le DEB et l’AppImage montée avec FUSE. La CI dépose `windows-runtime.json` avec le résultat et les empreintes des deux exécutables. Les contrôles d’installation, de délai et de rapport divergent ont été testés avec des processus simulés. L’essai Windows dans WebView2 reste à effectuer. [Installeur Windows Tauri](https://tauri.app/distribute/windows-installer/)
+
+## Ouverture des projets depuis le système
+
+L’association de `.hellophotons` est définie dans la [configuration de l’application](../app/src-tauri/tauri.conf.json). Elle ne concerne ni les FITS, ni les recettes JSON, ni les bilans d’empilement. Les scénarios des installeurs utilisent un nom de projet avec espaces et accents. Ils vérifient la restauration des réglages et de l’historique sans passer le chemin par `HP_FILE`.
+
+- **macOS** — Le DMG contient un éditeur du type `fr.boostedminds.hellophotons.project`. Le test ouvre le document via Launch Services en ciblant la copie temporaire de l’application. Les demandes du Finder attendent que la fenêtre soit prête et suivent la confirmation habituelle des modifications en cours.
+- **Windows** — Le test NSIS contrôle l’association dans le registre et la présence du chemin de fichier entre guillemets, puis lance l’exécutable installé avec le document en argument.
+- **Linux** — Le DEB fournit le type `application/x-hellophotons` via [la déclaration MIME](../app/src-tauri/linux/hellophotons.xml). Le test vérifie la détection du type et le lanceur du bureau. L’AppImage accepte le même argument. Une AppImage portable utilisée sans intégration au bureau ne modifie pas les associations de la machine.
+
+Les contrôles ne remplacent pas une application par défaut déjà choisie par l’utilisateur. Voir la [configuration des associations Tauri](https://v2.tauri.app/reference/config/#fileassociation) et le [format de la base MIME partagée](https://specifications.freedesktop.org/shared-mime-info/latest/ar01s02.html).
+
+## Distribution signée
+
+La variante signée utilise les variables de dépôt suivantes.
+
+- `HP_UPDATE_ENDPOINT` désigne l’adresse HTTPS de `latest.json` consultée par les versions installées.
+- `HP_UPDATE_DOWNLOAD_BASE` désigne le dossier HTTPS de la version qui recevra les fichiers préparés.
+- `HP_UPDATE_PUBKEY` contient la clé publique Tauri. La clé privée est stockée en secret dans `TAURI_SIGNING_PRIVATE_KEY`.
+
+La tâche de préparation assemble les installeurs et leurs signatures dans l’artefact `HelloPhotons-distribution`. Elle exige les quatre cibles de la matrice et génère le manifeste `latest.json` et le texte de la page GitHub Releases dans `release-notes.md`, à partir des notes de la [feuille de route](ROADMAP.md). Le manifeste et la page utilisent les mêmes noms de fichiers, composés de la version, de la plateforme et de l’extension. Ces noms évitent les espaces que GitHub peut modifier au téléversement. La tâche joint l’inventaire et les notices Linux après avoir vérifié que les empreintes de l’archive de notices et de l’AppImage correspondent à l’inventaire. [Noms des fichiers GitHub Releases](https://docs.github.com/en/rest/releases/assets)
+
+Avant de générer le manifeste, la tâche vérifie les quatre fichiers de mise à jour avec Minisign et la clé publique configurée pour Tauri. La version annoncée doit figurer dans le commentaire signé de chaque fichier. L’assemblage échoue si le paquet ou ce commentaire a été modifié, ou si la version signée est différente. [Vérification avec Minisign](https://jedisct1.github.io/minisign/#verifying-a-file) · [Mises à jour signées dans Tauri](https://v2.tauri.app/plugin/updater/)
+
+Pour rejouer les six tests d’assemblage depuis la racine du dépôt, mettre `minisign` dans le `PATH` et lancer `node --test scripts/stage-release.test.mjs`. Les tests génèrent leur propre clé.
+
+Le contenu de `release-notes.md` sert de corps à la page de téléchargement. Les URL publiées pour `latest.json` et pour ses fichiers doivent être accessibles aux installations clientes sans connexion à GitHub. À la publication, vérifier les URL effectivement exposées par GitHub et celles annoncées dans le manifeste. La variante signée vérifie la présence d’une nouvelle version au lancement et attend l’accord de l’utilisateur avant de l’installer. La version annoncée doit correspondre à la version couverte par la signature. [Fichiers GitHub Releases](https://docs.github.com/en/rest/releases/assets) · [Documentation Tauri](https://v2.tauri.app/plugin/updater/)
+
+Sur Linux, la mise à jour intégrée est réservée à l’AppImage. Les installations DEB se mettent à niveau avec le gestionnaire de paquets.
+
+## Essai local de la mise à jour
+
+`bash scripts/test-signed-update.sh` part de la candidate macOS locale 0.1.0, construit un bundle 0.1.1 avec une clé de test et utilise un serveur HTTPS sur l’interface de boucle locale. Il vérifie l’installation de la version valide sur une copie jetable et contrôle le refus d’une archive modifiée ainsi que d’une version annoncée différente de la version signée. Le test utilise une autorité de certification temporaire limitée à son client HTTPS.
+
+Sous Linux, le même script prend deux AppImages déjà construites, versions 0.1.0 et 0.1.1. Il signe l’artefact 0.1.1 avec une clé jetable, vérifie les refus avant remplacement et contrôle que le fichier installé est identique à l’AppImage téléchargée et conserve son mode exécutable.
+
+```bash
+bash scripts/test-signed-update.sh chemin/HelloPhotons_0.1.0_amd64.AppImage chemin/HelloPhotons_0.1.1_amd64.AppImage
+```
+
+Le test Linux a remplacé une copie jetable de l’AppImage 0.1.0, après avoir ignoré une annonce à la version installée et refusé une archive modifiée ainsi qu’une version annoncée différente de la version signée. Le fichier installé était identique à l’AppImage 0.1.1 téléchargée et avait conservé ses permissions. La même AppImage 0.1.1 a été lancée avec FUSE sous Ubuntu x86-64 émulé et a rétabli l’étirement du projet synthétique. Le paquet et les rapports des essais sont conservés dans `target/verified-linux-signed-update/`. Les clés et le serveur étaient réservés aux essais locaux.
+
+Pour macOS, configurer dans l’environnement de build l’identité Developer ID, le certificat, son mot de passe et les accès de notarisation. En mode signé, la matrice vérifie la chaîne Developer ID du DMG et des deux copies de l’application avec l’identifiant d’équipe `APPLE_TEAM_ID`. Elle valide le ticket du DMG, exécute `syspolicy_check distribution` sur l’application copiée du DMG et sur celle extraite de l’archive de mise à jour, puis compare leurs empreintes de signature. Le rapport `macos-runtime.json` associe ces contrôles aux empreintes des fichiers réellement assemblés. [Signature et notarisation Tauri](https://v2.tauri.app/distribute/sign/macos/) · [Dépannage de la notarisation Apple](https://developer.apple.com/documentation/security/resolving-common-notarization-issues)
+
+## Images et données astronomiques
+
+L’accueil et les fiches du mini-wiki affichent le crédit de chaque image avec les liens vers sa source et ses conditions d’utilisation. Le relevé par fichier figure dans les [crédits des images](../app/public/welcome/CREDITS.md). Les éventuels droits de tiers sur les images distribuées via la NASA restent à examiner lors de la revue de diffusion. [Conditions NASA](https://www.nasa.gov/nasa-brand-center/images-and-media/) · [Conditions ESA/Hubble](https://esahubble.org/copyright/) · [Conditions ESA/Webb](https://esawebb.org/copyright/)
+
+OpenNGC et HYG sont embarqués avec leurs notices. L’étalonnage Gaia télécharge les données du champ pendant le traitement. L’ESA publie ces données sous licence CC BY-NC 3.0 IGO et prévoit une autorisation préalable pour un usage commercial. La revue de diffusion doit donc traiter l’usage de Gaia et les logiciels installés séparément. [Crédits du projet](../CREDITS.md) · [Licence Gaia](https://www.cosmos.esa.int/web/gaia-users/license) · [Conditions du centre de données de l’ESA](https://www.cosmos.esa.int/web/esdc/terms-and-conditions)
+
+## Vérification du nom
+
+Le 18 décembre 2026, le registre RDAP du `.com` a renvoyé un enregistrement pour `hellophotons.com`. Le registre RDAP du `.app` a renvoyé une réponse 404 pour `hellophotons.app`. Ce résultat indique l’absence de fiche publique à cette date. La possibilité d’enregistrer le domaine reste à confirmer auprès d’un bureau d’enregistrement. [Registre RDAP .com](https://rdap.verisign.com/com/v1/domain/hellophotons.com) · [Registre RDAP .app](https://pubapi.registry.google/rdap/domain/hellophotons.app)
+
+### Usages proches repérés le 18 décembre 2026
+
+| Nom | Produit ou dossier repéré |
+|---|---|
+| Photon by Aftershoot | Éditeur photo RAW de bureau avec accompagnement pendant la retouche. Deux index secondaires signalent la demande américaine `50005520`, déposée le 21 juillet 2026 pour des logiciels téléchargeables de traitement d’images en classe 9. Son statut actuel reste à confirmer dans le registre américain. [Produit Aftershoot](https://getphoton.com/) · [Notice Justia](https://trademarks.justia.com/500/05/photon-by-50005520.html) · [Notice Trademarkia](https://www.trademarkia.com/photon-by-aftershoot-50005520) · [Dossier USPTO](https://tsdr.uspto.gov/#caseNumber=50005520&caseSearchType=US_APPLICATION&caseType=DEFAULT&searchType=statusSearch) |
+| Photon Studio | Éditeur d’images de bureau distribué par Tenzen Studio. [Produit Tenzen Studio](https://www.tenzen.studio/photon/) |
+| Photon Camera | Application de prise de vue RAW pour iPhone éditée par LateNiteSoft. [Produit LateNiteSoft](https://latenitesoft.com/) |
+
+Ces usages donnent des noms précis à intégrer à la recherche de similarité pour HelloPhotons. Les termes à vérifier comprennent `HelloPhotons`, `Hello Photons`, `HelloPhoton`, `Hello Photon`, ainsi que les combinaisons avec `Photon` ou `Photons` pour des logiciels téléchargeables de traitement d’images. La classe 9 couvre notamment les programmes informatiques téléchargeables. [Classification de Nice, classe 9](https://nclpub.wipo.int/enfr/pdf-download.pdf?classNumber=9&dateInForce=20260101&lang=enfr&tab=&viewMode=flat#page=9)
+
+La consultation de DATA INPI a rencontré une vérification d’accès. Les interfaces TMview et Global Brand Database n’ont pas fourni de résultats interrogeables dans cette session. La disponibilité du nom en France et dans l’Union européenne reste à établir par une recherche dans les registres et une analyse des produits et services associés aux marques proches. [Recherche de marques INPI](https://www.inpi.fr/ressources/propriete-intellectuelle/rechercher-une-marque-base-marques) · [Guide de recherche EUIPO](https://www.euipo.europa.eu/en/trade-marks/before-applying/availability) · [Global Brand Database](https://branddb.wipo.int/)

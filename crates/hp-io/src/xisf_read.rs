@@ -1,0 +1,605 @@
+//! Lecture d'un fichier XISF, le format de PixInsight, codée à partir de la norme publique XISF 1.0.
+//!
+//! Un XISF « monolithique » (un seul fichier), c'est :
+//! 1. une **signature** de 8 octets : `XISF0100` ;
+//! 2. la **longueur de l'en-tête** (entier 32 bits petit-boutiste), puis 4 octets réservés ;
+//! 3. l'**en-tête** : un document XML qui décrit l'image (taille, format des nombres, où sont les données) ;
+//! 4. les **blocs de données**, à la position annoncée par l'en-tête (`location="attachment:position:taille"`).
+//!
+//! Parallèle PHP : l'en-tête se lit comme un `SimpleXMLElement`, et les données comme un `unpack()`.
+
+use crate::fits_read::ImageFile;
+use crate::xisf_codec::{self, Compression};
+use hp_core::Image;
+use quick_xml::Reader;
+use quick_xml::events::{BytesStart, Event};
+use rayon::prelude::*;
+use std::path::Path;
+use thiserror::Error;
+
+/// Les 8 premiers octets d'un XISF 1.0 monolithique.
+pub const SIGNATURE: &[u8; 8] = b"XISF0100";
+
+#[derive(Debug, Error)]
+pub enum XisfError {
+    #[error("lecture du fichier impossible : {0}")]
+    Io(#[from] std::io::Error),
+    #[error("ce fichier n'est pas un XISF valide : {0}")]
+    Invalid(String),
+    #[error("ce XISF ne contient pas d'image")]
+    NoImage,
+    #[error("XISF non pris en charge : {0}")]
+    Unsupported(String),
+    #[error("les données de l'image sont abîmées (somme de contrôle {0} incorrecte)")]
+    Checksum(String),
+}
+
+fn invalid(msg: impl Into<String>) -> XisfError {
+    XisfError::Invalid(msg.into())
+}
+
+/// Lit un fichier XISF depuis le disque.
+pub fn read_xisf(path: &Path) -> Result<ImageFile, XisfError> {
+    let bytes = std::fs::read(path)?;
+    read_xisf_bytes(&bytes)
+}
+
+/// Format des nombres stockés (attribut `sampleFormat`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Sample {
+    U8,
+    U16,
+    U32,
+    U64,
+    F32,
+    F64,
+}
+
+impl Sample {
+    fn parse(s: &str) -> Result<Self, XisfError> {
+        Ok(match s {
+            "UInt8" => Sample::U8,
+            "UInt16" => Sample::U16,
+            "UInt32" => Sample::U32,
+            "UInt64" => Sample::U64,
+            "Float32" => Sample::F32,
+            "Float64" => Sample::F64,
+            other => return Err(XisfError::Unsupported(format!("format de pixel {other}"))),
+        })
+    }
+
+    fn size(self) -> usize {
+        match self {
+            Sample::U8 => 1,
+            Sample::U16 => 2,
+            Sample::U32 | Sample::F32 => 4,
+            Sample::U64 | Sample::F64 => 8,
+        }
+    }
+}
+
+/// Où sont rangées les données d'un bloc.
+#[derive(Debug)]
+enum Location {
+    /// Dans le fichier, après l'en-tête : position et taille en octets.
+    Attachment { pos: usize, size: usize },
+    /// Dans l'en-tête même, en texte (base 64 ou hexadécimal).
+    Text(Vec<u8>),
+}
+
+/// Ce que l'en-tête dit de l'image.
+#[derive(Debug, Default)]
+struct ImageDesc {
+    geometry: Option<(usize, usize, usize)>,
+    sample: Option<Sample>,
+    bounds: Option<(f64, f64)>,
+    /// Valeur à retrancher à chaque pixel (« piédestal »), 0 par défaut.
+    offset: f64,
+    planar: bool,
+    big_endian: bool,
+    location: Option<String>,
+    compression: Option<String>,
+    subblocks: Option<String>,
+    checksum: Option<String>,
+    /// Texte de l'élément `Image` ou de son enfant `Data` (blocs « inline » ou « embedded »).
+    text: String,
+    text_encoding: Option<String>,
+}
+
+/// Lit un XISF déjà en mémoire.
+pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    decode_xisf(bytes, false)
+}
+
+/// Un instantané HelloPhotons peut dépasser le blanc ou passer sous le fond du ciel.
+/// Conserver ces valeurs pour retrouver exactement les pixels du traitement.
+pub fn read_project_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    decode_xisf(bytes, true)
+}
+
+fn decode_xisf(bytes: &[u8], project: bool) -> Result<ImageFile, XisfError> {
+    // --- 1. Signature et longueur de l'en-tête ---
+    if bytes.len() < 16 || &bytes[..8] != SIGNATURE {
+        return Err(invalid("signature XISF0100 absente"));
+    }
+    let header_len = u32::from_le_bytes(bytes[8..12].try_into().expect("4 octets")) as usize;
+    let xml = bytes
+        .get(16..16 + header_len)
+        .ok_or_else(|| invalid("en-tête tronqué"))?;
+    let xml = std::str::from_utf8(xml).map_err(|_| invalid("en-tête qui n'est pas de l'UTF-8"))?;
+    // L'en-tête peut être complété par des octets nuls : on les retire.
+    let xml = xml.trim_end_matches('\0');
+
+    // --- 2. L'en-tête XML ---
+    let (desc, header, properties) = parse_header(xml)?;
+
+    // --- 3. Les données ---
+    let (w, h, c) = desc.geometry.ok_or_else(|| invalid("attribut geometry manquant"))?;
+    let sample = desc.sample.ok_or_else(|| invalid("attribut sampleFormat manquant"))?;
+    let keep = match c {
+        1 => 1,
+        c if c >= 3 => 3, // un 4e canal (transparence) est ignoré
+        c => return Err(XisfError::Unsupported(format!("{c} canaux"))),
+    };
+    let location = parse_location(&desc)?;
+    let stored = match &location {
+        Location::Attachment { pos, size } => bytes
+            .get(*pos..*pos + *size)
+            .ok_or_else(|| invalid("bloc de données hors du fichier"))?,
+        Location::Text(data) => &data[..],
+    };
+    if let Some(sum) = &desc.checksum {
+        verify_checksum(sum, stored)?;
+    }
+    let raw = match &desc.compression {
+        Some(attr) => {
+            let comp = Compression::parse(attr).map_err(XisfError::Unsupported)?;
+            let subs = parse_subblocks(desc.subblocks.as_deref())?;
+            xisf_codec::decompress(comp, stored, &subs).map_err(XisfError::Invalid)?
+        }
+        None => stored.to_vec(),
+    };
+    let n = w * h * c;
+    if raw.len() < n * sample.size() {
+        return Err(invalid("données trop courtes pour la taille annoncée"));
+    }
+
+    let mut values = decode(&raw[..n * sample.size()], sample, desc.big_endian);
+    if project && sample == Sample::F32 && desc.bounds == Some((0., 1.)) && desc.offset == 0. {
+        values.par_iter_mut().for_each(|v| {
+            if !v.is_finite() {
+                *v = 0.;
+            }
+        });
+    } else {
+        normalize(&mut values, sample, desc.bounds, desc.offset);
+    }
+    let data = to_planes(values, w, h, c, keep, desc.planar);
+    let image = Image::from_planes(w, h, keep, data).map_err(|e| invalid(e.to_string()))?;
+    Ok(ImageFile {
+        image,
+        header,
+        properties,
+    })
+}
+
+type Pairs = Vec<(String, String)>;
+
+/// Parcourt l'en-tête XML : description de la première image, mots-clés FITS et propriétés.
+fn parse_header(xml: &str) -> Result<(ImageDesc, Pairs, Pairs), XisfError> {
+    let mut reader = Reader::from_str(xml);
+    let mut desc: Option<ImageDesc> = None;
+    let mut header = Vec::new();
+    let mut properties = Vec::new();
+    // Où on se trouve : dans la première image ? dans une propriété dont la valeur est le texte ?
+    let mut in_image = false;
+    let mut image_done = false;
+    let mut text_prop: Option<String> = None;
+    let mut text = String::new();
+
+    loop {
+        let event = reader.read_event().map_err(|e| invalid(format!("XML : {e}")))?;
+        match event {
+            Event::Start(ref e) | Event::Empty(ref e) => {
+                let empty = matches!(event, Event::Empty(_));
+                let a = attrs(e)?;
+                match e.local_name().as_ref() {
+                    "Image" if !image_done => {
+                        desc = Some(image_desc(&a)?);
+                        in_image = !empty;
+                        image_done = empty;
+                    }
+                    "Data" if in_image => {
+                        if let Some(d) = desc.as_mut() {
+                            d.text_encoding = get(&a, "encoding").map(str::to_string);
+                            // Norme : pour un bloc « embedded », la compression est décrite sur l'élément Data.
+                            if let Some(c) = get(&a, "compression") {
+                                d.compression = Some(c.to_string());
+                                d.subblocks = get(&a, "subblocks").map(str::to_string);
+                            }
+                        }
+                    }
+                    "FITSKeyword" if in_image => {
+                        let name = get(&a, "name").unwrap_or_default().trim().to_string();
+                        let value = unquote(get(&a, "value").unwrap_or_default());
+                        header.push((name, value));
+                    }
+                    "Property" => {
+                        let id = get(&a, "id").unwrap_or_default().to_string();
+                        match get(&a, "value") {
+                            Some(v) => properties.push((id, v.to_string())),
+                            None if !empty => {
+                                text_prop = Some(id);
+                                text.clear();
+                            }
+                            None => {}
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            Event::Text(t) => {
+                let s = t.xml10_content();
+                if text_prop.is_some() {
+                    text.push_str(&s);
+                } else if in_image && let Some(d) = desc.as_mut() {
+                    d.text.push_str(&s);
+                }
+            }
+            Event::GeneralRef(r) => {
+                let c = match r.resolve_char_ref().ok().flatten() {
+                    Some(c) => c,
+                    None => match r.xml10_content().as_ref() {
+                        "amp" => '&',
+                        "lt" => '<',
+                        "gt" => '>',
+                        "quot" => '"',
+                        "apos" => '\'',
+                        _ => '?',
+                    },
+                };
+                if text_prop.is_some() {
+                    text.push(c);
+                }
+            }
+            Event::End(e) => match e.local_name().as_ref() {
+                "Property" => {
+                    if let Some(id) = text_prop.take() {
+                        // Norme : les espaces d'une chaîne font partie de sa valeur, on les garde.
+                        properties.push((id, std::mem::take(&mut text)));
+                    }
+                }
+                "Image" if in_image => {
+                    in_image = false;
+                    image_done = true;
+                }
+                _ => {}
+            },
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    Ok((desc.ok_or(XisfError::NoImage)?, header, properties))
+}
+
+/// Les attributs d'un élément, décodés (`&amp;` → `&`…).
+fn attrs(e: &BytesStart) -> Result<Pairs, XisfError> {
+    e.attributes()
+        .map(|a| {
+            let a = a.map_err(|e| invalid(format!("XML : {e}")))?;
+            let key = a.key.local_name().as_ref().to_string();
+            let value = a
+                .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+                .map_err(|e| invalid(format!("XML : {e}")))?
+                .into_owned();
+            Ok((key, value))
+        })
+        .collect()
+}
+
+fn get<'a>(a: &'a Pairs, key: &str) -> Option<&'a str> {
+    a.iter().find(|(k, _)| k == key).map(|(_, v)| v.as_str())
+}
+
+/// Retire les apostrophes d'une valeur FITS (`'M51 '` → `M51`), comme le lecteur FITS.
+fn unquote(v: &str) -> String {
+    let v = v.trim();
+    match v.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+        Some(inner) => inner.replace("''", "'").trim().to_string(),
+        None => v.to_string(),
+    }
+}
+
+fn image_desc(a: &Pairs) -> Result<ImageDesc, XisfError> {
+    let mut d = ImageDesc {
+        planar: true,
+        ..Default::default()
+    };
+    if let Some(g) = get(a, "geometry") {
+        // « largeur:hauteur:canaux ». Une image à plus de deux dimensions n'est pas prise en charge.
+        let parts: Vec<usize> = g
+            .split(':')
+            .map(|p| {
+                p.trim()
+                    .parse()
+                    .map_err(|_| invalid(format!("geometry invalide : {g}")))
+            })
+            .collect::<Result<_, _>>()?;
+        // Norme : « dim1:…:dimN:canaux ». On prend en charge les images à deux dimensions.
+        d.geometry = Some(match parts[..] {
+            [w, h, c] if w > 0 && h > 0 && c > 0 => (w, h, c),
+            _ => {
+                return Err(XisfError::Unsupported(format!(
+                    "géométrie {g} (image à 2 dimensions attendue)"
+                )));
+            }
+        });
+    }
+    if let Some(s) = get(a, "sampleFormat") {
+        d.sample = Some(Sample::parse(s)?);
+    }
+    if let Some(b) = get(a, "bounds") {
+        let mut it = b.split(':').map(|v| v.trim().parse::<f64>());
+        if let (Some(Ok(lo)), Some(Ok(hi))) = (it.next(), it.next())
+            && hi > lo
+        {
+            d.bounds = Some((lo, hi));
+        }
+    }
+    if let Some(o) = get(a, "offset") {
+        d.offset = o
+            .trim()
+            .parse()
+            .map_err(|_| invalid(format!("offset invalide : {o}")))?;
+    }
+    match get(a, "colorSpace") {
+        None | Some("Gray") | Some("RGB") => {}
+        Some(other) => return Err(XisfError::Unsupported(format!("espace de couleur {other}"))),
+    }
+    d.planar = !matches!(get(a, "pixelStorage"), Some("Normal"));
+    d.big_endian = matches!(get(a, "byteOrder"), Some("big"));
+    d.location = get(a, "location").map(str::to_string);
+    d.compression = get(a, "compression").map(str::to_string);
+    d.subblocks = get(a, "subblocks").map(str::to_string);
+    d.checksum = get(a, "checksum").map(str::to_string);
+    Ok(d)
+}
+
+/// `attachment:position:taille`, `inline:base64` ou `embedded`.
+fn parse_location(d: &ImageDesc) -> Result<Location, XisfError> {
+    let loc = d
+        .location
+        .as_deref()
+        .ok_or_else(|| invalid("attribut location manquant"))?;
+    let parts: Vec<&str> = loc.split(':').collect();
+    let text = |encoding: &str| match encoding {
+        "base64" => xisf_codec::base64_decode(&d.text).map_err(invalid),
+        "hex" => xisf_codec::hex_decode(&d.text).map_err(invalid),
+        other => Err(XisfError::Unsupported(format!("encodage {other}"))),
+    };
+    match parts[..] {
+        ["attachment", pos, size] => {
+            let num = |v: &str| v.parse().map_err(|_| invalid(format!("location invalide : {loc}")));
+            Ok(Location::Attachment {
+                pos: num(pos)?,
+                size: num(size)?,
+            })
+        }
+        ["inline", encoding] => Ok(Location::Text(text(encoding)?)),
+        ["embedded"] => Ok(Location::Text(text(d.text_encoding.as_deref().unwrap_or("base64"))?)),
+        _ => Err(XisfError::Unsupported(format!("emplacement des données {loc}"))),
+    }
+}
+
+/// `subblocks="taille-compressée,taille-d'origine:…"` (gros blocs découpés).
+fn parse_subblocks(attr: Option<&str>) -> Result<Vec<(usize, usize)>, XisfError> {
+    let Some(attr) = attr else { return Ok(Vec::new()) };
+    attr.split(':')
+        .filter(|s| !s.trim().is_empty())
+        .map(|pair| {
+            let mut it = pair.split(',').map(|v| v.trim().parse::<usize>());
+            match (it.next(), it.next()) {
+                (Some(Ok(c)), Some(Ok(u))) => Ok((c, u)),
+                _ => Err(invalid(format!("subblocks invalide : {attr}"))),
+            }
+        })
+        .collect()
+}
+
+/// Vérifie la somme de contrôle (`checksum="sha1:…"`), calculée sur le bloc tel que stocké.
+fn verify_checksum(attr: &str, data: &[u8]) -> Result<(), XisfError> {
+    use sha2::Digest;
+    let (algo, expected) = attr.split_once(':').ok_or_else(|| invalid("checksum invalide"))?;
+    let algo = algo.to_ascii_lowercase().replace('-', "");
+    let got = match algo.as_str() {
+        "sha1" => hex(&sha1::Sha1::digest(data)),
+        "sha256" => hex(&sha2::Sha256::digest(data)),
+        "sha512" => hex(&sha2::Sha512::digest(data)),
+        _ => return Ok(()), // algorithme facultatif non vérifié
+    };
+    if got.eq_ignore_ascii_case(expected.trim()) {
+        Ok(())
+    } else {
+        Err(XisfError::Checksum(algo))
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Convertit les octets en `f32`, en parallèle. XISF est petit-boutiste par défaut.
+fn decode(raw: &[u8], sample: Sample, big: bool) -> Vec<f32> {
+    macro_rules! conv {
+        ($t:ty, $n:expr) => {
+            raw.par_chunks_exact($n)
+                .map(|b| {
+                    let b = b.try_into().unwrap();
+                    (if big {
+                        <$t>::from_be_bytes(b)
+                    } else {
+                        <$t>::from_le_bytes(b)
+                    }) as f32
+                })
+                .collect()
+        };
+    }
+    match sample {
+        Sample::U8 => raw.par_iter().map(|&b| b as f32).collect(),
+        Sample::U16 => conv!(u16, 2),
+        Sample::U32 => conv!(u32, 4),
+        Sample::U64 => conv!(u64, 8),
+        Sample::F32 => conv!(f32, 4),
+        Sample::F64 => conv!(f64, 8),
+    }
+}
+
+/// Ramène les valeurs entre 0 et 1.
+///
+/// - L'attribut `bounds` donne l'intervalle représentable (obligatoire pour les flottants, en général 0:1).
+/// - Sans `bounds`, un entier de k bits va de 0 à 2^k − 1 (65 535 pour 16 bits).
+/// - L'éventuel piédestal (`offset`) est retranché d'abord.
+/// - Les valeurs invalides (NaN) deviennent 0.
+fn normalize(data: &mut [f32], sample: Sample, bounds: Option<(f64, f64)>, offset: f64) {
+    let (lo, hi) = bounds.unwrap_or(match sample {
+        Sample::U8 => (0.0, 255.0),
+        Sample::U16 => (0.0, 65_535.0),
+        Sample::U32 => (0.0, u32::MAX as f64),
+        Sample::U64 => (0.0, u64::MAX as f64),
+        Sample::F32 | Sample::F64 => (0.0, 1.0),
+    });
+    let (lo, k) = ((lo + offset) as f32, (1.0 / (hi - lo)) as f32);
+    data.par_iter_mut().for_each(|v| {
+        *v = if v.is_finite() {
+            ((*v - lo) * k).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    });
+}
+
+/// Range les valeurs par plans (tout le rouge, puis tout le vert…), comme le moteur.
+/// `keep` : nombre de canaux gardés (les premiers).
+fn to_planes(values: Vec<f32>, w: usize, h: usize, c: usize, keep: usize, planar: bool) -> Vec<f32> {
+    let plane = w * h;
+    if planar {
+        let mut v = values;
+        v.truncate(plane * keep);
+        return v;
+    }
+    // Stockage « normal » : les canaux d'un pixel sont côte à côte (R V B R V B…).
+    let mut out = vec![0.0f32; plane * keep];
+    out.par_chunks_mut(plane).enumerate().for_each(|(ch, dst)| {
+        for (i, d) in dst.iter_mut().enumerate() {
+            *d = values[i * c + ch];
+        }
+    });
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Assemble un XISF à la main : signature, longueur, réservé, en-tête, puis `data` à la suite.
+    fn build(image_tag: &str, data: &[u8]) -> Vec<u8> {
+        // Position des données : juste après l'en-tête. On calcule sa longueur avec la position elle-même.
+        let mut pos = 0;
+        loop {
+            let xml = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><xisf version=\"1.0\" xmlns=\"http://www.pixinsight.com/xisf\">{}\
+                 <Metadata><Property id=\"XISF:CreatorApplication\" type=\"String\">Test &amp; Co</Property></Metadata></xisf>",
+                image_tag.replace("POS", &pos.to_string())
+            );
+            if 16 + xml.len() == pos {
+                let mut out = b"XISF0100".to_vec();
+                out.extend_from_slice(&(xml.len() as u32).to_le_bytes());
+                out.extend_from_slice(&[0; 4]);
+                out.extend_from_slice(xml.as_bytes());
+                out.extend_from_slice(data);
+                return out;
+            }
+            pos = 16 + xml.len();
+        }
+    }
+
+    #[test]
+    fn uint16_interleaved_with_checksum() {
+        // 2 pixels RVB rangés pixel par pixel : (0, 65535, 0) puis (65535, 0, 65535).
+        let values: [u16; 6] = [0, 65535, 0, 65535, 0, 65535];
+        let data: Vec<u8> = values.iter().flat_map(|v| v.to_le_bytes()).collect();
+        use sha1::Digest;
+        let sum = hex(&sha1::Sha1::digest(&data));
+        let tag = format!(
+            "<Image geometry=\"2:1:3\" sampleFormat=\"UInt16\" colorSpace=\"RGB\" pixelStorage=\"Normal\" \
+             location=\"attachment:POS:12\" checksum=\"sha-1:{sum}\"><FITSKeyword name=\"OBJECT\" value=\"'NGC 7000 '\" comment=\"\"/></Image>"
+        );
+        let f = read_xisf_bytes(&build(&tag, &data)).unwrap();
+        assert_eq!(f.image.channels(), 3);
+        assert_eq!(f.image.plane(0), &[0.0, 1.0]);
+        assert_eq!(f.image.plane(1), &[1.0, 0.0]);
+        assert_eq!(f.header, vec![("OBJECT".to_string(), "NGC 7000".to_string())]);
+        assert_eq!(f.properties[0].1, "Test & Co");
+
+        // Un octet abîmé : la somme de contrôle le détecte.
+        let mut bad = data.clone();
+        bad[0] = 1;
+        assert!(matches!(
+            read_xisf_bytes(&build(&tag, &bad)),
+            Err(XisfError::Checksum(_))
+        ));
+    }
+
+    #[test]
+    fn float64_with_bounds_inline_base64() {
+        // Deux valeurs 0 et 100 dans un intervalle annoncé 0:100, encodées en base 64 dans l'en-tête.
+        let bytes: Vec<u8> = [0.0f64, 100.0].iter().flat_map(|v| v.to_le_bytes()).collect();
+        let b64 = base64(&bytes);
+        let tag = format!(
+            "<Image geometry=\"2:1:1\" sampleFormat=\"Float64\" bounds=\"0:100\" colorSpace=\"Gray\" location=\"inline:base64\">{b64}</Image>"
+        );
+        let f = read_xisf_bytes(&build(&tag, &[])).unwrap();
+        assert_eq!(f.image.data(), &[0.0, 1.0]);
+    }
+
+    /// L'exemple de la norme XISF 1.0 (§ 10.6.4) : une image 6 × 6 RVB, compressée avec zlib
+    /// et rangée en base 64 dans un élément Data. Tester sur l'exemple officiel vérifie
+    /// qu'on lit les données comme PixInsight les écrit.
+    #[test]
+    fn example_from_the_standard() {
+        let tag = "<Image geometry=\"6:6:3\" sampleFormat=\"UInt8\" colorSpace=\"RGB\" location=\"embedded\">\
+                   <Data compression=\"zlib:108\" encoding=\"base64\">\
+                   eJxjYGBg+A+GEPCfAYkJFQZSUPZ/KBtTBFMXOuc/AwCjKyPd\
+                   </Data></Image>";
+        let f = read_xisf_bytes(&build(tag, &[])).unwrap();
+        assert_eq!((f.image.width(), f.image.height(), f.image.channels()), (6, 6, 3));
+        // Les valeurs sont 0 ou 255 : une fois ramenées entre 0 et 1, seulement 0 ou 1.
+        assert!(f.image.data().iter().all(|&v| v == 0.0 || v == 1.0));
+        assert!(f.image.data().contains(&1.0));
+    }
+
+    #[test]
+    fn rejects_garbage() {
+        assert!(read_xisf_bytes(b"pas un xisf du tout").is_err());
+        assert!(matches!(
+            read_xisf_bytes(&build("<Metadata/>", &[])),
+            Err(XisfError::NoImage)
+        ));
+    }
+
+    fn base64(data: &[u8]) -> String {
+        const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let mut s = String::new();
+        for c in data.chunks(3) {
+            let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+            for i in 0..4 {
+                if i <= c.len() {
+                    s.push(T[(n >> (18 - 6 * i) & 63) as usize] as char);
+                } else {
+                    s.push('=');
+                }
+            }
+        }
+        s
+    }
+}
