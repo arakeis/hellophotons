@@ -848,14 +848,14 @@ mod tests {
         let out = Ghs.run(&img, &params, &Job::new()).unwrap();
         let curves = Ghs.curves(&img, &params).unwrap().unwrap();
         let index = 1234;
-        for c in 0..img.channels() {
+        for (c, curve) in curves.iter().enumerate().take(img.channels()) {
             assert_eq!(
                 before.plane(c).iter().filter(|v| **v == 0.0).count(),
                 out.plane(c).iter().filter(|v| **v == 0.0).count()
             );
             let value = img.plane(c)[index];
             let lut = (value * (CURVE_SAMPLES - 1) as f32).round() as usize;
-            assert!((curves[c][lut] - out.plane(c)[index]).abs() < 0.02);
+            assert!((curve[lut] - out.plane(c)[index]).abs() < 0.02);
         }
         assert_eq!(GhsParams::from_params(&params, img.channels()).unwrap(), settings);
         for bad in [

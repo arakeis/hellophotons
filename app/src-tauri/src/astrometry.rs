@@ -420,7 +420,7 @@ mod tests {
             let path = PathBuf::from(std::env::var_os(env).unwrap_or_else(|| panic!("{env} absent")));
             let file = hp_io::read_fits(&path).unwrap();
             let img = &file.image;
-            let pointing = vec![
+            let pointing = [
                 ("RA".into(), target[0].to_string()),
                 ("DEC".into(), target[1].to_string()),
             ];

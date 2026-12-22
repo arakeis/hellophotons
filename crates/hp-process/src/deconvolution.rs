@@ -782,7 +782,9 @@ mod tests {
                 .flat_map(|y| (54..75).map(move |x| (x, y)))
                 .filter_map(|(x, y)| {
                     let r2 = (x as f32 - 64.0).powi(2) + (y as f32 - 64.0).powi(2);
-                    (r2 >= 9.0 && r2 <= 64.0).then(|| (out.plane(0)[y * 128 + x] - image.plane(0)[y * 128 + x]).abs())
+                    (9.0..=64.0)
+                        .contains(&r2)
+                        .then(|| (out.plane(0)[y * 128 + x] - image.plane(0)[y * 128 + x]).abs())
                 })
                 .sum::<f32>()
         };

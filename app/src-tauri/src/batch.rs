@@ -22,7 +22,7 @@ type Error = Box<dyn std::error::Error>;
 fn job(step: u8) -> Job {
     Job::with_progress(move |value| {
         let percent = (value * 100.).round() as u32;
-        if percent % 10 == 0 {
+        if percent.is_multiple_of(10) {
             println!("Étape {step} : {percent} %");
         }
     })
@@ -119,7 +119,7 @@ fn run_pipeline(
             if let Some(cli) = &cli {
                 let input = p.current.clone();
                 let options = rc_astro::BlurOptions::default();
-                let restored = rc_astro::blur_with_options(input.image(), cli, None, options, &work, &runner)?;
+                let restored = rc_astro::blur(input.image(), cli, None, &work, &runner)?;
                 let warning = hp_process::background_guard::suspect(input.image(), &restored, &Job::new())?;
                 p.apply(11,"optics.rc-astro.bxt","Aberrations corrigées (BlurXTerminator · Correct Only)",json!({"correctOnly":true,"version":cli.version,"optics":options,"tileOverlap":0.5,"borderPadding":64,"preserveBackground":true,"backgroundWarning":warning}),Shown::with_pyramid(Arc::new(Pyramid::build(restored,1024)),input.stretch.clone()),began.elapsed().as_millis() as u64);
                 println!("Alerte fond BXT : {warning}");
@@ -307,9 +307,11 @@ fn run_pipeline(
         output,
         stars_amount,
         start,
-        rc_noise,
-        grax_gradient,
-        grax_noise,
+        PipelineEngines {
+            rc_noise,
+            grax_gradient,
+            grax_noise,
+        },
     )
 }
 
@@ -372,10 +374,27 @@ pub fn restretch_graxpert(reference: &Path, output: &Path) -> Result<serde_json:
         }
         timeline.record(&p);
     }
-    let mut report = finish_pipeline(p, timeline, output, 100, start, false, true, true)?;
+    let mut report = finish_pipeline(
+        p,
+        timeline,
+        output,
+        100,
+        start,
+        PipelineEngines {
+            rc_noise: false,
+            grax_gradient: true,
+            grax_noise: true,
+        },
+    )?;
     report["reusedLinearCheckpoint"] = json!(reference);
     fs::write(output.join("verification.json"), serde_json::to_vec_pretty(&report)?)?;
     Ok(report)
+}
+
+struct PipelineEngines {
+    rc_noise: bool,
+    grax_gradient: bool,
+    grax_noise: bool,
 }
 
 fn finish_pipeline(
@@ -384,10 +403,13 @@ fn finish_pipeline(
     output: &Path,
     stars_amount: u8,
     start: Instant,
-    rc_noise: bool,
-    grax_gradient: bool,
-    grax_noise: bool,
+    engines: PipelineEngines,
 ) -> Result<serde_json::Value, Error> {
+    let PipelineEngines {
+        rc_noise,
+        grax_gradient,
+        grax_noise,
+    } = engines;
     let export_start = Instant::now();
     let image = match &p.star_layers {
         Some(layers) => layers.compose(p.current.image(), stars_amount, 100),

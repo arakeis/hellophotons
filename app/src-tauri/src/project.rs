@@ -29,6 +29,8 @@ pub mod file;
 const DISPLAY_TARGET: f32 = 0.25;
 
 type IntegratedNoiseCache = Arc<Mutex<Option<(Settings, Arc<Pyramid>)>>>;
+type IntegratedColorCache = Arc<Mutex<Option<(ColorParams, ColorAnalysis, Arc<Pyramid>)>>>;
+type StarPreviewsCache = Arc<Mutex<Vec<(String, String, Arc<Shown>)>>>;
 type OpticsCache = Arc<Mutex<OpticsPreviews>>;
 #[derive(Default)]
 pub struct OpticsPreviews {
@@ -114,8 +116,8 @@ pub struct Shown {
     pub graxpert_gradient: GraXpertGradientCache,
     psf: Arc<OnceLock<Option<hp_analyze::psf::Psf>>>,
     pub integrated_noise: IntegratedNoiseCache,
-    pub integrated_color: Arc<Mutex<Option<(ColorParams, ColorAnalysis, Arc<Pyramid>)>>>,
-    pub star_previews: Arc<Mutex<Vec<(String, String, Arc<Shown>)>>>,
+    pub integrated_color: IntegratedColorCache,
+    pub star_previews: StarPreviewsCache,
 }
 
 impl Shown {

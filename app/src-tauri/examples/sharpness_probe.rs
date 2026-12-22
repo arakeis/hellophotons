@@ -56,8 +56,10 @@ fn read_preserved(root: &std::path::Path, name: &str) -> Image {
     let normal = hp_io::read_xisf(&root.join(format!("{name}.xisf"))).unwrap().image;
     let bytes = fs::read(root.join(format!("{name}.raw"))).unwrap();
     let values = bytes
-        .chunks_exact(4)
-        .map(|p| f32::from_le_bytes(p.try_into().unwrap()))
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|p| f32::from_le_bytes(*p))
         .collect();
     Image::from_planes(normal.width(), normal.height(), normal.channels(), values).unwrap()
 }

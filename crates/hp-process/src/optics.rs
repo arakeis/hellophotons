@@ -935,9 +935,9 @@ fn place_profile(source: &Image, output: &mut Image, patch: &ProfilePatch, scale
             if !safe(i) {
                 continue;
             }
-            for c in 0..source.channels() {
+            for (c, factor) in factors.iter().enumerate().take(source.channels()) {
                 let d = limited(c, x, y);
-                let d = d * factors[c][usize::from(d < 0.)];
+                let d = d * factor[usize::from(d < 0.)];
                 if d != 0. {
                     changes.push((c, i, d));
                 }
@@ -1080,7 +1080,7 @@ fn apply_measured(
             "Pas assez d’étoiles isolées et mesurables. Passe cette étape.".into(),
         ));
     }
-    let (grid, mut report) = model(img, &stars, job)?;
+    let (grid, mut report) = model(img, stars, job)?;
     if report.active_nodes == 0 {
         return Err(ProcessError::Failed(
             "Aucun défaut optique cohérent mesuré. Tu peux passer cette étape.".into(),

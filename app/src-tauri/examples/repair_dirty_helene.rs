@@ -2,7 +2,7 @@
 #[allow(dead_code)]
 #[path = "../src/rc_astro.rs"]
 mod rc_astro;
-use hp_core::{Image, Job, Process};
+use hp_core::{Image, Job};
 use hp_process::Registry;
 use std::{
     fs::{self, File},

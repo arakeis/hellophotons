@@ -400,7 +400,9 @@ mod tests {
             };
             let diameter = |pixels: Vec<u8>| {
                 let values: Vec<_> = pixels
-                    .chunks_exact(4)
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
                     .map(|p| (f32::from(p[0]) + f32::from(p[1]) + f32::from(p[2])) / 3.)
                     .collect();
                 let mut sky = Vec::new();
@@ -499,8 +501,10 @@ mod tests {
             let before = render(&input.pyramid, &input.stretch, region);
             let after = render(&result, &input.stretch, region);
             let changed = before
-                .chunks_exact(4)
-                .zip(after.chunks_exact(4))
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(after.as_chunks::<4>().0.iter())
                 .filter(|(a, b)| a != b)
                 .count();
             assert!(changed > 0, "traitement invisible même à 100 %");

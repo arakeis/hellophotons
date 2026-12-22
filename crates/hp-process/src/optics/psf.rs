@@ -55,8 +55,8 @@ fn solve<const K: usize>(mut a: [[f64; K]; K], mut b: [f64; K]) -> Option<[f64; 
         a.swap(i, pivot);
         b.swap(i, pivot);
         let d = a[i][i];
-        for k in i..K {
-            a[i][k] /= d;
+        for value in &mut a[i][i..] {
+            *value /= d;
         }
         b[i] /= d;
         for j in 0..K {
@@ -166,8 +166,8 @@ fn center(stamp: &[f32]) -> Option<(f32, f32, f32, f32)> {
                 }
             }
         }
-        for j in 0..7 {
-            a[j][j] += damping * (1. + a[j][j]);
+        for (j, row) in a.iter_mut().enumerate() {
+            row[j] += damping * (1. + row[j]);
         }
         let delta = solve(a, b)?;
         let mut q = p;
@@ -260,18 +260,18 @@ fn measure(img: &Image, x: usize, y: usize) -> Option<Star> {
         let mut flux = 0.;
         let mut count = 0;
         let mut missing = 0;
-        for i in 0..N {
+        for (i, value) in aligned.iter_mut().enumerate() {
             let (u, v) = xy(i);
-            if radius(i) <= 16. && !valid(aligned[i]) {
+            if radius(i) <= 16. && !valid(*value) {
                 missing += 1;
                 if radius(i) <= 6. {
                     return None;
                 }
             }
-            if valid(aligned[i]) {
-                aligned[i] -= bg[0] + bg[1] * u + bg[2] * v;
+            if valid(*value) {
+                *value -= bg[0] + bg[1] * u + bg[2] * v;
                 if radius(i) <= 12. {
-                    flux += aligned[i];
+                    flux += *value;
                     count += 1;
                 }
             }
@@ -434,9 +434,9 @@ fn local(stars: &[Star], index: usize) -> Option<(Vec<Vec<f32>>, f32)> {
         // Lissage léger commun aux profils, suivi d'un support fini.
         let original = kernel.clone();
         let a = (-0.5f32 / 0.45f32.powi(2)).exp();
-        for n in 0..N {
+        for (n, value) in kernel.iter_mut().enumerate() {
             if radius(n) > 16. {
-                kernel[n] = 0.;
+                *value = 0.;
                 continue;
             }
             let mut sum = 0.;
@@ -449,7 +449,7 @@ fn local(stars: &[Star], index: usize) -> Option<(Vec<Vec<f32>>, f32)> {
                     norm += w;
                 }
             }
-            kernel[n] = (sum / norm).max(0.) * ((16. - radius(n)) / 2.).clamp(0., 1.);
+            *value = (sum / norm).max(0.) * ((16. - radius(n)) / 2.).clamp(0., 1.);
         }
         let norm = kernel.iter().sum::<f32>();
         if norm <= 0. {
@@ -498,7 +498,7 @@ fn fft2(data: &mut [Complex32], inverse: bool, planner: &mut FftPlanner<f32>) {
     } else {
         planner.plan_fft_forward(FFT)
     };
-    for row in data.chunks_exact_mut(FFT) {
+    for row in data.as_chunks_mut::<FFT>().0 {
         fft.process(row);
     }
     let mut column = vec![Complex32::default(); FFT];
@@ -519,10 +519,10 @@ fn fft2(data: &mut [Complex32], inverse: bool, planner: &mut FftPlanner<f32>) {
 }
 fn spectrum(p: &[f32], planner: &mut FftPlanner<f32>) -> Vec<Complex32> {
     let mut a = vec![Complex32::default(); FFT * FFT];
-    for i in 0..N {
+    for (i, &value) in p.iter().enumerate().take(N) {
         let (x, y) = xy(i);
         let j = (y as isize).rem_euclid(FFT as isize) as usize * FFT + (x as isize).rem_euclid(FFT as isize) as usize;
-        a[j].re = p[i];
+        a[j].re = value;
     }
     fft2(&mut a, false, planner);
     a
@@ -660,10 +660,10 @@ pub(super) fn analyze(img: &Image, job: &Job) -> Result<Correction, ProcessError
     if stars.len() >= 17 {
         for (i, s) in stars.iter().enumerate() {
             job.step(0.45 + 0.55 * i as f32 / stars.len() as f32)?;
-            if let Some((kernels, _)) = local(&stars, i) {
-                if let Some(patch) = transfer(s, &kernels, &mut planner) {
-                    patches.push(patch);
-                }
+            if let Some((kernels, _)) = local(&stars, i)
+                && let Some(patch) = transfer(s, &kernels, &mut planner)
+            {
+                patches.push(patch);
             }
         }
     }
@@ -736,15 +736,15 @@ impl Correction {
                     d.fill(0.);
                     continue;
                 }
-                for n in 0..N {
-                    d[n] *= if d[n] > 0. {
+                for (n, value) in d.iter_mut().enumerate() {
+                    *value *= if *value > 0. {
                         (minus / plus).min(1.)
                     } else {
                         (plus / minus).min(1.)
                     };
                     let j = (patch.y + n / SIDE - R as usize) * w + patch.x + n % SIDE - R as usize;
-                    if d[n] > 0. {
-                        gain = gain.min((0.98 - old[j]) / d[n]);
+                    if *value > 0. {
+                        gain = gain.min((0.98 - old[j]) / *value);
                     }
                 }
             }
@@ -767,10 +767,10 @@ impl Correction {
             let mut changed = false;
             for (c, d) in changes.iter().enumerate() {
                 let p = output.plane_mut(c);
-                for n in 0..N {
-                    if d[n] != 0. {
+                for (n, &value) in d.iter().enumerate() {
+                    if value != 0. {
                         let j = (patch.y + n / SIDE - R as usize) * w + patch.x + n % SIDE - R as usize;
-                        p[j] += gain * d[n];
+                        p[j] += gain * value;
                         changed = true;
                     }
                 }

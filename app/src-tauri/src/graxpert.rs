@@ -553,24 +553,34 @@ mod tests {
             assert_eq!(corner_gap(&image), None);
             let green = image.plane_mut(channels / 2);
             green.fill(0.5);
-            for row in green.chunks_exact_mut(W).take(128) {
+            for row in green.as_chunks_mut::<W>().0.iter_mut().take(128) {
                 row[..128].fill(0.375);
                 row[W - 128..].fill(0.5625);
                 row[12] = 1.0;
             }
             assert_eq!(corner_gap(&image), Some(25.0));
         }
-        assert_eq!(corner_gap(&Image::from_planes(200, 300, 1, vec![1.0; 60000]).unwrap()), None);
+        assert_eq!(
+            corner_gap(&Image::from_planes(200, 300, 1, vec![1.0; 60000]).unwrap()),
+            None
+        );
     }
 
     #[test]
     fn gradient_comparison_requires_same_cli_and_smoothing() {
-        let cli = Cli { path: "GraXpert".into(), version: Some("4".into()) };
+        let cli = Cli {
+            path: "GraXpert".into(),
+            version: Some("4".into()),
+        };
         let cached = GradientPreview {
             cli: cli.clone(),
             settings: (true, 10),
             image: Arc::new(Pyramid::build(Image::from_planes(2, 2, 1, vec![0.5; 4]).unwrap(), 1024)),
-            corners: CornerGaps { before: Some(12.0), division: Some(1.0), subtraction: None },
+            corners: CornerGaps {
+                before: Some(12.0),
+                division: Some(1.0),
+                subtraction: None,
+            },
         };
         assert_eq!(cached.status(Some(&cli), (true, 10))["ready"], true);
         let other_mode = cached.status(Some(&cli), (false, 10));
