@@ -204,10 +204,14 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
     }
 }
 pub fn inspect(path: &Path, library: bool) -> Result<Frame> {
-    let b = fs::read(path)?;
-    let image = hp_io::read_sensor_fits(&b)?;
+    inspect_bytes(path, &fs::read(path)?, library)
+}
+
+/// Mesurer une acquisition déjà ouverte par l'appelant. Le chemin sert uniquement à l'inventaire.
+pub fn inspect_bytes(path: &Path, b: &[u8], library: bool) -> Result<Frame> {
+    let image = hp_io::read_sensor_fits(b)?;
     let mut f = describe(path.to_owned(), &image);
-    f.hash = digest(&b);
+    f.hash = digest(b);
     f.bytes = b.len() as u64;
     f.library = library;
     if f.kind != Kind::Result {

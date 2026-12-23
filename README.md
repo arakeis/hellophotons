@@ -96,6 +96,7 @@ Les images astronomiques de travail, projets personnels, secrets, caches et fich
 
 ## Documentation
 
+- [Serveur MCP local](tools/hp-mcp/README.md) pour diagnostiquer les images, comparer des traitements et consulter les projets en lecture seule.
 - [Architecture](docs/ARCHITECTURE.md) et [feuille de route](docs/ROADMAP.md).
 - [Empilement](docs/PLAN-STACKING.md) et [parcours de traitement](docs/PARCOURS-UNIFIE-2026-12-18.md).
 - [Livret des processus](docs/LIVRET-PROCESSUS.md) et [fiches pédagogiques](docs/fiches).

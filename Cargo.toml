@@ -11,6 +11,7 @@ members = [
     "crates/hp-process",
     "crates/hp-stack",
     "tools/genfits",
+    "tools/hp-mcp",
     "app/src-tauri",
 ]
 

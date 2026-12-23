@@ -42,12 +42,12 @@ def bayer_pattern(image, header):
     return header.pattern if isinstance(header, Document) else bayer.pattern_for(header)
 
 
-def read_image(path):
+def read_image(path, *, source=None):
     suffix = Path(path).suffix.lower()
     if suffix == ".xisf":
-        image, header = read_xisf(path)
+        image, header = read_xisf(path, source=source)
     elif suffix in FITS_SUFFIXES:
-        image, header = _read_fits(path)
+        image, header = _read_fits(path if source is None else source)
     else:
         raise ValueError("Choisis une image FITS ou XISF.")
     if min(image.shape[-2:]) < 180:

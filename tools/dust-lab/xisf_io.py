@@ -5,6 +5,7 @@ import hashlib
 import os
 import struct
 import zlib
+from contextlib import nullcontext
 from copy import deepcopy
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -195,8 +196,8 @@ class Document:
         return header
 
 
-def read_xisf(path):
-    with open(path, "rb") as stream:
+def read_xisf(path, *, source=None):
+    with (open(path, "rb") if source is None else nullcontext(source)) as stream:
         identity = _fingerprint(stream)
         prefix = stream.read(16)
         if len(prefix) != 16 or prefix[:8] != SIGNATURE:
