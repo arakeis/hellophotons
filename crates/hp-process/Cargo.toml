@@ -9,6 +9,7 @@ version.workspace = true
 [dependencies]
 hp-analyze.workspace = true
 hp-core.workspace = true
+hp-dust.workspace = true
 rayon.workspace = true
 rustfft = "6"
 serde.workspace = true

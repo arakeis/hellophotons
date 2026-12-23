@@ -8,6 +8,10 @@ Correction des traces de poussière sur une image empilée.
 
 ## Application autonome
 
+**ByeByeDonut 4.2.** Le [moteur Rust commun](../../crates/hp-dust/src/lib.rs) applique la correction de chaque zone dans l’aperçu autonome, dans l’éditeur intégré et lors du rejeu par HelloPhotons. Python conserve la détection V4 et l’ajustement des profils. La copie autonome utilise les pixels linéaires calculés en mémoire, avec leur précision de travail de 32 ou 64 bits. Les réglages d’affichage restent séparés.
+
+**Partage facultatif.** Si un [serveur de contributions](CONTRIBUTIONS.md) est configuré, la fenêtre propose de partager toute la liste après vérification de la copie ou application dans HelloPhotons. Elle indique la version du modèle et le statut de chaque point. Seul un clic sur **Partager** déclenche l’envoi.
+
 Sur Mac Apple Silicon, ouvrir le paquet `ByeByeDonut.app` et y déposer un FITS ou un XISF de PixInsight. Consulter le [guide de prise en main](LIRE-MOI.txt) et le [guide pour HelloPhotons](INTEGRATION.md). L’application utilise le même moteur V4 que la commande ci-dessous. Elle accepte également les FITS entiers de 16 ou 32 bits et les convertit en flottants pour la copie. Choisir une image linéaire mono, RVB ou Bayer, avec au moins 180 pixels par côté et un fond positif.
 
 **Recherche automatique.** À l’ouverture, l’application cherche simultanément les ombres et les halos clairs. La mesure du contraste local détermine le sens de la correction pour chaque zone, même si les deux types apparaissent sur la même photo. Le bilan décrit les traces repérées sans déduire si un flat a été appliqué.
@@ -24,15 +28,33 @@ Si une empreinte seule avait déjà été repérée au même emplacement et à u
 
 **Essai de développement sur NGC 6960.** Sur les 53 poses avec décalage simulé du flat décrit plus bas, les trois petites zones sont conservées. La quatrième a un rayon extérieur de 228,9 px et un rayon intérieur de 88,1 px. Le décalage estimé vaut (+131,4, +68,2) px pour un déplacement injecté de (+144, +72) px. Dans un disque fixe de rayon 340 px centré en (2460, 2000), la moyenne absolue du logarithme du rapport RVB à la référence passe de 0,781 % à 0,186 % après retrait de la même pente locale ajustée entre 400 et 540 px. Avec un fond quadratique, elle passe de 0,781 % à 0,192 %. La référence ne sert qu’à l’évaluation. Les deux autres versions de ce champ (sans flat et avec flat aligné) ne déclenchent aucune paire. Ces essais ne mesurent pas la fiabilité sur des déplacements réels ou des anneaux très déformés.
 
+### Doser la correction
+
+Clique sur un point coché ou marque une croix, puis ajuste **Intensité**. À 100 %, le moteur utilise sa proposition. Le maximum dépend du plafond de gain du profil. **Garder la correction** valide le résultat du point. **Rétablir** revient à la proposition pour le cercle courant. Dans **Réglages fins**, on peut préciser le sens, les rayons et la douceur des bords d’une zone simple. Une paire ombre et halo conserve une intensité commune.
+
+Si la mesure échoue, [tuning.py](tuning.py) propose une couronne ou un disque à partir du contraste local sur la vue logarithmique du canal vert ou mono avant correction. En l’absence de contraste fiable, le réglage de départ reste faible (0,015 en logarithme) et porte un score nul. Vérifie le résultat sur le ciel et les nébulosités avant de le garder. Les contraintes de rayon, de bord, de superposition et de gain restent actives. Les brouillons modifient seulement l’aperçu. Le projet conserve les gestes validés et le profil final du moteur Rust.
+
+### Marquer plusieurs donuts
+
+Active **＋ Marquer un donut**, puis clique au centre de chaque anneau manqué. Si la dernière recherche au clic a échoué, sa croix devient le premier repère. La liste **Points** rassemble les détections automatiques (cadre de visée) et les ajouts manuels (main). Les croix gardent leur lettre A, B, C… sur l’image et dans la liste après mesure. Le point d’interrogation indique un repère **À vérifier**. Une case cochée indique **À corriger** et une case vide **Exclu**. Le rayon proposé démarre à 60 px ou reprend celui de la zone sélectionnée. Le prochain repère reprend le dernier rayon réglé.
+
+Sélectionne une croix dans l’image ou dans la liste. Glisse la croix pour déplacer le centre et le point blanc pour régler le rayon. Au clavier, utilise les flèches pour le centre et **[** ou **]** pour le rayon. Maintiens **Maj** pour avancer de dix pixels. **Entrée** mesure uniquement la couronne désignée sur l’original. Si le profil est confirmé, le point est coché et conserve sa lettre. En cas de refus, le motif apparaît sous la liste et la croix reste modifiable. Une zone déjà présente, même décochée, peut empêcher une mesure qui la recouvre.
+
+**Échap** termine le pointage et conserve les repères. **Retirer** supprime le repère sélectionné. Les repères en attente restent dans cette fenêtre tant que l’image est ouverte. Ils ne modifient aucun pixel et restent exclus du projet, de la copie et du partage.
+
 ### Mesure du rayon en V4
 
-Sélectionner une zone pour l’agrandir. **R ext.** indique le rayon extérieur sur le grand axe, en pixels de l’image, quel que soit le zoom. Le contour suit la forme utilisée pour la correction. Les pointillés intérieurs apparaissent quand le creux est suffisamment net. L’épaisseur correspond à la différence des deux rayons. L’aplatissement vaut 1 moins le rapport du petit axe au grand axe. Le dixième de pixel affiché sert au réglage et ne garantit pas la précision de la mesure.
+Sélectionner une zone pour l’agrandir. **R** indique le rayon extérieur sur le grand axe, en pixels de l’image, quel que soit le zoom. Le contour suit la forme utilisée pour la correction. Les pointillés intérieurs apparaissent dans les réglages fins quand un rayon intérieur est défini. L’épaisseur correspond à la différence des deux rayons. L’aplatissement vaut 1 moins le rapport du petit axe au grand axe. Le dixième de pixel affiché sert au réglage et ne garantit pas la précision de la mesure.
 
-Glisser le point blanc horizontalement pour modifier le rayon, ou cliquer dans la zone pour replacer le centre. La valeur proposée change pendant le geste. **Entrée** remesure la correction sur l’original avec le centre et le rayon choisis. **Échap** annule le geste. **⌘Z** retrouve la mesure précédente. Le signe, l’orientation et l’aplatissement restent fixes. La fenêtre empêche l’export pendant un réglage. Vérifier la correction avec **C** et masquer les repères avec **H**.
+Glisser le point blanc horizontalement pour modifier le rayon, ou cliquer dans la zone pour replacer le centre. La valeur proposée change pendant le geste. **Entrée** remesure la correction sur l’original avec le centre et le rayon choisis. **Échap** annule le geste. **⌘Z** retrouve la mesure précédente. L’orientation et l’aplatissement restent fixes. Après un grand changement de taille, vérifie le libellé de la zone. Le centre clair d’un grand anneau sombre peut avoir été pris pour un petit halo. La fenêtre empêche l’export pendant un réglage. Vérifier la correction avec **C** et masquer les repères avec **H**.
 
 La détection initiale fournit toujours un centre approximatif et un rayon de grille. Le calcul local échantillonne ensuite 80 directions et 78 distances par interpolation sur les pixels d’origine. Il estime en même temps un fond incliné, le contraste, le flou des bords et la géométrie d’une couronne elliptique. Une perte robuste limite l’influence des étoiles. Quand les variations entre directions voisines augmentent, un rappel vers l’estimation de départ limite l’effet du bruit. Le profil de base retient 90 % du contraste ajusté et plafonne à 0,04 en logarithme. Une couronne forte déjà validée par la V3 conserve la mesure directionnelle, reprise dans le repère de l’ellipse.
 
-Les rayons sont limités à 70–140 % du rayon de départ. Le rapport des axes reste entre 0,75 et 1. Les corrections doivent rester séparées et dans l’image. Si l’ajustement automatique échoue, **R ≈** signale que le profil de départ est conservé. Un réglage manuel refusé laisse la correction précédente intacte. La couronne mesurée et le support du gain ont des tailles différentes, car la correction s’éteint progressivement au-delà du bord.
+L’ajustement automatique et les paires ombre-halo restent entre 70 et 140 % du rayon de départ. Pour une zone simple, la poignée permet de choisir un rayon de **21 à 336 px**. Au-delà de la plage initiale ou près d’un bord, le calcul compare le centre, la couronne et le ciel dans 24 secteurs. Au moins 12 secteurs doivent être exploitables et les trois quarts de ceux-ci doivent confirmer le même sens de contraste. Seule la partie visible de l’anneau est corrigée. Une croix manuelle peut se trouver à moins d’un demi-rayon d’un bord si les trois autres bords restent à au moins un rayon du centre. Dans ce cas, un lissage local de 3 % du rayon stabilise la mesure sur les pixels disponibles. Ce lissage ne touche pas les pixels exportés. Les autres zones conservent la marge d’un demi-rayon. Les corrections doivent rester séparées.
+
+Pour une ombre marquée à la main au bord de l’image, si le rayon atteint 60 px et que le profil sature à 0,04, le moteur compare les médianes de la couronne (0,5 à 0,95 rayon) et du ciel extérieur (1,35 à 1,6 rayon). Il renforce la correction seulement si la perte logarithmique dépasse 0,06 dans chaque canal et si les mesures sont cohérentes. Le canal le moins atténué limite le gain commun. Le profil reste plafonné à 0,18 en logarithme. Les anciennes recettes conservent leur gain initial.
+
+Le rapport des axes reste entre 0,75 et 1. Si l’ajustement automatique échoue, **R ≈** signale que le profil de départ est conservé. Un réglage manuel refusé laisse la correction précédente intacte. La couronne mesurée et le support du gain ont des tailles différentes, car la correction s’éteint progressivement au-delà du bord.
 
 Sur NGC 6960 avec flat décalé, les trois propositions initiales de rayon 42 px donnent des rayons extérieurs de 44,1, 39,9 et 37,3 px. Sur les quatre ombres d’IC 443 sans flat, ils valent 46,5, 43,6, 50,0 et 44,5 px. À zones de comparaison fixes (disques initiaux de 1,5 rayon avec pente estimée entre 1,55 et 2 rayons), l’écart moyen absolu en logarithme à la référence avec flat diminue sur six zones sur sept par rapport à la V3. Sur la deuxième ombre d’IC 443, il passe de 0,285 % à 0,287 %. Ces deux champs ont servi à la mise au point. Le résultat ne prédit pas la performance sur de nouvelles images.
 
@@ -60,15 +82,16 @@ Glisser le fichier `.xisf` dans la fenêtre. La copie proposée porte le suffixe
 - L’export en FITS conserve l’image et les mots-clés compatibles. Pour conserver les données propres à PixInsight et les cartes annexes, choisir XISF.
 - Pour cette version, utiliser une image sans couche alpha, sans décalage de niveau XISF, dont le bloc principal décompressé fait moins de 2 Gio. Si le fichier regroupe plusieurs images indépendantes, enregistrer l’intégration séparément dans PixInsight.
 
-Pour lancer la fenêtre depuis les sources, dans ce dossier avec Python 3.12 sur macOS Apple Silicon.
+Pour lancer la fenêtre depuis les sources, utiliser ce dossier dans le dépôt complet, avec Python 3.12 et Rust stable. Relancer la commande Cargo après chaque changement de la bibliothèque Rust.
 
 ```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements-app.txt
+cargo build --locked --release -p hp-dust
 .venv/bin/python desktop.py
 # Ou ouvrir directement un fichier
 .venv/bin/python desktop.py image.fits
-.venv/bin/python -m unittest -q test_model test_session test_xisf test_bayer test_display test_editor test_geometry
+.venv/bin/python -m unittest -q test_model test_session test_xisf test_bayer test_display test_editor test_geometry test_native
 ```
 
 Pour reconstruire le paquet Mac dans un répertoire temporaire, depuis le même environnement.
@@ -80,11 +103,11 @@ dest="$(mktemp -d)"
 open "$dest/dist/ByeByeDonut.app"
 ```
 
-Le paquet inclut les poids des deux réseaux. Il fonctionne hors ligne sans installer Python. La version d’essai est signée localement et sans notarisation Apple. Les autres plateformes restent à tester.
+PyInstaller compile et embarque la bibliothèque native avec les poids des deux réseaux. Le paquet fonctionne hors ligne sans installation de Python ni de Rust. La version d’essai est signée localement et sans notarisation Apple. Les autres plateformes restent à tester.
 
 ## Essayer le modèle en ligne de commande
 
-Python 3.12 testé sur Mac arm64. Exécuter dans le dossier décompressé. Le calcul se fait sur le processeur, hors ligne une fois les dépendances installées. Aucun besoin de HelloPhotons, de GPU ou de réentraînement.
+Python 3.12 testé sur Mac arm64. Exécuter depuis ce dossier. La détection seule peut fonctionner sans la bibliothèque native. Pour corriger une image avec `--accept` ou lancer les tests de correction, exécuter `cargo build --locked --release -p hp-dust` dans le dépôt complet. Le calcul se fait sur le processeur, hors ligne une fois les dépendances installées. Aucun besoin de HelloPhotons, de GPU ou de réentraînement.
 
 ```sh
 python3.12 -m venv .venv
@@ -115,7 +138,7 @@ En ligne de commande, si la recherche a été limitée aux ombres avec `--mode m
 
 **Recentrer une zone existante.** Sélectionner la zone dans la liste ou cliquer sur son cercle pour l’agrandir. Avec les repères visibles (**H**), cliquer dans le cercle sélectionné pour poser la croix jaune. Les flèches la déplacent d’un pixel, **Maj** et les flèches de dix pixels. **Entrée** mesure le profil au centre exact de la croix. **Échap** annule le placement. Après validation, **⌘Z** rétablit le centre précédent.
 
-Le calcul repart de l’image linéaire d’origine. La zone garde son numéro, son rayon, son signe et sa case cochée ou décochée. Les modèles vérifient le nouveau profil sans rechercher de centre voisin. Si le profil est incertain, si le ciel de référence manque ou si une autre correction est trop proche, l’ancienne correction reste en place. Ajuster alors la croix ou annuler avant d’enregistrer. L’historique de la copie indique `recentered` avec les coordonnées retenues. Un halo clair intense peut rester visible après correction, car le gain est limité.
+Le calcul repart de l’image linéaire d’origine. La zone garde son numéro, son rayon et sa case cochée ou décochée. Les modèles vérifient le nouveau profil sans rechercher de centre voisin. Si le profil est incertain, si le ciel de référence manque ou si une autre correction est trop proche, l’ancienne correction reste en place. Ajuster alors la croix ou annuler avant d’enregistrer. L’historique de la copie indique `recentered` avec les coordonnées retenues. Un halo clair intense peut rester visible après correction, car le gain est limité.
 
 La détection automatique reste active. En V3 ou V4, répéter `--point X Y` pour indiquer les centres approximatifs. Les coordonnées commencent à zéro dans le tableau de pixels. Tenir compte du retournement vertical éventuel de la visionneuse. Les croix sont des coordonnées séparées, jamais dessinées sur les pixels d’entrée.
 

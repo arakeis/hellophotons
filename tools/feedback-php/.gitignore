@@ -1,0 +1,6 @@
+/bbd-private/config.php
+/bbd-private/library/*
+!/bbd-private/library/.htaccess
+!/bbd-private/library/access-check.txt
+/*.json
+/*.bin

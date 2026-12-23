@@ -1,11 +1,22 @@
 """Visionneuse. Toutes les coordonnées internes suivent le tableau de pixels."""
 
+from dataclasses import dataclass
+
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
 import geometry
+
+
+@dataclass
+class Marker:
+    name: str
+    x: float
+    y: float
+    radius: float
+    reason: str = ""
 
 
 def screen_image(a):
@@ -18,6 +29,13 @@ class Canvas(QWidget):
     zoomed = Signal(str)
     picked = Signal(int)
     adjustment_changed = Signal()
+    cancel_requested = Signal()
+    marker_clicked = Signal(float, float)
+    marker_picked = Signal(int)
+    marker_moved = Signal()
+    measure_requested = Signal()
+    remove_requested = Signal()
+    marking_finished = Signal()
 
     def __init__(self):
         super().__init__()
@@ -33,16 +51,25 @@ class Canvas(QWidget):
         self.compare = False
         self.split = 0.5
         self.guides = True
+        self.fine = False
+        self.preview_inner = None
         self.active = None
         self.cross = None
         self.adjusting = self.pending_radius = None
         self.drag = None
+        # Brouillons visuels uniquement. La session ne connaît que les mesures acceptées.
+        self.markers = []
+        self.marker = None
+        self.marking = False
         self.fitted = True
         self.scale = 1
         self.center = QPointF()
 
     def attach(self, session):
         self.session = session
+        self.markers.clear()
+        self.marker = None
+        self.marking = False
         self.active = self.cross = self.drag = self.adjusting = self.pending_radius = None
         self.fit()
 
@@ -105,6 +132,13 @@ class Canvas(QWidget):
         return self.pixel(c["x"], c["y"]), c["radius"] * self.scale
 
     def handle(self):
+        if self.guides and self.marker:
+            m = self.marker
+            center = self.pixel(m.x, m.y)
+            radius = m.radius * self.scale
+            if center.x() + radius > self.width() - 7 and center.x() >= radius + 7:
+                radius = -radius
+            return center + QPointF(radius, 0)
         if not self.guides or not self.active:
             return None
         c = self.session.candidates[self.active - 1]
@@ -114,13 +148,28 @@ class Canvas(QWidget):
 
     def on_handle(self, pos):
         handle = self.handle()
-        return handle is not None and (pos - handle).manhattanLength() <= 12
+        if handle is None:
+            return False
+        distance = (pos - handle).manhattanLength()
+        if self.marker:
+            # À faible zoom la poignée peut être à quelques pixels de la croix.
+            center = self.pixel(self.marker.x, self.marker.y)
+            if (pos - center).manhattanLength() <= distance:
+                return False
+        return distance <= 12
 
     def move_handle(self, pos):
+        if self.marker:
+            center = self.pixel(self.marker.x, self.marker.y)
+            radius = abs(pos.x() - center.x()) / self.scale
+            self.marker.radius = float(np.clip(radius, *geometry.MANUAL_RADII))
+            self.marker_moved.emit()
+            self.update()
+            return
         c = self.session.candidates[self.active - 1]
         center, _ = self.outline(c)
         radius = (pos.x() - center.x()) * np.hypot(*geometry.axes(c, 1, 0)) / self.scale
-        self.pending_radius = float(np.clip(radius, *geometry.limits(c)))
+        self.pending_radius = float(np.clip(radius, *geometry.limits(c, manual=True)))
         self.place_center(*(self.cross if self.adjusting else (c["x"], c["y"])))
 
     def mousePressEvent(self, e):
@@ -131,7 +180,19 @@ class Canvas(QWidget):
         if self.on_handle(pos):
             self.drag = ("radius", pos, self.center)
             return
+        if self.guides and not self.adjusting:
+            for i in reversed(range(len(self.markers))):
+                marker = self.markers[i]
+                if (pos - self.pixel(marker.x, marker.y)).manhattanLength() <= 12:
+                    self.marker_picked.emit(i)
+                    self.drag = ("marker", pos, self.center)
+                    return
         divider = self.compare and abs(pos.x() - self.width() * self.split) < 10
+        if self.guides and self.active and not divider:
+            center, _ = self.outline(self.session.candidates[self.active - 1])
+            if (pos - center).manhattanLength() <= 12:
+                self.drag = ("center", pos, self.center)
+                return
         self.drag = ("split" if divider else "point", pos, self.center)
 
     def mouseMoveEvent(self, e):
@@ -151,6 +212,10 @@ class Canvas(QWidget):
         kind, start, center = self.drag
         if kind == "radius":
             self.move_handle(pos)
+        elif kind == "marker":
+            self.move_marker(pos)
+        elif kind == "center":
+            self.move_center(pos)
         elif kind == "split":
             self.split = max(0.05, min(0.95, pos.x() / self.width()))
             self.update()
@@ -162,12 +227,34 @@ class Canvas(QWidget):
             self.setCursor(Qt.ClosedHandCursor)
             self.update()
 
+    def move_center(self, pos):
+        d = self.session.display
+        point = self.where(pos)
+        self.place_center(max(0, min(d.w - 1, point.x() - .5)), max(0, min(d.h - 1, point.y() - .5)))
+
+    def move_marker(self, pos):
+        if self.marker is None:
+            return
+        d = self.session.display
+        point = self.where(pos)
+        self.marker.x = max(0, min(d.w - 1, point.x() - 0.5))
+        self.marker.y = max(0, min(d.h - 1, point.y() - 0.5))
+        self.marker_moved.emit()
+        self.update()
+
     def mouseReleaseEvent(self, e):
         if not self.drag:
             return
         kind, start, _ = self.drag
         self.drag = None
         self.setCursor(Qt.CrossCursor)
+        if kind == "center":
+            self.move_center(e.position())
+            return
+        if kind == "marker":
+            if e.position() != start:
+                self.move_marker(e.position())
+            return
         if kind == "radius":
             if e.position() != start or self.pending_radius is not None:
                 self.move_handle(e.position())
@@ -179,6 +266,10 @@ class Canvas(QWidget):
         if not (0 <= pos.x() < d.w and 0 <= pos.y() < d.h):
             return
         x, y = max(0, pos.x() - 0.5), max(0, pos.y() - 0.5)
+        if self.marking:
+            if self.guides:
+                self.marker_clicked.emit(min(x, d.w - 1), min(y, d.h - 1))
+            return
         if self.guides and self.active:
             c = self.session.candidates[self.active - 1]
             center, radius = self.outline(c)
@@ -230,8 +321,25 @@ class Canvas(QWidget):
             Qt.Key_Down: (0, 1),
         }
         d = self.session.display
+        if self.marker and e.key() in (Qt.Key_Backspace, Qt.Key_Delete):
+            self.remove_requested.emit()
+            return
+        if self.marker and self.guides and e.key() in (Qt.Key_BracketLeft, Qt.Key_BracketRight):
+            delta = step if e.key() == Qt.Key_BracketRight else -step
+            self.marker.radius = float(np.clip(self.marker.radius + delta, *geometry.MANUAL_RADII))
+            self.marker_moved.emit()
+            self.update()
+            return
         if e.key() in arrows:
             dx, dy = arrows[e.key()]
+            if self.marker:
+                if self.guides:
+                    pos = self.pixel(self.marker.x + step * dx, self.marker.y + step * dy)
+                    self.move_marker(pos)
+                    if not self.rect().contains(pos.toPoint()):
+                        self.center = QPointF(self.marker.x + 0.5, self.marker.y + 0.5)
+                        self.fitted = False
+                return
             if self.active and self.guides and self.cross is None:
                 c = self.session.candidates[self.active - 1]
                 self.place_center(c["x"], c["y"])
@@ -240,16 +348,28 @@ class Canvas(QWidget):
             if not self.rect().adjusted(8, 8, -8, -8).contains(self.pixel(*self.cross).toPoint()):
                 self.center = QPointF(*self.cross)
                 self.fitted = False
+            if self.adjusting:
+                self.adjustment_changed.emit()
             self.update()
         elif e.key() in (Qt.Key_Enter, Qt.Key_Return):
+            if self.marker or self.marking:
+                if self.guides:
+                    if self.marker:
+                        self.measure_requested.emit()
+                    else:
+                        self.marker_clicked.emit(*(self.cross or (self.center.x(), self.center.y())))
+                return
             self.clicked.emit(
                 *(self.cross or (round(self.center.x() - 0.5), round(self.center.y() - 0.5)))
             )
         elif e.key() == Qt.Key_Escape:
-            if self.adjusting:
+            if self.marking or self.marker:
+                self.marking_finished.emit()
+            elif self.adjusting:
                 self.cancel_adjustment()
             else:
                 self.cross = None
+                self.cancel_requested.emit()
                 self.update()
         else:
             super().keyPressEvent(e)
@@ -323,8 +443,9 @@ class Canvas(QWidget):
                     p.drawEllipse(QPointF(), radius, radius * q)
                     p.setPen(pen)
                     p.drawEllipse(QPointF(), radius, radius * q)
-                    if active and c.get("inner_radius") and not self.adjusting:
-                        inner = c["inner_radius"] * self.scale
+                    inner = self.preview_inner if self.preview_inner is not None else c.get("inner_radius")
+                    if self.fine and active and inner:
+                        inner *= self.scale
                         p.setPen(QPen(color, 1.4, Qt.DashLine))
                         p.drawEllipse(QPointF(), inner, inner * q)
                     p.restore()
@@ -332,11 +453,12 @@ class Canvas(QWidget):
                     radius = max(radius + 8, 21)
                     badge = center + QPointF(radius * 0.77, -radius * 0.77)
                     p.setBrush(QColor("#111c26"))
-                    p.drawEllipse(badge, 10, 10)
                     p.setFont(QFont("Helvetica Neue", 11, QFont.Bold))
-                    p.drawText(
-                        QRectF(badge.x() - 12, badge.y() - 10, 24, 20), Qt.AlignCenter, str(c["id"])
-                    )
+                    name = c.get("label", str(c["id"]))
+                    width = max(20, p.fontMetrics().horizontalAdvance(name) + 8)
+                    rect = QRectF(badge.x() - width / 2, badge.y() - 10, width, 20)
+                    p.drawRoundedRect(rect, 10, 10)
+                    p.drawText(rect, Qt.AlignCenter, name)
                 # Un seul repère par zone, même après plusieurs recentrages.
                 visible = {mark["id"]: mark for mark in self.session.marks}
                 if self.active:
@@ -345,6 +467,8 @@ class Canvas(QWidget):
                 for mark in visible.values():
                     self.draw_cross(p, self.pixel(mark["x"], mark["y"]))
             p.restore()
+            if self.guides:
+                self.draw_markers(p)
             if self.compare:
                 p.setPen(QPen(QColor("white"), 1.4))
                 p.drawLine(QPointF(split, 0), QPointF(split, self.height()))
@@ -366,10 +490,38 @@ class Canvas(QWidget):
                 p.setPen(QPen(QColor("#163d42"), 1.8))
                 p.setBrush(Qt.white)
                 p.drawEllipse(handle, 6, 6)
-            if self.cross is not None and (self.guides or not self.adjusting):
+            if not self.marker and self.cross is not None and (self.guides or not self.adjusting):
                 self.draw_cross(p, self.pixel(*self.cross))
         finally:
             p.end()
+
+    def draw_markers(self, painter):
+        painter.save()
+        amber = QColor("#ffce75")
+        painter.setFont(QFont("Helvetica Neue", 11, QFont.Bold))
+        for marker in self.markers:
+            center = self.pixel(marker.x, marker.y)
+            if marker is self.marker:
+                radius = marker.radius * self.scale
+                painter.setBrush(Qt.NoBrush)
+                painter.setPen(QPen(QColor(0, 0, 0, 145), 3))
+                painter.drawEllipse(center, radius, radius)
+                painter.setPen(QPen(amber, 1.8, Qt.DashLine))
+                painter.drawEllipse(center, radius, radius)
+                if self.fine and self.preview_inner:
+                    inner = self.preview_inner * self.scale
+                    painter.drawEllipse(center, inner, inner)
+            self.draw_cross(painter, center)
+            badge = center + QPointF(
+                -19 if center.x() > self.width() - 32 else 19, 19 if center.y() < 32 else -19
+            )
+            width = max(20, painter.fontMetrics().horizontalAdvance(marker.name) + 8)
+            rect = QRectF(badge.x() - width / 2, badge.y() - 10, width, 20)
+            painter.setBrush(QColor("#162233"))
+            painter.setPen(QPen(amber, 1.3))
+            painter.drawRoundedRect(rect, 10, 10)
+            painter.drawText(rect, Qt.AlignCenter, marker.name)
+        painter.restore()
 
     @staticmethod
     def draw_cross(p, center):

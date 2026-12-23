@@ -39,7 +39,7 @@ class XisfTests(unittest.TestCase):
         save_image(self.src, header, pixels, [ZONE], "residual", True)
         image, doc = read_image(self.src)
         creator = doc.root.findtext("{*}Metadata/{*}Property[@id='XISF:CreatorApplication']")
-        self.assertEqual(creator, "ByeByeDonut 4.1")
+        self.assertEqual(creator, "ByeByeDonut 4.2")
         self.assertFalse(image.flags.writeable)
         self.assertEqual(image.dtype.itemsize, 8)
         np.testing.assert_array_equal(image, pixels)

@@ -13,6 +13,7 @@ import bayer
 import geometry
 import paired
 from context_cnn import WEIGHTS, context, predict
+from dust_native import apply, working_copy
 from image_io import IMAGE_SUFFIXES, bayer_pattern, read_image, save_image
 
 STEP = 6
@@ -462,15 +463,33 @@ def _harmonics(contrast):
     return coeff.tolist()
 
 
-def _adjust(original, zone, candidates, *, locked=False):
-    item = geometry.measure(original, zone, locked=locked)
+def _adjust(original, zone, candidates, *, locked=False, report=None):
+    h, w = original[0].shape[-2:]
+    if not (0 <= zone["x"] < w and 0 <= zone["y"] < h):
+        return None
+    lo, hi = geometry.limits(zone)
+    margins = (zone["x"], zone["y"], w - zone["x"], h - zone["y"])
+    margin = min(margins)
+    rescale = locked and (
+        zone.get("manual", False) or not lo <= zone["radius"] <= hi or margin < support_radius(zone)
+    )
+    item = geometry.measure(original, zone, locked=locked, rescale=rescale, report=report)
     if item is None or _overlaps(item, candidates):
         return None
-    h, w = original[0].shape[-2:]
     extent = support_radius(item)
+    item.pop("clipped", None)
     if not (extent <= item["x"] < w - extent and extent <= item["y"] < h - extent):
-        return None
-    if "log_harmonics" in zone:
+        # Une croix manuelle impose le centre et le rayon. La mesure exige
+        # déjà 12 secteurs complets, du centre jusqu'au ciel extérieur.
+        single_edge = item.get("manual") and sum(m >= item["radius"] for m in margins) >= 3
+        if not rescale or (margin <= 0.5 * item["radius"] and not single_edge):
+            if report is not None:
+                report.append("Deux bords coupent la couronne. Il manque du ciel pour la mesurer.")
+            return None
+        item["clipped"] = True
+        if item.get("edge_gain") and item["sign"] == "dark":
+            geometry.edge_shadow(original, item)
+    if "log_harmonics" in item:
         samples = geometry.sample_ellipse(original, item, dx, dy)
         if samples is None:
             return None
@@ -479,21 +498,6 @@ def _adjust(original, zone, candidates, *, locked=False):
         if item["log_harmonics"] is None:
             return None
     return item
-
-
-def _directional_gain(c, u, v):
-    """Un gain unique pour toutes les couleurs, sans déplacer le centre choisi."""
-    distance = np.hypot(u, v) / c["radius"]
-    angle = np.arctan2(v, u)
-    mean, *modes = c["log_harmonics"]
-    level = np.interp(distance, r[:, 0], mean, right=0)
-    # Au centre, la correction est indépendante de la direction.
-    for i, values in enumerate(modes):
-        phase = (1 + i // 2) * angle
-        wave = np.sin(phase) if i % 2 else np.cos(phase)
-        level += wave * np.interp(distance, np.r_[0, r[:, 0]], [0, *values], right=0)
-    sign = 1 if c["sign"] == "bright" else -1
-    return sign * np.clip(level, 0, 0.12)
 
 
 def weights(model):
@@ -736,10 +740,30 @@ def _overlaps(item, candidates):
     )
 
 
+def measure_marker(original, candidates, mode, x, y, radius, *, edge_gain=True, report=None):
+    """Mesurer au centre et au rayon imposés, sans inventer de détection initiale."""
+    h, w = original[0].shape[-2:]
+    lo, hi = geometry.MANUAL_RADII
+    if not (0 <= x < w and 0 <= y < h and lo <= radius <= hi):
+        return None
+    zone = dict(id=len(candidates) + 1, x=x, y=y, radius=radius, guided="manual", manual=True)
+    if edge_gain:
+        zone["edge_gain"] = True
+    for other in candidates:
+        if _overlaps(zone, [other]):
+            if report is not None:
+                report.append(f"Chevauchement avec le point {other.get('label', other['id'])}.")
+            return None
+    item = _adjust(original, zone, candidates, locked=True, report=report)
+    if item and item["sign"] == "bright" and not _include_halos(mode):
+        return None
+    return item
+
+
 def refit(
     maps, weights, mode, candidates, current, x, y, diffuse=False, *, original=None, radius=None
 ):
-    """Remesurer à centre imposé, en gardant le signe et le rayon choisi."""
+    """Remesurer à centre imposé, en gardant le rayon choisi."""
     z, valid, rgb = maps
     if (
         not np.isfinite([x, y]).all()
@@ -752,18 +776,22 @@ def refit(
             return None
         proposed.setdefault("seed_radius", current["radius"])
         if radius is not None:
-            lo, hi = geometry.limits(current)
+            lo, hi = geometry.limits(current, manual=True)
             if not lo <= radius <= hi:
                 return None
             proposed["radius"] = float(radius)
-        if np.hypot(x - current["x"], y - current["y"]) > 0.45 * current["radius"]:
+        scale = max(current["radius"], proposed["radius"])
+        if np.hypot(x - current["x"], y - current["y"]) > 0.45 * scale:
             return None
         proposed["guided"] = "resized" if radius is not None else "recentered"
         if "halo_offset" in current:
             if not _pair_fits(proposed, candidates, valid):
                 return None
             return paired.refit(rgb, proposed, STEP)
-        return _adjust(original, proposed, candidates, locked=True)
+        item = _adjust(original, proposed, candidates, locked=True)
+        if item and item["sign"] == "bright" and not _include_halos(mode):
+            return None
+        return item
     if _overlaps(proposed, candidates):
         return None
     u, v = (np.array([x, y]) + 0.5) / STEP - 0.5
@@ -896,22 +924,6 @@ def footprint(c):
     return (int(x - radius), int(y - radius), int(x + radius) + 1, int(y + radius) + 1)
 
 
-def apply(data, c):
-    x, y, b = c["x"], c["y"], c["radius"]
-    i0, j0, i1, j1 = footprint(c)
-    Y, X = np.mgrid[j0:j1, i0:i1]
-    u, v = geometry.axes(c, X - x, Y - y)
-    if "log_harmonics" in c:
-        g = _directional_gain(c, u, v)
-    else:
-        g = gain(0, 0, b, c["log_profile"], u, v)
-        if "halo_offset" in c:
-            # Un seul gain, y compris là où les deux empreintes se croisent.
-            g -= gain(*c["halo_offset"], b, c["log_profile"], u, v)
-    view = data[..., j0:j1, i0:i1]
-    np.multiply(view, np.exp(-g), out=view, where=(g != 0) & np.isfinite(view))
-
-
 if __name__ == "__main__":
     from branding import CREATOR
 
@@ -966,7 +978,7 @@ if __name__ == "__main__":
             if not set(args.accept) <= {item["id"] for item in cs}:
                 p.error("Identifiant inconnu.")
             selected = [c for c in cs if c["id"] in args.accept]
-            result = image.copy()
+            result = working_copy(image)
             for c in selected:
                 apply(result, c)
             save_image(args.output, header, result, selected, args.mode, args.diffuse, args.model)

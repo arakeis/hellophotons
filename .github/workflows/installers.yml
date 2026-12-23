@@ -68,7 +68,8 @@ jobs:
         working-directory: tools/dust-lab
         run: |
           python -m pip install -r requirements-build.txt
-          python -m unittest -q test_editor
+          cargo build --locked --release -p hp-dust
+          python -m unittest -q test_editor test_native
           python -m PyInstaller --noconfirm --distpath ../../target/hp-dust/dist --workpath ../../target/hp-dust/build ByeByeDonut.spec -- --editor
       - name: Construire un installeur de test
         if: github.event_name != 'workflow_dispatch' || !inputs.signed

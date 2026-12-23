@@ -84,3 +84,8 @@ venv/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+
+# --- Contributions privées de ByeByeDonut ---
+/tools/dust-lab/feedback.json
+/tools/dust-lab/*.sqlite3*
+/tools/dust-lab/contributions/

@@ -25,8 +25,9 @@ class EditorTests(unittest.TestCase):
             image = folder / "image.fits"
             fits.writeto(image, sky.astype("f"))
             request = folder / "input.json"
-            request.write_text(json.dumps({"name": "Projet.xisf"}))
-            session = load_project(folder, lambda _: None)
+            request.write_text(json.dumps({"name": "Projet.xisf", "notifyApplied": True}))
+            session, notify = load_project(folder, lambda _: None)
+            self.assertTrue(notify)
             self.assertEqual(session.source.path.name, "Projet.xisf")
             self.assertEqual({c["sign"] for c in session.candidates}, {"dark", "bright"})
             item = session.candidates[0]
@@ -39,7 +40,8 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(len(selection["zones"]), 1)
             self.assertEqual(selection["channels"], 1)
             request.write_text(json.dumps({"name": "Projet.xisf", "previous": selection}))
-            restored = load_project(folder, lambda _: None)
+            restored, notify = load_project(folder, lambda _: None)
+            self.assertFalse(notify)
             self.assertEqual(restored.selection(), selection)
             np.testing.assert_array_equal(restored.result, session.result)
             np.testing.assert_array_equal(fits.getdata(image), sky.astype("f"))
@@ -52,6 +54,6 @@ class EditorTests(unittest.TestCase):
             self.assertEqual(old["version"], 1)
             old.pop("detector")
             request.write_text(json.dumps({"name": "Ancien", "previous": old}))
-            reopened = load_project(folder, lambda _: None)
+            reopened, _ = load_project(folder, lambda _: None)
             np.testing.assert_array_equal(reopened.result, legacy.result)
             self.assertEqual(reopened.candidates, legacy.candidates)

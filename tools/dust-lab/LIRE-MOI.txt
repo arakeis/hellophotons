@@ -1,5 +1,5 @@
-ByeByeDonut · 4.1 expérimentale pour Mac Apple Silicon
-22 décembre 2026
+ByeByeDonut · 4.2 expérimentale pour Mac Apple Silicon
+23 décembre 2026
 
 Ouvre ByeByeDonut.app. Le calcul se fait entièrement sur le Mac. Les deux
 modèles sont fournis. Cette version de travail a une signature locale et
@@ -16,7 +16,10 @@ n’est pas notariée par Apple. macOS peut en bloquer le premier lancement.
 
 2. À l’ouverture, ByeByeDonut recherche les ombres et les halos clairs
    sur la même photo. Le bilan compte toutes les zones proposées.
-   « Zones · 2 / 3 » signifie que deux des trois zones sont cochées.
+   « Points » regroupe les détections automatiques et tes ajouts manuels.
+   Le cadre de visée indique un point automatique, la main un point manuel.
+   Le point d’interrogation signale un repère à vérifier. Seuls les points
+   cochés sont corrigés. Un point décoché reste visible dans la liste.
 
    Une grande ombre et son halo décalé peuvent former une seule zone.
    Son cercle suit l’ombre. Vérifie aussi le ciel autour du cercle avec
@@ -29,15 +32,34 @@ n’est pas notariée par Apple. macOS peut en bloquer le premier lancement.
 3. Les propositions sont cochées au départ. Clique sur une ligne pour
    examiner la zone. Décoche ce que tu veux préserver. Si un anneau
    manque, clique près de son centre. La croix marque ton clic, le cercle
-   montre la zone trouvée. Si le profil est trop incertain, le clic reste
-   sans correction. Déplace la croix avec les flèches et appuie sur Entrée
-   pour réessayer. ⌘Z annule le dernier pointage accepté.
+   montre la zone trouvée. Si la mesure est incertaine, vérifie la
+   proposition à l’écran. Glisse le point blanc pour ajuster le cercle.
+   Dose la correction avec « Intensité » puis clique sur « Garder la
+   correction ». À 100 %, tu retrouves l’intensité proposée. ⌘Z annule
+   la dernière modification. Seules les corrections gardées et cochées
+   sont enregistrées.
 
-   Sélectionne une zone pour l’agrandir. R ext. donne le rayon extérieur
-   sur le grand axe. Le pointillé intérieur marque le bord du creux quand
-   il est mesurable. R ≈ indique une taille approximative.
+   « Réglages fins » permet de choisir Ombre ou Halo clair, les deux
+   rayons et la douceur des bords. « Rétablir » retrouve la proposition
+   pour le cercle actuel. Une paire ombre et halo garde une intensité
+   commune. Une correction qui en chevauche une autre reste bloquée.
 
-   Glisse le point blanc pour régler le rayon. Clique dans la zone pour
+   Pour plusieurs donuts, active « ＋ Marquer un donut » et clique sur
+   chaque centre. Échap termine le pointage et garde les croix en attente.
+   Sélectionne une lettre dans « Points ». Glisse la croix et le point
+   blanc pour régler le centre et le rayon. Entrée mesure ce seul repère.
+   La lettre reste la même après la mesure. En cas de refus, le motif
+   apparaît sous la liste et la croix reste modifiable. Les repères
+   en attente restent dans la fenêtre, hors de la copie et du partage.
+
+   Sélectionne une zone pour l’agrandir. R donne le rayon extérieur
+   sur le grand axe. Dans les réglages fins, le pointillé intérieur
+   indique le rayon du creux. R ≈ indique une taille approximative.
+
+   Pour une zone simple, glisse le point blanc de 21 à 336 px de rayon.
+   Si le donut dépasse du cadre, il faut assez de ciel autour de sa partie
+   visible. Vérifie le libellé après un grand changement de taille, car
+   un petit halo peut être le creux d’une grande ombre. Clique dans la zone pour
    déplacer la croix, puis ajuste-la avec les flèches. Entrée recalcule
    la correction sur l’original. Échap annule le geste. Après validation,
    ⌘Z rétablit la mesure précédente. Si le nouveau profil est incertain,
@@ -63,6 +85,12 @@ n’est pas notariée par Apple. macOS peut en bloquer le premier lancement.
    Seules les zones cochées sont corrigées. Le fichier d’origine reste
    intact. L’application relit et vérifie la copie. Le contraste de
    l’aperçu, les cercles et les croix ne sont jamais exportés.
+
+6. Si un serveur est configuré, une fenêtre te propose ensuite de
+   partager les points pour entraîner le modèle. Vérifie leur statut
+   et sélectionne une ligne pour voir ses extraits avant et après.
+   « Partager » envoie le lot entier. « Non merci » ou Échap ferme
+   la fenêtre sans envoi. Ta copie est déjà enregistrée.
 
 Un vrai flat reste préférable quand il existe. La correction est locale
 et estimée. Contrôle les filaments et les halos d’étoiles avant de valider.

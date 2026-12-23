@@ -1720,6 +1720,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "hp-dust"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "hp-external"
 version = "0.1.0"
 dependencies = [
@@ -1789,6 +1797,7 @@ dependencies = [
  "genfits",
  "hp-analyze",
  "hp-core",
+ "hp-dust",
  "rayon",
  "rustfft",
  "serde",

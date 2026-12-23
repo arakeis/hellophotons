@@ -7,6 +7,10 @@ from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
 root = Path(SPECPATH)
+# Même bibliothèque locale pour l’application autonome et l’éditeur intégré.
+native = run_path(str(root / "dust_native.py"))["library_path"]()
+subprocess.run(["cargo", "build", "--locked", "--release", "-p", "hp-dust",
+                "--target-dir", str(native.parent.parent)], cwd=root, check=True)
 branding = run_path(str(root / "branding.py"))
 name = branding["NAME"]
 version = branding["VERSION"]
@@ -29,6 +33,7 @@ if sys.platform == "darwin":
     icns = str(cache / f"{name}.icns")
     subprocess.run(["iconutil","-c","icns",str(icons),"-o",icns],check=True)
 inputs = Analysis([str(root/("editor.py" if editor else "desktop.py"))], pathex=[str(root)],
+    binaries=[(str(native), ".")],
     datas=[(str(root / model), ".") for model in ("dust-v0.npz","context-v2.npz")],
     excludes=["matplotlib","IPython","pytest","tkinter","PySide6.QtQml","PySide6.QtQuick"])
 pyz = PYZ(inputs.pure)

@@ -8,6 +8,8 @@ from scipy import ndimage as nd
 
 import bayer
 import dust
+import dust_native
+import tuning
 from image_io import Header, bayer_pattern, read_image, save_image
 
 
@@ -36,6 +38,7 @@ class Session:
     def __init__(self, source, mode="auto", diffuse=False, progress=lambda _s: None, *, model="v4", paired_flats=True):
         if mode not in dust.MODES:
             raise ValueError("Mode inconnu.")
+        dust_native.engine()  # Vérifier la bibliothèque avant la recherche et les éventuels clics.
         self.model = model
         self.paired_flats = paired_flats and model == "v4"
         self.source = source
@@ -48,9 +51,10 @@ class Session:
         self.automatic = len(self.candidates)
         self.weights = dust.weights(model)
         self.marks = []
+        self._preview_bounds = None
         self.enabled = {c["id"] for c in self.candidates}
         progress("Calcul de l’aperçu…")
-        self.result = source.data.copy()
+        self.result = dust_native.working_copy(source.data)
         for c in self.candidates:
             dust.apply(self.result, c)
         self.display = Display(source.data, self.result, source.pattern)
@@ -74,6 +78,111 @@ class Session:
             self.select(self.enabled | {hit["id"]})
         return hit
 
+    def measure_marker(self, x, y, radius, *, name=None, edge_gain=True, report=None):
+        item = dust.measure_marker(
+            self.source.original, self.candidates, self.mode, x, y, radius,
+            edge_gain=edge_gain, report=report,
+        )
+        if item is None:
+            return None
+        mark = dict(id=item["id"], status="added", x=x, y=y, radius=radius)
+        if edge_gain:
+            mark["edge_gain"] = True
+        if name:
+            item["label"] = mark["label"] = name
+        self.candidates.append(item)
+        self.marks.append(mark)
+        self.select(self.enabled | {item["id"]})
+        return item["id"]
+
+    def proposal(self, index, x, y, radius, *, method=None, report=None):
+        """Mesurer une seule fois par géométrie. Le curseur réutilise cette base."""
+        current = self.candidates[index - 1] if index else None
+        number = index or len(self.candidates) + 1
+        tuning.check(self, dict(id=number, x=x, y=y, radius=radius))
+        base = None
+        if method != "manual":
+            if current:
+                base = dust.refit(
+                    self.source.maps, self.weights, self.mode, self.candidates,
+                    current.get("proposal", current), x, y, self.diffuse,
+                    original=self.source.original, radius=radius,
+                )
+            else:
+                base = dust.measure_marker(
+                    self.source.original, self.candidates, self.mode, x, y, radius, report=report,
+                )
+        if base is None:
+            if method == "measured" or (current and "halo_offset" in current):
+                raise ValueError("Mesure impossible. Ajuste le centre ou le rayon.")
+            base = tuning.manual(self, number, x, y, radius)
+            method = "manual"
+        else:
+            method = "measured"
+        if current and "label" in current:
+            base["label"] = current["label"]
+        return base, method
+
+    def preview(self, item=None):
+        """Rafraîchir seulement l'écran. Restaurer les pixels validés même en cas d'erreur."""
+        if item is None:
+            if self._preview_bounds:
+                self.display.refresh(self.result, *self._preview_bounds)
+                self._preview_bounds = None
+            return
+        tuning.check(self, item)
+        bounds = [dust.footprint(item)]
+        previous = self.candidates[item["id"] - 1] if item["id"] in self.enabled else None
+        if previous:
+            bounds.append(dust.footprint(previous))
+        h, w = self.result.shape[-2:]
+        x0, y0, x1, y1 = (fn(coords) for fn, coords in zip((min, min, max, max), zip(*bounds)))
+        rect = x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+        if self._preview_bounds and self._preview_bounds != rect:
+            self.preview()
+        tile = self.result[..., y0:y1, x0:x1]
+        backup = tile.copy()
+        try:
+            if previous:
+                self._restore(previous)
+            dust.apply(self.result, item)
+            self.display.refresh(self.result, *rect)
+            self._preview_bounds = rect
+        finally:
+            tile[...] = backup
+
+    def keep(self, base, method, controls, *, name=None):
+        if name:
+            base = dict(base, label=name)
+        item = tuning.adjust(base, **controls)
+        tuning.check(self, item)
+        self.preview()
+        index = item["id"]
+        mark = dict(id=index, x=item["x"], y=item["y"], radius=item["radius"],
+                    status="tuned", method=method, controls=controls.copy())
+        if name:
+            mark["label"] = item["label"] = name
+        if controls != tuning.settings(base):
+            item.update(proposal=base, controls=controls.copy())
+        if index <= len(self.candidates):
+            mark["previous"] = self.candidates[index - 1]
+            self._replace(item)
+        else:
+            self.candidates.append(item)
+            self.select(self.enabled | {index})
+        self.marks.append(mark)
+        return index
+
+    def _restore(self, c):
+        # Les rectangles englobants peuvent se croiser, les disques jamais.
+        x0, y0, x1, y1 = dust.footprint(c)
+        h, w = self.result.shape[-2:]
+        x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        mask = np.hypot(xx - c["x"], yy - c["y"]) <= dust.support_radius(c)
+        dest = self.result[..., y0:y1, x0:x1]
+        np.copyto(dest, self.source.data[..., y0:y1, x0:x1], where=mask)
+
     def recenter(self, index, x, y, *, radius=None):
         if not 1 <= index <= len(self.candidates):
             raise ValueError("Zone inconnue.")
@@ -83,7 +192,7 @@ class Session:
             self.weights,
             self.mode,
             self.candidates,
-            old,
+            old.get("proposal", old),
             x,
             y,
             self.diffuse,
@@ -92,6 +201,8 @@ class Session:
         )
         if item is None:
             return False
+        if "label" in old:
+            item["label"] = old["label"]
         self._replace(item)
         mark = {"id": index, "x": x, "y": y, "status": "recentered", "previous": old}
         if radius is not None:
@@ -112,7 +223,25 @@ class Session:
         for mark in marks:
             previous = mark.get("previous")
             if previous is None:
-                self.point(mark["x"], mark["y"])
+                name = mark.get("label")
+                if name is not None and not (
+                    isinstance(name, str) and 1 <= len(name) <= 6 and all("A" <= c <= "Z" for c in name)
+                ):
+                    raise ValueError("Identifiant de point invalide.")
+                if "controls" in mark:
+                    base, method = self.proposal(
+                        None, mark["x"], mark["y"], mark["radius"], method=mark["method"],
+                    )
+                    self.keep(base, method, mark["controls"], name=name)
+                elif "radius" in mark:
+                    self.measure_marker(
+                        mark["x"], mark["y"], mark["radius"],
+                        name=name, edge_gain=mark.get("edge_gain", False),
+                    )
+                else:
+                    hit = self.point(mark["x"], mark["y"])
+                    if hit["status"] == "added" and name:
+                        self.candidates[hit["id"] - 1]["label"] = hit["label"] = name
                 continue
             for c in self.candidates:
                 if (
@@ -121,7 +250,17 @@ class Session:
                     and np.hypot(c["x"] - previous["x"], c["y"] - previous["y"])
                     <= 0.5 * c["radius"]
                 ):
-                    self.recenter(c["id"], mark["x"], mark["y"], radius=mark.get("radius"))
+                    if "controls" in mark:
+                        method = mark["method"]
+                        if method == "current":
+                            base = c.get("proposal", c)
+                        else:
+                            base, method = self.proposal(
+                                c["id"], mark["x"], mark["y"], mark["radius"], method=method,
+                            )
+                        self.keep(base, method, mark["controls"], name=c.get("label"))
+                    else:
+                        self.recenter(c["id"], mark["x"], mark["y"], radius=mark.get("radius"))
                     break
 
     def undo_point(self):
@@ -135,6 +274,7 @@ class Session:
             return mark
 
     def select(self, ids):
+        self.preview()
         ids = set(ids)
         if not ids.issubset({c["id"] for c in self.candidates}):
             raise ValueError("Zone inconnue.")
@@ -142,14 +282,12 @@ class Session:
             if c["id"] not in ids ^ self.enabled:
                 continue
             x0, y0, x1, y1 = dust.footprint(c)
+            h, w = self.result.shape[-2:]
+            x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
             if c["id"] in ids:
                 dust.apply(self.result, c)
             else:
-                # Ne retirer que le gain de cette zone, même si les rectangles se croisent.
-                yy, xx = np.ogrid[y0:y1, x0:x1]
-                mask = np.hypot(xx - c["x"], yy - c["y"]) <= dust.support_radius(c)
-                dest = self.result[..., y0:y1, x0:x1]
-                np.copyto(dest, self.source.data[..., y0:y1, x0:x1], where=mask)
+                self._restore(c)
             self.display.refresh(self.result, x0, y0, x1, y1)
         self.enabled = ids
 
@@ -213,6 +351,11 @@ class Display:
         self.plane = nd.gaussian_filter(np.where(valid, self.field, 0), 32) / nd.gaussian_filter(
             valid.astype("f"), 32
         ).clip(0.001)
+        # Échelle commune avant/après. Sur une pile bruitée, le contraste
+        # fixe des images profondes brûlerait presque tout le fond de ciel.
+        residual = nd.gaussian_filter(np.where(valid, self.field, self.plane), 1.4) - self.plane
+        spread = np.percentile(np.abs(residual[valid]), 90) if valid.any() else 0
+        self.sky_scale = min(8500., 75. / max(.001, float(spread)))
         self.background = self.contrast(self.field)
         self._corrected = None
 
@@ -249,8 +392,8 @@ class Display:
     def contrast(self, z):
         valid = np.isfinite(z)
         q = np.where(valid, z, self.plane)
-        q = np.minimum(q, nd.percentile_filter(q, 30, 5) + 0.002)
-        tone = (nd.gaussian_filter(q, 1.4) - self.plane) * 8500 + 132
+        q = np.minimum(q, nd.percentile_filter(q, 30, 5) + 17 / self.sky_scale)
+        tone = (nd.gaussian_filter(q, 1.4) - self.plane) * self.sky_scale + 132
         return np.where(valid, tone, 0).clip(0, 255).astype("u1")
 
     def refresh(self, result, x0, y0, x1, y1):

@@ -1,6 +1,7 @@
 //! Rejeu de la sélection de ByeByeDonut sur les plans linéaires d'origine.
 //! Les positions sont exprimées en centres de pixels, à partir de (0, 0).
 use hp_core::{Advice, Context, Image, Job, Level, Params, Process, ProcessError};
+use hp_dust::Zone;
 use serde::Deserialize;
 
 pub struct Dust;
@@ -14,31 +15,10 @@ struct Selection {
     zones: Vec<Zone>,
 }
 
-#[derive(Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
-enum Sign {
-    Dark,
-    Bright,
-}
-
-#[derive(Deserialize)]
-struct Zone {
-    x: f64,
-    y: f64,
-    radius: f64,
-    axis_ratio: Option<f64>,
-    angle: Option<f64>,
-    inner_radius: Option<f64>,
-    sign: Sign,
-    log_profile: [f64; 15],
-    log_harmonics: Option<[[f64; 20]; 5]>,
-    halo_offset: Option<[f64; 2]>,
-}
-
 impl Selection {
     fn validate(&self, image: &Image) -> Result<(), ProcessError> {
         if !matches!(self.version, 1..=3)
-            || (self.version == 3) != self.zones.iter().any(|z| z.halo_offset.is_some())
+            || (self.version == 3) != self.zones.iter().any(Zone::paired)
             || (self.width, self.height, self.channels) != (image.width(), image.height(), image.channels())
             || self.zones.is_empty()
             || self.zones.len() > image.plane_len() / (80 * 80)
@@ -48,22 +28,8 @@ impl Selection {
             ));
         }
         for (i, z) in self.zones.iter().enumerate() {
-            let r = z.support();
-            if !z.valid_shape(self.version)
-                || !(r..self.width as f64 - r).contains(&z.x)
-                || !(r..self.height as f64 - r).contains(&z.y)
-                || !z
-                    .log_profile
-                    .iter()
-                    .all(|v| (0.0..=0.05).contains(&(z.direction() * v)))
-                || z.log_harmonics
-                    .iter()
-                    .flatten()
-                    .flatten()
-                    .any(|v| !v.is_finite() || v.abs() > 2.0)
-                || self.zones[..i]
-                    .iter()
-                    .any(|other| (z.x - other.x).hypot(z.y - other.y) < r + other.support())
+            if !z.valid_for(self.width, self.height, self.version)
+                || self.zones[..i].iter().any(|other| z.overlaps(other))
             {
                 return Err(ProcessError::BadParams(format!(
                     "Zone de poussière {} invalide ou superposée.",
@@ -72,104 +38,6 @@ impl Selection {
             }
         }
         Ok(())
-    }
-}
-
-impl Zone {
-    // La première recette ne connaissait que les cercles de la grille.
-    // En V4, le rayon est le demi-grand axe. Le disque englobant reste
-    // conservateur pour les vérifications de bord et de chevauchement.
-    fn valid_shape(&self, version: u8) -> bool {
-        if let Some([dx, dy]) = self.halo_offset
-            && (self.sign != Sign::Dark
-                || self.axis_ratio != Some(1.0)
-                || self.angle != Some(0.0)
-                || self.inner_radius.is_none()
-                || self.log_harmonics.is_some()
-                || !(0.25..=1.35).contains(&(dx.hypot(dy) / self.radius)))
-        {
-            return false;
-        }
-        match (self.axis_ratio, self.angle) {
-            (None, None) => self.inner_radius.is_none() && (30.0..=240.0).contains(&self.radius),
-            (Some(q), Some(angle)) => {
-                version >= 2
-                    && (21.0..=336.0).contains(&self.radius)
-                    && (0.75..=1.0).contains(&q)
-                    && angle.abs() <= std::f64::consts::FRAC_PI_2
-                    && self.inner_radius.is_none_or(|r| r > 0.0 && r < self.radius)
-            }
-            _ => false,
-        }
-    }
-
-    fn support(&self) -> f64 {
-        self.radius * if self.log_harmonics.is_some() { 1.95 } else { 1.45 }
-            + self.halo_offset.map_or(0.0, |[dx, dy]| dx.hypot(dy))
-    }
-
-    fn direction(&self) -> f64 {
-        if self.sign == Sign::Dark { -1.0 } else { 1.0 }
-    }
-
-    fn profile(&self, dx: f64, dy: f64) -> f64 {
-        let shadow = self.single_profile(dx, dy);
-        match self.halo_offset {
-            Some([x, y]) => shadow - self.single_profile(dx - x, dy - y),
-            None => shadow,
-        }
-    }
-
-    fn single_profile(&self, dx: f64, dy: f64) -> f64 {
-        // Échantillons à 0,05, 0,15, … rayon. Les termes angulaires
-        // s'annulent au centre, la moyenne y reste constante.
-        let (dx, dy) = match (self.axis_ratio, self.angle) {
-            (Some(q), Some(angle)) => {
-                let (s, c) = angle.sin_cos();
-                (c * dx + s * dy, (c * dy - s * dx) / q)
-            }
-            _ => (dx, dy),
-        };
-        let distance = dx.hypot(dy) / self.radius;
-        let index = (distance * 10.0 - 0.5).max(0.0);
-        let i = index as usize;
-        let interpolate = |values: &[f64]| {
-            if index > (values.len() - 1) as f64 {
-                return 0.0;
-            }
-            let a = values[i];
-            a + (values.get(i + 1).copied().unwrap_or(a) - a) * index.fract()
-        };
-        let Some([mean, c1, s1, c2, s2]) = &self.log_harmonics else {
-            return interpolate(&self.log_profile);
-        };
-        let theta = dy.atan2(dx);
-        let angular = interpolate(c1) * theta.cos()
-            + interpolate(s1) * theta.sin()
-            + interpolate(c2) * (2.0 * theta).cos()
-            + interpolate(s2) * (2.0 * theta).sin();
-        self.direction() * (interpolate(mean) + angular * (distance / 0.05).min(1.0)).clamp(0.0, 0.12)
-    }
-
-    fn apply(&self, image: &mut Image) {
-        let r = self.support();
-        let stride = image.width();
-        let plane = image.plane_len();
-        for y in (self.y - r) as usize..=(self.y + r) as usize {
-            for x in (self.x - r) as usize..=(self.x + r) as usize {
-                let profile = self.profile(x as f64 - self.x, y as f64 - self.y);
-                if profile == 0.0 {
-                    continue;
-                }
-                let gain = (-profile).exp();
-                for channel in image.data_mut().chunks_exact_mut(plane) {
-                    let sample = &mut channel[y * stride + x];
-                    if sample.is_finite() {
-                        *sample = (f64::from(*sample) * gain) as f32;
-                    }
-                }
-            }
-        }
     }
 }
 
@@ -216,7 +84,9 @@ impl Process for Dust {
         selection.validate(img)?;
         let mut result = img.clone();
         for (i, zone) in selection.zones.iter().enumerate() {
-            zone.apply(&mut result);
+            if !zone.apply_f32(result.data_mut(), selection.width, selection.height) {
+                return Err(ProcessError::BadParams("Plans de poussière incompatibles.".into()));
+            }
             job.step((i + 1) as f32 / selection.zones.len() as f32)?;
         }
         Ok(result)
@@ -263,6 +133,42 @@ mod tests {
             }
         }
         assert!(result.plane(2)[80 * 320 + 81].is_nan());
+    }
+
+    #[test]
+    fn clipped_radial_ring_stays_inside_each_row() {
+        let (image, mut p) = fixture();
+        p["version"] = json!(2);
+        p["zones"] = json!([{
+            "x":290,"y":80,"radius":40,"sign":"dark","log_profile":vec![-0.02;15],
+            "axis_ratio":1,"angle":0
+        }]);
+        let run = |recipe: &Params| Dust.run(&image, recipe, &Job::new());
+        assert!(run(&p).is_err());
+        p["zones"][0]["clipped"] = json!(true);
+        let result = run(&p).unwrap();
+        for channel in 0..3 {
+            let i = 80 * 320 + 319;
+            assert!(result.plane(channel)[i] > image.plane(channel)[i]);
+            assert_eq!(result.plane(channel)[i + 1], image.plane(channel)[i + 1]);
+        }
+        p["zones"][0]["x"] = json!(310);
+        assert!(run(&p).is_err());
+        p["zones"][0]["manual"] = json!(true);
+        assert!(run(&p).is_ok());
+        p["zones"][0]["log_profile"] = json!(vec![-0.18; 15]);
+        assert!(run(&p).is_ok());
+        p["zones"][0]["log_profile"] = json!(vec![-0.181; 15]);
+        assert!(run(&p).is_err());
+        p["zones"][0]["log_profile"] = json!(vec![-0.02; 15]);
+        p["zones"][0]["x"] = json!(320);
+        assert!(run(&p).is_err());
+        p["zones"][0]["x"] = json!(310);
+        p["zones"][0]["y"] = json!(10);
+        assert!(run(&p).is_err());
+        p["zones"][0]["y"] = json!(80);
+        p["zones"][0]["log_harmonics"] = json!(vec![vec![0.01; 20]; 5]);
+        assert!(run(&p).is_err());
     }
 
     #[test]

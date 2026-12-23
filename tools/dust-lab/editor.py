@@ -39,7 +39,7 @@ def load_project(folder, progress):
         )
         if len(session.enabled) != len(previous["zones"]):
             raise ValueError("Impossible de retrouver la sélection précédente sur cette image.")
-    return session
+    return session, request.get("notifyApplied") is True
 
 
 def main():
@@ -50,10 +50,15 @@ def main():
     app.setApplicationName(NAME)
     app.setStyle("Fusion")
     win = Window(project=folder)
+
+    def loaded(result):
+        session, win.notify_applied = result
+        win.loaded(session)
+
     win.show()
     win.raise_()
     win.activateWindow()
-    win.start(lambda progress: load_project(folder, progress), win.loaded)
+    win.start(lambda progress: load_project(folder, progress), loaded)
     return app.exec()
 
 

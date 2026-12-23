@@ -193,7 +193,10 @@ class DustTests(unittest.TestCase):
         src[:, 89, 89] = np.nan
         for sign in [-1, 1]:
             data = src.copy()
-            dust.apply(data, {"x": 90, "y": 90, "radius": 30, "log_profile": [sign * 0.02] * 15})
+            dust.apply(data, {
+                "x": 90, "y": 90, "radius": 30, "sign": "dark" if sign < 0 else "bright",
+                "log_profile": [sign * 0.02] * 15,
+            })
             y, x = np.mgrid[-90:90, -90:90]
             outer = np.hypot(x, y) >= 45
             np.testing.assert_array_equal(src[:, outer], data[:, outer])

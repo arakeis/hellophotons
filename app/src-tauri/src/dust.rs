@@ -1,11 +1,12 @@
 //! La fenêtre privée examine une copie linéaire et renvoie uniquement les mesures.
 //! Le projet ne fournit jamais le chemin d'un programme, d'une entrée ou d'une sortie.
-use crate::{AppState, ProjectView, compute_step, with_project};
+use crate::{AppState, ProjectView, Shown, compute_step, with_project};
 use hp_core::{Image, Job, Params, Process};
 use hp_process::{dust::Dust, steps::DUST};
 use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tauri::ipc::Channel;
@@ -41,7 +42,83 @@ pub fn editor() -> Option<PathBuf> {
     path.is_file().then_some(path)
 }
 
-fn exchange(program: &Path, image: &Image, input: &Params, job: &Job) -> Result<Params, String> {
+// L'éditeur peut rester ouvert le temps que l'hôte vérifie et applique la sélection.
+// En cas d'échec, fermer l'éditeur sans autoriser la demande de partage.
+struct PendingEditor {
+    dir: tempfile::TempDir,
+    child: Child,
+}
+
+// Après validation seulement, renvoyer en local les pixels de référence du projet.
+// Les rectangles privés ne font jamais partie des paramètres sauvegardés.
+fn write_applied(dir: &Path, image: &Image) -> io::Result<()> {
+    let path = dir.join("wait-for-apply");
+    let meta = fs::symlink_metadata(&path)?;
+    if !meta.is_file() || meta.len() > 16384 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let regions: Vec<[usize; 4]> = serde_json::from_slice(&fs::read(path)?)?;
+    if regions.is_empty() || regions.len() > 200 {
+        return Err(io::ErrorKind::InvalidData.into());
+    }
+    let temp = dir.join("applied.tmp");
+    let mut output = io::BufWriter::new(fs::File::create_new(&temp)?);
+    let mut total = 0;
+    for [x, y, w, h] in regions {
+        if !(1..=1024).contains(&w)
+            || !(1..=1024).contains(&h)
+            || w > image.width().saturating_sub(x)
+            || h > image.height().saturating_sub(y)
+        {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        total += w * h * image.channels() * 4;
+        if total > 32 * 1024 * 1024 {
+            return Err(io::ErrorKind::InvalidData.into());
+        }
+        for channel in 0..image.channels() {
+            for row in y..y + h {
+                let start = row * image.width() + x;
+                for value in &image.plane(channel)[start..start + w] {
+                    output.write_all(&value.to_le_bytes())?;
+                }
+            }
+        }
+    }
+    output.flush()?;
+    drop(output);
+    fs::rename(temp, dir.join("applied"))
+}
+
+impl PendingEditor {
+    fn applied(mut self, shown: Arc<Shown>) {
+        // Ne pas faire dépendre le résultat d'une réponse au partage facultatif.
+        let _ = std::thread::Builder::new().spawn(move || {
+            let ready = write_applied(self.dir.path(), shown.image()).is_ok();
+            drop(shown);
+            if ready {
+                let _ = self.child.wait();
+            }
+            drop(self);
+        });
+    }
+}
+
+impl Drop for PendingEditor {
+    fn drop(&mut self) {
+        if !matches!(self.child.try_wait(), Ok(Some(_))) {
+            let _ = self.child.kill();
+            let _ = self.child.wait();
+        }
+    }
+}
+
+fn exchange(
+    program: &Path,
+    image: &Image,
+    input: &Params,
+    job: &Job,
+) -> Result<(Params, Option<PendingEditor>), String> {
     let io = |e: std::io::Error| e.to_string();
     let mut builder = tempfile::Builder::new();
     builder.prefix("hp-dust-");
@@ -62,21 +139,27 @@ fn exchange(program: &Path, image: &Image, input: &Params, job: &Job) -> Result<
         .arg(dir.path())
         .spawn()
         .map_err(|e| format!("Ouverture de ByeByeDonut impossible. {e}"))?;
-    let status = loop {
+    let path = dir.path().join("selection.json");
+    let waiting = dir.path().join("wait-for-apply");
+    let pending = loop {
         if job.is_cancelled() {
             let _ = child.kill();
             let _ = child.wait();
             return Err("annulé".into());
         }
         if let Some(status) = child.try_wait().map_err(io)? {
-            break status;
+            if !status.success() {
+                return Err("La fenêtre ByeByeDonut s’est interrompue. L’image reste intacte.".into());
+            }
+            break None;
+        }
+        if path.exists() && waiting.exists() {
+            // Le rendu est en mémoire dans l'éditeur. Ne pas conserver la copie FITS pendant le partage.
+            let _ = fs::remove_file(dir.path().join("image.fits"));
+            break Some(PendingEditor { dir, child });
         }
         std::thread::sleep(Duration::from_millis(120));
     };
-    if !status.success() {
-        return Err("La fenêtre ByeByeDonut s’est interrompue. L’image reste intacte.".into());
-    }
-    let path = dir.path().join("selection.json");
     if !path.exists() {
         return Err("annulé".into());
     }
@@ -84,7 +167,8 @@ fn exchange(program: &Path, image: &Image, input: &Params, job: &Job) -> Result<
     if !meta.is_file() || meta.len() > 8 * 1024 * 1024 {
         return Err("Sélection de poussières invalide.".into());
     }
-    serde_json::from_slice(&fs::read(path).map_err(io)?).map_err(|e| e.to_string())
+    let params = serde_json::from_slice(&fs::read(path).map_err(io)?).map_err(|e| e.to_string())?;
+    Ok((params, pending))
 }
 
 pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectView, String> {
@@ -99,7 +183,7 @@ pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectV
             return Err("ByeByeDonut nécessite une image d’au moins 180 pixels de côté.".into());
         }
         let previous = p.default_params(step, None, &state.registry)?;
-        let request = serde_json::json!({"name": p.name, "previous": previous});
+        let request = serde_json::json!({"name": p.name, "previous": previous, "notifyApplied": true});
         Ok((
             source,
             p.ctx.clone(),
@@ -120,18 +204,18 @@ pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectV
     }
     let worker = job.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let params = exchange(&program, source.image(), &request, &worker)?;
+        let (params, pending) = exchange(&program, source.image(), &request, &worker)?;
         let began = Instant::now();
         let label = Dust.history_label(source.image(), &params);
         let shown = compute_step(&Dust, step, source.image(), &ctx, &params, &worker).map_err(|e| e.to_string())?;
-        Ok::<_, String>((params, label, shown, began.elapsed().as_millis() as u64))
+        Ok::<_, String>((params, label, shown, began.elapsed().as_millis() as u64, pending))
     })
     .await;
     *state.running.lock().expect("verrou") = None;
     if job.is_cancelled() {
         return Err("annulé".into());
     }
-    let (params, label, shown, duration) = result.map_err(|e| e.to_string())??;
+    let (params, label, shown, duration, pending) = result.map_err(|e| e.to_string())??;
     let mut guard = state.project.write().expect("verrou");
     let p = guard.as_mut().ok_or("Aucune image ouverte.")?;
     if *state.generation.lock().expect("verrou") != generation
@@ -141,5 +225,84 @@ pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectV
         return Err("L’image a changé pendant l’examen des poussières.".into());
     }
     p.apply(step, Dust.id(), &label, params, shown, duration);
-    Ok(state.record(p))
+    let applied = p.current.clone();
+    let view = state.record(p);
+    drop(guard);
+    if let Some(editor) = pending {
+        editor.applied(applied);
+    }
+    Ok(view)
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn only_requested_pixels_are_returned_in_planar_order() {
+        let temp = tempfile::tempdir().unwrap();
+        let image = Image::from_planes(8, 8, 3, (0..192).map(|i| i as f32).collect()).unwrap();
+        let request = temp.path().join("wait-for-apply");
+        fs::write(&request, "[[7,1,2,2]]").unwrap();
+        assert!(write_applied(temp.path(), &image).is_err());
+        assert!(!temp.path().join("applied").exists());
+        fs::remove_file(temp.path().join("applied.tmp")).unwrap();
+        fs::write(request, "[[1,2,2,1],[0,0,1,1]]").unwrap();
+        write_applied(temp.path(), &image).unwrap();
+        let values = [17_f32, 18., 81., 82., 145., 146., 0., 64., 128.];
+        assert_eq!(
+            fs::read(temp.path().join("applied")).unwrap(),
+            values.into_iter().flat_map(f32::to_le_bytes).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn editor_receives_confirmation_only_after_application() {
+        let temp = tempfile::tempdir().unwrap();
+        let program = temp.path().join("editor");
+        let received = temp.path().join("editor.received");
+        fs::write(
+            &program,
+            r#"#!/bin/sh
+set -eu
+echo '[[2,3,7,8]]' > "$1/wait-for-apply"
+echo '{"version":2}' > "$1/selection.tmp"
+mv "$1/selection.tmp" "$1/selection.json"
+for i in 1 2 3 4 5; do
+    if test -f "$1/applied"; then
+        cp "$1/applied" "$0.received"
+        exit 0
+    fi
+    sleep 1
+done
+exit 1
+"#,
+        )
+        .unwrap();
+        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
+        let image = Image::from_planes(180, 180, 1, vec![0.1; 180 * 180]).unwrap();
+        let start = || {
+            let (params, pending) = exchange(&program, &image, &Params::Null, &Job::new()).unwrap();
+            assert_eq!(params["version"], 2);
+            let pending = pending.unwrap();
+            assert!(!pending.dir.path().join("image.fits").exists());
+            assert!(!pending.dir.path().join("applied").exists());
+            pending
+        };
+        let cancelled = start();
+        let private = cancelled.dir.path().to_owned();
+        drop(cancelled);
+        assert!(!private.exists());
+        let committed = start();
+        let private = committed.dir.path().to_owned();
+        assert!(!received.exists());
+        committed.applied(Arc::new(Shown::new(image, true)));
+        let until = Instant::now() + Duration::from_secs(6);
+        while private.exists() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(40));
+        }
+        assert_eq!(fs::read(received).unwrap(), 0.1_f32.to_le_bytes().repeat(7 * 8));
+        assert!(!private.exists());
+    }
 }

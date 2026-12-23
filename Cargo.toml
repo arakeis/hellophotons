@@ -5,6 +5,7 @@ resolver = "3"
 members = [
     "crates/hp-analyze",
     "crates/hp-core",
+    "crates/hp-dust",
     "crates/hp-external",
     "crates/hp-io",
     "crates/hp-preview",
@@ -24,6 +25,7 @@ version = "0.1.0"
 [workspace.dependencies]
 hp-analyze = { path = "crates/hp-analyze" }
 hp-core = { path = "crates/hp-core" }
+hp-dust = { path = "crates/hp-dust" }
 hp-external = { path = "crates/hp-external" }
 hp-io = { path = "crates/hp-io" }
 hp-preview = { path = "crates/hp-preview" }

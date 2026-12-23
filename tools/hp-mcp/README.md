@@ -121,6 +121,7 @@ python3.12 -m venv target/env-hp-mcp
 python -m pip install -r tools/dust-lab/requirements.txt pyinstaller==6.22.3
 sh tools/hp-mcp/build-macos.sh
 cargo test --locked -p hp-mcp -p hp-stack
+cargo build --locked --release -p hp-dust
 (cd tools/dust-lab && python -m unittest -q test_mcp_dust test_model test_session test_bayer test_xisf test_geometry)
 ```
 

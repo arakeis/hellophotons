@@ -23,6 +23,16 @@ def field(radius, ratio, sign):
 
 
 class GeometryTests(unittest.TestCase):
+    def test_manual_scale_rejects_gradient_and_missing_reference(self):
+        y, x = np.mgrid[:600, :600]
+        c = dict(id=1, x=130, y=300, radius=170, seed_radius=42,
+                 sign="bright", log_profile=[0.02] * 15)
+        sky = np.exp(x * 0.0001 + y * 0.0002)
+        self.assertIsNone(dust._adjust((sky, None), c, [], locked=True))
+        image, _ = field(170, 1, -1)
+        self.assertIsNone(dust._adjust((image[100:400, 100:400], None),
+                                       dict(c, x=150, y=150), [], locked=True))
+
     def test_native_edges_and_distinct_sizes_in_one_detection_scale(self):
         for radius, ratio, sign in (
             (37.4, 0.84, -1),

@@ -1,0 +1,9 @@
+# Apache 2.4, dossier v1 dédié. La règle doit précéder le routeur du site.
+Options -Indexes -MultiViews
+LimitRequestBody 67108864
+SetEnvIf Authorization "^(.+)$" HTTP_AUTHORIZATION=$1
+RewriteEngine On
+RewriteRule ^feedback$ feedback.php [END]
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>
