@@ -111,12 +111,12 @@ impl Server {
 
     async fn detect(&self, format: Format, file: std::fs::File, diffuse: bool, profiles: bool) -> ReadResult<Value> {
         let helper = self.detector.as_ref().ok_or(
-            "Détecteur V4 absent. Installer le compagnon hp-dust-detect ou préciser --dust-helper au démarrage.",
+            "Détecteur ByeByeDonut V4 absent. Installer le compagnon hp-dust-detect ou préciser --dust-helper au démarrage.",
         )?;
         let format = match format {
             Format::Fits => "fits",
             Format::Xisf => "xisf",
-            Format::Tiff => return Err("Poussières attend un FITS ou un XISF linéaire."),
+            Format::Tiff => return Err("ByeByeDonut attend un FITS ou un XISF linéaire."),
         };
         // L'exécutable est choisi localement au démarrage. Aucun chemin ou argument
         // libre issu d'une requête ne franchit la frontière du processus.
@@ -138,13 +138,13 @@ impl Server {
             .map_err(|_| "Impossible de lancer hp-dust-detect.")?;
         let output = tokio::time::timeout(Duration::from_secs(180), child.wait_with_output())
             .await
-            .map_err(|_| "Poussières a dépassé trois minutes.")?
+            .map_err(|_| "ByeByeDonut a dépassé trois minutes.")?
             .map_err(|_| "Détection interrompue.")?;
         if !output.status.success() {
             return Err(if output.status.code() == Some(3) {
                 "Image incompatible. Vérifie le format et le fond de ciel positif avant étirement."
             } else {
-                "Détection impossible. Vérifie l'installation de Poussières V4."
+                "Détection impossible. Vérifie l'installation de ByeByeDonut V4."
             });
         }
         let report: Value = serde_json::from_slice(&output.stdout).map_err(|_| "Rapport de détection invalide.")?;
@@ -180,7 +180,7 @@ impl Server {
             .await
     }
 
-    /// Cherche les ombres et halos sur une image linéaire, y compris Bayer. Au plus 100 propositions à vérifier. Origine (0,0), rayons en pixels, score de classement. Aucune correction.
+    /// Cherche les ombres et halos avec ByeByeDonut sur une image linéaire, y compris Bayer. Au plus 100 propositions à vérifier. Origine (0,0), rayons en pixels, score de classement. Aucune correction.
     #[tool(annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false))]
     async fn detect_dust(&self, Parameters(p): Parameters<DustInput>) -> CallToolResult {
         answer(self.dust(p).await)

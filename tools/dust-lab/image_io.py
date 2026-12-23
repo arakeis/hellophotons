@@ -7,6 +7,7 @@ import numpy as np
 from astropy.io import fits
 
 import bayer
+from branding import CREATOR
 from xisf_io import Document, read_xisf, write_xisf
 
 FITS_SUFFIXES = (".fit", ".fits", ".fts")
@@ -115,6 +116,7 @@ def save_image(target, header, data, selected, mode, diffuse, model="v4"):
                 h = header.fits_header() if isinstance(header, Document) else header.copy()
                 if pattern and (not h.get("BAYERPAT") or bayer.pattern_for(h) != pattern):
                     h["BAYERPAT"] = bayer.shifted(pattern, h)
+                h.add_history(CREATOR)
                 for line in history:
                     h.add_history(line)
                 fits.PrimaryHDU(data=data, header=h).writeto(stream, checksum=True)

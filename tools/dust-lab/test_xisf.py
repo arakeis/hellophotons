@@ -38,6 +38,8 @@ class XisfTests(unittest.TestCase):
         header = fits.Header({"OBJECT": "L'Iris", "CRVAL1": 315.123456, "TRACKING": True})
         save_image(self.src, header, pixels, [ZONE], "residual", True)
         image, doc = read_image(self.src)
+        creator = doc.root.findtext("{*}Metadata/{*}Property[@id='XISF:CreatorApplication']")
+        self.assertEqual(creator, "ByeByeDonut 4.1")
         self.assertFalse(image.flags.writeable)
         self.assertEqual(image.dtype.itemsize, 8)
         np.testing.assert_array_equal(image, pixels)
@@ -46,6 +48,7 @@ class XisfTests(unittest.TestCase):
         result, h = fits.getdata(target, header=True)
         for key in header:
             self.assertEqual(h[key], header[key])
+        self.assertIn(creator, str(h["HISTORY"]))
         self.assertIn("hp-dust v4", str(h["HISTORY"]))
         np.testing.assert_array_equal(result, pixels)
         with self.assertRaises(FileExistsError):

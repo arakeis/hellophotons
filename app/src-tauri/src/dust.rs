@@ -18,11 +18,11 @@ pub fn editor() -> Option<PathBuf> {
     let exe = std::env::current_exe().ok()?;
     let dir = exe.parent()?;
     let relative = if cfg!(target_os = "macos") {
-        "Poussieres.app/Contents/MacOS/Poussieres"
+        "ByeByeDonut.app/Contents/MacOS/ByeByeDonut"
     } else if cfg!(windows) {
-        "Poussieres/Poussieres.exe"
+        "ByeByeDonut/ByeByeDonut.exe"
     } else {
-        "Poussieres/Poussieres"
+        "ByeByeDonut/ByeByeDonut"
     };
     #[cfg(target_os = "linux")]
     let dir = RESOURCES.get().map_or(dir, |root| root.as_path());
@@ -61,7 +61,7 @@ fn exchange(program: &Path, image: &Image, input: &Params, job: &Job) -> Result<
     let mut child = Command::new(program)
         .arg(dir.path())
         .spawn()
-        .map_err(|e| format!("Ouverture de Poussières impossible. {e}"))?;
+        .map_err(|e| format!("Ouverture de ByeByeDonut impossible. {e}"))?;
     let status = loop {
         if job.is_cancelled() {
             let _ = child.kill();
@@ -74,7 +74,7 @@ fn exchange(program: &Path, image: &Image, input: &Params, job: &Job) -> Result<
         std::thread::sleep(Duration::from_millis(120));
     };
     if !status.success() {
-        return Err("La fenêtre Poussières s’est interrompue. L’image reste intacte.".into());
+        return Err("La fenêtre ByeByeDonut s’est interrompue. L’image reste intacte.".into());
     }
     let path = dir.path().join("selection.json");
     if !path.exists() {
@@ -88,7 +88,7 @@ fn exchange(program: &Path, image: &Image, input: &Params, job: &Job) -> Result<
 }
 
 pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectView, String> {
-    let program = editor().ok_or("Éditeur Poussières absent de cette installation.")?;
+    let program = editor().ok_or("Éditeur ByeByeDonut absent de cette installation.")?;
     let step = DUST.number;
     let (source, ctx, request, current, generation) = with_project(state, |p| {
         if !p.dust_available() {
@@ -96,7 +96,7 @@ pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectV
         }
         let source = p.source(step);
         if source.image().width().min(source.image().height()) < 180 {
-            return Err("Poussières nécessite une image d’au moins 180 pixels de côté.".into());
+            return Err("ByeByeDonut nécessite une image d’au moins 180 pixels de côté.".into());
         }
         let previous = p.default_params(step, None, &state.registry)?;
         let request = serde_json::json!({"name": p.name, "previous": previous});

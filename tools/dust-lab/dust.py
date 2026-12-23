@@ -1,4 +1,4 @@
-"""hp-dust, expérience V4. Le calcul se fait localement. Voir README.md."""
+"""Moteur V4 de ByeByeDonut. Le calcul se fait localement. Voir README.md."""
 
 import argparse
 import json
@@ -913,8 +913,10 @@ def apply(data, c):
 
 
 if __name__ == "__main__":
+    from branding import CREATOR
+
     p = argparse.ArgumentParser(
-        description="Étude de poussières sur image astronomique linéaire FITS ou XISF."
+        description=f"{CREATOR} · Étude de poussières sur image astronomique linéaire FITS ou XISF."
     )
     p.add_argument("file", type=Path)
     p.add_argument(

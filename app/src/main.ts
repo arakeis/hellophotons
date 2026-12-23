@@ -1414,7 +1414,7 @@ async function confirmProjectReplacement(): Promise<boolean> {
 void getCurrentWindow().onCloseRequested(async event => {
   if (current === 12 && busy && !allowClose) {
     event.preventDefault();
-    setNote("Ferme la fenêtre Poussières ou annule l’examen avant de quitter.");
+    setNote("Ferme la fenêtre ByeByeDonut ou annule l’examen avant de quitter.");
     return;
   }
   if (allowClose || (!stack.pending && (!project || savedProjectState === projectFingerprint()))) return;
@@ -2868,7 +2868,7 @@ async function autotestStarFinish(path:string,folder:string) {
 }
 
 /** HP_UI_CONTRACT avec un FITS vérifie la chaîne optique réelle, sans écrire sur la source. */
-// Test natif interactif. La validation passe par la vraie fenêtre Poussières.
+// Test natif interactif. La validation passe par la vraie fenêtre ByeByeDonut.
 async function autotestDust(path: string, folder: string) {
   const opened = await invoke<Opened>("open_image", {path});
   const identity = opened.project.proposed;
@@ -2880,7 +2880,7 @@ async function autotestDust(path: string, folder: string) {
   await refreshImage();
   const button = panel.querySelector<HTMLButtonElement>("hp-action-button button");
   if (current !== 12 || !button || button.disabled) throw new Error("Éditeur indisponible après le recadrage.");
-  await invoke("autotest_trace", {message:"Étape Poussières disponible."});
+  await invoke("autotest_trace", {message:"Étape ByeByeDonut disponible."});
   await new Promise(resolve => setTimeout(resolve, 1200));
   button.click();
   while (busy) await new Promise(resolve => setTimeout(resolve, 100));
@@ -2890,7 +2890,7 @@ async function autotestDust(path: string, folder: string) {
       || nextPendingStep(steps(), 12)?.number !== 11) {
     throw new Error("Correction absente. " + (panel.querySelector(".err")?.textContent ?? ""));
   }
-  const saved = await join(folder, "Poussieres.hellophotons");
+  const saved = await join(folder, "ByeByeDonut.hellophotons");
   await invoke("save_project", {path:saved, step:12, workspace:workspace()});
   const [restored, step] = await invoke<[ProjectView, number]>("open_project", {path:saved});
   if (step !== 12 || JSON.stringify(restored.history.at(-1)?.params) !== JSON.stringify(entry.params))

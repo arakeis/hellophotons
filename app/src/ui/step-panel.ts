@@ -551,7 +551,7 @@ export class StepPanel extends HTMLElement {
       ? '<p class="why err" role="alert"></p>'
       : this.#running
         ? s.number === 12
-          ? '<p class="why" role="status">Vérifie les zones dans la fenêtre Poussières. Tu peux aussi la fermer sans modifier le projet.</p>'
+          ? '<p class="why" role="status">Vérifie les zones dans la fenêtre ByeByeDonut. Tu peux aussi la fermer sans modifier le projet.</p>'
           : this.#solvingSky
           ? `<p class="why sky-status" role="status">${this.#catalog ? "Téléchargement et vérification du catalogue ASTAP " + this.#catalog + "…" : "Résolution du champ avec ASTAP…"}</p>`
           : this.opticsPreviewState === "running"

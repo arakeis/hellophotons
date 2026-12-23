@@ -39,23 +39,23 @@ function prepare(target) {
   } finally { rmSync(temp, {recursive: true, force: true}); }
 }
 
-// Poussières garde Qt et ses modèles dans un programme local séparé.
+// ByeByeDonut garde Qt et ses modèles dans un programme local séparé.
 // Un clone qui ne prépare pas l'éditeur conserve le rejeu Rust des recettes.
 function dustBundle(target) {
   const python = process.env.HP_DUST_PYTHON;
   if (python) {
     execFileSync(python, ["-m", "PyInstaller", "--noconfirm", "--distpath", "../../target/hp-dust/dist",
-      "--workpath", "../../target/hp-dust/build", "Poussieres.spec", "--", "--editor"],
+      "--workpath", "../../target/hp-dust/build", "ByeByeDonut.spec", "--", "--editor"],
       {cwd: "../tools/dust-lab", stdio: "inherit"});
   }
   const mac = target.includes("apple-darwin");
-  const name = mac ? "Poussieres.app" : "Poussieres";
+  const name = mac ? "ByeByeDonut.app" : "ByeByeDonut";
   const source = "../../target/hp-dust/dist/" + name;
   if (!existsSync(join("src-tauri",source))) {
-    console.warn("Éditeur Poussières absent. Voir tools/dust-lab/INTEGRATION.md.");
+    console.warn("Éditeur ByeByeDonut absent. Voir tools/dust-lab/INTEGRATION.md.");
     return {};
   }
-  return mac ? {macOS:{files:{"Helpers/Poussieres.app":source}}} : {resources:{[source]:"Poussieres"}};
+  return mac ? {macOS:{files:{[`Helpers/${name}`]:source}}} : {resources:{[source]:name}};
 }
 
 const args = process.argv.slice(2);

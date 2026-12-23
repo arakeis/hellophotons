@@ -1,4 +1,6 @@
-# Poussières sur une image empilée
+# ByeByeDonut
+
+Correction des traces de poussière sur une image empilée.
 
 Étude locale du 22 décembre 2026. Le réseau classe les formes et un calcul séparé estime la correction. Le seul fichier astronomique requis à l’usage est l’empilement linéaire. Les brutes et les flats servent à vérifier le résultat au laboratoire.
 
@@ -6,7 +8,7 @@
 
 ## Application autonome
 
-Sur Mac Apple Silicon, ouvrir le paquet `Poussieres.app` et y déposer un FITS ou un XISF de PixInsight. Consulter le [guide de prise en main](LIRE-MOI.txt) et le [guide pour HelloPhotons](INTEGRATION.md). L’application utilise le même moteur V4 que la commande ci-dessous. Elle accepte également les FITS entiers de 16 ou 32 bits et les convertit en flottants pour la copie. Choisir une image linéaire mono, RVB ou Bayer, avec au moins 180 pixels par côté et un fond positif.
+Sur Mac Apple Silicon, ouvrir le paquet `ByeByeDonut.app` et y déposer un FITS ou un XISF de PixInsight. Consulter le [guide de prise en main](LIRE-MOI.txt) et le [guide pour HelloPhotons](INTEGRATION.md). L’application utilise le même moteur V4 que la commande ci-dessous. Elle accepte également les FITS entiers de 16 ou 32 bits et les convertit en flottants pour la copie. Choisir une image linéaire mono, RVB ou Bayer, avec au moins 180 pixels par côté et un fond positif.
 
 **Recherche automatique.** À l’ouverture, l’application cherche simultanément les ombres et les halos clairs. La mesure du contraste local détermine le sens de la correction pour chaque zone, même si les deux types apparaissent sur la même photo. Le bilan décrit les traces repérées sans déduire si un flat a été appliqué.
 
@@ -74,8 +76,8 @@ Pour reconstruire le paquet Mac dans un répertoire temporaire, depuis le même 
 ```sh
 .venv/bin/python -m pip install -r requirements-build.txt
 dest="$(mktemp -d)"
-.venv/bin/python -m PyInstaller --distpath "$dest/dist" --workpath "$dest/build" Poussieres.spec
-open "$dest/dist/Poussieres.app"
+.venv/bin/python -m PyInstaller --distpath "$dest/dist" --workpath "$dest/build" ByeByeDonut.spec
+open "$dest/dist/ByeByeDonut.app"
 ```
 
 Le paquet inclut les poids des deux réseaux. Il fonctionne hors ligne sans installer Python. La version d’essai est signée localement et sans notarisation Apple. Les autres plateformes restent à tester.
@@ -142,7 +144,7 @@ Un clic peut tomber sur une étoile ou un filament. Le modèle peut se tromper o
 7. Une fois les doublons éliminés, comparer les différences entre canaux sur l’empreinte et à l’extérieur. Une variation de couleur persistante face aux fluctuations entre directions est un motif d’abstention. Cette règle peut aussi écarter des poussières réelles.
 8. Mesurer un profil radial de transmission sur le ciel. Le profil de base applique 80 % de l’estimation plafonnée à 0,05 en logarithme naturel, avec une transition vers zéro à 1,45 rayon. Le même facteur multiplie les trois canaux de l’original, sans recréer de texture.
 
-### Anneaux fortement marqués dans Poussières 3.6
+### Anneaux fortement marqués dans ByeByeDonut 3.6
 
 Sur une couronne très marquée, le plafond du profil de base peut conduire à corriger le centre et la couronne avec la même intensité. La V3 examine à nouveau les anneaux continus et isolés dont les secteurs et les couleurs concordent. La mesure repart des médianes de blocs de 6 × 6 pixels de l’original. Le filtre qui atténue les étoiles pour la détection peut élargir les ombres et ne sert donc pas à cette seconde mesure.
 
@@ -253,8 +255,8 @@ Les sources suivantes sont sous [CC BY 4.0](https://creativecommons.org/licenses
 - [Peter Sloan, University of Bath, 2023](https://doi.org/10.15125/BATH-01225), série M51. Quatre flats de Flats.zip (Blue 001, Green 002, Luminance 003 et 014). La partie Bath de `profils.npz` contient 280 profils candidats obtenus par normalisation, combinaison médiane, mesure radiale et sélection automatique. Ils ne constituent pas 280 poussières certifiées.
 - [Erik Tollerud et Matthew Craig, Palomar](https://doi.org/10.5281/zenodo.3254683), Large Field Camera, puce 0. Trois flats g′, images 014 à 016, zone de lecture excédentaire écartée. La partie Palomar de `profils.npz` contient 26 profils normalisés réservés aux essais.
 
-## Poussières dans HelloPhotons
+## ByeByeDonut dans HelloPhotons
 
-L’étape facultative **2 bis · Poussières** ouvre le même éditeur après le recadrage. Le bouton **Appliquer à HelloPhotons** transmet les zones cochées au projet. L’application autonome conserve son bouton **Enregistrer une copie**. Voir le [parcours et la construction](INTEGRATION.md).
+L’étape facultative **2 bis · ByeByeDonut** ouvre le même éditeur après le recadrage. Le bouton **Appliquer à HelloPhotons** transmet les zones cochées au projet. L’application autonome conserve son bouton **Enregistrer une copie**. Voir le [parcours et la construction](INTEGRATION.md).
 
 Pour les prochaines validations, privilégier les séries avec un vrai flat décalé, les instruments absents de l’apprentissage et les images monochromes.

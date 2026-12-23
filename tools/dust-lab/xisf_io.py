@@ -16,6 +16,7 @@ import numpy as np
 from astropy.io import fits
 
 import bayer
+from branding import CREATOR
 
 NS = "http://www.pixinsight.com/xisf"
 ET.register_namespace("", NS)
@@ -333,7 +334,7 @@ def write_xisf(stream, header, pixels, history):
             meta.remove(item)
     ET.SubElement(
         meta, ns + "Property", id="XISF:CreatorApplication", type="String"
-    ).text = "Poussières 3.7"
+    ).text = CREATOR
     ET.SubElement(
         meta,
         ns + "Property",

@@ -1,4 +1,4 @@
-//! Rejeu de la sélection de Poussières sur les plans linéaires d'origine.
+//! Rejeu de la sélection de ByeByeDonut sur les plans linéaires d'origine.
 //! Les positions sont exprimées en centres de pixels, à partir de (0, 0).
 use hp_core::{Advice, Context, Image, Job, Level, Params, Process, ProcessError};
 use serde::Deserialize;
@@ -178,15 +178,15 @@ impl Process for Dust {
         "dust.v1"
     }
     fn done_label(&self) -> &'static str {
-        "Poussières corrigées"
+        "Traces de poussière corrigées"
     }
 
     fn history_label(&self, _: &Image, params: &Params) -> String {
         let n = params["zones"].as_array().map_or(0, Vec::len);
         if n == 1 {
-            "Poussières · 1 zone corrigée".into()
+            "ByeByeDonut · 1 zone corrigée".into()
         } else {
-            format!("Poussières · {n} zones corrigées")
+            format!("ByeByeDonut · {n} zones corrigées")
         }
     }
 
@@ -201,7 +201,7 @@ impl Process for Dust {
             Advice::new(
                 Level::Available,
                 "Recherche automatique",
-                "Vérifie chaque zone dans la fenêtre Poussières avant de l’appliquer au projet.",
+                "Vérifie chaque zone dans la fenêtre ByeByeDonut avant de l’appliquer au projet.",
             )
         }
     }

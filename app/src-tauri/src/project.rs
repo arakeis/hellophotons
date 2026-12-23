@@ -575,7 +575,7 @@ impl Project {
             ),
             (12, _) if crate::dust::editor().is_none() => Advice::new(
                 Level::Unavailable,
-                "Éditeur Poussières absent",
+                "Éditeur ByeByeDonut absent",
                 "Cette version de HelloPhotons ne contient pas l’éditeur. Tu peux poursuivre le traitement.",
             ),
             (11, _) if self.optics_available() => Advice::new(
@@ -1518,7 +1518,7 @@ mod tests {
                 &Job::new(),
             )
             .unwrap();
-            p.apply(DUST.number, process.id(), "Poussières", params.clone(), out, 1);
+            p.apply(DUST.number, process.id(), "ByeByeDonut", params.clone(), out, 1);
             assert!(p.can_adjust(DUST.number) && p.optics_available());
             assert!(!p.can_adjust(2));
             assert_eq!(p.default_params(DUST.number, None, &registry).unwrap(), params);

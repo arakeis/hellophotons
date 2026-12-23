@@ -33,7 +33,7 @@ struct Noise {
 #[derive(Default, Deserialize, Serialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Processing {
-    /// Rejouer uniquement les zones indiquées de Poussières V4 (FITS ou XISF).
+    /// Rejouer uniquement les zones indiquées de ByeByeDonut V4 (FITS ou XISF).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dust: Option<DustSelection>,
     /// Soustraction du gradient automatique, en pourcentage.
@@ -169,7 +169,7 @@ impl DustSelection {
         }
         let profiles = report["profiles"]
             .as_array()
-            .ok_or("Installe le compagnon Poussières fourni avec hp-mcp V2.")?;
+            .ok_or("Installe le compagnon ByeByeDonut fourni avec hp-mcp V2.")?;
         let zones = self
             .ids
             .iter()

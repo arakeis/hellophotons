@@ -94,6 +94,8 @@ fn only_known_files_under_root_and_no_links() {
     let list = client.request("tools/list", json!({}));
     let tools = list["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 8);
+    let dust = tools.iter().find(|t| t["name"] == "detect_dust").unwrap();
+    assert!(dust["description"].as_str().unwrap().contains("ByeByeDonut"));
     for tool in tools {
         assert_eq!(tool["annotations"]["readOnlyHint"], true);
         assert_eq!(tool["annotations"]["destructiveHint"], false);
@@ -186,7 +188,7 @@ fn active_recipe_excludes_redo_previews_and_private_fields() {
     for path in ["M51.hellophotons", "M51.recette.json"] {
         let result = client.call("read_recipe", json!({"path":path}), false);
         assert!(!result.to_string().contains("secret"));
-        assert_eq!(result["entries"][0]["stepName"], "Poussières");
+        assert_eq!(result["entries"][0]["stepName"], "ByeByeDonut");
         assert_eq!(result["entries"][0]["settings"]["zones"][0]["outerRadiusPx"], 31.5);
     }
     for cursor in [0, 3] {

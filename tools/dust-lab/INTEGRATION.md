@@ -1,10 +1,10 @@
-# Poussières dans HelloPhotons
+# ByeByeDonut dans HelloPhotons
 
 ## Examiner un empilement
 
 1. Ouvre une image linéaire déjà empilée ou choisis **Poursuivre le traitement** à la fin de l’empilement. Identifie le champ, puis recadre l’image ou passe le recadrage.
-2. À **2 bis · Poussières**, choisis **Examiner les poussières** ou **Passer**. Le bilan de l’empilement peut signaler que tout ou partie des poses retenues est sans flat. La recherche couvre toujours les ombres et les halos clairs dans la même image.
-3. Vérifie les zones dans la fenêtre Poussières. Utilise **Fond de ciel** (B), **Avant / après** (C) et **Repères** (H). Décoche les zones à préserver. Les taches diffuses restent facultatives. Sélectionne une zone. Glisse le point blanc pour régler son rayon extérieur ou clique dans la zone pour replacer le centre. Entrée recalcule la correction. Échap annule le déplacement. ⌘Z rétablit la mesure précédente.
+2. À **2 bis · ByeByeDonut**, choisis **Examiner les poussières** ou **Passer**. Le bilan de l’empilement peut signaler que tout ou partie des poses retenues est sans flat. La recherche couvre toujours les ombres et les halos clairs dans la même image.
+3. Vérifie les zones dans la fenêtre ByeByeDonut. Utilise **Fond de ciel** (B), **Avant / après** (C) et **Repères** (H). Décoche les zones à préserver. Les taches diffuses restent facultatives. Sélectionne une zone. Glisse le point blanc pour régler son rayon extérieur ou clique dans la zone pour replacer le centre. Entrée recalcule la correction. Échap annule le déplacement. ⌘Z rétablit la mesure précédente.
 4. **Appliquer à HelloPhotons** inscrit les seules zones cochées dans le projet. Si la sélection est vide, ferme la fenêtre et passe l’étape. **Annuler** ou fermer la fenêtre laisse le projet intact.
 5. Pour modifier la sélection, choisis **Revoir les poussières** tant que cette correction est le dernier traitement appliqué. La mesure repart des pixels précédents. Ensuite, poursuis avec **2 ter · Corriger les aberrations** ou **3 · Retirer le gradient**. Si les étapes suivantes ont déjà été appliquées, utilise l’historique ou crée une variante depuis l’étape enregistrée.
 
@@ -23,11 +23,11 @@ cd app
 HP_DUST_PYTHON="$PWD/../target/hp-dust/env/bin/python" npm run tauri build -- --bundles app
 ```
 
-La cible `app` correspond à macOS. Pour Linux, choisir `--bundles deb`. Sous Windows, utiliser le chemin complet de `target/hp-dust/env/Scripts/python.exe` dans `HP_DUST_PYTHON` et la cible `nsis`. Pour le développement, remplacer la commande de construction par `npm run tauri dev`. Une fois le programme préparé dans `target/hp-dust/dist`, la variable est facultative. La redéfinir après un changement du code Python. Sans éditeur, l’étape est indisponible et le parcours reste utilisable. La construction autonome utilise le même fichier `Poussieres.spec` sans l’option `-- --editor`.
+La cible `app` correspond à macOS. Pour Linux, choisir `--bundles deb`. Sous Windows, utiliser le chemin complet de `target/hp-dust/env/Scripts/python.exe` dans `HP_DUST_PYTHON` et la cible `nsis`. Pour le développement, remplacer la commande de construction par `npm run tauri dev`. Une fois le programme préparé dans `target/hp-dust/dist`, la variable est facultative. La redéfinir après un changement du code Python. Sans éditeur, l’étape est indisponible et le parcours reste utilisable. La construction autonome utilise le même fichier `ByeByeDonut.spec` sans l’option `-- --editor`.
 
 ## Échange et rejeu
 
-- Le numéro interne 12 identifie Poussières. L’optique reste au numéro 11 dans les projets existants. L’interface ordonne les deux options entre les étapes 2 et 3.
+- Le numéro interne 12 identifie ByeByeDonut. L’optique reste au numéro 11 dans les projets existants. L’interface ordonne les deux options entre les étapes 2 et 3.
 - À la demande, `app/src-tauri/src/dust.rs` écrit un FITS flottant 32 bits sans métadonnées de prise de vue dans un répertoire temporaire privé. L’éditeur utilise les plans entiers de l’image, sans le rendu écran. Le choix de fichier et le dépôt d’une autre image sont désactivés dans cette fenêtre. L’éditeur renvoie une sélection JSON. Le répertoire est supprimé au retour du processus, y compris après annulation ou erreur.
 - La recette `dust.v1` conserve dimensions, canaux, option diffuse, croix et profils des zones cochées. Les centres des pixels commencent à (0, 0). Le moteur vérifie dimensions, rayon, signe, bornes et absence de recouvrement. Le projet refuse une réponse si l’image a changé entre-temps.
 - Le processus conserve son identifiant `dust.v1`. Le format de paramètres 1 reste lisible et ses zones sont rouvertes avec le détecteur V3. Le format 2 conserve aussi le détecteur d’origine, les gestes sur le rayon et, pour les zones ajustées, le demi-grand axe `radius`, le rapport des axes `axis_ratio`, l’angle en radians dans le plan des pixels et le rayon intérieur s’il est mesurable. Le profil intègre déjà la forme du bord intérieur. Le moteur tourne les coordonnées et divise l’ordonnée locale par le rapport des axes avant de calculer la distance et l’azimut. La taille du masque reste bornée par le disque circonscrit.

@@ -28,11 +28,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from branding import NAME
 from canvas import Canvas
 from image_io import FITS_SUFFIXES
 from session import Session, Source
 
-NAME = "Poussières"
 FITS = "Images FITS (*.fits *.fit *.fts *.FITS *.FIT *.FTS)"
 XISF = "Images PixInsight (*.xisf *.XISF)"
 IMAGES = "Images FITS et XISF (*.fits *.fit *.fts *.xisf *.FITS *.FIT *.FTS *.XISF)"

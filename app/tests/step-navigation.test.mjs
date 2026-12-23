@@ -6,7 +6,7 @@ const step = (number, state = "todo", level = "available") => ({
   number, state, advice: {level}, name: `Étape ${number}`,
 });
 
-test("Poussières est proposée entre le recadrage et les aberrations, sans changer les identifiants", () => {
+test("L’étape ByeByeDonut est proposée entre le recadrage et les aberrations, sans changer les identifiants", () => {
   const steps = [step(2, "skipped"), step(3), step(11), step(12)];
   assert.equal(completedTransition(steps, 2).next.number, 12);
   assert.equal(stepNumber(12), "2 bis");

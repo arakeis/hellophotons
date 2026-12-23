@@ -157,7 +157,7 @@ pub const DUST: Step = Step {
     ..step(
         12,
         "dust",
-        "Poussières",
+        "ByeByeDonut",
         true,
         true,
         "Examiner les poussières",

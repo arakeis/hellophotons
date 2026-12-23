@@ -4,7 +4,7 @@ Ce serveur local permet à un assistant de consulter des images et des projets *
 
 ## Connexion sur Mac Apple Silicon
 
-1. Décompresse l’archive et garde le dossier `HelloPhotons-MCP` entier à un emplacement stable. Le détecteur Poussières et ses modèles sont déjà inclus. Cette version de test porte une signature locale et n’est pas notariée par Apple.
+1. Décompresse l’archive et garde le dossier `HelloPhotons-MCP` entier à un emplacement stable. Le détecteur ByeByeDonut et ses modèles sont déjà inclus. Cette version de test porte une signature locale et n’est pas notariée par Apple.
 2. Choisis un dossier de travail dédié aux images que tu veux partager. Le serveur pourra également consulter ses sous-dossiers.
 3. Dans un client MCP local, ajoute un serveur de type **stdio** nommé `hellophotons`. Utilise le chemin absolu de l’exécutable `hp-mcp` comme commande et deux arguments séparés, `--root` puis le chemin absolu du dossier de travail.
 
@@ -32,7 +32,7 @@ Le client lance automatiquement le serveur. Il communique par son entrée et sa 
 | `list_files` | `folder`, `offset`, `limit` facultatifs | Dossiers et fichiers reconnus, un niveau à la fois. Réutilise les chemins relatifs renvoyés. |
 | `analyze_image` | `path` | FITS, XISF ou TIFF. Métadonnées utiles, mesures par canal, échantillon d’étoiles, bruit du ciel, gradient, vignettage possible et suggestion de recadrage. |
 | `inspect_series` | `folder`, `offset`, `limit` facultatifs | Brutes et calibrations FITS. Temps de pose, étoiles, largeur à mi-hauteur (FWHM), rondeur, bruit, saturation et traînées. Les fichiers illisibles sont signalés séparément. |
-| `detect_dust` | `path`, `diffuse` facultatif, désactivé par défaut | Poussières V4 sur FITS ou XISF linéaire, mono, RVB ou Bayer. Recherche simultanée des ombres et halos, au plus 100 propositions. |
+| `detect_dust` | `path`, `diffuse` facultatif, désactivé par défaut | ByeByeDonut V4 sur FITS ou XISF linéaire, mono, RVB ou Bayer. Recherche simultanée des ombres et halos, au plus 100 propositions. |
 | `read_recipe` | `path` | Historique actif d’un projet `.hellophotons` ou d’une recette `.recette.json`, principaux réglages, mesures enregistrées et géométrie des 50 premières zones par étape. |
 | `get_preview` | `path`, `view` facultatif | Un PNG de l’image entière ou d’un détail. |
 | `preview_processing` | `path`, `processing`, `view` facultatif | Un PNG calculé avec au moins un traitement actif. |
@@ -41,7 +41,7 @@ Le client lance automatiquement le serveur. Il communique par son entrée et sa 
 - Les pages contiennent 25 éléments par défaut, de 1 à 100. Tant que `nextOffset` est renseigné, reprends sa valeur dans `offset`. Les totaux d’exposition et médianes de `inspect_series` concernent **la page courante**. Compare des poses de même configuration. L’absence de flat sur une page ne permet pas de déduire la calibration de l’empilement.
 - Les distances sont exprimées en pixels de l’image, avec l’origine en haut à gauche, à partir de zéro. `outerRadiusPx` donne un **rayon**. Le bord intérieur peut être indéterminé. Le score classe les zones à vérifier. Les taches diffuses peuvent se confondre avec des nébuleuses.
 - Pour une mosaïque Bayer, le diagnostic général mesure les plans enregistrés. La détection des poussières tient compte du motif de la matrice. Une mesure indisponible peut valoir `null`.
-- Les calculs s’exécutent un à la fois. Pour les gros fichiers, prévois un délai suffisant côté client et de petites pages de brutes. Le compagnon Poussières est limité à trois minutes par appel.
+- Les calculs s’exécutent un à la fois. Pour les gros fichiers, prévois un délai suffisant côté client et de petites pages de brutes. Le compagnon ByeByeDonut est limité à trois minutes par appel.
 
 ## Comparer des traitements
 
@@ -58,7 +58,7 @@ Chaque appel repart du fichier FITS, XISF ou TIFF. Les traitements intégrés à
 }
 ```
 
-Si `haloOffsetPx` est présent, la zone regroupe une ombre et son halo décalé. Ajouter ce vecteur [dx, dy] à (x, y) pour obtenir le second centre. Un seul identifiant applique les deux empreintes. Cadrer les deux anneaux pour les comparer. Cette extension de Poussières 4.1 utilise les mêmes poids V4 et nécessite de reconstruire le serveur et son compagnon ensemble.
+Si `haloOffsetPx` est présent, la zone regroupe une ombre et son halo décalé. Ajouter ce vecteur [dx, dy] à (x, y) pour obtenir le second centre. Un seul identifiant applique les deux empreintes. Cadrer les deux anneaux pour les comparer. Cette extension de ByeByeDonut 4.1 utilise les mêmes poids V4 et nécessite de reconstruire le serveur et son compagnon ensemble.
 
 **Vérifier une poussière** avec `compare_previews`. Commence par `detect_dust` sur ce fichier et reprends les identifiants et l’option `diffuse` de la recherche. Le serveur recalcule les profils sur la même image pour les deux variantes. L’exemple examine un carré de 400 pixels centré sur la zone 1 de notre empilement de NGC 6960.
 
