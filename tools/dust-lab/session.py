@@ -33,16 +33,17 @@ class Source:
 
 
 class Session:
-    def __init__(self, source, mode="auto", diffuse=False, progress=lambda _s: None, *, model="v4"):
+    def __init__(self, source, mode="auto", diffuse=False, progress=lambda _s: None, *, model="v4", paired_flats=True):
         if mode not in dust.MODES:
             raise ValueError("Mode inconnu.")
         self.model = model
+        self.paired_flats = paired_flats and model == "v4"
         self.source = source
         self.mode = mode
         self.diffuse = diffuse
         progress("Recherche des poussières…")
         self.candidates = dust.detect(
-            source.maps, mode, model, diffuse=diffuse, original=source.original
+            source.maps, mode, model, diffuse=diffuse, original=source.original, paired_flats=self.paired_flats
         )
         self.automatic = len(self.candidates)
         self.weights = dust.weights(model)
@@ -156,16 +157,19 @@ class Session:
         """Recette autonome, dans le référentiel de l'image reçue de HelloPhotons."""
         data = self.source.data
         h, w = data.shape[-2:]
+        zones = [c for c in self.candidates if c["id"] in self.enabled]
+        version = 2 if self.model == "v4" or any("axis_ratio" in c for c in zones) else 1
+        if any("halo_offset" in c for c in zones):
+            version = 3
         return {
-            "version": 2
-            if self.model == "v4" or any("axis_ratio" in c for c in self.candidates)
-            else 1,
+            "version": version,
+            "pairedFlats": self.paired_flats,
             "detector": self.model,
             "width": w,
             "height": h,
             "channels": 1 if data.ndim == 2 else data.shape[0],
             "diffuse": self.diffuse,
-            "zones": [c for c in self.candidates if c["id"] in self.enabled],
+            "zones": zones,
             "marks": self.marks,
         }
 

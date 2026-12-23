@@ -35,8 +35,8 @@ if sys.platform == "darwin":
     app = BUNDLE(dist, name="Poussieres.app", icon=icns, bundle_identifier="fr.hellophotons.dust.editor" if editor else "fr.hellophotons.dust",
         info_plist={
             "CFBundleDisplayName":"Poussières",
-            "CFBundleVersion":"4.0.0",
-            "CFBundleShortVersionString":"4.0",
+            "CFBundleVersion":"4.1.0",
+            "CFBundleShortVersionString":"4.1",
             "CFBundleDevelopmentRegion":"fr",
             "CFBundleLocalizations":["fr"],
             "NSHighResolutionCapable":True,

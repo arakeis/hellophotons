@@ -11,6 +11,7 @@ from scipy.special import softmax
 
 import bayer
 import geometry
+import paired
 from context_cnn import WEIGHTS, context, predict
 from image_io import IMAGE_SUFFIXES, bayer_pattern, read_image, save_image
 
@@ -685,7 +686,45 @@ def _guided_candidate(index, match):
 
 
 def support_radius(c):
-    return (1.95 if "log_harmonics" in c else 1.45) * c["radius"]
+    radius = (1.95 if "log_harmonics" in c else 1.45) * c["radius"]
+    if "halo_offset" in c:
+        radius += np.hypot(*c["halo_offset"])
+    return radius
+
+
+def _pair_fits(item, candidates, valid):
+    # La sélection, le rejeu Rust et l'annulation utilisent le même disque
+    # englobant. Les deux anneaux doivent rester à l'écart des autres zones.
+    radius = item["radius"]
+    extent = support_radius(item)
+    x, y = item["x"], item["y"]
+    h, w = valid.shape
+    if not (
+        21 <= radius <= 336
+        and extent <= x < w * STEP - extent
+        and extent <= y < h * STEP - extent
+    ):
+        return False
+    x0, y0, x1, y1 = footprint(item)
+    region = valid[y0 // STEP : y1 // STEP + 1, x0 // STEP : x1 // STEP + 1]
+    return region.all() and not _overlaps(item, candidates)
+
+
+def _merge_pair(item, candidates, valid):
+    # Une des deux empreintes peut déjà avoir été retenue seule. Conserver
+    # son numéro si le centre ET le rayon concordent. Toute autre collision
+    # interdit cette correction, y compris une paire à une autre échelle.
+    item["id"] = len(candidates) + 1
+    for zone in candidates:
+        if "halo_offset" in zone or abs(zone["radius"] / item["radius"] - 1) > 0.3:
+            continue
+        dx, dy = item["halo_offset"] if zone["sign"] == "bright" else (0, 0)
+        if np.hypot(zone["x"] - item["x"] - dx, zone["y"] - item["y"] - dy) < 0.2 * item["radius"]:
+            item["id"] = zone["id"]
+            break
+    if _pair_fits(item, candidates, valid):
+        i = item["id"] - 1
+        candidates[i : i + 1] = [item]
 
 
 def _overlaps(item, candidates):
@@ -720,6 +759,10 @@ def refit(
         if np.hypot(x - current["x"], y - current["y"]) > 0.45 * current["radius"]:
             return None
         proposed["guided"] = "resized" if radius is not None else "recentered"
+        if "halo_offset" in current:
+            if not _pair_fits(proposed, candidates, valid):
+                return None
+            return paired.refit(rgb, proposed, STEP)
         return _adjust(original, proposed, candidates, locked=True)
     if _overlaps(proposed, candidates):
         return None
@@ -809,7 +852,7 @@ def inspect_pixels(image, mode="auto", model="v4", diffuse=False, points=(), pat
     return {"candidates": candidates, "points": feedback}
 
 
-def detect(maps, mode="auto", model="v4", diffuse=False, *, original=None):
+def detect(maps, mode="auto", model="v4", diffuse=False, *, original=None, paired_flats=True):
     z, valid, rgb = maps
     w, cnn = weights(model)
     out, m = filter_candidates(
@@ -841,6 +884,9 @@ def detect(maps, mode="auto", model="v4", diffuse=False, *, original=None):
     if model == "v4" and original is not None:
         for i, item in enumerate(candidates):
             candidates[i] = _adjust(original, item, candidates) or item
+    if model == "v4" and paired_flats and _include_halos(mode):
+        for item in paired.detect(z, valid, rgb, STEP):
+            _merge_pair(item, candidates, valid)
     return candidates
 
 
@@ -859,6 +905,9 @@ def apply(data, c):
         g = _directional_gain(c, u, v)
     else:
         g = gain(0, 0, b, c["log_profile"], u, v)
+        if "halo_offset" in c:
+            # Un seul gain, y compris là où les deux empreintes se croisent.
+            g -= gain(*c["halo_offset"], b, c["log_profile"], u, v)
     view = data[..., j0:j1, i0:i1]
     np.multiply(view, np.exp(-g), out=view, where=(g != 0) & np.isfinite(view))
 

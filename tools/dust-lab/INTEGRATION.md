@@ -10,6 +10,8 @@
 
 L’original, les brutes, les masters et le résultat de l’empilement restent intacts. Le contrôle porte sur l’image linéaire du projet après recadrage. Pour une mosaïque Bayer avant dématriçage, [l’application autonome](README.md#images-avec-matrice-de-bayer) conserve les photosites d’origine.
 
+La sélection passe à la version 3 quand une paire ombre/halo est cochée. Son champ `halo_offset` contient le décalage [dx, dy] en pixels depuis le centre de l’ombre. Le moteur Rust soustrait le profil translaté avant d’appliquer le gain commun aux canaux. Les autres sélections restent aux versions 1 ou 2. Le champ `pairedFlats` mémorise la recherche à refaire, même quand la paire a été décochée. Les anciennes recettes conservent leur détection individuelle. Reconstruire ensemble l’éditeur et l’hôte pour les nouvelles recettes.
+
 ## Construire l’éditeur
 
 Le paquet embarque le programme Qt et les deux modèles. Les installeurs exécutent cette préparation sur chaque plateforme. Pour un développement local, depuis la racine du dépôt avec Python 3.12 et les dépendances npm déjà installées, exécuter les commandes suivantes sur macOS ou Linux.

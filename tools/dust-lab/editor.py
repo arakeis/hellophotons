@@ -19,8 +19,10 @@ def load_project(folder, progress):
         model = "v3" if previous["version"] == 1 else previous.get("detector", "v4")
         if model not in ("v3", "v4"):
             raise ValueError("Version de détection inconnue.")
+    # Une ancienne croix doit retrouver la même détection individuelle.
     session = Session(
-        source, diffuse=bool(previous and previous.get("diffuse")), progress=progress, model=model
+        source, diffuse=bool(previous and previous.get("diffuse")), progress=progress, model=model,
+        paired_flats=not previous or previous.get("pairedFlats", previous["version"] == 3),
     )
     if previous:
         session.replay_marks(previous.get("marks", []))

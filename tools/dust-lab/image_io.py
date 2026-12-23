@@ -92,6 +92,9 @@ def save_image(target, header, data, selected, mode, diffuse, model="v4"):
             )
         if "log_harmonics" in c:
             history.append(f"hp-dust {c['id']} directional profile (1.95 R)")
+        if "halo_offset" in c:
+            dx, dy = c["halo_offset"]
+            history.append(f"hp-dust {c['id']} paired halo dx={dx:.2f} dy={dy:.2f} px")
     # L'ouverture exclusive protège aussi les liens, y compris si un fichier vient d'apparaître.
     with os.fdopen(os.open(target, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "wb") as stream:
         identity = os.fstat(stream.fileno())

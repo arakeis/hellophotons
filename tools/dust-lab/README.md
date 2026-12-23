@@ -12,6 +12,16 @@ Sur Mac Apple Silicon, ouvrir le paquet `Poussieres.app` et y déposer un FITS o
 
 La liste est cochée à l’ouverture. Le bilan compte toutes les propositions. Le compteur « Zones » indique le nombre de zones cochées sur le total. Décocher les erreurs, compléter par des clics et comparer avant de sauvegarder. Seuls les pixels linéaires servent à l’export. La copie est créée à un nouvel emplacement. L’application relit le bloc de pixels et vérifie sa somme de contrôle avant d’annoncer la réussite.
 
+### Grandes poussières dédoublées en 4.1
+
+Une poussière déplacée entre les poses et le flat peut laisser deux anneaux qui se chevauchent. L’un assombrit le ciel et l’autre l’éclaircit. La recherche automatique les propose ensemble sous le numéro de l’ombre. Le cercle indique son rayon extérieur. Comparer aussi la région voisine du cercle avant de garder la correction. Décocher la zone restitue les deux empreintes. Le mode CLI `missing` exclut cette recherche.
+
+Le module [paired.py](paired.py) complète les réseaux V4 existants. Sur le fond logarithmique à un échantillon par bloc de 6 × 6, six filtres cherchent des réponses de signes opposés à des rayons initiaux compris entre 132 et 336 px. Le calcul ajuste sur les gradients les deux centres, le rayon extérieur, le rayon intérieur, le flou des bords et la profondeur commune. Il vérifie séparément les deux côtés du motif et l’accord entre les canaux. Le score correspond à la plus faible proportion de gradients concordants des deux côtés. Il ne donne pas une probabilité.
+
+Si une empreinte seule avait déjà été repérée au même emplacement et à une échelle comparable, la paire reprend son numéro. Une autre collision ou une empreinte tronquée empêche la correction. Le gain est calculé une seule fois à partir de la différence des deux profils logarithmiques. Tout recadrage modifie les coordonnées. Le réglage manuel conserve le décalage entre les centres.
+
+**Essai de développement sur NGC 6960.** Sur les 53 poses avec décalage simulé du flat décrit plus bas, les trois petites zones sont conservées. La quatrième a un rayon extérieur de 228,9 px et un rayon intérieur de 88,1 px. Le décalage estimé vaut (+131,4, +68,2) px pour un déplacement injecté de (+144, +72) px. Dans un disque fixe de rayon 340 px centré en (2460, 2000), la moyenne absolue du logarithme du rapport RVB à la référence passe de 0,781 % à 0,186 % après retrait de la même pente locale ajustée entre 400 et 540 px. Avec un fond quadratique, elle passe de 0,781 % à 0,192 %. La référence ne sert qu’à l’évaluation. Les deux autres versions de ce champ (sans flat et avec flat aligné) ne déclenchent aucune paire. Ces essais ne mesurent pas la fiabilité sur des déplacements réels ou des anneaux très déformés.
+
 ### Mesure du rayon en V4
 
 Sélectionner une zone pour l’agrandir. **R ext.** indique le rayon extérieur sur le grand axe, en pixels de l’image, quel que soit le zoom. Le contour suit la forme utilisée pour la correction. Les pointillés intérieurs apparaissent quand le creux est suffisamment net. L’épaisseur correspond à la différence des deux rayons. L’aplatissement vaut 1 moins le rapport du petit axe au grand axe. Le dixième de pixel affiché sert au réglage et ne garantit pas la précision de la mesure.

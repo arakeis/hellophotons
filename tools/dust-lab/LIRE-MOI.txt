@@ -1,4 +1,4 @@
-Poussières · 4.0 expérimentale pour Mac Apple Silicon
+Poussières · 4.1 expérimentale pour Mac Apple Silicon
 22 décembre 2026
 
 Ouvre Poussieres.app. Le calcul se fait entièrement sur le Mac. Les deux
@@ -17,6 +17,10 @@ n’est pas notariée par Apple. macOS peut en bloquer le premier lancement.
 2. À l’ouverture, Poussières recherche les ombres et les halos clairs
    sur la même photo. Le bilan compte toutes les zones proposées.
    « Zones · 2 / 3 » signifie que deux des trois zones sont cochées.
+
+   Une grande ombre et son halo décalé peuvent former une seule zone.
+   Son cercle suit l’ombre. Vérifie aussi le ciel autour du cercle avec
+   C puis H. Décocher la zone retire les deux corrections ensemble.
 
    Coche « Inclure les taches diffuses » pour examiner aussi les marques
    presque pleines. Si la dernière croix est restée en place après un

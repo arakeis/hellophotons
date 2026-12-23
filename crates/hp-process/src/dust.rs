@@ -32,11 +32,13 @@ struct Zone {
     sign: Sign,
     log_profile: [f64; 15],
     log_harmonics: Option<[[f64; 20]; 5]>,
+    halo_offset: Option<[f64; 2]>,
 }
 
 impl Selection {
     fn validate(&self, image: &Image) -> Result<(), ProcessError> {
-        if !matches!(self.version, 1 | 2)
+        if !matches!(self.version, 1..=3)
+            || (self.version == 3) != self.zones.iter().any(|z| z.halo_offset.is_some())
             || (self.width, self.height, self.channels) != (image.width(), image.height(), image.channels())
             || self.zones.is_empty()
             || self.zones.len() > image.plane_len() / (80 * 80)
@@ -78,10 +80,20 @@ impl Zone {
     // En V4, le rayon est le demi-grand axe. Le disque englobant reste
     // conservateur pour les vérifications de bord et de chevauchement.
     fn valid_shape(&self, version: u8) -> bool {
+        if let Some([dx, dy]) = self.halo_offset
+            && (self.sign != Sign::Dark
+                || self.axis_ratio != Some(1.0)
+                || self.angle != Some(0.0)
+                || self.inner_radius.is_none()
+                || self.log_harmonics.is_some()
+                || !(0.25..=1.35).contains(&(dx.hypot(dy) / self.radius)))
+        {
+            return false;
+        }
         match (self.axis_ratio, self.angle) {
             (None, None) => self.inner_radius.is_none() && (30.0..=240.0).contains(&self.radius),
             (Some(q), Some(angle)) => {
-                version == 2
+                version >= 2
                     && (21.0..=336.0).contains(&self.radius)
                     && (0.75..=1.0).contains(&q)
                     && angle.abs() <= std::f64::consts::FRAC_PI_2
@@ -93,6 +105,7 @@ impl Zone {
 
     fn support(&self) -> f64 {
         self.radius * if self.log_harmonics.is_some() { 1.95 } else { 1.45 }
+            + self.halo_offset.map_or(0.0, |[dx, dy]| dx.hypot(dy))
     }
 
     fn direction(&self) -> f64 {
@@ -100,6 +113,14 @@ impl Zone {
     }
 
     fn profile(&self, dx: f64, dy: f64) -> f64 {
+        let shadow = self.single_profile(dx, dy);
+        match self.halo_offset {
+            Some([x, y]) => shadow - self.single_profile(dx - x, dy - y),
+            None => shadow,
+        }
+    }
+
+    fn single_profile(&self, dx: f64, dy: f64) -> f64 {
         // Échantillons à 0,05, 0,15, … rayon. Les termes angulaires
         // s'annulent au centre, la moyenne y reste constante.
         let (dx, dy) = match (self.axis_ratio, self.angle) {
@@ -267,6 +288,40 @@ mod tests {
             let mut invalid = p.clone();
             invalid["zones"][0][key] = json!(bad);
             assert!(run(&invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn paired_shadow_and_halo_are_replayed_together() {
+        let (image, mut p) = fixture();
+        p["zones"][0]["axis_ratio"] = json!(1.);
+        p["zones"][0]["angle"] = json!(0.);
+        p["zones"][0]["inner_radius"] = json!(12.);
+        p["zones"][0]["halo_offset"] = json!([20., 0.]);
+        let run = |recipe: &Params| Dust.run(&image, recipe, &Job::new());
+        assert!(run(&p).is_err());
+        p["version"] = json!(3);
+        let output = run(&p).unwrap();
+        // Profil constant. Les contributions s'annulent dans la partie commune.
+        for (x, exponent) in [(0, 0.), (30, 0.02), (90, 0.), (150, -0.02)] {
+            for c in 0..3 {
+                let i = 80 * 320 + x;
+                let expected = f64::from(image.plane(c)[i]) * f64::exp(exponent);
+                assert_eq!(output.plane(c)[i], expected as f32);
+            }
+        }
+        for (key, bad) in [
+            ("x", json!(70)),
+            ("x", json!(90)),
+            ("sign", json!("bright")),
+            ("halo_offset", json!([0, 0])),
+            ("halo_offset", json!([75, 0])),
+            ("axis_ratio", json!(0.9)),
+            ("log_harmonics", json!(vec![[0.; 20]; 5])),
+        ] {
+            let mut invalid = p.clone();
+            invalid["zones"][0][key] = bad;
+            assert!(run(&invalid).is_err(), "{key}");
         }
     }
 
