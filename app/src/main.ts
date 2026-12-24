@@ -50,6 +50,7 @@ import { nextPendingStep, stepOrder, type PanelEvent, type SharpPreparation, typ
 import "./ui/welcome";
 import { articlesById } from "./wiki/catalogue";
 import { closeFiche, initWiki } from "./wiki/ui";
+import { publishNoisePreview } from "./wiki/noise/preview";
 import type { StepTile } from "./ui/step-tile";
 import "./ui/step-tile";
 import { Viewer, type Rect, type Side, type ViewPosition } from "./viewer";
@@ -903,6 +904,7 @@ async function prepareNoise(selection: number, image: ProjectView, applied: bool
 let noiseLoupeReady = false;
 
 function hideNoiseLoupe(): void {
+  publishNoisePreview(null);
   noiseLoupeReady = false;
   noiseRevision++;
   clearTimeout(noiseTimer);
@@ -935,6 +937,7 @@ function changeSharpSettings(): void {
 }
 
 function scheduleNoisePreview(): void {
+  publishNoisePreview(null);
   noiseRevision++;
   clearTimeout(noiseTimer);
   if (!noisePainting) noiseTimer = window.setTimeout(() => { void paintNoisePreview(); }, 45);
@@ -955,7 +958,8 @@ async function paintNoisePreview(): Promise<void> {
       frame, params, preview: sharp && opticsPreview, applied: applied && nxtPreviewIntensity === null, raw, outWidth: size.width, outHeight: size.height,
     });
     if (revision !== noiseRevision) return;
-    noiseLoupe.paint(size, pixels);
+    const pair = noiseLoupe.paint(size, pixels);
+    if (!sharp) publishNoisePreview(pair);
     noiseLoupeReady = true;
     renderPreviewBadge();
     if (sharp) {

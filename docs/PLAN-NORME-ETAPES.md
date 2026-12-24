@@ -1,5 +1,7 @@
 # Mettre les étapes à la norme
 
+Pour concevoir l’aide visuelle d’une étape, consulter la [charte graphique des aides au traitement](charte-assistance/README.md).
+
 Plan du 23 décembre 2026, validé par Arnaud le même jour. Lots 1 à 6 validés. Lot 7 codé et vérifié dans la version d’essai Mac.
 
 Objectif : les 12 écrans qui suivent l’empilement se comportent de la même façon, quel que soit leur état. Les textes, les boutons et l’ordre des blocs suivent le modèle d’écran validé le 23 décembre 2026.

@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Generalised hyperbolic stretch (GHS)"
-resume: "Stretching reveals faint parts of the image. With GHS the app uses the histogram to set the curve and protect bright areas."
+resume: "Bring out faint filaments while keeping colour in the stars."
 lot: 3
 mots: ["histogram", "stretch", "sky brightness", "GHS", "symmetry point"]
 ---
@@ -10,39 +10,15 @@ mots: ["histogram", "stretch", "sky brightness", "GHS", "symmetry point"]
 
 ## The idea
 
-### 1. The intuition
+### Why does the photo look black?
 
-[[GHS|ghs]] is a form of [[stretching|etirement]]. Here the [[histogram|histogramme]] helps place its symmetry point.
+In a linear image, the sky and faint filaments have very similar values. Their pixels crowd together on the left of the [[histogram|histogramme]].
 
-After stacking, the image is **linear**. Each pixel value is proportional to the light received. This is accurate, but faint detail is difficult to see. Suppose the background is 0.01 (1% of white), galaxy arms are 0.02 and the core is 0.6. The difference that reveals the arms occupies only one percentage point.
+### What changes with GHS?
 
-**Stretching** applies a **curve** to every pixel. It takes a brightness between 0 and 1 and returns another value between 0 and 1. A useful curve:
+[[GHS|ghs]] is a form of [[stretching|etirement]] that spreads tones around a chosen level, the **symmetry point**. Near the sky level, it brings out subtle shades in the nebula.
 
-- rises steeply at first to separate dark tones such as the background and faint arms;
-- rises gently near the top to avoid burning out bright cores and stars;
-- never turns down, so brighter areas stay brighter.
-
-GHS (Generalized Hyperbolic Stretch) is a family of such curves. It lets you choose where the brightening is strongest, at the **symmetry point** (SP). Place it just below the background, close to the tones you want to reveal.
-
-### 2. Read the histogram
-
-The histogram shows how many pixels have each brightness from left to right.
-
-```
- before stretching                after stretching
- pixel count                      pixel count
- │█                               │
- │█                               │      ▄█▄
- │█▄                              │    ▄█████▄▄
- │██▄                             │   ▟█████████▄▄▄
- │███▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁            │  ▟████████████████▄▄▄▁▁
- └──────────────────────► level   └──────────────────────► level
- 0                      1         0     ↑ 0.2             1
-```
-
-Before stretching, the peak hugs the left edge because almost every pixel is dark. After the first pass, the peak is near 0.2. The sky brightness adjustment can then move it left again. To its right, the histogram slopes down smoothly through the spread of object tones.
-
-The vertical axis uses a **logarithmic scale** so the peak does not overwhelm everything else. On this scale a well-stretched image shows an almost straight slope to the right of the peak, without a second peak. The dotted white line in the step 7 graph shows what the app aims for.
+Increase the strength gradually. If the stars lose their colour or the sky gets too bright, back off a little.
 
 ## The maths
 

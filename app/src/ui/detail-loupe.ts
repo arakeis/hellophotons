@@ -270,7 +270,7 @@ export class DetailLoupe {
     if (this.status.textContent !== message) this.status.textContent = message;
   }
 
-  paint({ width, height }: { width: number; height: number }, bytes: ArrayBuffer): void {
+  paint({ width, height }: { width: number; height: number }, bytes: ArrayBuffer) {
     const planeSize = width * height * 4;
     for (const [index, layer] of [this.image, this.after].entries()) {
       if (index * planeSize >= bytes.byteLength) break;
@@ -281,6 +281,7 @@ export class DetailLoupe {
     }
     const compare = bytes.byteLength >= 2 * planeSize;
     this.splitter.hidden = this.after.hidden = !compare;
+    return compare ? { before: this.image, after: this.after } : null;
   }
 
   private split(x: number): void {

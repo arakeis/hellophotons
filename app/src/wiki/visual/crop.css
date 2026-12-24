@@ -1,0 +1,145 @@
+.crop-story {
+  display: grid;
+  grid-template-columns: 44% 1fr;
+  align-items: center;
+  gap: 4%;
+  background: #090e18;
+  border-radius: 12px;
+  padding: 8px 14px;
+}
+.crop-story p {
+  color: #c3ccdc;
+  margin: 6px 0 8px;
+}
+.crop-stage {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0a101b;
+  color: #fff;
+  user-select: none;
+  isolation: isolate;
+}
+.crop-field {
+  position: relative;
+  aspect-ratio: 320/100;
+  overflow: hidden;
+}
+.crop-field img {
+  position: absolute;
+  width: 100%;
+  top: -32%;
+  max-height: none;
+  display: block;
+  border-radius: 0;
+}
+.crop-veil {
+  position: absolute;
+  inset: 0 0 0 var(--at);
+  background: repeating-linear-gradient(130deg, #ffdb8d14 0 1px, transparent 1px 9px), #130f1063;
+}
+.crop-field i {
+  position: absolute;
+  left: var(--sx);
+  top: var(--sy);
+  width: clamp(25px, 5.2cqw, 40px);
+  aspect-ratio: 1;
+  border: 1.7px solid var(--gold);
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 0 0 1px #0006;
+}
+.crop-field span {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  background: #090e18dc;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.crop-field span + span {
+  left: auto;
+  right: 8px;
+  color: var(--gold);
+}
+.crop-stage canvas {
+  height: 88px;
+}
+.crop-line {
+  position: absolute;
+  left: var(--at);
+  inset-block: 0;
+  width: 2px;
+  transform: translateX(-1px);
+  background: white;
+  box-shadow: 0 0 4px #000a;
+}
+.crop-stage svg {
+  position: absolute;
+  top: 27%;
+  left: clamp(18px, var(--at), 100% - 18px);
+  transform: translate(-50%, -50%);
+  width: 34px;
+  filter: drop-shadow(0 2px 6px #0009);
+}
+.crop-stage input[type="range"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: pan-y;
+  direction: ltr;
+  appearance: none;
+}
+.crop-stage input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 100%;
+}
+.crop-stage input[type="range"]::-moz-range-thumb {
+  width: 1px;
+  height: 100%;
+  border: 0;
+}
+.crop-stage:has(input:focus-visible) {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+@container visual (max-width:530px) {
+  .crop-story {
+    display: block;
+    padding: 12px;
+  }
+  .crop-story canvas {
+    max-width: 342px;
+    margin: auto;
+  }
+  .crop-story > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .crop-story p {
+    grid-row: 2;
+    grid-column: span 2;
+    margin: 0;
+  }
+  .crop-field {
+    aspect-ratio: 320/148;
+  }
+  .crop-field img {
+    top: 0;
+  }
+  .crop-stage svg {
+    top: 24%;
+    width: 30px;
+  }
+}

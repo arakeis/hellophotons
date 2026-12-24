@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Reduce noise while preserving detail"
-resume: "Measure grain in several sky patches, then reduce fluctuations at different scales. Use the loupe to check faint structures."
+resume: "Compare the grain between the stars, then trace a faint filament."
 lot: 10
 mots: ["denoising", "grain", "sky", "wavelets", "threshold", "RC Astro", "NoiseXTerminator"]
 ---

@@ -9,8 +9,11 @@ import { categories, plainText, searchArticles, sectionNames, type Article, type
 import { articleSources } from "./sources";
 import { renderMarkdown } from "./markdown";
 import { escapeHtml, rich, termButton } from "./terms";
+import { visualGuide } from "./visual/guides";
 
-type Page = { source: string } | { article: string; section: Section } | { category?: Category; query: string };
+type ArticleSection = Section | "visual";
+let visual: AbortController | undefined;
+type Page = { source: string } | { article: string; section?: ArticleSection } | { category?: Category; query: string };
 const focusable = 'button:not([disabled]), a[href], input, summary, [tabindex="0"]';
 let history: Page[] = [];
 let reader: HTMLElement | null = null;
@@ -47,13 +50,15 @@ export function openWiki(id?: string, origin?: HTMLElement, afterClose?: () => v
     reader.addEventListener("scroll", () => { if (pinned) placePopover(); else hidePopover(); });
   }
   hidePopover();
-  history.push(id ? { article: id, section: "idea" } : { query: "" });
+  history.push(id ? { article: id } : { query: "" });
   renderPage(id ? ".wiki-title" : "#wiki-search");
 }
 
 export function closeFiche(): void {
   if (!reader) return;
   hidePopover();
+  visual?.abort();
+  visual = undefined;
   reader.remove();
   reader = null;
   history = [];
@@ -70,6 +75,8 @@ export function closeFiche(): void {
 }
 
 function renderPage(focus: string): void {
+  visual?.abort();
+  visual = undefined;
   const box = reader!;
   const page = history.at(-1)!;
   box.innerHTML = `
@@ -137,7 +144,7 @@ function renderIndex(container: HTMLElement, page: { category?: Category; query:
   refresh();
 }
 
-function renderArticle(container: HTMLElement, article: Article, page: { section: Section }): void {
+function renderArticle(container: HTMLElement, article: Article, page: { section?: ArticleSection }): void {
   container.innerHTML = `
     <small class="frub">Mini-wiki · ${categoryLabel(article.category)}</small>
     <h2 class="wiki-title" id="wiki-title" tabindex="-1">${escapeHtml(article.title)}
@@ -146,17 +153,45 @@ function renderArticle(container: HTMLElement, article: Article, page: { section
     <div id="wiki-article-content" class="wiki-markdown" tabindex="0"></div>`;
   const content = container.querySelector<HTMLElement>("#wiki-article-content")!;
   const sections = (Object.keys(sectionNames) as Section[]).filter(section => section === "idea" || article.sections[section]?.trim());
-  const tabs = new ViewTabs(sections.map(section => [section, sectionLabel(section)] as const), content, wt("wiki.sections"));
+  const items: [ArticleSection, string][] = sections.map(section => [section, sectionLabel(section)]);
+  const guide = visualGuide(article.id);
+  if (guide && guide !== "noise") container.querySelector(".big")?.remove();
+  if (guide) items.unshift(["visual", wt("wiki.visual")]);
+  const tabs = new ViewTabs(items, content, wt("wiki.sections"));
   tabs.element.classList.add("wiki-tabs");
   content.before(tabs.element);
-  const show = (section: Section) => {
+  const show = (section: ArticleSection) => {
+    if (section === page.section && content.hasChildNodes()) return;
+    visual?.abort();
+    visual = undefined;
     hidePopover();
     page.section = section;
-    tabs.show(sections.length > 1, section);
-    content.innerHTML = (section === "idea" ? imageHtml(article) : "") + renderMarkdown(article.sections[section] ?? "");
+    tabs.show(items.length > 1, section);
+    if (section === "visual" && guide) {
+      visual = new AbortController();
+      const { signal } = visual;
+      content.textContent = wt("wiki.noise.loading");
+      const mount = async () => {
+        if (guide === "noise") {
+          const { mountLesson } = await import("./noise/lesson");
+          if (!signal.aborted) mountLesson(content, signal);
+        } else if (guide === "crop") {
+          const { mountCrop } = await import("./visual/crop");
+          if (!signal.aborted) await mountCrop(content, signal);
+        } else {
+          const { mountComparison } = await import("./visual/comparison");
+          if (!signal.aborted) await mountComparison(content, signal, guide);
+        }
+      };
+      void mount().catch(() => {
+        if (!signal.aborted) content.textContent = wt("wiki.noise.unavailable");
+      });
+      return;
+    }
+    if (section !== "visual") content.innerHTML = (section === "idea" ? imageHtml(article) : "") + renderMarkdown(article.sections[section] ?? "");
   };
   tabs.onSelect = show;
-  show(page.section);
+  show(page.section ?? items[0][0]);
 }
 
 export function imageCredit(image: ObjectImage): string {

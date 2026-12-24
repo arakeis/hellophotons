@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Enhance the target"
-resume: "Enhance colour and details at several scales, tapering the effect towards the sky background and stars."
+resume: "Bring out a filament and watch the grain in the surrounding sky."
 lot: 8
 mots: ["local contrast", "saturation", "filaments", "palette"]
 ---
@@ -10,15 +10,11 @@ mots: ["local contrast", "saturation", "filaments", "palette"]
 
 ## The idea
 
-Imagine an audio equaliser. Bass gives the overall shape, midrange reveals filaments and treble holds the finest grain. Here you mainly adjust the middle layers.
+### Follow the edges of a filament
 
-```text
-slightly blurred image ─┐
-                        ├─ difference → details at this scale
-more blurred image ─────┘
-```
+Compare two slightly blurred versions of the same photo. The stronger blur softens the fine strands first. The difference between the two versions isolates those details.
 
-The app measures where the signal and stars are. The effect tapers off towards the sky and around point sources.
+HelloPhotons repeats this comparison at several scales to bring out fine strands or broader structures. Check the stars at 100% for halos.
 
 ## See the effect in the comparison
 

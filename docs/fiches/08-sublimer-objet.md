@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Sublimer l’objet"
-resume: "On renforce les détails à plusieurs échelles et les couleurs de l’objet avec une protection progressive du fond du ciel et des étoiles."
+resume: "Fais ressortir un filament et surveille le grain du ciel autour."
 lot: 8
 ---
 
@@ -9,15 +9,11 @@ lot: 8
 
 ## L’idée
 
-Imagine un égaliseur audio. Les graves donnent la forme générale, les médiums révèlent les filaments et les aigus contiennent les grains les plus fins. Ici, on règle surtout les couches intermédiaires.
+### Regarde les bords du filament
 
-```text
-image légèrement floue ──┐
-                         ├─ différence → détails de cette taille
-image davantage floue ──┘
-```
+Compare deux versions légèrement floutées de la même photo. Le flou le plus fort efface les petites nervures en premier. La différence entre les deux versions isole ces détails.
 
-On mesure où se trouve le signal et où se trouvent les étoiles. Le traitement s’atténue vers le ciel et autour des sources ponctuelles.
+HelloPhotons répète cette comparaison à plusieurs échelles. Il peut ainsi renforcer une nervure fine ou une structure plus large. Vérifie les étoiles à 100 % pour repérer les halos.
 
 ## Voir l’effet dans le comparateur
 

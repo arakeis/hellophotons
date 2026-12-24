@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "L'étirement hyperbolique généralisé (GHS)"
-resume: "L’étirement révèle les zones faibles de l’image. Avec le GHS, l’appli règle la courbe en observant l’histogramme et protège les zones déjà brillantes."
+resume: "Fais ressortir les filaments faibles en gardant de la couleur dans les étoiles."
 lot: 3
 ---
 
@@ -9,48 +9,15 @@ lot: 3
 
 ## L’idée
 
-### 1. L'intuition
+### Pourquoi la photo paraît-elle noire ?
 
-Le [[GHS|ghs]] est un type d’[[étirement|etirement]]. Ici, l’[[histogramme]] aide à placer son point de symétrie.
+Sur une image linéaire, le fond du ciel et les filaments faibles ont des valeurs très proches. Leurs pixels se serrent à gauche de l’[[histogramme]].
 
-Après le stacking, l'image est **linéaire** : la valeur d'un pixel est proportionnelle à la lumière reçue.
-C'est exact, mais l'œil n'y voit rien.
-Le fond du ciel vaut par exemple 0,01 (1 % du blanc). Les bras d'une galaxie valent 0,02. Le cœur vaut 0,6.
-Tout ce qui est intéressant est écrasé dans le premier pour cent.
+### Que change le GHS ?
 
-**Étirer**, c'est appliquer une **courbe** à chaque pixel : une fonction qui reçoit une luminosité entre 0 et 1 et en rend une autre, entre 0 et 1.
-Une bonne courbe :
+Le [[GHS|ghs]] est un [[étirement|etirement]] qui écarte les tons autour d’un niveau choisi, le **point de symétrie**. Près du fond du ciel, il rend visibles les nuances de la nébuleuse.
 
-- monte très vite au début, pour écarter les nuances sombres (fond, bras faibles) ;
-- monte doucement à la fin, pour ne pas brûler les zones claires (cœur, étoiles) ;
-- ne redescend jamais, sinon une zone plus claire deviendrait plus sombre.
-
-Le **GHS** (Generalized Hyperbolic Stretch) est une famille de courbes de ce genre.
-Sa particularité : on choisit **où** l'éclaircissement est le plus fort. C'est le **point de symétrie** (SP).
-On le place juste sous le fond du ciel : c'est là que se trouvent les nuances à révéler.
-
-### 2. Le visuel
-
-L'appli montre l'**histogramme** : pour chaque luminosité (de gauche à droite), combien de pixels l'ont.
-
-```
- avant l'étirement                après l'étirement
- nombre de pixels                 nombre de pixels
- │█                               │
- │█                               │      ▄█▄
- │█▄                              │    ▄█████▄▄
- │██▄                             │   ▟█████████▄▄▄
- │███▄▄▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁            │  ▟████████████████▄▄▄▁▁
- └──────────────────────► lum.    └──────────────────────► lum.
- 0                      1         0     ↑ 0,2             1
-```
-
-- Avant : un pic collé à gauche. Presque tous les pixels sont sombres.
-- Après : au premier passage, le pic est vers 0,2 ; le réglage de luminosité du ciel peut ensuite le ramener vers la gauche. À sa droite, l'histogramme descend en pente régulière : ce sont les nuances de l'objet, bien étalées.
-
-L'axe vertical est en **échelle logarithmique** : sinon, le pic écraserait tout le reste.
-Sur cette échelle, une bonne image étirée montre une pente **presque droite** du sommet vers la droite, **sans second pic**.
-C'est exactement ce que l'appli vise (pointillés blancs dans le graphique de l'étape 7).
+Monte doucement la force. Si les étoiles blanchissent ou que le fond devient trop clair, reviens un peu en arrière.
 
 ## Les maths
 

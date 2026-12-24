@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "How the app recognises the image type"
-resume: "The app compares shapes in the red, green and blue channels. If green and blue resemble each other more closely, the image is probably dual-band."
+resume: "Compare the shape of the filament in all three channels."
 lot: 2
 mots: ["OSC", "monochrome", "dual-band", "Pearson", "correlation"]
 ---
@@ -10,36 +10,15 @@ mots: ["OSC", "monochrome", "dual-band", "Pearson", "correlation"]
 
 ## The idea
 
-### 1. The intuition
+### One photo, three channels
 
-A colour image consists of three superimposed greyscale images, the red, green and blue **channels**. With an ordinary **one-shot colour (OSC) camera** and no special filter, all three see the same scene. The galaxy, stars and background appear in every channel at slightly different strengths. The channels look similar.
+Look at red, green and blue in greyscale. Follow the same curves in the nebula. Stars often look similar in all three channels.
 
-A **dual-band filter** admits just two narrow wavelength ranges:
+### Why do green and blue look alike?
 
-- Deep-red **hydrogen alpha (Hα)** falls mainly in the red channel.
-- Blue-green **oxygen III (OIII)** falls in both green and blue.
+With a **dual-band** filter, oxygen (OIII) shows up mainly in green and blue. Hydrogen (Hα) traces different filaments in red.
 
-Hydrogen and oxygen occupy different parts of a nebula. Green and blue therefore resemble each other while red shows **different shapes**. A **monochrome camera** produces a single channel, so no measurement is necessary.
-
-### 2. Picture the correlation
-
-Plot each pixel’s red value horizontally and its green value vertically to make a **scatter plot**.
-
-```
- Ordinary colour camera             Dual-band filter
- (red and green look similar)       (red and green differ)
- green                              green
-  │            · ·                   │   ·      ·    ·
-  │         · ·· ·                   │ ·   ·  ·    ·   ·
-  │      · ···                       │    ·  ·   ·  ·
-  │   · ··                           │  ·   ·    ·   ·  ·
-  │ ···                              │ ·  ·    ·  ·    ·
-  └──────────────── red              └──────────────── red
-   points follow a line               points scatter
-   → correlation near 1               → weak correlation
-```
-
-When the points follow a rising line, the channels rise and fall together. The **correlation coefficient** measures how closely the points follow that line.
+That’s a clue. Check which filter you used. With an unfiltered colour camera, all three channels often show the same shapes. A monochrome image has just one channel.
 
 ## The maths
 

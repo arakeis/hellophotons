@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: Réduire le bruit tout en préservant les détails
-resume: On mesure le grain sur plusieurs zones de ciel, puis on atténue les fluctuations à différentes tailles. La loupe permet de vérifier les structures faibles.
+resume: Compare le grain entre les étoiles, puis suis un filament ténu.
 mots: [débruitage, grain, ciel, ondelettes, seuil, RC Astro, NoiseXTerminator]
 lot: 10
 ---

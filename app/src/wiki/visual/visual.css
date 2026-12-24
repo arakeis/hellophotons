@@ -1,0 +1,77 @@
+.visual-guide {
+  container: visual / inline-size;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  color: var(--ink);
+  --gold: #ffd084;
+  --blue: #8fc9ff;
+}
+.visual-guide [hidden] {
+  display: none !important;
+}
+.visual-guide .guide-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.visual-guide h3 {
+  font-size: 21px;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+  margin: 0;
+  text-wrap: balance;
+}
+.visual-guide p {
+  color: var(--mute);
+  line-height: 1.4;
+  font-size: 15px;
+  text-wrap: pretty;
+}
+.visual-guide button.btn,
+.visual-guide select {
+  border: 1px solid #49566b;
+  background: var(--panel);
+  color: var(--ink);
+  font:
+    600 14px/1.2 Inter,
+    system-ui,
+    sans-serif;
+  padding: 8px 11px;
+  border-radius: 9px;
+  min-height: 44px;
+}
+.visual-guide button.btn:hover,
+.visual-guide select:hover {
+  background: #8fc9ff18;
+}
+.visual-guide button.btn {
+  width: auto;
+  color: var(--blue);
+}
+.visual-guide :focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+}
+.visual-guide summary {
+  cursor: pointer;
+}
+.visual-guide canvas {
+  display: block;
+  width: 100%;
+}
+.visual-guide [role="status"] p {
+  margin-top: 3px;
+  font-size: 14px;
+}
+@container visual (max-width:500px) {
+  .visual-guide h3 {
+    font-size: 18px;
+  }
+  .visual-guide button.btn,
+  .visual-guide select {
+    font-size: 13px;
+  }
+}

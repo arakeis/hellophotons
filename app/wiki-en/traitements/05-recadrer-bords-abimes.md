@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Crop damaged edges"
-resume: "After stacking, the app examines the borders for empty areas and strips that are noisier or darker than the rest of the image."
+resume: "Keep as much sky as you can while trimming the noisy edges of your stack."
 lot: 5
 mots: ["crop", "alignment", "dither", "edge", "median", "noise"]
 ---
@@ -10,35 +10,15 @@ mots: ["crop", "alignment", "dither", "edge", "median", "noise"]
 
 ## The idea
 
-### 1. The intuition
+### Why is the edge so grainy?
 
-Imagine taking 100 three-minute exposures in a night. Between exposures the field moves slightly because of tracking error, deliberate dithering or field rotation. Stacking software **aligns the stars**, so the aligned exposures no longer overlap exactly.
+When you stack your exposures, the **stars line up**. The frame edges can still be offset. Near the edge, fewer exposures cover the same patch of sky, so more grain shows through.
 
-```
- Exposure 1   ┌──────────┐
- Exposure 2     ┌──────────┐     Centre: all three overlap
- Exposure 3   ┌──────────┐       Edges: only one or two overlap
-                ↑ common area ↑
-```
+### How much should you crop?
 
-Each central pixel is the mean of 100 exposures. At the edge there may be 30, 10 or none. This creates **empty strips** (zero where no exposure reaches), **noisier strips** where fewer exposures overlap, and sometimes a **darker strip**. Gradient removal and colour balancing could mistake these edges for sky, so crop them first.
+Find a faint star near the edge. Look at the sky around it, then farther in. **Where does the extra grain disappear?** Try to keep the star inside the frame.
 
-### 2. Noise, column by column
-
-Measure the noise of each column from left to right:
-
-```
- noise
-  ▲
-  │█
-  │█▆
-  │█▆▃▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   ← central level
-  └──────────────────────────▶ column
-   ↑ ↑
-   empty, then too noisy: crop here
-```
-
-A column with more than 1.5 times the noise at the centre counts as damaged. The app checks all four edges this way.
+Check all four sides for dark or empty strips, too. Crop them before removing the gradient so the app doesn’t mistake them for sky.
 
 ## The maths
 

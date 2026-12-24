@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Recadrer : trouver les bords abîmés"
-resume: "Après l’empilement, l’appli examine les bords pour repérer les zones vides, plus bruitées ou plus sombres que le reste de l’image."
+resume: "Enlève les bords abîmés de ton empilement en gardant le plus de ciel possible."
 lot: 5
 ---
 
@@ -9,46 +9,15 @@ lot: 5
 
 ## L’idée
 
-### 1. L'intuition
+### Pourquoi ce grain sur les bords ?
 
-Pendant une nuit, tu prends par exemple 100 poses de 3 minutes.
-Entre deux poses, le télescope bouge un tout petit peu : suivi imparfait, décalage volontaire (le *dithering*), rotation du champ.
-Pour empiler, le logiciel **aligne** les poses sur les étoiles. Les poses alignées ne se recouvrent plus exactement :
+À l’empilement, **les étoiles se superposent**. Les bords des poses, eux, peuvent rester décalés. Près du bord, moins de poses couvrent le même coin de ciel. Le grain y reste plus visible.
 
-```
- pose 1   ┌──────────┐
- pose 2     ┌──────────┐        au centre : les 3 poses se recouvrent
- pose 3   ┌──────────┐          sur les bords : 1 ou 2 poses seulement
-            ↑ zone commune ↑
-```
+### Où couper ?
 
-Au centre, chaque pixel est la moyenne de 100 poses. Près du bord, de 30, de 10, ou d'aucune.
-Résultat sur le bord :
+Repère une petite étoile près du bord. Regarde le ciel autour d’elle, puis remonte vers le centre. **Où le surplus de grain disparaît-il ?** Essaie de garder l’étoile dans le cadre.
 
-- des bandes **vides** (valeur 0) là où aucune pose n'arrive ;
-- des bandes **plus bruitées** là où il y a moins de poses ;
-- parfois une bande **plus sombre**.
-
-Ces bords trompent les étapes suivantes : le retrait du gradient et l’équilibrage des couleurs les prendraient pour du ciel.
-On les coupe donc **avant**.
-
-### 2. Le visuel : le bruit, ligne par ligne
-
-Imagine qu'on mesure le bruit de chaque colonne, de la gauche vers la droite :
-
-```
-bruit
-  ▲
-  │█
-  │█▆
-  │█▆▃▂▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁▁   ← niveau du centre
-  └──────────────────────────▶ colonne
-   ↑ ↑
-   vide, puis trop bruité : on coupe ici
-```
-
-Tant que la colonne est nettement plus bruitée que le centre (plus de 1,5 fois), elle est abîmée.
-L'appli fait de même pour les quatre côtés.
+Vérifie aussi les quatre côtés. Si tu vois une bande sombre ou vide, coupe-la avant le retrait du gradient. L’appli pourrait la prendre pour du fond de ciel.
 
 ## Les maths
 

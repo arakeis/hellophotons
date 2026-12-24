@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Comment l'appli reconnaît le type d'image"
-resume: "L’appli compare les formes dans les canaux rouge, vert et bleu. Si le vert et le bleu se ressemblent davantage, l’image est probablement bi-bande."
+resume: "Compare le tracé du filament dans les trois canaux."
 lot: 2
 ---
 
@@ -9,47 +9,15 @@ lot: 2
 
 ## L’idée
 
-### 1. L'intuition
+### Une photo, trois couches
 
-Une image couleur, c'est trois images en noir et blanc superposées : le **canal** rouge, le canal vert et le canal bleu.
+Regarde le rouge, le vert puis le bleu en noir et blanc. Cherche les mêmes courbes dans la nébuleuse. Les étoiles, elles, se ressemblent souvent dans les trois couches.
 
-Avec une **caméra couleur classique (OSC)** et sans filtre spécial, chaque canal voit la même scène.
-La galaxie, les étoiles et le fond sont présents partout, seulement un peu plus ou un peu moins forts.
-Les trois canaux **se ressemblent**.
+### Pourquoi le vert et le bleu se ressemblent-ils ?
 
-Avec un **filtre bi-bande**, c'est différent.
-Le filtre ne laisse passer que deux couleurs très précises :
+Avec un filtre **bi-bande**, l’oxygène (OIII) apparaît surtout dans le vert et le bleu. L’hydrogène (Hα) dessine d’autres filaments dans le rouge.
 
-- la raie de l'**hydrogène alpha (Hα)**, rouge profond, qui arrive surtout dans le canal rouge ;
-- la raie de l'**oxygène III (OIII)**, bleu-vert, qui arrive dans le vert et le bleu.
-
-L'hydrogène et l'oxygène ne sont pas rangés au même endroit dans une nébuleuse.
-Résultat : le vert et le bleu se ressemblent entre eux, mais le rouge montre **d'autres formes**.
-
-Enfin, une **caméra monochrome** ne donne qu'un seul canal. Là, pas besoin de mesurer.
-
-### 2. Le visuel
-
-On prend chaque pixel et on le place sur un graphique : sa valeur dans le rouge en bas, sa valeur dans le vert à gauche.
-C'est un **nuage de points**.
-
-```
- Caméra couleur classique           Filtre bi-bande
- (rouge et vert se ressemblent)     (rouge et vert différents)
-
- vert                               vert
-  │            · ·                   │   ·      ·    ·
-  │         · ·· ·                   │ ·   ·  ·    ·   ·
-  │      · ···                       │    ·  ·   ·  ·
-  │   · ··                           │  ·   ·    ·   ·  ·
-  │ ···                              │ ·  ·    ·  ·    ·
-  └──────────────── rouge            └──────────────── rouge
-   les points suivent une ligne       les points sont éparpillés
-   → corrélation proche de 1          → corrélation faible
-```
-
-Quand les points suivent une ligne qui monte, les deux canaux « montent et descendent ensemble ».
-Le **coefficient de corrélation** mesure à quel point le nuage ressemble à cette ligne.
+C’est un indice. Vérifie le filtre utilisé à la prise de vue. Avec une caméra couleur sans filtre sélectif, les trois canaux montrent souvent les mêmes formes. Une image monochrome n’a qu’une couche.
 
 ## Les maths
 

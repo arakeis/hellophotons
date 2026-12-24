@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Retirer le gradient du ciel"
-resume: "On mesure le ciel dans plusieurs zones, puis on ajuste une surface lisse. On soustrait sa variation en protégeant les zones où le ciel ne peut pas être mesuré."
+resume: "Distingue la lueur du ciel des extensions faibles de la nébuleuse."
 lot: 6
 ---
 
@@ -9,16 +9,15 @@ lot: 6
 
 ## L'idée
 
-Imagine une nébuleuse avec un filament faible. À gauche, la lumière d’une ville ajoute un voile. Si le voile vaut presque la même chose de part et d’autre du filament, le filament garde son contraste quand on soustrait ce voile.
+### Regarde d’abord le fond
 
-```text
-coupe de l’image  ─────╱╲────────╱────────
-fond estimé       ──────────────╱────────
-image corrigée    ─────╱╲────────────────
-                        filament
-```
+Compare deux coins sans étoiles brillantes. Si l’un est plus clair que l’autre, regarde la pente du voile estimé. Une lueur diffuse peut venir du ciel, mais aussi de l’objet.
 
-On mesure le ciel dans de petites cases. La **médiane** est la valeur du milieu. Elle bouge peu quand quelques pixels contiennent une étoile. On retire aussi les valeurs très éloignées de la médiane, puis on la recalcule. Un halo faible qui remplit une case peut encore déplacer la mesure. L’outil **Protéger une zone** exclut donc les cases qui recoupent la zone marquée. La vue **Ciel détecté** montre les cases utilisées.
+### Quelles zones protéger ?
+
+Dans **Ciel détecté**, vérifie les petites cases de mesure. Une étoile isolée change peu la médiane d’une case. Une nébulosité qui la remplit peut fausser le résultat.
+
+Avec **Protéger une zone**, écarte les cases qui recouvrent le halo. Compare ensuite le même filament avant et après correction.
 
 ## Les maths
 

@@ -1,7 +1,7 @@
 ---
 rubrique: Traitements
 titre: "Remove the sky background gradient"
-resume: "Sample the sky in several places and fit a smooth surface. Subtract its variation while protecting areas where the background cannot be measured."
+resume: "Tell sky glow apart from the faint edges of the nebula."
 lot: 6
 mots: ["gradient", "background", "vignetting", "subtraction", "division", "GraXpert"]
 ---
@@ -10,16 +10,15 @@ mots: ["gradient", "background", "vignetting", "subtraction", "division", "GraXp
 
 ## The idea
 
-Imagine a faint filament in a nebula. Light from a town adds a veil on the left. If that veil has almost the same brightness on either side of the filament, subtracting it preserves the filament’s contrast.
+### Start with the background
 
-```text
-image profile         ─────╱╲────────╱────────
-estimated background  ──────────────╱────────
-corrected image       ─────╱╲────────────────
-                           filament
-```
+Compare two corners without bright stars. If one is brighter, check the slope of the sky model. A diffuse glow can belong to the sky or to the object itself.
 
-The app samples small sky patches. The **median** is the middle value. A few stellar pixels have little effect on it. Values far from the median are excluded and the median is calculated again. A faint halo filling a whole patch can still bias the measurement. Use **Protect an area** to exclude patches that overlap your selection. **Detected sky** shows the patches used.
+### What should you protect?
+
+Check the sample boxes in **Detected sky**. A single star barely changes the median of a box. A faint nebula filling the box can bias the reading.
+
+Use **Protect an area** to exclude boxes covering the halo. Then compare the same filament before and after correction.
 
 ## The maths
 
