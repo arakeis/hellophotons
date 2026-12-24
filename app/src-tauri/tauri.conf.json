@@ -21,7 +21,7 @@
     "fileAssociations": [{
       "ext": ["hellophotons"],
       "name": "HelloPhotons.Project",
-      "description": "Projet HelloPhotons",
+      "description": "HelloPhotons project",
       "role": "Editor",
       "rank": "Owner",
       "mimeType": "application/x-hellophotons",
@@ -30,6 +30,15 @@
         "conformsTo": ["public.data", "public.content"]
       }
     }],
+    "macOS": {
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "locales/en.lproj/InfoPlist.strings",
+        "Resources/fr.lproj/InfoPlist.strings": "locales/fr.lproj/InfoPlist.strings"
+      }
+    },
+    "windows": {
+      "nsis": { "languages": ["English", "French"], "displayLanguageSelector": true }
+    },
     "linux": {
       "deb": { "files": { "/usr/share/mime/packages/hellophotons.xml": "linux/hellophotons.xml" } },
       "rpm": { "files": { "/usr/share/mime/packages/hellophotons.xml": "linux/hellophotons.xml" } },

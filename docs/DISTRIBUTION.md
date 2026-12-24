@@ -74,6 +74,16 @@ Les contrôles ne remplacent pas une application par défaut déjà choisie par 
 
 ## Distribution signée
 
+### Textes français et anglais
+
+La configuration des futurs paquets déclare English et French pour NSIS (avec choix explicite) et les ressources en/fr d'InfoPlist.strings pour macOS. Le type Linux comporte déjà les deux descriptions. Les identifiants des associations restent inchangés. Contrôles de source : `node --test scripts/bundle-languages.test.mjs`. Le contrôle du paquet effectivement reconstruit et des interfaces système reste nécessaire ; voir [le suivi FR/EN de distribution](i18n/DISTRIBUTION-FREN.md).
+
+La préparation conserve `latest.json` et son champ `notes` unique. Lorsqu'une feuille de route est fournie, elle exige pour la même version une entrée sous `## Notes de version` et une entrée sous `## Release notes`. Le champ `notes` contient les deux langues, anglais puis français, sans modifier les URL, signatures ou noms des artefacts.
+
+`release-notes.md` contient la page de téléchargement bilingue utilisée par le workflow. Les fichiers supplémentaires `release-notes.en.md` et `release-notes.fr.md` permettent de reprendre chaque langue séparément. Les deux pages pointent vers les mêmes cinq paquets et la même archive de notices. Les notices et textes de licence eux-mêmes ne sont pas traduits par ce script.
+
+Contrôle ciblé sans outil de signature : `node --test scripts/release-text.test.mjs`. La suite d'assemblage complète reste `node --test scripts/stage-release.test.mjs` et demande `minisign` dans le `PATH`.
+
 La variante signée utilise les variables de dépôt suivantes.
 
 - `HP_UPDATE_ENDPOINT` désigne l’adresse HTTPS de `latest.json` consultée par les versions installées.
@@ -112,7 +122,9 @@ OpenNGC et HYG sont embarqués avec leurs notices. L’étalonnage Gaia téléch
 
 ## Vérification du nom
 
-Le 18 décembre 2026, le registre RDAP du `.com` a renvoyé un enregistrement pour `hellophotons.com`. Le registre RDAP du `.app` a renvoyé une réponse 404 pour `hellophotons.app`. Ce résultat indique l’absence de fiche publique à cette date. La possibilité d’enregistrer le domaine reste à confirmer auprès d’un bureau d’enregistrement. [Registre RDAP .com](https://rdap.verisign.com/com/v1/domain/hellophotons.com) · [Registre RDAP .app](https://pubapi.registry.google/rdap/domain/hellophotons.app)
+Domaine retenu par Arnaud le 23 décembre 2026 : `hellophotons.org`. Le récepteur de contributions utilise `https://www.hellophotons.org/v1/feedback`.
+
+Le 18 décembre 2026, le registre RDAP du `.com` a renvoyé un enregistrement pour `hellophotons.com`. Le registre RDAP du `.app` a renvoyé une réponse 404 pour `hellophotons.app`. Ce résultat indique l’absence de fiche publique à cette date. Ces vérifications historiques précédaient le choix de `hellophotons.org`. [Registre RDAP .com](https://rdap.verisign.com/com/v1/domain/hellophotons.com) · [Registre RDAP .app](https://pubapi.registry.google/rdap/domain/hellophotons.app)
 
 ### Usages proches repérés le 18 décembre 2026
 

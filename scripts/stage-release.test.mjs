@@ -55,19 +55,26 @@ async function fixture(t) {
 test("assemble la version signée et les installeurs des trois systèmes", async t => {
   const { artifacts, destination, stage } = await fixture(t);
   const roadmap = join(artifacts, "roadmap.md");
-  await writeFile(roadmap, "# Feuille de route\n\n## Notes de version\n\n### 0.1.1\n\n- Nouvelle version.\n\n### 0.1.0\n\n- Ancienne version.\n");
+  await writeFile(roadmap, "# Feuille de route\n\n## Notes de version\n\n### 0.1.1\n\n- Nouvelle version.\n\n### 0.1.0\n\n- Ancienne version.\n\n## Release notes\n\n### 0.1.1\n\n- New release.\n\n### 0.1.0\n\n- Older release.\n");
   const result = await stage(roadmap, "https://example.test/download");
-  assert.equal(result.notes, "- Nouvelle version.");
+  assert.equal(result.notes, "## English\n\n- New release.\n\n## Français\n\n- Nouvelle version.");
   assert.equal(result.platforms["darwin-aarch64"].signature,
     await readFile(join(destination, "HelloPhotons-0.1.1-darwin-aarch64.app.tar.gz.sig"), "utf8"));
   assert.equal(result.platforms["darwin-aarch64"].url, "https://example.test/download/HelloPhotons-0.1.1-darwin-aarch64.app.tar.gz");
   const staged = await readdir(destination);
-  assert.equal(staged.length, 15);
+  assert.equal(staged.length, 17);
   assert.equal(await readFile(join(destination, "linux-x86_64-appimage-notices.tar.gz"), "utf8"), "Notices Ubuntu\n");
   const page = await readFile(join(destination, "release-notes.md"), "utf8");
   assert.match(page, /## Notes de version\n\n- Nouvelle version\./);
+  assert.match(page, /## Release notes\n\n- New release\./);
+  const english = await readFile(join(destination, "release-notes.en.md"), "utf8");
+  const french = await readFile(join(destination, "release-notes.fr.md"), "utf8");
+  assert.match(english, /## Download HelloPhotons/);
+  assert.match(french, /## Télécharger HelloPhotons/);
+  assert.ok(!english.includes("Nouvelle version"));
+  assert.ok(!french.includes("New release"));
   const links = [...page.matchAll(/\]\((https:[^ ]+)\)/g)].map(([, link]) => new URL(link));
-  assert.equal(links.length, 6);
+  assert.equal(links.length, 12);
   for (const link of links) {
     assert.equal(link.origin, "https://example.test");
     assert.match(link.pathname, /^\/download\/[A-Za-z0-9._-]+$/);
@@ -84,6 +91,17 @@ test("refuse de reprendre les notes d’une autre version", async t => {
   await assert.rejects(stage(roadmap), /ne contient pas/);
   await writeFile(roadmap, "## Notes de version\n\n### 0.1.1");
   await assert.rejects(stage(roadmap), /ne contient pas/);
+});
+
+test("refuse des notes anglaises absentes ou provenant d'une autre version", async t => {
+  const { artifacts, destination, stage } = await fixture(t);
+  const roadmap = join(artifacts, "roadmap.md");
+  const french = "## Notes de version\n\n### 0.1.1\n\n- Nouvelle version.\n";
+  for (const english of ["", "\n## Release notes\n\n### 0.1.0\n\n- Older release.\n"]) {
+    await writeFile(roadmap, french + english);
+    await assert.rejects(stage(roadmap), /0\.1\.1 \(Release notes\)/);
+    await assert.rejects(readdir(destination), { code: "ENOENT" });
+  }
 });
 
 test("refuse de préparer la version sans l’installeur Intel", async t => {

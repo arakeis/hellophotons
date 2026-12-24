@@ -13,8 +13,8 @@
 1. **Charger et identifier** ✅ — ouvrir FITS/XISF/TIFF ; pré-analyse automatique (type d'image, capteur, filtre), astrométrie, reconnaissance de l'objet ; l'utilisateur confirme. Avancé : combiner des images mono (LRVB, SHO, HOO), ajouter une couche Hα.
 2. **Recadrer** ✅ — recadrage auto des bords d'empilement. Avancé : manuel, rotation, formats.
 3. **Retirer le gradient** ✅ — bouton unique, moteur au choix (intégré ou GraXpert). Avancé : marquage manuel du ciel (points, boîtes, zones « pas du ciel »), intensité. Visuel : trois vues par onglet (image, gradient retiré, ciel détecté).
-4. **Couleurs** ✅ — équilibrage des couleurs (lot 7) ou étalonnage avec Gaia après astrométrie (lot 16) ; équilibrage des canaux en bi-bande et en bande étroite. Avancé : profil caméra et filtres.
-5. **Netteté** (facultative, recommandée pour les galaxies) ✅ — déconvolution intégrée ou BlurXTerminator en mode complet. Réglages des étoiles et de l’objet séparés avec BlurXTerminator. Loupe avant/après.
+4. **Régler les couleurs** ✅ — équilibrage des couleurs (lot 7) ou étalonnage avec Gaia après astrométrie (lot 16) ; équilibrage des canaux en bi-bande et en bande étroite. Avancé : profil caméra et filtres.
+5. **Améliorer la netteté** (facultative, recommandée pour les galaxies) ✅ — déconvolution intégrée ou BlurXTerminator en mode complet. Réglages des étoiles et de l’objet séparés avec BlurXTerminator. Loupe avant/après.
 6. **Réduire le bruit** (facultative) ✅ — moteur intégré, NoiseXTerminator facultatif via le CLI RC Astro. GraXpert est prévu au lot 13. Loupe à 100 % sur le fond ou les détails, intensité et protection des détails avec le moteur intégré.
 7. **Étirer** ✅ — étirement auto adapté au type d'objet (protège le cœur des galaxies) ; étirement par canal en bi-bande. Avancé : courbe sur l'histogramme, point noir, protection des hautes lumières. Visuel : histogramme avant/après.
 8. **Séparer les étoiles (option)** ✅ — étape facultative (bouton « Passer ») ; moteur au choix via plugins externes (StarNet ou StarXTerminator) ; moteur intégré plus tard (réseau de neurones). Ignorée par défaut pour les amas. Visuel : onglets « étoiles » / « sans étoiles ».
@@ -54,7 +54,7 @@ Voir [PLAN.md](PLAN.md) : jalons A à E, 20 lots. Mini-plans rédigés jusqu’a
 - Lot 9 · mini-wiki : mini-plan validé et lot codé le 17/12/2026. Index, fiches Markdown hors ligne, infobulles et liens « En savoir plus ». Validé pour la V1 le 17/12/2026.
 - [Lot 10 · étape 6, réduire le bruit](lots/LOT-10.md) · codé et vérifié sur macOS avec NGC 7000. Loupe de 50 % à 400 % avec départ à 100 %, moteur intégré et NoiseXTerminator en option. L’appli signale un lissage marqué ou irrégulier. Le débruitage reste ajustable après l’étirement et la finition. Le comparateur de l’étape 6 préserve la même référence couleur quand on change de moteur. Validation de la démo par Arnaud en attente.
 - [Lot 11 · étape 5, netteté intégrée](lots/LOT-11.md) · moteur vérifié sur synthèse et sur M51. Mesure du flou sur les étoiles, déconvolution facultative avant l’étirement, protection des étoiles et du fond, loupe avant/après. Lot accepté le 17/12/2026.
-- Lot 13.5 · volet BlurXTerminator implémenté et testé sur NGC 7000. Étape facultative « Corriger les aberrations » juste après le recadrage, avant le gradient. Elle apparaît si BlurXTerminator est disponible et activé, et utilise le mode « Correct Only » du même CLI que NoiseXTerminator. Volet accepté le 17/12/2026.
+- Lot 13.5 · volet BlurXTerminator implémenté et testé sur NGC 7000. Étape facultative « Corriger les aberrations » juste après le recadrage, avant le gradient. Avec la norme du 23 décembre, elle propose HelloPhotons par défaut et BlurXTerminator en mode « Correct Only » si son CLI est disponible. Volet accepté le 17/12/2026.
 - [Lot 12 · socle des plugins externes](lots/LOT-12.md) · mini-plan validé et socle implémenté. Réglages communs et réutilisation de l’aperçu vérifiée pour les deux outils RC Astro sur macOS. Lot accepté le 17/12/2026.
 - [Lot 13 · GraXpert](lots/LOT-13.md) · intégration livrée et testée sur macOS pour le gradient et le bruit, avec GraXpert 3.0.2.
 
@@ -78,3 +78,12 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 - Outils externes facultatifs pour la correction optique, le gradient, le bruit et la séparation des étoiles, selon les moteurs installés.
 - Astrométrie et étalonnage Gaia sur les images compatibles. Annotations et signature à l’export.
 - Projets autonomes avec restauration des réglages, historique et sauvegarde de secours. Mini-wiki accessible depuis l’application.
+
+## Release notes
+
+### 0.1.0
+
+- Guided workflow from cropping to export, with gradient removal, colour balancing, stretching and finishing.
+- Optional external tools for optical correction, gradient removal, noise reduction and star separation, depending on the engines installed.
+- Astrometry and Gaia colour calibration for compatible images. Annotations and a signature on export.
+- Self-contained projects with restored settings, history and recovery backups. Mini-wiki available within the application.

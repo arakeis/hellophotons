@@ -51,7 +51,7 @@ Le script `npm run tauri` prépare le binaire auxiliaire ASTAP et configure son 
 
 Pour disposer de la fenêtre ByeByeDonut en développement ou dans un paquet local, [préparer l’éditeur](tools/dust-lab/INTEGRATION.md#construire-léditeur) avec Python 3.12. Les installeurs la préparent pendant la compilation. L’utilisateur final n’a rien à installer séparément.
 
-### Construire l’application
+### Construire sur macOS
 
 Sur macOS, depuis `app/` :
 
@@ -60,6 +60,51 @@ npm run tauri build -- --bundles app
 ```
 
 Le bundle est produit dans `target/release/bundle/macos/`. Les installeurs DMG, NSIS, DEB et AppImage et les conditions de signature sont décrits dans le [guide de distribution](docs/DISTRIBUTION.md).
+
+### Construire l’installeur Windows x64
+
+La cible de distribution Windows est `x86_64-pc-windows-msvc` avec un installeur NSIS `.exe`. Sur Windows x64, installer Visual Studio Build Tools avec **Développement Desktop en C++** (MSVC x64 et SDK Windows), le runtime Microsoft Edge WebView2, Rust stable x64 MSVC, Node.js 22 et Python 3.12 x64. Vérifier que `curl.exe` et `tar.exe` sont accessibles. [Prérequis Windows de Tauri](https://v2.tauri.app/start/prerequisites/#windows)
+
+Depuis la racine du dépôt, dans PowerShell, vérifier que `rustc -vV` indique `host: x86_64-pc-windows-msvc`, puis lancer les commandes suivantes.
+
+```powershell
+py -3.12 -m venv target/hp-dust/env
+$dustPython = (Resolve-Path target/hp-dust/env/Scripts/python.exe).Path
+& $dustPython -m pip install -r tools/dust-lab/requirements-build.txt
+
+Set-Location app
+npm.cmd ci
+$env:HP_DUST_PYTHON = $dustPython
+npm.cmd run tauri build -- --bundles nsis
+Remove-Item Env:HP_DUST_PYTHON
+Set-Location ..
+```
+
+Le script prépare ASTAP CLI et vérifie l’empreinte de son archive. Avec `HP_DUST_PYTHON`, il construit aussi ByeByeDonut avec PyInstaller et embarque son dossier, qui contient notamment Qt, les modèles et la DLL Rust. Python est requis sur la machine de build. L’installeur est produit dans `target/release/bundle/nsis/`.
+
+Le [workflow Installeurs HelloPhotons](.github/workflows/installers.yml) construit cette même cible sur `windows-latest`. Sur un tag de version correspondant à `tauri.conf.json` ou sur lancement manuel en mode test, il construit l’éditeur, exécute ses tests Python, produit l’installeur et lance le scénario ci-dessous. En cas de succès, l’artefact `HelloPhotons-windows-x86_64` contient l’installeur et `windows-runtime.json`.
+
+Pour rejouer le test depuis la racine, utiliser PowerShell 7.4 ou ultérieur dans une VM ou un compte Windows de test. L’installation silencieuse utilise un dossier temporaire et inscrit l’association `.hellophotons` dans le registre.
+
+```powershell
+$installer = Get-Item -Path target/release/bundle/nsis/*.exe
+./scripts/test-windows-installer.ps1 -Installer $installer.FullName -Report target/release/bundle/nsis/windows-runtime.json
+```
+
+Le scénario vérifie l’association de fichiers, la réouverture d’un projet autonome dans WebView2 et le rétablissement de son étirement. Un premier installeur d’essai a été produit en compilation croisée depuis macOS. Au 23 décembre 2026, la validation de bout en bout sous Windows reste à faire. Le job Windows de la CI a été bloqué avant son démarrage par la facturation GitHub Actions. [Suivi de distribution](docs/DISTRIBUTION.md) · [Job Windows du 23 décembre](https://github.com/arakeis/hellophotons/actions/runs/51354072883/job/158656906496)
+
+Après un test réussi, conserver l’installeur NSIS et son fichier `windows-runtime.json` dans `installer-artifacts/<version>/windows-x86_64/`. Ce dossier local est exclu de Git. Depuis la racine du dépôt, ces commandes vérifient l’empreinte avant la copie pour la release.
+
+```powershell
+$report = 'target/release/bundle/nsis/windows-runtime.json'
+$result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+if ($result.runtime.passed -ne $true -or (Get-FileHash -LiteralPath $installer.FullName).Hash -ne $result.installerSha256) {
+    throw 'Le rapport ne valide pas cet installeur.'
+}
+$version = (Get-Content -LiteralPath app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+$destination = New-Item -ItemType Directory -Force "installer-artifacts/$version/windows-x86_64"
+Copy-Item -LiteralPath $installer.FullName, $report -Destination $destination.FullName
+```
 
 ## Vérifier les changements
 
@@ -75,7 +120,7 @@ Depuis `app/`, après `npm ci` :
 
 ```bash
 npm run build
-node --test tests/*.test.mjs
+npm test
 ```
 
 Le contrôle des licences s’exécute avec `cargo deny check licenses` après installation de `cargo-deny`. La [CI](.github/workflows/ci.yml) compile et teste sur macOS, Windows et Linux ; sa sélection de tests d’interface est définie dans le workflow. Les vérifications sur de vraies images et les scénarios natifs sont documentés dans le [guide de non-régression](docs/NON-REGRESSION.md).

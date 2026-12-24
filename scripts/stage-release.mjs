@@ -16,31 +16,33 @@ const packages = {
 };
 const releasePlatforms = ["darwin-aarch64", "darwin-x86_64", "linux-x86_64", "windows-x86_64"];
 const downloads = [
-  ["macOS · Apple Silicon (M1 et suivants)", "darwin-aarch64", ".dmg"],
-  ["macOS · Intel", "darwin-x86_64", ".dmg"],
-  ["Windows · x64", "windows-x86_64", ".exe"],
-  ["Linux · x86-64", "linux-x86_64", ".AppImage"],
-  ["Debian et Ubuntu · x86-64", "linux-x86_64", ".deb"],
+  ["macOS · Apple Silicon (M1 et suivants)", "macOS · Apple Silicon (M1 and later)", "darwin-aarch64", ".dmg"],
+  ["macOS · Intel", "macOS · Intel", "darwin-x86_64", ".dmg"],
+  ["Windows · x64", "Windows · x64", "windows-x86_64", ".exe"],
+  ["Linux · x86-64", "Linux · x86-64", "linux-x86_64", ".AppImage"],
+  ["Debian et Ubuntu · x86-64", "Debian and Ubuntu · x86-64", "linux-x86_64", ".deb"],
 ];
 
 function releaseFilename(version, platform, extension) {
   return `HelloPhotons-${version}-${platform}${extension}`;
 }
 
-function releasePage(root, version, notes) {
-  const rows = downloads.map(([system, platform, extension]) => {
+export function releasePage(root, version, notes, language) {
+  const en = language === "en";
+  const rows = downloads.map(([fr, english, platform, extension]) => {
     const name = releaseFilename(version, platform, extension);
-    return `| ${system} | [${extension.slice(1)}](${new URL(name, root).href}) |`;
+    return `| ${en ? english : fr} | [${extension.slice(1)}](${new URL(name, root).href}) |`;
   });
   const notices = new URL("linux-x86_64-appimage-notices.tar.gz", root).href;
   return [
-    "## Télécharger HelloPhotons", "",
-    "| Système | Fichier |",
+    en ? "## Download HelloPhotons" : "## Télécharger HelloPhotons", "",
+    en ? "| System | File |" : "| Système | Fichier |",
     "| --- | --- |",
     ...rows, "",
-    "Sur Linux, la mise à jour intégrée est disponible avec l’AppImage. Pour une installation DEB, passe par le gestionnaire de paquets.", "",
-    `[Notices et textes de licence de l’AppImage](${notices})`, "",
-    ...(notes ? ["## Notes de version", "", notes, ""] : []),
+    en ? "On Linux, in-app updates are available for the AppImage. For a DEB installation, use your package manager."
+      : "Sur Linux, la mise à jour intégrée est disponible avec l’AppImage. Pour une installation DEB, passe par le gestionnaire de paquets.", "",
+    `[${en ? "AppImage notices and licence texts" : "Notices et textes de licence de l’AppImage"}](${notices})`, "",
+    ...(notes ? [en ? "## Release notes" : "## Notes de version", "", notes, ""] : []),
   ].join("\n");
 }
 
@@ -104,7 +106,11 @@ export async function stageRelease(version, base, artifacts, output, roadmap, pu
     throw new Error("Indique une adresse HTTPS de téléchargement sans identifiants, paramètres ni fragment.");
   }
   if (!root.pathname.endsWith("/")) root.pathname += "/";
-  const notes = roadmap ? releaseNotes(await readFile(roadmap, "utf8"), version) : undefined;
+  const sourceNotes = roadmap ? await readFile(roadmap, "utf8") : undefined;
+  const notesFr = sourceNotes === undefined ? undefined : releaseNotes(sourceNotes, version, "Notes de version");
+  const notesEn = sourceNotes === undefined ? undefined : releaseNotes(sourceNotes, version, "Release notes");
+  // Le manifeste Tauri garde son champ notes unique et son schéma historique.
+  const notes = notesFr && notesEn ? `## English\n\n${notesEn}\n\n## Français\n\n${notesFr}` : undefined;
   const directories = await readdir(artifacts, { withFileTypes: true });
   const copies = [];
   const platforms = {};
@@ -147,19 +153,23 @@ export async function stageRelease(version, base, artifacts, output, roadmap, pu
   await mkdir(output);
   await Promise.all(copies.map(([source, name]) => copyFile(source, join(output, name))));
   const manifest = { version, ...(notes ? { notes } : {}), platforms };
+  const englishPage = releasePage(root, version, notesEn, "en");
+  const frenchPage = releasePage(root, version, notesFr, "fr");
   await Promise.all([
     writeFile(join(output, "latest.json"), JSON.stringify(manifest, null, 2) + "\n"),
-    writeFile(join(output, "release-notes.md"), releasePage(root, version, notes)),
+    writeFile(join(output, "release-notes.md"), englishPage + "\n---\n\n" + frenchPage),
+    writeFile(join(output, "release-notes.en.md"), englishPage),
+    writeFile(join(output, "release-notes.fr.md"), frenchPage),
   ]);
   return manifest;
 }
 
-function releaseNotes(roadmap, version) {
-  const section = roadmap.split(/^## Notes de version\s*$/m)[1]?.split(/^## /m)[0] ?? "";
+export function releaseNotes(roadmap, version, heading) {
+  const section = roadmap.split(new RegExp(`^## ${heading}\\s*$`, "m"))[1]?.split(/^## /m)[0] ?? "";
   const releases = section.split(/^### /m).slice(1);
   const entry = releases.find(text => text.split(/\r?\n/, 1)[0].trim() === version);
   const notes = entry?.split(/\r?\n/).slice(1).join("\n").trim();
-  if (!notes) throw new Error(`La feuille de route ne contient pas les notes de la version ${version}.`);
+  if (!notes) throw new Error(`La feuille de route ne contient pas les notes de la version ${version} (${heading}).`);
   return notes;
 }
 
