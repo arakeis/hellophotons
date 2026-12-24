@@ -1,3 +1,4 @@
+import { t } from "../i18n/session.ts";
 // Le cadre de recadrage, dessiné par-dessus l'image (étape 2, mockup 2).
 //
 // Le cadre est gardé en pixels de l'image : il reste juste quel que soit le zoom.
@@ -9,24 +10,24 @@ import type { Frame, SideCut } from "./crop-form";
 
 type Grip = "n" | "s" | "e" | "w" | "ne" | "nw" | "se" | "sw" | "move";
 const GRIP_NAMES = {
-  n: "Bord supérieur du cadre",
-  s: "Bord inférieur du cadre",
-  e: "Bord droit du cadre",
-  w: "Bord gauche du cadre",
-  ne: "Coin supérieur droit du cadre",
-  nw: "Coin supérieur gauche du cadre",
-  se: "Coin inférieur droit du cadre",
-  sw: "Coin inférieur gauche du cadre",
+  n: t("steps.cropOverlay.topEdgeOfTheCropFrame"),
+  s: t("steps.cropOverlay.bottomEdgeOfTheCropFrame"),
+  e: t("steps.cropOverlay.rightEdgeOfTheCropFrame"),
+  w: t("steps.cropOverlay.leftEdgeOfTheCropFrame"),
+  ne: t("steps.cropOverlay.topRightCornerOfTheCrop"),
+  nw: t("steps.cropOverlay.topLeftCornerOfTheCrop"),
+  se: t("steps.cropOverlay.bottomRightCornerOfTheCrop"),
+  sw: t("steps.cropOverlay.bottomLeftCornerOfTheCrop"),
 } as const;
 const ARROWS: Record<string, [number, number] | undefined> = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 };
 
-export const SIDE_NAMES: Record<string, string> = { top: "En haut", bottom: "En bas", left: "À gauche", right: "À droite" };
+export const SIDE_NAMES: Record<string, string> = { top: t("steps.cropForm.top"), bottom: t("steps.cropForm.bottom"), left: t("steps.cropForm.left"), right: t("steps.cropForm.right") };
 export const REASON_NAMES: Record<string, string> = {
-  empty: "pixels vides",
-  noisy: "plus bruité que le centre",
-  dark: "marche sombre",
+  empty: t("steps.cropForm.emptyPixels"),
+  noisy: t("steps.cropOverlay.noisierThanTheCentre"),
+  dark: t("steps.cropForm.abruptDarkEdge"),
 };
 
 const SVG = "http://www.w3.org/2000/svg";
@@ -53,15 +54,15 @@ export class CropOverlay {
     this.el = document.createElementNS(SVG, "svg");
     this.el.classList.add("crop");
     this.el.setAttribute("role", "group");
-    this.el.setAttribute("aria-label", "Cadre de recadrage");
+    this.el.setAttribute("aria-label", t("steps.cropOverlay.cropFrame"));
     const instructions = document.createElementNS(SVG, "desc");
     instructions.id = "crop-keyboard-help";
-    instructions.textContent = "Utilise les flèches pour déplacer la sélection. Maintiens Maj pour avancer de dix pixels.";
+    instructions.textContent = t("steps.cropOverlay.useTheArrowKeysToMove");
     this.#mask = document.createElementNS(SVG, "path");
     this.#mask.classList.add("crop-mask");
     this.#box = document.createElementNS(SVG, "rect");
     this.#box.classList.add("crop-box");
-    this.nameHandle(this.#box, "Déplacer le cadre de recadrage");
+    this.nameHandle(this.#box, t("steps.cropOverlay.moveTheCropFrame"));
     this.#zones = document.createElementNS(SVG, "g");
     this.el.append(instructions, this.#mask, this.#zones, this.#box);
     for (const g of Object.keys(GRIP_NAMES) as (keyof typeof GRIP_NAMES)[]) {

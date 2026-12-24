@@ -52,7 +52,7 @@ jobs:
         run: |
           npm ci
           npm run build
-          node --test tests/project-name.test.mjs
+          npm test
 
       - name: Format
         run: cargo fmt --all -- --check

@@ -18,7 +18,7 @@ image corrigée    ─────╱╲─────────────�
                         filament
 ```
 
-On mesure le ciel dans de petites cases. La **médiane** est la valeur du milieu. Elle bouge peu quand quelques pixels contiennent une étoile. On retire aussi les valeurs très éloignées de la médiane, puis on la recalcule. Un halo faible qui remplit une case peut encore déplacer la mesure. L’outil **Zone à préserver** exclut donc les cases qui recoupent la zone marquée. La vue **Ciel détecté** montre les cases utilisées.
+On mesure le ciel dans de petites cases. La **médiane** est la valeur du milieu. Elle bouge peu quand quelques pixels contiennent une étoile. On retire aussi les valeurs très éloignées de la médiane, puis on la recalcule. Un halo faible qui remplit une case peut encore déplacer la mesure. L’outil **Protéger une zone** exclut donc les cases qui recoupent la zone marquée. La vue **Ciel détecté** montre les cases utilisées.
 
 ## Les maths
 

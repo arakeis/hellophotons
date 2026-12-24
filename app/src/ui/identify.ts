@@ -1,31 +1,33 @@
+import { display, escapeHtml, native, rich, sessionLanguage, t } from "../i18n/session.ts";
 // Étape 1 · « Voici ce que j'ai trouvé » : la proposition de l'appli, modifiable au crayon.
 //
 // Seules les lignes que l'utilisateur peut corriger ont un crayon : l'objet, le type d'objet et
 // le type d'image. Les autres (capteur, filtre, pose, champ) sont lues dans le fichier.
 // Parallèle PHP : un petit formulaire pré-rempli, dont on garde le brouillon tant qu'il n'est pas validé.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "../i18n/ipc.ts";
 import type { Analysis, Identity, ImageType, ObjectKind, ObjectMatch, ProjectView } from "../types";
-import { rich } from "../wiki/terms";
+import { catalogueObjectLabel, constellationLabel } from "../wiki/sky-names.ts";
+import { wikiHtml, wikiTerm } from "./wiki-text.ts";
 
 const KINDS: [ObjectKind, string][] = [
-  ["galaxy", "Galaxie"],
-  ["nebula", "Nébuleuse"],
-  ["cluster", "Amas"],
+  ["galaxy", t("steps.identify.galaxy")],
+  ["nebula", t("steps.identify.nebula")],
+  ["cluster", t("steps.exportForm.clusters")],
 ];
 
-const TYPES: [ImageType, string][] = [
-  ["osc", "Couleur classique ([[OSC|osc]])"],
-  ["biband", "[[Bi-bande|filtre-bi-bande]] (Hα + OIII)"],
-  ["mono", "[[Mono|mono]] (une couche)"],
-];
+const TYPES = {
+  osc: "steps.identify.osc",
+  biband: "steps.identify.dualBand",
+  mono: "steps.identify.mono",
+} as const;
 
 /** Ce que le parcours adapte selon le type d'objet (en lien avec les étapes déjà codées). */
 const ADAPT: Record<ObjectKind, string> = {
-  galaxy: "Parcours adapté aux galaxies : à l’étirement, on surveille le cœur brillant.",
-  nebula: "Parcours adapté aux nébuleuses : à l’étirement, on cherche les zones faibles.",
-  cluster: "Parcours adapté aux amas : on garde les étoiles fines et colorées.",
-  unknown: "Précise le type d’objet : le parcours s’y adaptera.",
+  galaxy: t("steps.identify.galaxyWorkflowStretchingTakesTheBright"),
+  nebula: t("steps.identify.nebulaWorkflowStretchingLooksForFaint"),
+  cluster: t("steps.identify.clusterWorkflowItKeepsStarsSmall"),
+  unknown: t("steps.identify.chooseTheObjectTypeToAdapt"),
 };
 
 const PEN =
@@ -34,11 +36,8 @@ const PEN =
 type Field = "object" | "kind" | "type";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
-const num = (v: number, d = 1) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
-/** « [[Bi-bande|filtre-bi-bande]] » → « Bi-bande » : le texte sans les liens du mini-wiki. */
-const plain = (s: string) => s.replace(/\[\[([^\]|]+)(?:\|[^\]]+)?\]\]/g, "$1");
-const kindLabel = (k: ObjectKind) => KINDS.find(([x]) => x === k)?.[1] ?? "À préciser";
-const typeLabel = (t: ImageType) => TYPES.find(([x]) => x === t)![1];
+const num = (v: number, d = 1) => display.number(v, { maximumFractionDigits: d });
+const kindLabel = (k: ObjectKind) => KINDS.find(([x]) => x === k)?.[1] ?? t("steps.identify.toConfirm");
 
 /** « 4 h 05 min », « 25 min », « 40 s ». */
 export function duration(s: number): string {
@@ -56,6 +55,7 @@ export class IdentifyForm {
   #objectText = "";
   /** Appelé quand le brouillon change : le panneau se redessine. */
   onChange: () => void = () => {};
+  onDraftInput: () => void = () => {};
 
   reset(): void {
     this.#project = null;
@@ -95,6 +95,10 @@ export class IdentifyForm {
     return this.#draft;
   }
 
+  get hasUnconfirmedObject(): boolean {
+    return this.#editing === "object" && this.#objectText.trim() !== this.#draft?.object;
+  }
+
   /** Vrai tant que le brouillon n'est pas celui que le moteur a enregistré. */
   get dirty(): boolean {
     return JSON.stringify(this.#draft) !== JSON.stringify(this.#project?.identity ?? null);
@@ -106,17 +110,17 @@ export class IdentifyForm {
     const d = this.#draft;
     if (!p || !a || !d) return "";
     return `<div class="found">
-      <h3>Voici ce que j’ai trouvé</h3>
-      <p class="hint">Vérifie d’un coup d’œil, corrige au crayon si besoin, puis valide.</p>
+      <h3>${t("steps.identify.hereSWhatIFound")}</h3>
+      <p class="hint">${t("steps.identify.checkTheDetailsUseThePencil")}</p>
       ${this.objectCard(a, d)}
       <dl class="id">
-        ${this.row("Type d’objet", this.kindValue(d), "kind")}
-        ${this.row("Type d’image", this.typeValue(a, d), "type")}
-        ${this.row("Capteur", this.read(a.header.camera))}
-        ${this.row("Filtre", this.read(a.header.filter))}
+        ${this.row(t("steps.identify.objectType"), this.kindValue(d), "kind")}
+        ${this.row(t("steps.identify.imageType"), this.typeValue(a, d), "type")}
+        ${this.row(t("steps.identify.sensor"), this.read(a.header.camera))}
+        ${this.row(t("steps.colorForm.filter"), this.read(a.header.filter))}
         ${this.exposure(a)}
-        ${this.row(rich("[[Champ|champ]]", true), this.field(a))}
-        ${p.sky ? this.row("Champ résolu", `AD ${p.sky.center[0].toFixed(4)}° · Déc. ${p.sky.center[1].toFixed(4)}° · ${p.sky.scale.toFixed(2)}″/px · ${p.sky.rotation.toFixed(1)}°`) : ""}
+        ${this.row(wikiHtml(rich(wikiTerm(true), "steps.identify.field")), this.field(a))}
+        ${p.sky ? this.row(t("steps.identify.solvedField"), t("steps.identify.solvedCoordinates", { ra: display.number(p.sky.center[0], { minimumFractionDigits: 4, maximumFractionDigits: 4, useGrouping: false }), dec: display.number(p.sky.center[1], { minimumFractionDigits: 4, maximumFractionDigits: 4, useGrouping: false }), scale: display.number(p.sky.scale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }), rotation: display.number(p.sky.rotation, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) })) : ""}
       </dl>
       <p class="adapt">${ADAPT[d.objectKind]}</p>
     </div>`;
@@ -143,7 +147,10 @@ export class IdentifyForm {
       }),
     );
     const input = root.querySelector<HTMLInputElement>("#objName");
-    input?.addEventListener("input", () => { this.#objectText = input.value; });
+    input?.addEventListener("input", () => {
+      this.#objectText = input.value;
+      this.onDraftInput();
+    });
     input?.addEventListener("keydown", (e) => {
       if (e.key === "Enter") void this.lookup(input.value, true);
       if (e.key === "Escape") {
@@ -174,29 +181,32 @@ export class IdentifyForm {
     let title: string;
     let lines: string[];
     if (m) {
-      title = m.name ? `${m.designation}, ${m.name}` : `${m.designation}${m.other ? ` (${m.other})` : ""}`;
+      const designation = catalogueObjectLabel(m.designation, sessionLanguage);
+      const name = m.name ? catalogueObjectLabel(m.name, sessionLanguage) : "";
+      title = name && name !== designation ? `${designation}, ${name}` : `${designation}${!name && m.other ? ` (${m.other})` : ""}`;
       const source = m.designation === a.object?.designation
         ? a.objectFromSky || (this.#project?.sky && !a.header.object)
-          ? "Proposée à partir de la position du champ."
-          : `Reconnue grâce au nom écrit dans l’${rich("[[en-tête du fichier|en-tete]]")}.`
-        : "Reconnue dans le catalogue intégré.";
-      lines = [
-        `${m.nature[0].toUpperCase()}${m.nature.slice(1)} · ${rich("[[Constellation|constellation]]")} : ${esc(m.constellation)}`,
-        source,
-      ];
+          ? t("steps.identify.suggestedFromTheFieldPosition")
+          : wikiHtml(rich(wikiTerm(), "steps.identify.headerMatch"))
+        : t("steps.identify.identifiedInTheBuiltInCatalogue");
+      const nature = "natureMessage" in m ? native.message(m.natureMessage, m.nature).text : m.nature;
+      const description = rich(wikiTerm(), "steps.identify.objectDescription", {
+        nature: nature.charAt(0).toUpperCase() + nature.slice(1), name: constellationLabel(m.constellation, sessionLanguage),
+      });
+      lines = [wikiHtml(description), source];
     } else if (d.object) {
       title = d.object;
-      lines = ["Absent du catalogue intégré : précise le type d’objet."];
+      lines = [t("steps.identify.missingFromTheBuiltInCatalogue")];
     } else {
-      title = "Objet non indiqué";
-      lines = [`L’${rich("[[en-tête du fichier|en-tete]]")} ne donne pas de nom. Tu peux l’écrire avec le crayon.`];
+      title = t("steps.identify.noObjectSpecified");
+      lines = [wikiHtml(rich(wikiTerm(), "steps.identify.unnamedHeader"))];
     }
     const form = editing
-      ? `<div class="objedit"><input id="objName" type="text" value="${esc(this.#objectText)}" placeholder="M 51, NGC 7000, Tête de Cheval…" aria-label="Nom de l’objet" autocomplete="off" />
+      ? `<div class="objedit"><input id="objName" type="text" value="${esc(this.#objectText)}" placeholder="${t("steps.identify.mNgcHorseheadNebula")}" aria-label="${t("steps.identify.objectName")}" autocomplete="off" />
           <button type="button" class="btn ghost" id="objOk">OK</button></div>`
       : "";
     return `<div class="obj"><div class="otxt"><b>${esc(title)}</b>${lines.map((l) => `<small>${l}</small>`).join("")}</div>
-      ${this.pen("object", "Modifier l’objet")}</div>${form}`;
+      ${this.pen("object", t("steps.identify.editObject"))}</div>${form}`;
   }
 
   private kindValue(d: Identity): string {
@@ -205,40 +215,41 @@ export class IdentifyForm {
   }
 
   private typeValue(a: Analysis, d: Identity): string {
-    if (this.#editing === "type") return this.seg(TYPES.map(([t, l]) => [t, plain(l), d.imageType === t]), "t");
+    if (this.#editing === "type") return this.seg((Object.keys(TYPES) as ImageType[]).map(type => [type, t(TYPES[type]), d.imageType === type]), "t");
     const g = a.imageType;
-    const why = d.imageType === g.kind ? `<small>${esc(g.reason)}${g.sure ? "" : " À vérifier."}</small>` : "<small>Corrigé par toi.</small>";
-    return `${rich(typeLabel(d.imageType), true)}${why}`;
+    const reason = "reasonMessage" in g ? native.message(g.reasonMessage, g.reason).text : g.reason;
+    const why = d.imageType === g.kind ? `<small>${esc(reason)}${g.sure ? "" : " " + t("steps.identify.pleaseCheck")}</small>` : `<small>${t("steps.identify.manuallyCorrected")}</small>`;
+    return `${wikiHtml(rich(wikiTerm(true), TYPES[d.imageType]))}${why}`;
   }
 
   private read(v: string | null): string {
-    return v ? `${esc(v)}<small>Lu dans l’${rich("[[en-tête|en-tete]]", true)}</small>` : '<span class="mute">Non indiqué</span>';
+    return v ? `${esc(v)}<small>${wikiHtml(rich(wikiTerm(true), "steps.identify.fromHeader"))}</small>` : `<span class="mute">${t("steps.identify.notSpecified")}</span>`;
   }
 
   private exposure(a: Analysis): string {
     const h = a.header;
     if (!h.totalS && !h.exposureS) return "";
     const value = h.totalS
-      ? `${duration(h.totalS)}${h.frames && h.exposureS ? `<small>${h.frames} images de ${num(h.exposureS, 0)} s</small>` : ""}`
-      : `${num(h.exposureS!, 0)} s par image<small>Nombre d’images inconnu</small>`;
-    return this.row(rich("[[Pose totale|temps-de-pose]]", true), value);
+      ? `${duration(h.totalS)}${h.frames && h.exposureS ? `<small>${escapeHtml(t("steps.identify.framesOfS", { count: h.frames, seconds: String(num(h.exposureS, 0)) }))}</small>` : ""}`
+      : `${escapeHtml(t("steps.identify.exposurePerFrame", { seconds: String(num(h.exposureS!, 0)) }))}<small>${t("steps.identify.unknownFrameCount")}</small>`;
+    return this.row(wikiHtml(rich(wikiTerm(true), "steps.identify.totalExposure")), value);
   }
 
   private field(a: Analysis): string {
     if (!a.fieldDeg || !a.scaleArcsec) {
-      return `<span class="mute">Inconnu</span><small>Il faut la ${rich("[[focale]]", true)} et la taille des pixels dans l’en-tête.</small>`;
+      return `<span class="mute">${t("steps.identify.unknown")}</span><small>${wikiHtml(rich(wikiTerm(true), "steps.identify.missingScale"))}</small>`;
     }
     const [w, h] = a.fieldDeg;
-    return `${num(w)}° × ${num(h)}°<small>${rich("[[Échelle|echelle]]", true)} : ${num(a.scaleArcsec, 2)}″ par pixel</small>`;
+    return `${num(w)}° × ${num(h)}°<small>${wikiHtml(rich(wikiTerm(true), "steps.identify.imageScale", { scale: num(a.scaleArcsec, 2) }))}</small>`;
   }
 
   private row(label: string, value: string, edit?: Field): string {
-    return `<dt>${label}</dt><dd>${value}</dd><dd class="ed">${edit ? this.pen(edit, `Modifier : ${label}`) : ""}</dd>`;
+    return `<dt>${label}</dt><dd>${value}</dd><dd class="ed">${edit ? this.pen(edit, t("steps.identify.edit", { label: String(label) })) : ""}</dd>`;
   }
 
   private pen(f: Field, label: string): string {
     const on = this.#editing === f;
-    return `<button type="button" class="pen${on ? " on" : ""}" data-f="${f}" title="Modifier" aria-label="${esc(label.replace(/<[^>]+>/g, ""))}" aria-pressed="${on}">${PEN}</button>`;
+    return `<button type="button" class="pen${on ? " on" : ""}" data-f="${f}" title="${t("steps.identify.editButton")}" aria-label="${esc(label.replace(/<[^>]+>/g, ""))}" aria-pressed="${on}">${PEN}</button>`;
   }
 
   private seg(options: [string, string, boolean][], attr: "k" | "t"): string {

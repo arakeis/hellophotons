@@ -1,3 +1,9 @@
+import { st, sh, errorText, reasonText, reasonDetail, nightDate, nightTitle, stackCount, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
+import { catalogueObjectLabel } from "../wiki/sky-names.ts";
+import { native, display, sessionLanguage } from "../i18n/session.ts";
+import { nativeInvokeOptions } from "../i18n/native.ts";
+import { parseDecimal } from "../i18n/format.ts";
+import { locales } from "../i18n/language.ts";
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { confirm, message, open, save } from "@tauri-apps/plugin-dialog";
 import { join } from "@tauri-apps/api/path";
@@ -15,6 +21,7 @@ import {
   temperatures,
   batches,
   calibration,
+  calibrationName,
   candidates,
   cautions,
   choice,
@@ -56,6 +63,8 @@ import {
   type CalibrationView,
   flatCoverage,
   flatExclusion,
+  compatibilityLabel,
+  issueKind,
   type Plan,
   type Prep,
   type Report,
@@ -69,7 +78,6 @@ import {
   answer,
   carry,
   hours,
-  nightOf,
   shots,
   ownTriage,
   proposeLinks,
@@ -83,7 +91,7 @@ import {
 } from "./stack-summary";
 import { bindComparison, divider } from "./comparison";
 import { calibratedPile, framePile, part, day, tile, picture, sampled, summaryHtml, wanted, type Tiles } from "./stack-pile";
-import { Live, liveHtml, Progress, stages, type Message, type View } from "./stack-live";
+import { Live, liveHtml, Progress, progressEvent, stages, type Message, type View } from "./stack-live";
 import {
   dropLabel,
   dropped,
@@ -111,26 +119,26 @@ import "./stack-report.css";
 type Change = { path: string; hash: string; cards: [string, string, string][] };
 type Preview = { plan: Plan; prep: Prep };
 const steps = [
-  "Importer les images",
-  "Vérifier les fichiers",
-  "Examiner les brutes",
-  "Relier les calibrations",
-  "Aligner les étoiles",
-  "Préparer l’empilement",
-  "Bilan",
+  st("stack.workflow.importImages"),
+  st("stack.workflow.checkFiles"),
+  st("stack.workflow.examineLights"),
+  st("stack.workflow.linkCalibrationFrames"),
+  st("stack.workflow.alignTheStars"),
+  st("stack.workflow.prepareToStack"),
+  native.stage("report", "Bilan"),
 ];
 /** Opérations que le moteur sait arrêter au prochain point de contrôle. */
 const cancellable = (op: string) => ["scan", "prepare", "run", "calibration", "alignment"].includes(op);
 /** Écran d’accueil d’un inventaire : une seule validation, sans les étapes. */
 const SUMMARY = 7, OBJECTS = 8, NIGHTS = 9, FILTERS = 10, DARKS = 11;
-const zones = ["Centre", "Haut gauche", "Haut droit", "Bas gauche", "Bas droit"];
+const zones = [st("stack.workflow.centre"), st("stack.workflow.topLeft"), st("stack.workflow.topRight"), st("stack.workflow.bottomLeft"), st("stack.workflow.bottomRight")];
 const e = (v: unknown) => escapeHtml(String(v ?? ""));
-const fmt = (n: number, d = 2) => (Number.isFinite(n) ? n.toLocaleString("fr-FR", { maximumFractionDigits: d }) : "—");
-const size = (n: number | null) => (n == null ? "indisponible" : n < 1e9 ? fmt(n / 1e6) + " Mo" : fmt(n / 1e9) + " Go");
+const fmt = (n: number, d = 2) => (Number.isFinite(n) ? n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: d, ...(d === 20 ? { useGrouping: false } : {}) }) : "—");
+const size = (n: number | null) => (n == null ? st("stack.workflow.unavailable") : n < 1e9 ? fmt(n / 1e6) + st("stack.report.megabytes") : fmt(n / 1e9) + st("stack.report.gigabytes"));
 const duration = (n: number) =>
   [
-    n >= 3600 ? Math.floor(n / 3600) + " h" : "",
-    n % 3600 >= 60 ? Math.floor((n % 3600) / 60) + " min" : "",
+    n >= 3600 ? Math.floor(n / 3600) + st("stack.workflow.h") : "",
+    n % 3600 >= 60 ? Math.floor((n % 3600) / 60) + st("stack.workflow.min") : "",
     n % 60 || !n ? fmt(n % 60) + " s" : "",
   ]
     .filter(Boolean)
@@ -153,34 +161,33 @@ const list = (field: string, title: string, items: string[], i: number) =>
     String(i),
   );
 const img = (url: string, alt: string) =>
-  /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url) ? `<img src="${url}" alt="${e(alt)}">` : "Aperçu indisponible";
+  /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(url) ? `<img src="${url}" alt="${e(alt)}">` : st("stack.report.previewUnavailable");
 const heading = (title: string, text: string) =>
   `<div class="head"><h1>${e(title)}</h1><p>${e(text)}</p></div>`;
-const count = (n: number, name: string) => n + " " + (n > 1 ? name.split(" ").map(word=>word+"s").join(" ") : name);
 const compare = (pair: CalibrationView) => {
   const d = pair.detail;
   if (!d && pair.before === pair.after)
-    return img(pair.before, "Aperçu") + "<p>Aucune différence visible à cette échelle.</p>";
+    return img(pair.before, st("stack.workflow.preview")) + `<p>${sh("stack.workflow.noDifferenceVisibleAtThisScale")}</p>`;
   const layer = (images: Pair, side: "before" | "after", cls: string) =>
-    `<div class="layer ${side} ${cls}">${img(images[side], side === "before" ? "Avant" : "Après")}</div>`;
+    `<div class="layer ${side} ${cls}">${img(images[side], side === "before" ? st("stack.workflow.before") : st("stack.workflow.after"))}</div>`;
   const scale = (mode: string, text: string) =>
     `<button data-scale="${mode}" aria-pressed="${mode === (d ? "zoom" : "fit")}">${text}</button>`;
   return `<div class="sk-compare" data-comparator ${d ? "data-detail" : ""}>
     <div data-viewport data-scale="${d ? "zoom" : "fit"}">
     ${layer(pair,"after","field")}${layer(pair,"before","field")}
     ${d ? layer(d,"after","detail") + layer(d,"before","detail") : ""}${divider()}</div>
-    <div class="sk-line"><button data-comparison aria-pressed="true" title="Touche C">Avant / après</button>
-    ${scale("fit","Ajuster")}${scale("native","100 %")}${d ? scale("zoom","600 %") : ""}</div></div>`;
+    <div class="sk-line"><button data-comparison aria-pressed="true" title="${sh("stack.home.cKey")}">${sh("stack.home.beforeAfter")}</button>
+    ${scale("fit",st("stack.workflow.fit"))}${scale("native", display.percent(1))}${d ? scale("zoom", display.percent(6)) : ""}</div></div>`;
 };
 const allLights = (plan: Plan) => plan.groups.flatMap((g) => g.lights);
 const desc = (f: Frame) =>
-  `${f.night || "Date inconnue"} · ${f.filter || "Filtre inconnu"} · ${fmt(f.exposure)} s · gain ${f.gain ?? "?"} · offset ${f.offset ?? "?"}`;
+  st("stack.workflow.captureDetails", { night: nightDate(f.night), filter: filterLabel(f.filter) || st("stack.calibration.unknownFilter"), exposure: fmt(f.exposure), gain: String(f.gain ?? "?"), offset: String(f.offset ?? "?") });
 const physical = (f: Frame) =>
-  `${f.camera || "Caméra inconnue"} · ${f.width} × ${f.height} · ${f.bayer || (f.channels === 3 ? "RVB" : "Mono")} · ${f.bin.join("×")} · ${f.temp ?? "?"} °C · ${f.focal ?? "?"} mm`;
-const fitFilters = [{ name: "Images FITS", extensions: ["fit", "fits", "fts"] }];
-const projectFilters = [{ name: "Projet d’empilement", extensions: ["hpstack"] }];
-const savedFilters = [{ name: "Projet ou bilan d’empilement", extensions: ["hpstack", "json"] }];
-const reportFilters = [{ name: "Bilan HelloPhotons", extensions: ["json"] }];
+  st("stack.workflow.sensorDetails", { camera: f.camera || st("stack.calibration.unknownCamera"), width: f.width, height: f.height, colour: f.bayer || (f.channels === 3 ? st("stack.pile.rgb") : st("stack.pile.mono")), bin: f.bin.join("×"), temperature: f.temp == null ? "?" : fmt(f.temp, 20), focalLength: String(f.focal ?? "?") });
+const fitFilters = [{ name: st("stack.workflow.fitsImages"), extensions: ["fit", "fits", "fts"] }];
+const projectFilters = [{ name: st("stack.workflow.stackingProject"), extensions: ["hpstack"] }];
+const savedFilters = [{ name: st("stack.workflow.stackingProjectOrReport"), extensions: ["hpstack", "json"] }];
+const reportFilters = [{ name: st("stack.workflow.hellophotonsReport"), extensions: ["json"] }];
 function paths(key: string): string[] {
   try {
     const a = JSON.parse(localStorage.getItem(key) ?? "[]");
@@ -201,7 +208,7 @@ function validateReport(r: Report) {
     !r.preparation?.frames.length ||
     allLights(r.plan).length !== r.preparation.frames.length
   )
-    throw Error("Bilan incomplet.");
+    throw Error(st("stack.workflow.incompleteReport"));
 }
 function validateProject(p: StackProject) {
   if (
@@ -215,10 +222,10 @@ function validateProject(p: StackProject) {
     !p.originals ||
     p.frames.some((f) => !Object.hasOwn(kinds, f.kind) || !/^[a-f0-9]{64}$/.test(f.hash) || typeof f.path !== "string")
   )
-    throw Error("Projet incomplet.");
+    throw Error(st("stack.workflow.incompleteProject"));
   p.reports.forEach(validateReport);
   if (p.scope && (!Array.isArray(p.scope.hashes) || !["one","separate","together"].includes(p.scope.mode)))
-    throw Error("Sélection de poses illisible.");
+    throw Error(st("stack.workflow.unreadableExposureSelection"));
   if (!selected(p).length) p.target = seriesKeys(p).find((key) => selected({ ...p, target: key }).length) ?? mainTarget(p);
 }
 
@@ -261,6 +268,7 @@ export class Stacking {
     this.detached = undefined;
   }
   private note = "";
+  private noteDetail = "";
   private openLine = "";
   private dirty = false;
   private testing = false;
@@ -287,7 +295,8 @@ export class Stacking {
   }
   /** Durée jusqu’à laquelle la température des dark-flats est ignorée. */
   private get shortDarkFlat() {
-    return darkFlatLimit(this.testing ? this.trial : localStorage.getItem("hp.stack.darkFlatSeconds")) ?? DARK_FLAT_SECONDS;
+    const saved = this.testing ? this.trial : localStorage.getItem("hp.stack.darkFlatSeconds");
+    return darkFlatLimit(saved, "en") ?? DARK_FLAT_SECONDS;
   }
   /** Les propositions affichées datent d’avant le dernier changement de réglage. */
   private get outdated() {
@@ -327,7 +336,10 @@ export class Stacking {
     const short = document.querySelector<HTMLInputElement>("#dark-flat-seconds")!;
     const status = document.querySelector("#dark-flat-status")!;
     limits.darkFlatSeconds = this.shortDarkFlat;
-    short.value = String(this.shortDarkFlat);
+    short.type = "text";
+    short.inputMode = "decimal";
+    const shortValue = () => display.number(this.shortDarkFlat, { useGrouping: false, maximumFractionDigits: 20 });
+    short.value = shortValue();
     short.oninput = () => short.setAttribute("aria-invalid", String(darkFlatLimit(short.value) === undefined));
     // Une saisie en cours passe par des valeurs non voulues : « 90 » commence par « 9 ».
     short.onchange = () => {
@@ -335,13 +347,13 @@ export class Stacking {
       if (n !== undefined && this.testing) this.trial = String(n);
       else if (n !== undefined) localStorage.setItem("hp.stack.darkFlatSeconds", String(n));
       status.textContent =
-        n === undefined ? `Choisis une durée de 0 à 60 secondes. La limite reste à ${this.shortDarkFlat.toLocaleString("fr-FR")} s.` : "";
-      short.value = String(this.shortDarkFlat);
+        n === undefined ? st("stack.workflow.chooseADurationBetween0And60", { limit: this.shortDarkFlat.toLocaleString(locales[sessionLanguage]) }) : "";
+      short.value = shortValue();
       short.removeAttribute("aria-invalid");
     };
     short.closest("dialog")!.addEventListener("close", () => {
       // Échap peut fermer la fenêtre sans quitter le champ.
-      if (short.value !== String(this.shortDarkFlat)) short.onchange!(new Event("change"));
+      if (short.value !== shortValue()) short.onchange!(new Event("change"));
       status.textContent = "";
       if (this.locked || !this.outdated) return;
       if (this.step === SUMMARY || this.step === 3) this.suggest();
@@ -440,13 +452,13 @@ export class Stacking {
     const over = open && kind === "enter" && paths.length > 0;
     this.dialog.classList.toggle("sk-over", over);
     this.dialog.dataset.drop = over ? dropLabel(paths) : "";
-    if (text) text.textContent = over ? dropLabel(paths) : "Dépose ton dossier ici";
+    if (text) text.textContent = over ? dropLabel(paths) : st("stack.home.dropYourFolderHere");
     if (over) this.dialog.querySelector(".sk-drop")?.scrollIntoView({ block: "nearest" });
     if (!open || kind !== "drop" || !paths.length) return;
     const { open: file, add } = dropped(paths);
     void this.guard(async () => {
       if (file) return this.load(file);
-      if (!add.length) throw Error("Dépose un seul projet ou bilan à la fois.");
+      if (!add.length) throw Error(st("stack.workflow.dropOneProjectOrReportAtA"));
       return this.scan(add);
     });
   }
@@ -509,7 +521,7 @@ export class Stacking {
     if (this.locked) {
       // Le calcul reste maître de l’écran : proposer de l’interrompre.
       this.show();
-      if (!cancellable(this.running)) await message("Une opération est en cours. Réessaie dans un instant.", { title: "Empilement" });
+      if (!cancellable(this.running)) await message(st("stack.workflow.anOperationIsInProgressTryAgain"), { title: st("stack.progress.trackStacking") });
       else if (!this.cancelled) await this.stop();
       return false;
     }
@@ -519,21 +531,23 @@ export class Stacking {
   }
   private async canReplace() {
     if (!this.dirty) return true;
-    return await confirm("Les modifications du projet d’empilement ne sont pas enregistrées.", {
-      title: "Quitter ce projet ?",
-      okLabel: "Abandonner les modifications",
-      cancelLabel: "Revenir au projet",
+    return await confirm(st("stack.workflow.changesToTheStackingProjectHaveNot"), {
+      title: st("stack.workflow.leaveThisProject"),
+      okLabel: st("stack.workflow.discardChanges"),
+      cancelLabel: st("stack.workflow.returnToTheProject"),
       kind: "warning",
     });
   }
   private async guard(fn: () => Promise<unknown>) {
-    this.note = "";
+    this.note = this.noteDetail = "";
     try {
       await fn();
     } catch (err) {
       // Une autre opération a pris la main : ne pas effacer son avancement.
       if (this.locked) return;
-      this.note = err instanceof Error ? err.message : String(err);
+      const error = err instanceof Error ? { text: err.message, detail: "" } : native.error(err);
+      this.note = error.text;
+      this.noteDetail = error.detail ?? "";
       this.render();
     }
   }
@@ -562,11 +576,11 @@ export class Stacking {
       !this.locked ||
       !(await confirm(
         this.running === "scan"
-          ? "Les images déjà lues ne seront pas gardées."
-          : "Conserver les fichiers de travail et interrompre au prochain point de contrôle ?", {
-        title: this.running === "scan" ? "Interrompre la lecture ?" : "Interrompre le calcul",
-        okLabel: "Interrompre",
-        cancelLabel: "Continuer",
+          ? st("stack.workflow.imagesAlreadyReadWillBeDiscarded")
+          : st("stack.workflow.keepTheWorkingFilesAndStopAt"), {
+        title: this.running === "scan" ? st("stack.workflow.stopReading") : st("stack.workflow.stopStacking"),
+        okLabel: st("stack.workflow.stop"),
+        cancelLabel: st("stack.workflow.continue"),
       }))
     )
       return;
@@ -575,11 +589,11 @@ export class Stacking {
     const btn = this.dialog.querySelector<HTMLButtonElement>('[data-do="stop"]');
     if (btn) {
       btn.disabled = true;
-      btn.textContent = "Arrêt demandé…";
+      btn.textContent = st("stack.workflow.stopping");
     }
   }
   private async task<T>(op: string, args: object = {}): Promise<T> {
-    if (this.locked) throw Error("Une opération est déjà en cours.");
+    if (this.locked) throw Error(st("stack.workflow.anOperationIsAlreadyInProgress"));
     this.locked = true;
     this.cancelled = false;
     this.running = op;
@@ -592,19 +606,19 @@ export class Stacking {
     const poses = plan ? allLights(plan) : [];
     const live =
       plan &&
-      new Progress(poses.map((f) => fileName(f.path)), start, { rejecting: plan.settings.reject !== "none", partial: op === "prepare" });
+      new Progress(poses.map((f) => fileName(f.path)), start, { rejecting: plan.settings.reject !== "none", partial: op === "prepare", hashes: poses.map((f) => f.hash) });
     this.shown = sampled(poses.length).map((i) => poses[i]);
     if (plan) {
       overlay.classList.add("sk-full");
       overlay.innerHTML = liveHtml({
         hashes: poses.map((f) => f.hash),
         tiles: this.tiles,
-        subtitle: [poses[0].object || "Cible inconnue", this.turn, shots(poses), hours(seconds(poses))].filter(Boolean).join(" · "),
+        subtitle: [poses[0].object || st("stack.home.unknownTarget"), this.turn, shots(poses), hours(seconds(poses))].filter(Boolean).join(" · "),
         steps: op === "run" ? 4 : 2,
-        term: (label) => termButton(label, undefined, true),
+        term: (label, id) => id ? termButton(label, id, true) : e(label),
       });
     } else
-      overlay.innerHTML = `<article><small>${e(this.caption())}</small><h2 role="status">Opération en cours…</h2><progress></progress><p></p><small></small><details><summary>Journal du calcul</summary><pre></pre></details>${cancellable(op) ? h("stop", "Interrompre…") : ""}</article>`;
+      overlay.innerHTML = `<article><small>${e(this.caption())}</small><h2 role="status">${sh("stack.workflow.operationInProgress")}</h2><progress></progress><p></p><small></small><details><summary>${sh("stack.progress.processingLog")}</summary><pre></pre></details>${cancellable(op) ? h("stop", st("stack.home.stop")) : ""}</article>`;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.do : undefined;
     // À l’accueil, la lecture prend la place de la zone de dépôt, à côté de l’image.
     const drop = op === "scan" && this.first ? this.dialog.querySelector(".sk-drop") : null;
@@ -634,7 +648,9 @@ export class Stacking {
         return;
       }
       if ("view" in event) return;
-      const { stage, n, total, message, free } = event;
+      const { n, total, free } = event;
+      const { code, name: phase, text, detail, counts } = progressEvent(event);
+      const stage = code ?? event.stage;
       const now = performance.now();
       if (last !== stage) {
         last = stage;
@@ -645,35 +661,34 @@ export class Stacking {
         bar.max = total;
         bar.value = n;
       } else bar.removeAttribute("value");
-      const [text, counts] = message.split("\t");
       const left = () => duration(Math.round(((now - since) * (total - n)) / n / 1000));
       if (drop) {
         if (counts) overlay.querySelector(".sk-count")!.innerHTML = tally(counts, expected);
         if (total)
           overlay.querySelector("progress + small")!.textContent =
-            `${n} fichier${n > 1 ? "s" : ""} lu${n > 1 ? "s" : ""} sur ${total}${n > 4 && n < total ? ` · reste ≈ ${left()}` : ""}`;
+            st("stack.workflow.readFiles", { count: n, total }) + (n > 4 && n < total ? st("stack.workflow.aboutLeft", { duration: left() }) : "");
         return;
       }
-      const name = stages[stage]?.name ?? stage;
-      overlay.querySelector("h2")!.textContent = name + (total ? ` · ${n} / ${total}` : "");
+      const name = stages[stage]?.name ?? phase;
+      overlay.querySelector("h2")!.textContent = name + (total ? ` · ${stackNumber(n)} / ${stackNumber(total)}` : "");
       overlay.querySelector("p")!.textContent = text;
       overlay.querySelector("p + small")!.textContent =
-        `${duration(Math.round((now - start) / 1000))} écoulées · ${n && total ? "reste pour cette opération ≈ " + left() : "estimation en cours"}${free == null ? "" : " · espace libre " + size(free)}`;
+        st("stack.workflow.taskElapsed", { elapsed: duration(Math.round((now - start) / 1000)), remaining: n && total ? st("stack.workflow.timeLeftForThisOperation") + left() : st("stack.workflow.estimatingTimeLeft"), space: free == null ? "" : st("stack.workflow.spaceSuffix") + size(free) });
       const log = overlay.querySelector("pre")!;
-      log.append(`${new Date().toLocaleTimeString()}  ${name}  ${n}/${total}  ${text}\n`);
+      log.append(`${display.time(Date.now())}  ${name}  ${n}/${total}  ${text}${detail ? " · " + detail : ""}\n`);
       log.scrollTop = log.scrollHeight;
     };
     try {
-      const data = await invoke<T>("stack_task", { request: { op, ...args }, progress: channel });
-      if (this.cancelled && op !== "run") throw Error("Opération interrompue.");
+      const data = await invoke<T>("stack_task", { request: { op, ...args }, progress: channel }, nativeInvokeOptions);
+      if (this.cancelled && op !== "run") throw Error(st("stack.workflow.operationStopped"));
       return data;
     } catch (error) {
-      if (this.cancelled && op === "scan") throw Error("Lecture interrompue. Aucune nouvelle image importée.");
+      if (this.cancelled && op === "scan") throw Error(st("stack.workflow.readingStoppedNoNewImagesWereImported"));
       throw error;
     } finally {
       if (["prepare", "run", "calibration"].includes(op))
         await this.masters().catch(() => {
-          this.note = "Le dossier des masters n’a pas pu être mémorisé.";
+          this.note = st("stack.workflow.theMastersFolderCouldNotBeRemembered");
         });
       screen?.close();
       this.shown = [];
@@ -688,7 +703,7 @@ export class Stacking {
     const report = this.step === 6 && this.p.reports[this.version];
     const aligned = this.step === 4 || this.step === 5 ? this.prepared.flatMap((x) => allLights(x.plan)) : [];
     const keep = report ? reportLights(report) : aligned.length ? aligned : retained(this.p);
-    return keep.length ? targetName(keep[0]) + " · " + label(keep) : "Empilement";
+    return keep.length ? targetName(keep[0]) + " · " + label(keep) : st("stack.progress.trackStacking");
   }
   private invalidate() {
     this.dirty = !this.blank;
@@ -768,7 +783,7 @@ export class Stacking {
     // Les calibrations de la bibliothèque ne comptent pas comme des images trouvées.
     const found = own();
     if (inputs.length && !found.some((f) => !known.has(f.hash)) && (add.length || !found.length))
-      this.note = `${found.length ? "Aucune nouvelle image FITS dans cette sélection" : "Aucune image FITS trouvée"}. L’empilement lit les fichiers .fits, .fit et .fts, pas les RAW d’appareil photo.`;
+      this.note = st("stack.workflow.stackingReadsFitsFitAndFtsFiles", { result: found.length ? st("stack.workflow.noNewFitsImagesInThisSelection") : st("stack.workflow.noFitsImagesFound") });
     // Un dossier sans image ne doit pas être relu à chaque import suivant.
     if (!found.length) p.paths = [];
     if (selected(p).length) this.begin();
@@ -844,8 +859,8 @@ export class Stacking {
     if (this.first) {
       this.visibleTiles = [];
       this.dialog.innerHTML = `<div class="sk-layout sk-first">
-        <header><strong>Empilement</strong><span>${e(this.path ? fileName(this.path) : "")}</span><div class="sk-line">
-        ${this.blank ? "" : h("new", "Nouveau") + h("save", "Enregistrer")}${p.reports.length ? h("versions", "Voir le bilan") : ""}${h("load", "Ouvrir un projet…")}${h("wiki", "Mini-wiki")}${h("close", "Fermer")}</div></header>
+        <header><strong>${sh("stack.progress.trackStacking")}</strong><span>${e(this.path ? fileName(this.path) : "")}</span><div class="sk-line">
+        ${this.blank ? "" : h("new", st("stack.workflow.new")) + h("save", st("stack.workflow.save"))}${p.reports.length ? h("versions", st("stack.workflow.viewReport")) : ""}${h("load", st("stack.workflow.openAProject"))}${h("wiki", st("stack.workflow.miniWiki"))}${h("close", st("stack.home.close"))}</div></header>
         <main>${body}</main></div>`;
       this.dialog.querySelectorAll<HTMLElement>("[data-comparator]").forEach(bindComparison);
       this.dialog.querySelector(".sk-start")!.scrollTop = top;
@@ -854,7 +869,7 @@ export class Stacking {
     }
     const menu =
       this.step < 6
-        ? `<select aria-label="Étape" data-field="stage">${steps
+        ? `<select aria-label="${sh("stack.workflow.step")}" data-field="stage">${steps
             .map(
               (name, i) =>
                 `<option value="${i}" ${available[i] ? "" : "disabled"} ${i === this.step ? "selected" : ""}>${i + 1} · ${name}</option>`,
@@ -864,13 +879,13 @@ export class Stacking {
     const status = this.note || this.hint();
     const sheet = this.step < 6 && this.openLine ? this.detailSheet() : "";
     this.dialog.innerHTML = `<div class="sk-layout sk-simple">
-      <header><strong>Empilement</strong><span>${e(this.path ? fileName(this.path) : "")}${this.dirty ? " •" : ""}</span>
-      ${menu}${this.step < 6 && chosen ? h("step:" + SUMMARY, "Récapitulatif") : ""}
-      <details class="sk-project"><summary>Projet</summary><div>
-      ${h("new", "Nouveau")}${h("load", "Ouvrir…")}${h("save", "Enregistrer", false, !has && !p.reports.length)}${this.path ? h("saveAs", "Enregistrer sous…") : ""}${p.reports.length ? h("versions", "Voir les bilans") : ""}${h("wiki", "Mini-wiki")}</div></details>${h("close", "Fermer")}</header>
+      <header><strong>${sh("stack.progress.trackStacking")}</strong><span>${e(this.path ? fileName(this.path) : "")}${this.dirty ? " •" : ""}</span>
+      ${menu}${this.step < 6 && chosen ? h("step:" + SUMMARY, st("stack.workflow.summaryHeading")) : ""}
+      <details class="sk-project"><summary>${sh("stack.workflow.project")}</summary><div>
+      ${h("new", st("stack.workflow.new"))}${h("load", st("stack.workflow.open"))}${h("save", st("stack.workflow.save"), false, !has && !p.reports.length)}${this.path ? h("saveAs", st("stack.workflow.saveAs")) : ""}${p.reports.length ? h("versions", st("stack.workflow.viewReports")) : ""}${h("wiki", st("stack.workflow.miniWiki"))}</div></details>${h("close", st("stack.home.close"))}</header>
       <div class="sk-body"><main>${this.step > SUMMARY ? `<section class="sk-route">${body}</section>` : this.step < 6 ? `<div class="sk-sum sk-step" ${sheet ? "inert" : ""}>${body}</div>${sheet}` : body}</main></div>
       <footer><div class="sk-line">${this.back()}<span class="grow"></span>${this.next()}</div>
-      ${status ? `<div role="status" class="${this.note ? "warn" : ""}">${e(status)}</div>` : ""}</footer>
+      ${status ? `<div role="status" class="${this.note ? "warn" : ""}">${e(status)}</div>${this.noteDetail ? `<details><summary>${sh("stack.calibration.originalReason")}</summary><p>${e(this.noteDetail)}</p></details>` : ""}` : ""}</footer>
       </div>`;
     this.dialog.querySelectorAll<HTMLElement>("[data-comparator]").forEach(bindComparison);
     this.dialog.querySelector(".sk-body")!.scrollTop = top;
@@ -1006,7 +1021,7 @@ export class Stacking {
         const url = this.portraits.get(key);
         if (picture(url)) node.style.backgroundImage = `url(${url})`;
         else {
-          node.title = "Aperçu indisponible";
+          node.title = st("stack.report.previewUnavailable");
           node.textContent = node.closest("figure,.sk-objects") ? node.title : "—";
         }
         node.dataset.ready = "1";
@@ -1016,24 +1031,24 @@ export class Stacking {
     }
   }
   private back() {
-    if (this.step === DARKS && this.darkBack >= 0) return h("step:" + this.darkBack, "← Retour");
-    if (this.step === OBJECTS) return h("step:0", "← Images");
-    if (this.step === SUMMARY) return h("line:settings", "Détails et réglages");
-    if (this.step === 1) return this.fileOrigin ? "" : h("step:0", "← Retour");
-    if (this.step === 2) return h("step:" + (issueGroups(this.p).length ? 1 : 0), "← Retour");
-    if (this.step > SUMMARY) return h("step:" + this.previousChoice(), "← Retour");
+    if (this.step === DARKS && this.darkBack >= 0) return h("step:" + this.darkBack, st("stack.workflow.back"));
+    if (this.step === OBJECTS) return h("step:0", st("stack.workflow.images"));
+    if (this.step === SUMMARY) return h("line:settings", st("stack.pile.detailsAndSettings"));
+    if (this.step === 1) return this.fileOrigin ? "" : h("step:0", st("stack.workflow.back"));
+    if (this.step === 2) return h("step:" + (issueGroups(this.p).length ? 1 : 0), st("stack.workflow.back"));
+    if (this.step > SUMMARY) return h("step:" + this.previousChoice(), st("stack.workflow.back"));
     if (this.step === 6) return reportBack();
-    return this.step ? h("step:" + (this.step - 1), "← Retour") : "";
+    return this.step ? h("step:" + (this.step - 1), st("stack.workflow.back")) : "";
   }
   private hint() {
-    if (this.step === 2 && retained(this.p).length < 2) return "Garde au moins deux poses pour continuer.";
+    if (this.step === 2 && retained(this.p).length < 2) return st("stack.workflow.keepAtLeastTwoExposuresToContinue");
     return (
       (
         {
-          [OBJECTS]: "Les autres cibles restent dans le projet.",
-          [NIGHTS]: "Tu peux revenir sur ce choix avant le calcul.",
-          [FILTERS]: "Aucun en-tête FITS ne sera réécrit.",
-          [DARKS]: "Le classement concerne uniquement ce projet.",
+          [OBJECTS]: st("stack.workflow.otherTargetsStayInTheProject"),
+          [NIGHTS]: st("stack.workflow.youCanChangeThisChoiceBeforeStacking"),
+          [FILTERS]: st("stack.workflow.fitsHeadersStayUnchanged"),
+          [DARKS]: st("stack.workflow.classificationAppliesToThisProjectOnly"),
         } as Record<number, string>
       )[this.step] ?? ""
     );
@@ -1045,48 +1060,44 @@ export class Stacking {
       case OBJECTS:
         return "";
       case NIGHTS:
-        return h("afterNights", askFilters(this.pick!) ? "Vérifier les filtres →" : "Voir la synthèse →", true);
+        return h("afterNights", askFilters(this.pick!) ? st("stack.workflow.checkFilters") : st("stack.workflow.viewSummary"), true);
       case FILTERS: {
         const { frames, mixed } = forecast(this.pick!);
-        return h("commitPick", "Voir la synthèse →", true, !frames.length || (mixed && !this.pick!.confirmed));
+        return h("commitPick", st("stack.workflow.viewSummary"), true, !frames.length || (mixed && !this.pick!.confirmed));
       }
       case DARKS:
         return (
-          h("skipDark", "Continuer sans les classer") +
+          h("skipDark", st("stack.workflow.continueWithoutClassifying")) +
           h(
             "classify",
-            `Classer ${this.darkIds.size} fichier${this.darkIds.size > 1 ? "s" : ""} comme dark${this.darkIds.size > 1 ? "s" : ""}`,
+            st("stack.workflow.classifyDarkFiles", { count: this.darkIds.size }),
             true,
             !this.darkIds.size,
           )
         );
       case 0:
         if (p.scope && selected(p).length)
-          return issueGroups(p).length ? h("identify", "Vérifier les fichiers →", true) : h("step:2", "Examiner les brutes →", true);
-        return selected(p).length ? h("begin", "Choisir les poses →", true) : h("step:1", "Vérifier les types d’images →", true);
+          return issueGroups(p).length ? h("identify", st("stack.workflow.checkFiles2"), true) : h("step:2", st("stack.workflow.examineLights2"), true);
+        return selected(p).length ? h("begin", st("stack.workflow.chooseExposures"), true) : h("step:1", st("stack.workflow.checkImageTypes"), true);
       case 1:
         if (this.fileOrigin && selected(p).length && (this.fileOrigin !== 3 || keep.length >= 2))
-          return h("step:" + this.fileOrigin, this.fileOrigin === 3 ? "Retour aux calibrations" : "Retour au récapitulatif", true);
-        if (!p.scope && objects(p).length > 1) return h("begin", "Choisir la cible →", true);
-        return h("step:2", "Examiner les brutes →", true, !selected(p).length);
+          return h("step:" + this.fileOrigin, this.fileOrigin === 3 ? st("stack.workflow.backToCalibrations") : st("stack.workflow.backToSummary"), true);
+        if (!p.scope && objects(p).length > 1) return h("begin", st("stack.workflow.chooseTarget"), true);
+        return h("step:2", st("stack.workflow.examineLights2"), true, !selected(p).length);
       case 2:
-        return h("step:3", "Vérifier les associations →", true, keep.length < 2);
+        return h("step:3", st("stack.workflow.checkLinks"), true, keep.length < 2);
       case 3: {
         const left = this.groups().filter((g) => !choice(p, g[0]).confirmed);
         return left.length
-          ? h("confirmGroup", "Valider ce groupe · " + this.currentGroup().length + " poses", true)
-          : h("prepare", "Calibrer et aligner →", true, !p.folder || (!recipe(p).nights && batches(keep, (f) => f.night).length > 1));
+          ? h("confirmGroup", st("stack.workflow.confirmGroupCount", { exposures: stackCount("stack.count.pose", this.currentGroup().length) }), true)
+          : h("prepare", st("stack.workflow.calibrateAndAlign"), true, !p.folder || (!recipe(p).nights && batches(keep, (f) => f.night).length > 1));
       }
       case 4:
-        return h("step:5", "Préparer l’empilement →", true);
+        return h("step:5", st("stack.workflow.prepareToStack2"), true);
       case 5:
         return h(
           "run",
-          "▶  Empiler " +
-            count(
-              this.prepared.reduce((n, x) => n + x.prep.frames.length, 0),
-              "pose",
-            ),
+          st("stack.workflow.stackExposures", { count: this.prepared.reduce((n, x) => n + x.prep.frames.length, 0) }),
           true,
           this.insufficient(),
         );
@@ -1094,15 +1105,15 @@ export class Stacking {
         const all = results(p);
         const blocking = all.find((s) => s.summary.blocker);
         const images = all.reduce((n, s) => n + s.summary.images, 0);
-        const stop = blocking?.summary.blocker || (this.reachable ? "" : "Dossier de travail inaccessible");
-        return h("auto", stop || (images > 1 ? `▶  Lancer les ${images} empilements` : `▶  Empiler ${keep.length} poses`), true, !!stop);
+        const stop = blocking?.summary.blocker || (this.reachable ? "" : st("stack.workflow.workingFolderUnavailable"));
+        return h("auto", stop || (images > 1 ? st("stack.workflow.startStacks", { count: images }) : st("stack.workflow.stackExposures", { count: keep.length })), true, !!stop);
       }
       default:
         return reportActions();
     }
   }
   private destination() {
-    return `<article class="sk-line"><div class="grow"><strong>Volume de travail</strong><p>${e(this.p.folder || "Choisis où créer les masters et les résultats.")}</p>${this.p.folder ? `<small>Espace libre <b data-free>${size(this.free)}</b></small>` : ""}</div>${h("folder", this.p.folder ? "Changer…" : "Choisir le dossier…")}</article>`;
+    return `<article class="sk-line"><div class="grow"><strong>${sh("stack.workflow.workingVolume")}</strong><p>${e(this.p.folder || st("stack.workflow.chooseWhereToCreateMastersAndResults"))}</p>${this.p.folder ? `<small>${sh("stack.workflow.freeSpace")} <b data-free>${size(this.free)}</b></small>` : ""}</div>${h("folder", this.p.folder ? st("stack.home.change") : st("stack.workflow.chooseFolder"))}</article>`;
   }
   private seriesOverview(all: ReturnType<typeof results>) {
     const p = this.p;
@@ -1115,8 +1126,8 @@ export class Stacking {
               const current = series.target === p.target;
               const issues = summary.lines.filter((l) => l.state !== "ok" || l.warnings?.length).map((l) => l.title);
               return `<button data-do="series:${i}" aria-pressed="${current}">${photo(example(selected(series)))}<span>
-        <b>${e(first.filter || "Filtre inconnu")} · ${shots(summary.lights)} · ${hours(seconds(summary.lights))}</b>
-        <small>${e(first.camera)} · ${summary.images} image${summary.images > 1 ? "s" : ""} · ${e(summary.nights.join(" + "))}</small>
+        <b>${e(filterLabel(first.filter) || st("stack.calibration.unknownFilter"))} · ${shots(summary.lights)} · ${hours(seconds(summary.lights))}</b>
+        <small>${e(first.camera)} · ${stackCount("stack.count.image", summary.images)} · ${e(summary.nights.map(night => nightDate(night)).join(" + "))}</small>
         ${summary.blocker || issues.length ? `<small class="warn">${e(summary.blocker || issues.join(" · "))}</small>` : ""}
       </span></button>`;
             })
@@ -1124,15 +1135,15 @@ export class Stacking {
         : "";
     const changes = this.correctedSeries();
     const actions = [
-      ...darks.map((lot, i) => h("darkLot:" + i, `Vérifier ${lot.frames.length} darks possibles de ${fmt(lot.reference.exposure)} s`)),
+      ...darks.map((lot, i) => h("darkLot:" + i, st("stack.workflow.checkPossibleDarksOfS", { count: lot.frames.length, duration: fmt(lot.reference.exposure) }))),
       ...options.map(({ frames, linked, free }, i) => {
         const f = frames[0];
-        const action = linked.length ? "Retirer" : free.length ? "Utiliser" : "Vérifier";
-        const detail = [f.date.slice(0, 10), f.offset == null ? "offset inconnu" : "", temperatures(frames)].filter(Boolean).join(" · ");
-        return `<span class="sk-dark-action">${h(linked.length || free.length ? "toggleDark:" + i : "step:3", `${action} les ${frames.length} darks de ${fmt(f.exposure)} s`)}<small>${e(detail)}</small></span>`;
+        const action = linked.length ? st("stack.home.remove") : free.length ? st("stack.workflow.use") : st("stack.workflow.check");
+        const detail = [f.date.slice(0, 10), f.offset == null ? st("stack.workflow.unknownOffset") : "", temperatures(frames)].filter(Boolean).join(" · ");
+        return `<span class="sk-dark-action">${h(linked.length || free.length ? "toggleDark:" + i : "step:3", st("stack.workflow.darkSetAction", { action: action, count: frames.length, duration: fmt(f.exposure) }))}<small>${e(detail)}</small></span>`;
       }),
       ...(changes.length
-        ? [h("corrected", `Vérifier ${changes.length} en-tête${changes.length > 1 ? "s" : ""} corrigé${changes.length > 1 ? "s" : ""}…`)]
+        ? [h("corrected", st("stack.workflow.reviewChangedHeaders", { count: changes.length }))]
         : []),
     ];
     return buttons + (actions.length ? `<div class="sk-line sk-actions">${actions.join("")}</div>` : "");
@@ -1152,20 +1163,20 @@ export class Stacking {
   }
   private originPart() {
     const origin = this.origin();
-    return `${origin ? `<article><strong>Empilement d’origine</strong><p>${e(origin.path)}</p><div class="sk-line">${h("origin", "Revoir le bilan")}${h("relink", "Retrouver le bilan…")}${h("unlink", "Retirer le lien")}</div></article>` : ""}
-    ${this.detached && !origin ? h("reattach", "Rétablir le lien retiré") : ""}`;
+    return `${origin ? `<article><strong>${sh("stack.workflow.origin")}</strong><p>${e(origin.path)}</p><div class="sk-line">${h("origin", st("stack.workflow.reviewReport"))}${h("relink", st("stack.workflow.locateReport"))}${h("unlink", st("stack.workflow.removeLink"))}</div></article>` : ""}
+    ${this.detached && !origin ? h("reattach", st("stack.workflow.restoreRemovedLink")) : ""}`;
   }
   private issuesPart() {
     const { issues } = this.p;
     return issues.length
-      ? `<details><summary>Doublons, fichiers à vérifier ou hors inventaire · ${issues.length}</summary>${issues.map((x, i) => `<p>${e(x.path)} · ${e(x.creator || x.reason)} ${x.reason.startsWith("Hors inventaire") ? h("creator:" + i, "Provenance…") : ""}</p>`).join("")}</details>`
+      ? `<details><summary>${sh("stack.workflow.inventoryIssues", { count: issues.length })}</summary>${issues.map((x, i) => `<p title="${e(reasonDetail(x))}">${e(x.path)} · ${e(x.creator || reasonText(x).text)} ${issueKind(x) === "nonFits" ? h("creator:" + i, st("stack.workflow.source")) : ""}</p>`).join("")}</details>`
       : "";
   }
   private home() {
     const p = this.p;
     if (this.first) {
       this.filled = { recent: this.recentPart(), places: this.placesPart() };
-      return homeHtml({ note: this.note, extra: unreadHtml(p.issues) + this.originPart(), ...this.filled });
+      return homeHtml({ note: this.note, detail: this.noteDetail, extra: unreadHtml(p.issues) + this.originPart(), ...this.filled });
     }
     const rejected = new Set(discardedFlats(p).flat());
     const local = p.frames.filter((f) => !f.library);
@@ -1174,7 +1185,7 @@ export class Stacking {
         const group = local.filter((f) => f.kind === k);
         if (!group.length) return "";
         const bad = group.filter((f) => rejected.has(f)).length;
-        const info = k === "light" ? hours(seconds(group)) + " avant le tri" : bad ? count(bad, "flat écarté") : temperatures(group);
+        const info = k === "light" ? hours(seconds(group)) + st("stack.workflow.beforeSorting") : bad ? stackCount("stack.count.excludedFlat", bad) : temperatures(group);
         return part(
           k,
           framePile(this.tiles, group),
@@ -1186,28 +1197,28 @@ export class Stacking {
       })
       .join("");
     return `${heading(
-      count(local.length, "image importée"),
+      stackCount("stack.count.importedImage", local.length),
       objects(p)
-        .map((g) => g[0].object || "Cible inconnue")
+        .map((g) => g[0].object || st("stack.home.unknownTarget"))
         .join(" · "),
     )}
     <div class="sk-lots">${piles}</div>
-    <div class="sk-line sk-center">${h("begin", "Changer de sélection")}${h("identify", "Voir les lots")}</div>
-    <details><summary>Sources, bibliothèque et dossier de travail</summary>
-    <div class="sk-line">${h("folders", "Ajouter des dossiers…")}${h("files", "Ajouter des FITS…")}${p.paths.length ? h("scan", "Actualiser l’inventaire") : ""}${h("report", "Ouvrir un bilan…")}</div>
+    <div class="sk-line sk-center">${h("begin", st("stack.workflow.changeSelection"))}${h("identify", st("stack.workflow.viewSets"))}</div>
+    <details><summary>${sh("stack.workflow.sourcesLibraryAndWorkingFolder")}</summary>
+    <div class="sk-line">${h("folders", st("stack.workflow.addFolders"))}${h("files", st("stack.workflow.addFitsFiles"))}${p.paths.length ? h("scan", st("stack.summary.refreshInventory")) : ""}${h("report", st("stack.workflow.openAReport"))}</div>
     ${this.originPart()}
     ${this.destination()}
-    <details><summary>Sources · ${p.paths.length} « projet » et ${this.library.length} « bibliothèque »</summary>
+    <details><summary>${sh("stack.workflow.sourcesProjectAndLibrary", { projects: p.paths.length, library: this.library.length })}</summary>
       ${p.paths.map((x) => `<p>${e(x)}</p>`).join("")}
-      <h3>Bibliothèque permanente de calibrations</h3><p>Les fichiers restent à leur emplacement. Actualise l’inventaire après un changement.</p>
-      ${this.library.map((x, i) => `<div class="sk-line"><span class="grow">${e(x)}</span>${h("forget:" + i, "Retirer le dossier")}</div>`).join("")}
-      ${h("library", "Ajouter un dossier de calibrations…")}</details>
+      <h3>${sh("stack.workflow.permanentCalibrationLibrary")}</h3><p>${sh("stack.workflow.filesStayWhereTheyAreRefreshThe")}</p>
+      ${this.library.map((x, i) => `<div class="sk-line"><span class="grow">${e(x)}</span>${h("forget:" + i, st("stack.workflow.removeFolder"))}</div>`).join("")}
+      ${h("library", st("stack.workflow.addACalibrationFolder"))}</details>
     </details>
     ${this.issuesPart()}
-    ${this.recent.length ? `<details><summary>Projets et bilans récents</summary>${this.recent.map((path, i) => h("recent:" + i, path)).join("")}</details>` : ""}
+    ${this.recent.length ? `<details><summary>${sh("stack.workflow.recentProjectsAndReports")}</summary>${this.recent.map((path, i) => h("recent:" + i, path)).join("")}</details>` : ""}
     ${
       !this.testing && this.recentTreatments().length
-        ? `<details><summary>Traitements récents</summary>${this.recentTreatments()
+        ? `<details><summary>${sh("stack.workflow.recentProcessingProjects")}</summary>${this.recentTreatments()
             .map((path, i) => h("post:" + i, path))
             .join("")}</details>`
         : ""
@@ -1223,39 +1234,39 @@ export class Stacking {
       id: "folder",
       state: !p.folder || !this.reachable ? "ask" : tight ? "none" : "ok",
       title: !p.folder
-        ? "Où enregistrer le résultat ?"
+        ? st("stack.workflow.whereShouldTheResultBeSaved")
         : !this.reachable
-          ? "Dossier de travail inaccessible"
-          : `Résultat dans « ${fileName(p.folder.replace(/[\\/]+$/, "")) || p.folder} »${this.free == null ? "" : `, ${size(this.free)} libres`}`,
+          ? st("stack.workflow.workingFolderUnavailable")
+          : st("stack.workflow.resultIn", { folder: fileName(p.folder.replace(/[\\/]+$/, "")) || p.folder, space: this.free == null ? "" : st("stack.workflow.free", { space: size(this.free) }) }),
       text: !p.folder
-        ? `Choisis un dossier avec environ ${size(need)} libres pendant le calcul.`
+        ? st("stack.workflow.chooseAFolderWithAboutFreeDuring", { space: size(need) })
         : this.reachable
-          ? `${p.folder} · environ ${size(need)} nécessaires pendant le calcul, ${this.free == null ? "espace libre inconnu" : size(this.free) + " libres"}.`
-          : `${p.folder} · Rebranche le disque ou choisis un autre dossier.`,
-      warnings: tight ? ["La place risque de manquer. Libère de l’espace ou choisis un autre disque."] : [],
+          ? st("stack.workflow.aboutNeededDuringStacking", { path: p.folder, required: size(need), available: this.free == null ? st("stack.workflow.freeSpaceUnknown") : size(this.free) + st("stack.workflow.free2") })
+          : st("stack.workflow.reconnectTheDriveOrChooseAnotherFolder", { path: p.folder }),
+      warnings: tight ? [st("stack.workflow.spaceMayRunOutFreeSomeSpace")] : [],
       more: [],
-      action: ["folder", p.folder ? "Changer…" : "Choisir le dossier…"],
-      ...(p.folder && !this.reachable ? { also: ["space", "Vérifier à nouveau"] as [string, string] } : {}),
+      action: ["folder", p.folder ? st("stack.home.change") : st("stack.workflow.chooseFolder")],
+      ...(p.folder && !this.reachable ? { also: ["space", st("stack.workflow.checkAgain")] as [string, string] } : {}),
     };
     const f = lights[0] ?? selected(p)[0];
     const subtitle = [
-      f.filter ? "Filtre " + f.filter : "",
-      nights.length > 1 ? `${nights.length} nuits` : nights.length ? nightOf(nights[0]).replace("la ", "") : "",
-      `${hours(seconds(lights))} de pose`,
-      images > 1 ? `${images} images, une par nuit` : "",
+      f.filter ? st("stack.report.filter") + filterLabel(f.filter) : "",
+      nights.length > 1 ? stackCount("stack.count.night", nights.length) : nights.length ? nightTitle(nights[0]) : "",
+      st("stack.workflow.ofExposureTime", { duration: hours(seconds(lights)) }),
+      images > 1 ? st("stack.workflow.imagesOnePerNight", { count: images }) : "",
     ];
     return summaryHtml(p, {
       folder,
       open: this.openLine,
       discarded: discardedFlats(p).flat().length,
-      settings: `<div class="sk-line">${h("step:2", "Régler chaque étape")}${h("identify", "Vérifier les fichiers")}${h("step:0", "Images importées")}${h("step:" + this.previousChoice(), "Changer de sélection")}${p.reports.length ? h("versions", "Voir les bilans") : ""}</div>`,
+      settings: `<div class="sk-line">${h("step:2", st("stack.workflow.adjustEachStep"))}${h("identify", st("stack.workflow.checkFiles"))}${h("step:0", st("stack.workflow.importedImages"))}${h("step:" + this.previousChoice(), st("stack.workflow.changeSelection"))}${p.reports.length ? h("versions", st("stack.workflow.viewReports")) : ""}</div>`,
       tiles: this.tiles,
       heading:
         all.length > 1
-          ? `${all.reduce((n, x) => n + x.summary.lights.length, 0)} poses · ${hours(all.reduce((n, x) => n + seconds(x.summary.lights), 0))} · ${all.reduce((n, x) => n + x.summary.images, 0)} images`
+          ? st("stack.workflow.multiTargetSummary", { exposures: all.reduce((n, x) => n + x.summary.lights.length, 0), duration: hours(all.reduce((n, x) => n + seconds(x.summary.lights), 0)), images: all.reduce((n, x) => n + x.summary.images, 0) })
           : undefined,
       subtitle:
-        all.length > 1 ? `${f.object || "Cible inconnue"} · Choisis une série pour vérifier sa pile` : subtitle.filter(Boolean).join(" · "),
+        all.length > 1 ? st("stack.workflow.chooseASeriesToCheckItsStack", { target: f.object || st("stack.home.unknownTarget") }) : subtitle.filter(Boolean).join(" · "),
       targets: this.seriesOverview(all),
     });
   }
@@ -1274,13 +1285,13 @@ export class Stacking {
             .map(({ f, score }, i) => {
               const x = Number.isFinite(t(f)) && end > start ? (t(f) - start) / (end - start) : i / g.length;
               const w = Number.isFinite(t(f)) && end > start ? f.exposure / (end - start) : 1 / g.length;
-              const info = `${fileName(f.path)} · ${iso(f)} UTC · ${score ?? "—"}/100`;
+              const info = st("stack.workflow.utc100", { file: fileName(f.path), utc: iso(f), score: String(score ?? "—") });
               return `<button aria-label="${e(info)}" title="${e(info)}" data-do="inspect:${frames.indexOf(f)}" class="${this.p.excluded.includes(f.hash) ? "removed" : ""}" style="left:${100 * x}%;width:${100 * w}%"><i style="height:${score ?? 0}%"></i></button>`;
             })
             .join("");
-          return `<div class="sk-night"><div class="sk-line"><strong>${e(a.night || "Nuit inconnue")}</strong>${label(g)}<small>${e(iso(a))} – ${e(iso(z))} ${z.date.slice(0, 10) > a.night ? "+1" : ""} UTC · plage ${Number.isFinite(span) ? duration(span) : "inconnue"}</small></div><div class="sk-bars">${bars}</div></div>`;
+          return `<div class="sk-night"><div class="sk-line"><strong>${e(a.night || st("stack.workflow.unknownNight"))}</strong>${label(g)}<small>${sh("stack.workflow.utcSpan", { start: iso(a), end: iso(z), nextDay: z.date.slice(0, 10) > a.night ? "+1" : "", span: Number.isFinite(span) ? duration(span) : st("stack.workflow.unknown") })}</small></div><div class="sk-bars">${bars}</div></div>`;
         })
-        .join("") + `<small>Bleu · présence de la pose　 Vert · note relative à son groupe　 Gris · écartée</small>`
+        .join("") + `<small>${sh("stack.workflow.blueExposurePresentGreenScoreRelativeTo")}</small>`
     );
   }
   private nights() {
@@ -1288,11 +1299,11 @@ export class Stacking {
     return batches(retained(this.p), (f) => f.night).length > 1
       ? select(
           "nights",
-          "Filtre des différentes nuits",
+          st("stack.workflow.filterAcrossNights"),
           [
-            ["", "Décision nécessaire"],
-            ["together", "Je confirme le même filtre · un FITS"],
-            ["separate", "Conserver un FITS par nuit"],
+            ["", st("stack.workflow.decisionNeeded")],
+            ["together", st("stack.workflow.confirmSameFilterOneFits")],
+            ["separate", st("stack.workflow.keepOneFitsPerNight")],
           ],
           r.nights,
         )
@@ -1325,15 +1336,15 @@ export class Stacking {
           ? durationText(f.exposure)
           : durationText(Math.min(...times)) + " à " + durationText(Math.max(...times));
       const match = proposals.findIndex((l) => l.frames.some((x) => g.includes(x)));
-      const reason = flat ? "Filtre des flats inconnu" : match >= 0 ? "Darks possibles" : "Type à identifier";
-      return `<div class="sk-issue">${photo(f)}<div><b>${reason} · ${g.length} fichier${g.length > 1 ? "s" : ""}</b>
-        <small>${e(f.night)} · ${range} · gain ${f.gain ?? "?"}${f.focal ? " · " + fmt(f.focal) + " mm" : ""}</small>
+      const reason = flat ? st("stack.workflow.unknownFlatFilter") : match >= 0 ? st("stack.import.possibleDarks") : st("stack.workflow.typeToIdentify");
+      return `<div class="sk-issue">${photo(f)}<div><b>${e(reason)} · ${stackCount("stack.count.file", g.length)}</b>
+        <small>${sh("stack.workflow.inventoryFrameDetails", { night: nightDate(f.night), duration: range, gain: String(f.gain ?? "?"), focalLength: f.focal ? " · " + fmt(f.focal) + " mm" : "" })}</small>
         </div>
-        ${match >= 0 ? h("darkLot:" + match, "Comparer à une brute") : ""}${h("lot:" + p.frames.indexOf(f), flat ? "Indiquer le filtre" : "Examiner le lot")}</div>`;
+        ${match >= 0 ? h("darkLot:" + match, st("stack.workflow.compareWithALight")) : ""}${h("lot:" + p.frames.indexOf(f), flat ? st("stack.workflow.specifyTheFilter") : st("stack.workflow.examineTheSet"))}</div>`;
     });
     const fields = [
-      ["object", "Cible"],
-      ["creator", "Logiciel de création"],
+      ["object", st("stack.workflow.target")],
+      ["creator", st("stack.workflow.creatingSoftware")],
     ];
     const filterChoices = unique([
       "Sans filtre",
@@ -1348,20 +1359,20 @@ export class Stacking {
       ...p.frames.map((f) => f.filter).filter(Boolean),
     ]);
     const edit = first
-      ? `<article class="sk-edit"><div class="sk-line"><h2 class="grow">${picked.length} fichier${picked.length > 1 ? "s" : ""} à vérifier</h2>${h("clear", "Fermer la sélection")}</div>
-      <p>${e(fileName(first.path))}${picked.length > 1 ? " et " + (picked.length - 1) + " autre" + (picked.length > 2 ? "s" : "") : ""} · ${e(kinds[first.kind])} · ${e(first.filter || "Filtre inconnu")}</p>
+      ? `<article class="sk-edit"><div class="sk-line"><h2 class="grow">${sh("stack.workflow.filesToCheck", { count: picked.length })}</h2>${h("clear", st("stack.workflow.closeSelection"))}</div>
+      <p>${e(fileName(first.path))}${picked.length > 1 ? st("stack.workflow.moreFiles", { count: picked.length - 1 }) : ""} · ${e(kinds[first.kind])} · ${e(filterLabel(first.filter) || st("stack.calibration.unknownFilter"))}</p>
       <div class="sk-line">
-      ${select("kind", "Type", [["", "Conserver"], ...(Object.entries(kinds) as [string, string][])], "")}
+      ${select("kind", st("stack.workflow.type"), [["", st("stack.workflow.keep")], ...(Object.entries(kinds) as [string, string][])], "")}
 
-      ${select("filterChoice", "Filtre", [["", "Conserver"], ["?", "Non renseigné"], ...filterChoices.map((x) => [x, x] as [string, string]), ["*", "Autre filtre…"]], "")}
-      <input hidden data-filter-custom aria-label="Autre filtre" maxlength="66" placeholder="Modèle du filtre"></div>
-      <details><summary>Cible et logiciel d’acquisition</summary><div class="sk-line">${fields.map(([id, text]) => `<label>${text}<input data-edit="${id}" placeholder="Conserver" maxlength="66"></label>`).join("")}</div></details>
-      <div class="sk-line">${h("edit", "Appliquer au projet", true)}${picked.some((f) => p.originals[f.hash]) ? h("reset", "Annuler les corrections") : ""}</div>
+      ${select("filterChoice", st("stack.workflow.filter"), [["", st("stack.workflow.keep")], ["?", st("stack.import.unspecified")], ...filterChoices.map((x) => [x, filterLabel(x)] as [string, string]), ["*", st("stack.workflow.otherFilter2")]], "")}
+      <input hidden data-filter-custom aria-label="${sh("stack.workflow.otherFilter")}" maxlength="66" placeholder="${sh("stack.workflow.filterModel")}"></div>
+      <details><summary>${sh("stack.workflow.targetAndCaptureSoftware")}</summary><div class="sk-line">${fields.map(([id, text]) => `<label>${text}<input data-edit="${id}" placeholder="${sh("stack.workflow.keep")}" maxlength="66"></label>`).join("")}</div></details>
+      <div class="sk-line">${h("edit", st("stack.workflow.applyToProject"), true)}${picked.some((f) => p.originals[f.hash]) ? h("reset", st("stack.workflow.undoCorrections")) : ""}</div>
       ${
         picked.some((f) => p.originals[f.hash] && !f.library && !f.master)
-          ? `<details ${changes.length ? "open" : ""}><summary>Corriger les en-têtes des FITS originaux…</summary>
-      <p>Les masters et la bibliothèque sont exclus. Une sauvegarde de chaque en-tête sera conservée près du FITS.</p>
-      ${changes.length ? `<table><thead><tr><th>Fichier</th><th>Carte</th><th>Avant</th><th>Après</th></tr></thead><tbody>${changes.map((c) => c.cards.map(([k, a, b]) => `<tr><td>${e(c.path)}</td><td>${e(k)}</td><td>${e(a)}</td><td>${e(b)}</td></tr>`).join("")).join("")}</tbody></table>${h("apply", "Confirmer l’écriture…")}` : h("changes", "Prévisualiser les changements")}</details>`
+          ? `<details ${changes.length ? "open" : ""}><summary>${sh("stack.workflow.correctOriginalFitsHeaders")}</summary>
+      <p>${sh("stack.workflow.mastersAndTheLibraryAreExcludedA")}</p>
+      ${changes.length ? `<table><thead><tr><th>${sh("stack.workflow.file")}</th><th>${sh("stack.workflow.keyword")}</th><th>${sh("stack.workflow.before")}</th><th>${sh("stack.workflow.after")}</th></tr></thead><tbody>${changes.map((c) => c.cards.map(([k, a, b]) => `<tr><td>${e(c.path)}</td><td>${e(k)}</td><td>${e(a)}</td><td>${e(b)}</td></tr>`).join("")).join("")}</tbody></table>${h("apply", st("stack.workflow.confirmWriting"))}` : h("changes", st("stack.workflow.previewChanges"))}</details>`
           : ""
       }</article>`
       : "";
@@ -1370,48 +1381,48 @@ export class Stacking {
     const excluded =
       light && bad
         ? `<div class="sk-lots">
-      ${part("light", framePile(this.tiles, [light]), "Brute de référence", `<p>${light.focal ? fmt(light.focal) + " mm · " : ""}${e(light.filter || "Filtre inconnu")}</p>` + h("inspect:0", "Voir la brute"))}
+      ${part("light", framePile(this.tiles, [light]), st("stack.workflow.referenceLight"), `<p>${light.focal ? fmt(light.focal) + " mm · " : ""}${e(filterLabel(light.filter) || st("stack.calibration.unknownFilter"))}</p>` + h("inspect:0", st("stack.workflow.viewLight")))}
       ${discarded
         .map((g) => {
           const f = g[0],
-            saturated = flatExclusion(f, light) === "saturé";
+            saturated = flatExclusion(f, light) === "saturated";
           const text = saturated
-            ? fmt(Math.min(...g.map((x) => x.metrics!.saturation)) * 100) + " % des pixels saturés au minimum."
-            : "Focale de " + fmt(f.focal!) + " mm · brutes à " + unique(selected(p).map((x) => fmt(x.focal!))).join(" ou ") + " mm.";
+            ? fmt(Math.min(...g.map((x) => x.metrics!.saturation)) * 100) + st("stack.workflow.ofPixelsSaturatedAtLeast")
+            : st("stack.workflow.focalLength") + fmt(f.focal!) + st("stack.workflow.mmLightsAt") + unique(selected(p).map((x) => fmt(x.focal!))).join(st("stack.workflow.or")) + " mm.";
           return part(
             "flat",
             framePile(this.tiles, g),
-            count(g.length, "flat") + (saturated ? (g.length > 1 ? " saturés" : " saturé") : " hors plage"),
-            `<p>${e(text)}</p>` + h("line:flat-" + discarded.indexOf(g), "Voir le lot"),
+            st(saturated ? "stack.summary.saturatedFlats" : "stack.summary.flatsOutsideRange", { count: g.length }),
+            `<p>${e(text)}</p>` + h("line:flat-" + discarded.indexOf(g), st("stack.workflow.viewSet")),
           );
         })
         .join("")}</div>`
         : "";
     const pending = actions.length || darkOptions(p).length || this.correctedSeries().length;
-    return `${heading(actions.length ? "Vérifier les fichiers" : bad ? count(bad, "flat") + (bad > 1 ? " écartés" : " écarté") + " automatiquement" : "Inventaire des images", "Les fichiers d’origine restent intacts.")}
+    return `${heading(actions.length ? st("stack.workflow.checkFiles") : bad ? st("stack.workflow.automaticallyExcludedFlats", { count: bad }) : st("stack.workflow.imageInventory"), st("stack.workflow.originalHeaderWriteRequiresConfirmation"))}
     ${edit}
-    <article class="sk-issues" ${pending ? "" : "hidden"}><div class="sk-line"><h2 class="grow">${actions.length ? "À vérifier" : "Classement"}</h2>
-      ${h("begin", "Changer de sélection")}</div>
+    <article class="sk-issues" ${pending ? "" : "hidden"}><div class="sk-line"><h2 class="grow">${actions.length ? st("stack.workflow.needsChecking") : st("stack.workflow.classification")}</h2>
+      ${h("begin", st("stack.workflow.changeSelection"))}</div>
       ${actions.join("")}
       ${darkOptions(p)
         .map(({ frames }, i) =>
           p.originals[frames[0].hash]?.kind === "unknown"
-            ? `<div class="sk-issue">${photo(frames[0])}<div><b>${frames.length} darks classés dans ce projet</b>
-        <small>${e(frames[0].night)} · ${fmt(frames[0].exposure)} s</small></div>${h("undoLot:" + i, "Annuler le classement")}</div>`
+            ? `<div class="sk-issue">${photo(frames[0])}<div><b>${sh("stack.workflow.darksClassifiedInThisProject", { count: frames.length })}</b>
+        <small>${sh("stack.import.exposureCaption", { label: frames[0].night, seconds: fmt(frames[0].exposure) })}</small></div>${h("undoLot:" + i, st("stack.workflow.undoClassification"))}</div>`
             : "",
         )
         .join("")}
-      ${this.correctedSeries().length ? h("corrected", "Vérifier les en-têtes corrigés…") : ""}
+      ${this.correctedSeries().length ? h("corrected", st("stack.workflow.reviewCorrectedHeaders")) : ""}
     </article>
     ${excluded}
-    <details class="sk-inventory"><summary>Tous les lots · ${groups.length} groupes · sélection par fichier ou par plage</summary>
+    <details class="sk-inventory"><summary>${sh("stack.workflow.allSetsGroupsSelectFilesOrA", { groups: groups.length })}</summary>
     ${groups
       .map((g, i) => {
         const f = g[0];
-        return `<details data-batch="${i}"><summary>${g.length} · ${f.master ? "Master · " : ""}${e(kinds[f.kind])} · ${e(f.kind === "result" ? f.creator || "À identifier" : desc(f))} ${g.some((x) => p.originals[x.hash]) ? " · corrigé" : ""}</summary>
+        return `<details data-batch="${i}"><summary>${stackNumber(g.length)} · ${f.master ? st("stack.workflow.master") : ""}${e(kinds[f.kind])} · ${e(f.kind === "result" ? f.creator || st("stack.calibration.unknownKind") : desc(f))} ${g.some((x) => p.originals[x.hash]) ? st("stack.workflow.corrected") : ""}</summary>
       <p>${e(physical(f))} · ${e(temperatures(g))} · ${size(g.reduce((s, x) => s + x.bytes, 0))} · ${e(f.path.slice(0, -fileName(f.path).length))}</p>
-      <div class="sk-line"><label>De <input type="number" min="1" max="${g.length}" value="1"></label><label>À <input type="number" min="1" max="${g.length}" value="${g.length}"></label>${h("batch:" + i, "Sélectionner la plage")}</div>
-      ${g.map((x, j) => check("pick:" + x.hash, `${j + 1} · ${fileName(x.path)} · ${iso(x)} · ${x.temp ?? "?"} °C · ${x.creator}${x.kind === "flat" && x.metrics ? " · saturation " + fmt(x.metrics.saturation * 100) + " % · fond " + fmt(x.metrics.background) : ""}`, this.selectedIds.has(x.hash))).join("")}</details>`;
+      <div class="sk-line"><label>${sh("stack.workflow.from")} <input type="number" min="1" max="${g.length}" value="1"></label><label>${sh("stack.workflow.to")} <input type="number" min="1" max="${g.length}" value="${g.length}"></label>${h("batch:" + i, st("stack.workflow.selectRange"))}</div>
+      ${g.map((x, j) => check("pick:" + x.hash, st("stack.workflow.inventoryFile", { index: j + 1, file: fileName(x.path), utc: iso(x), temperature: x.temp == null ? "?" : fmt(x.temp, 20), creator: x.creator, metrics: x.kind === "flat" && x.metrics ? st("stack.workflow.saturation") + fmt(x.metrics.saturation * 100) + st("stack.workflow.background") + fmt(x.metrics.background) : "" }), this.selectedIds.has(x.hash))).join("")}</details>`;
       })
       .join("")}</details>`;
   }
@@ -1421,27 +1432,27 @@ export class Stacking {
       body = "";
     if (id.startsWith("flat-")) {
       const group = discardedFlats(this.p)[Number(id.slice(5))];
-      title = "Flats écartés";
+      title = st("stack.workflow.excludedFlats");
       body = group
-        .map((f) => `<p>${e(fileName(f.path))} · ${fmt(f.focal ?? NaN)} mm · saturation ${fmt((f.metrics?.saturation ?? NaN) * 100)} %</p>`)
+        .map((f) => `<p>${sh("stack.workflow.mmSaturation", { file: fileName(f.path), focalLength: fmt(f.focal ?? NaN), saturation: fmt((f.metrics?.saturation ?? NaN) * 100) })}</p>`)
         .join("");
     } else if (id === "trace") {
       const f = selected(this.p)[this.inspecting];
-      title = "Traînée possible · " + fileName(f.path);
-      body = `<div class="sk-trace">${this.trace.map((url, i) => img(url, "Détail " + (i + 1))).join("")}</div>
-        <div class="sk-line">${["Début", "Milieu", "Fin"].map((label, i) => `<button data-trace="${i}" aria-pressed="${i === 1}">${label}</button>`).join("")}
-        <span>100 %</span><span class="grow"></span>${h("toggle", this.p.excluded.includes(f.hash) ? "Réintégrer la pose" : "Écarter cette pose")}</div>`;
+      title = st("stack.workflow.possibleTrail") + fileName(f.path);
+      body = `<div class="sk-trace">${this.trace.map((url, i) => img(url, st("stack.workflow.detail") + (i + 1))).join("")}</div>
+        <div class="sk-line">${[st("stack.workflow.start"), st("stack.workflow.middle"), st("stack.workflow.end")].map((label, i) => `<button data-trace="${i}" aria-pressed="${i === 1}">${label}</button>`).join("")}
+        <span>${display.percent(1)}</span><span class="grow"></span>${h("toggle", this.p.excluded.includes(f.hash) ? st("stack.workflow.bringThisExposureBack") : st("stack.workflow.setThisExposureAside"))}</div>`;
     } else if (id === "calibration" && this.pair) {
       const f = this.currentGroup()[this.index] ?? this.currentGroup()[0];
       const d = this.pair.detail;
-      title = "Calibration · " + fileName(f.path);
+      title = st("stack.workflow.calibration") + fileName(f.path);
       body =
         compare(this.pair) +
-        `<p>Même stretching. ${d ? `Pixel (${d.x}, ${d.y})${f.channels > 1 ? " · canal " + (d.channel + 1) : ""} · ${fmt(d.raw, 5)} → ${fmt(d.corrected, 5)}${f.bits > 0 ? " ADU" : ""} avant dématriçage.` : ""}</p>`;
+        `<p>${sh("stack.workflow.sameStretch", { pixelComparison: d ? st("stack.workflow.pixelBeforeDemosaicing", { x: d.x, y: d.y, channel: f.channels > 1 ? st("stack.workflow.channel") + (d.channel + 1) : "", raw: fmt(d.raw, 5), corrected: fmt(d.corrected, 5), unit: f.bits > 0 ? " ADU" : "" }) : "" })}</p>`;
     }
     if (!title) return "";
     return `<div class="sk-veil" data-do="line:${e(id)}"></div><section class="sk-sheet sk-detail" role="dialog" aria-modal="true" aria-label="${e(title)}">
-      <h2 tabindex="-1">${e(title)}</h2>${body}<div class="sk-line"><span class="grow"></span>${h("line:" + id, "Fermer")}</div></section>`;
+      <h2 tabindex="-1">${e(title)}</h2>${body}<div class="sk-line"><span class="grow"></span>${h("line:" + id, st("stack.home.close"))}</div></section>`;
   }
   private review() {
     const p = this.p,
@@ -1470,38 +1481,38 @@ export class Stacking {
         .map(
           (
             x,
-          ) => `<button data-do="inspect:${indices.get(x)}" class="${removed.has(x.hash) ? "removed" : ""}" aria-pressed="${x === f}" aria-label="${e(fileName(x.path))} · ${removed.has(x.hash) ? "à l’écart" : "retenue"}${x.metrics?.trail ? " · traînée possible" : ""}">
+          ) => `<button data-do="inspect:${indices.get(x)}" class="${removed.has(x.hash) ? "removed" : ""}" aria-pressed="${x === f}" aria-label="${e(fileName(x.path))} · ${removed.has(x.hash) ? st("stack.workflow.setAside") : "retenue"}${x.metrics?.trail ? st("stack.workflow.possibleTrail2") : ""}">
       <i ${tile(this.tiles, x.hash)}></i>${x.metrics?.trail ? "<b>!</b>" : ""}</button>`,
         )
         .join("")}</div></div>`,
       )
       .join("");
     return `${heading(
-      count(keep.length, "pose") + (keep.length > 1 ? " retenues" : " retenue") + " · " + duration(seconds(keep)),
-      [f.object, f.filter && "Filtre " + f.filter, all.length > keep.length ? all.length - keep.length + " à l’écart" : ""]
+      st("stack.workflow.retainedExposures", { count: keep.length }) + " · " + duration(seconds(keep)),
+      [f.object, f.filter && st("stack.report.filter") + filterLabel(f.filter), all.length > keep.length ? all.length - keep.length + st("stack.pile.setAside2") : ""]
         .filter(Boolean)
         .join(" · "),
     )}
       <div class="sk-inspect">
-      <div class="sk-frame" style="--ratio:${+f.width / +f.height}">${this.thumb ? img(this.thumb, "Brute examinée") : photo(f)}
+      <div class="sk-frame" style="--ratio:${+f.width / +f.height}">${this.thumb ? img(this.thumb, st("stack.workflow.lightUnderInspection")) : photo(f)}
       ${t ? marker(t[0], t[1]) + marker(t[2], t[3]) : ""}</div>
-      <div class="sk-reading"><h2>${out ? "Pose à l’écart" : "Pose retenue"}</h2>
-      <p>${e(fileName(f.path))}</p><p>${e(day(f.night))} · ${e(iso(f))} UTC · ${fmt(f.exposure)} s · ${fmt(f.temp ?? NaN)} °C</p>
-      ${alerts.length ? `<div class="sk-line warn">${e(alerts.join(" · "))}${t ? h("trace", "Voir à 100 %") : ""}</div>` : ""}
-      <p class="measure">Étoiles détectées <b>${fmt(m?.stars ?? NaN)}</b></p><p class="measure">Largeur des étoiles <b>${fmt(m?.width ?? NaN)} px</b></p>
-      <div class="sk-line">${h("toggle", out ? "Réintégrer la pose" : "Écarter cette pose")}
-      <details><summary>${score == null ? "Note indisponible" : "Note " + score + "/100"}</summary>
-      <table><tr><th>Critère</th><th>Pose</th><th>Médiane</th><th>/100</th></tr>${items.map((x) => `<tr><td>${x.name}</td><td>${fmt(x.value)}</td><td>${fmt(x.ref)}</td><td>${fmt(x.points)}</td></tr>`).join("")}</table>
-      <small>${g.length} poses comparables. ${score == null ? "Trop peu de mesures fiables." : "Le rapport le plus faible fixe la note."} Saturation ${fmt((m?.saturation ?? NaN) * 100)} %.</small></details></div></div></div>
+      <div class="sk-reading"><h2>${out ? st("stack.workflow.exposureSetAside") : st("stack.workflow.exposureRetained")}</h2>
+      <p>${e(fileName(f.path))}</p><p>${sh("stack.workflow.exposureDetails", { night: day(f.night), utc: iso(f), exposure: fmt(f.exposure), temperature: fmt(f.temp ?? NaN) })}</p>
+      ${alerts.length ? `<div class="sk-line warn">${e(alerts.join(" · "))}${t ? h("trace", st("stack.workflow.viewAt100")) : ""}</div>` : ""}
+      <p class="measure">${sh("stack.workflow.detectedStars")} <b>${fmt(m?.stars ?? NaN)}</b></p><p class="measure">${sh("stack.workflow.starWidth")} <b>${sh("stack.workflow.px", { width: fmt(m?.width ?? NaN) })}</b></p>
+      <div class="sk-line">${h("toggle", out ? st("stack.workflow.bringThisExposureBack") : st("stack.workflow.setThisExposureAside"))}
+      <details><summary>${score == null ? st("stack.calibration.scoreUnavailable") : st("stack.workflow.score") + score + "/100"}</summary>
+      <table><tr><th>${sh("stack.workflow.criterion")}</th><th>${sh("stack.workflow.exposure")}</th><th>${sh("stack.workflow.median")}</th><th>/100</th></tr>${items.map((x) => `<tr><td>${x.name}</td><td>${fmt(x.value)}</td><td>${fmt(x.ref)}</td><td>${fmt(x.points)}</td></tr>`).join("")}</table>
+      <small>${sh("stack.workflow.comparableExposuresSaturation", { count: g.length, explanation: score == null ? st("stack.workflow.tooFewReliableMeasurements") : st("stack.workflow.theLowestRatioSetsTheScore"), saturation: fmt((m?.saturation ?? NaN) * 100) })}</small></details></div></div></div>
       <div class="sk-film">${film}</div>
-      <details><summary>Chronologie et tri${proposals.length ? " · " + count(proposals.length, "exclusion proposée") : ""}</summary>
+      <details><summary>${sh("stack.workflow.timelineAndSelection", { exclusions: proposals.length ? " · " + stackCount("stack.count.proposal", proposals.length) : "" })}</summary>
       ${this.timeline(all)}${list(
         "inspect",
-        "Brute",
+        st("stack.import.light"),
         all.map((x) => fileName(x.path)),
         this.inspecting,
       )}
-      <div class="sk-line">${h("propose", "Examiner les exclusions proposées…", false, !proposals.length)}${h("undo", "Annuler le dernier tri", false, !this.backup)}${h("keep", "Tout retenir")}</div>${this.nights()}</details>`;
+      <div class="sk-line">${h("propose", st("stack.workflow.reviewSuggestedExclusions"), false, !proposals.length)}${h("undo", st("stack.workflow.undoLastSelection"), false, !this.backup)}${h("keep", st("stack.workflow.keepAll"))}</div>${this.nights()}</details>`;
   }
   private proposals() {
     return weak(this.p)
@@ -1547,71 +1558,75 @@ export class Stacking {
       const current = lots.findIndex((l) => l.frames.length === links.length && l.frames.every((x) => links.includes(x.hash)));
       const names = lots.map(({ frames, errors, warnings }) => {
         const a = frames[0];
-        return `${a.master ? "Master" : frames.length + " images"} · ${desc(a)} · ${temperatures(frames)} · ${a.library ? "Bibliothèque" : "Projet"}${errors.length ? " · incompatible (" + errors.join(", ") + ")" : ""}${warnings.length ? " · ⚠ " + warnings.join(", ") : ""}`;
+        return `${a.master ? st("stack.workflow.masterLabel") : stackCount("stack.count.image", frames.length)} · ${desc(a)} · ${temperatures(frames)} · ${a.library ? st("stack.workflow.library") : st("stack.workflow.project")}${errors.length ? st("stack.workflow.incompatible") + errors.map(compatibilityLabel).join(", ") + ")" : ""}${warnings.length ? " · ⚠ " + warnings.join(", ") : ""}`;
       });
-      return `<article class="sk-node ${links.length ? "linked" : ""}"><h3>${kinds[role]} ${links.length ? "→ " + links.length + " relié(s)" : ""}</h3>
-      <select aria-label="${kinds[role]}" data-field="link:${role}"><option value="-1">Sans ${kinds[role].toLowerCase()}</option>
-      ${current === -1 && links.length ? "<option selected disabled>Lot mémorisé à vérifier</option>" : ""}
+      return `<article class="sk-node ${links.length ? "linked" : ""}"><h3>${kinds[role]} ${links.length ? st("stack.workflow.linked", { count: links.length }) : ""}</h3>
+      <select aria-label="${kinds[role]}" data-field="link:${role}"><option value="-1">${sh("stack.summary.withoutCalibration", { calibration: kinds[role].toLowerCase() })}</option>
+      ${current === -1 && links.length ? `<option selected disabled>${sh("stack.workflow.checkSavedSet")}</option>` : ""}
       ${names.map((name, i) => `<option value="${i}" ${i === current ? "selected" : ""} ${lots[i].errors.length ? "disabled" : ""}>${e(name)}</option>`).join("")}</select>
-      ${lots.length ? `<details><summary>${lots.length} lot(s) · compatibilité</summary>${lots.map(({ frames }, i) => `<p>${e(names[i])}<br>${e(physical(frames[0]))} · ${size(frames.reduce((s, x) => s + x.bytes, 0))}<br>${e(frames[0].path)}</p><details><summary>Mesures des ${frames.length} images</summary>${frames.map((x) => `<p>${e(fileName(x.path))} · ${e(x.temp ?? "?")} °C · fond ${fmt(x.metrics?.background ?? NaN)} · saturation ${fmt((x.metrics?.saturation ?? NaN) * 100)} %</p>`).join("")}</details>`).join("")}</details>` : `<small>${role === "darkFlat" ? "Choisis des flats bruts pour chercher les dark-flats de même durée." : "Aucun lot correspondant."}</small>`}</article>`;
+      ${lots.length ? `<details><summary>${sh("stack.workflow.setsCompatibility", { count: lots.length })}</summary>${lots.map(({ frames }, i) => `<p>${e(names[i])}<br>${e(physical(frames[0]))} · ${size(frames.reduce((s, x) => s + x.bytes, 0))}<br>${e(frames[0].path)}</p><details><summary>${sh("stack.workflow.measurementsForImages", { count: frames.length })}</summary>${frames.map((x) => `<p>${sh("stack.workflow.calibrationMeasurements", { file: fileName(x.path), temperature: x.temp == null ? "?" : fmt(x.temp, 20), background: fmt(x.metrics?.background ?? NaN), saturation: fmt((x.metrics?.saturation ?? NaN) * 100) })}</p>`).join("")}</details>`).join("")}</details>` : `<small>${role === "darkFlat" ? st("stack.workflow.chooseUnprocessedFlatsToFindDarkFlats") : st("stack.workflow.noMatchingSet")}</small>`}</article>`;
     });
     const black = cal.dark.length ? cal.dark : cal.bias;
     const excluded = discardedFlats(p).flat().length;
     const sample = g[this.index] ?? f;
     const hasCorrection = black.length || cal.flat.length;
-    const lot = (frames: Frame[], name: string) =>
-      !frames.length ? "Sans " + name : frames[0].master ? "Master " + name : count(frames.length, name);
+    const lot = (frames: Frame[], role: Role) => {
+      const calibration = kinds[role].toLocaleLowerCase(locales[sessionLanguage]);
+      if (!frames.length) return st("stack.summary.withoutCalibration", { calibration });
+      if (frames[0].master) return st("stack.summary.master", { calibration: calibrationName(role) });
+      return stackCount(`stack.count.${role}`, frames.length);
+    };
     const guide = (frames: Frame[]) => (frames.length ? fmt(frames[0].exposure) + " s · " + temperatures(frames) : "");
     const operator = (text: string) => `<span class="op">${text}</span>`;
     const view = this.pair ? calibratedPile(this.pair.after) : framePile(this.tiles, [sample]);
     const controls = list(
       "group",
-      "Groupe à calibrer",
+      st("stack.workflow.groupToCalibrate"),
       groups.map(
-        (set) => (choice(p, set[0]).confirmed ? "✓ " : "") + day(set[0].night) + " · " + label(set) + " · gain " + (set[0].gain ?? "?"),
+        (set) => (choice(p, set[0]).confirmed ? "✓ " : "") + day(set[0].night) + " · " + label(set) + st("stack.workflow.gain") + (set[0].gain ?? "?"),
       ),
       this.group,
     );
-    return `${heading("Comment calibrer tes brutes ?", [f.object, label(retained(p))].filter(Boolean).join(" · "))}
+    return `${heading(st("stack.workflow.howShouldYourLightsBeCalibrated"), [f.object, label(retained(p))].filter(Boolean).join(" · "))}
     <div class="sk-line sk-center">${groups.length > 1 ? controls : e(day(f.night))}
     ${!recipe(p).nights ? this.nights() : ""}</div>
     ${!p.folder || !this.reachable ? this.destination() : ""}
     <div class="sk-eq">
-    ${part("poses", framePile(this.tiles, g), count(g.length, "brute"), `<p>${e(guide(g))} · ${e(f.filter || "Filtre inconnu")}</p>`, undefined, "step:2")}
+    ${part("poses", framePile(this.tiles, g), stackCount("stack.count.light", g.length), `<p>${e(guide(g))} · ${e(filterLabel(f.filter) || st("stack.calibration.unknownFilter"))}</p>`, undefined, "step:2")}
     ${operator("−")}
-    ${part("dark", framePile(this.tiles, black), lot(black, cal.dark.length || !cal.bias.length ? "dark" : "bias"), `<p>${e(guide(black))}${cal.dark.length ? " · Offset inclus" : ""}</p>`, undefined, "links:dark")}
+    ${part("dark", framePile(this.tiles, black), lot(black, cal.dark.length || !cal.bias.length ? "dark" : "bias"), `<p>${e(guide(black))}${cal.dark.length ? st("stack.workflow.includesOffset") : ""}</p>`, undefined, "links:dark")}
     ${operator("÷")}
-    ${part("flat", framePile(this.tiles, cal.flat), lot(cal.flat, "flat"), `<p>${cal.flat.length ? e(f.filter) : "Vignettage et poussières non corrigés."}</p>${excluded ? h("identify", "Voir les flats écartés") : ""}`, undefined, "links:flat")}
+    ${part("flat", framePile(this.tiles, cal.flat), lot(cal.flat, "flat"), `<p>${cal.flat.length ? e(filterLabel(f.filter)) : st("stack.workflow.vignettingAndDustShadowsRemain")}</p>${excluded ? h("identify", st("stack.pile.viewExcludedFlats")) : ""}`, undefined, "links:flat")}
     ${operator("=")}
-    ${part("result", view, this.pair ? "Brute calibrée" : "Brute témoin", `<p>${e(fileName(sample.path))}</p>${hasCorrection ? h(this.pair ? "line:calibration" : "calibration", "Avant / après", false, !p.folder) : "<p>Sans calibration</p>"}`)}
+    ${part("result", view, this.pair ? st("stack.progress.calibratedLight") : st("stack.workflow.witnessLight"), `<p>${e(fileName(sample.path))}</p>${hasCorrection ? h(this.pair ? "line:calibration" : "calibration", st("stack.home.beforeAfter"), false, !p.folder) : `<p>${sh("stack.workflow.withoutCalibration")}</p>`}`)}
     </div>
     ${notes.map((x) => `<p class="warn">${e(x.text)}</p>`).join("")}${ignored ? `<p>${e(ignored)}</p>` : ""}
-    ${cal.flat.length && !c.confirmed ? '<p class="warn">Confirme le filtre et le montage optique à la validation.</p>' : ""}
-    <details data-links><summary>Voir les associations · ${c.confirmed ? "groupe validé" : "groupe à vérifier"}</summary>
+    ${cal.flat.length && !c.confirmed ? `<p class="warn">${sh("stack.workflow.confirmTheFilterAndOpticalSetupWhen")}</p>` : ""}
+    <details data-links><summary>${sh("stack.workflow.viewLinks", { status: c.confirmed ? st("stack.workflow.groupConfirmed") : st("stack.workflow.checkThisGroup") })}</summary>
     ${p.folder && this.reachable ? this.destination() : ""}${recipe(p).nights ? this.nights() : ""}
-    <small>Ensemble des groupes · ${set.size} master(s) à créer ou réutiliser · ${size(masters)} estimés hors temporaires</small>
-    <article class="sk-root"><strong>${e(targetName(f))} · ${label(g)}</strong><p>${e(physical(f))} · ${size(g.reduce((sum, x) => sum + x.bytes, 0))} sur disque</p>
-    <details><summary>Température des brutes · ${e(temperatures(g))}</summary>
-    ${[g, selected(p).filter((x) => groupKey(x) === groupKey(f) && p.excluded.includes(x.hash))].map((set, i) => `<p>${i ? "Écartées" : "Retenues"} · ${set.length} · ${set.map((x) => e(fileName(x.path)) + " " + e(x.temp ?? "?") + " °C").join(" · ")}</p>`).join("")}</details></article>
+    <small>${sh("stack.workflow.masterWorkspace", { count: set.size, size: size(masters) })}</small>
+    <article class="sk-root"><strong>${e(targetName(f))} · ${label(g)}</strong><p>${sh("stack.workflow.onDisk", { details: physical(f), size: size(g.reduce((sum, x) => sum + x.bytes, 0)) })}</p>
+    <details><summary>${sh("stack.workflow.lightTemperatures", { temperatures: temperatures(g) })}</summary>
+    ${[g, selected(p).filter((x) => groupKey(x) === groupKey(f) && p.excluded.includes(x.hash))].map((set, i) => `<p>${i ? st("stack.workflow.setAside2") : st("stack.workflow.retained3")} · ${stackNumber(set.length)} · ${set.map((x) => e(fileName(x.path)) + " " + e(x.temp == null ? "?" : fmt(x.temp, 20)) + " °C").join(" · ")}</p>`).join("")}</details></article>
     <div class="sk-grid">${columns.join("")}</div>
     <div class="sk-line">${list(
       "sample",
-      "Brute témoin",
+      st("stack.workflow.witnessLight"),
       g.map((x) => fileName(x.path)),
       Math.min(g.length - 1, this.index),
-    )}${h("calibration", "Comparer la calibration", false, !p.folder)}${h("undoLinks", "Annuler le choix", false, !this.previous)}</div>
+    )}${h("calibration", st("stack.workflow.compareCalibration"), false, !p.folder)}${h("undoLinks", st("stack.workflow.undoSelection"), false, !this.previous)}</div>
     </details>`;
   }
   private asides(list: Aside[] = []) {
     return list.length
-      ? `<details open><summary class="warn">⚠ ${list.length} pose${list.length > 1 ? "s mises" : " mise"} de côté · alignement impossible</summary><p>Les fichiers sont intacts. Si une pose te semble bonne, essaie une autre référence à l’étape « Aligner les étoiles ».</p>${list.map((a) => `<p>${e(a.name)} · ${e(a.reason)}</p>`).join("")}</details>`
+      ? `<details open><summary class="warn">${sh("stack.workflow.alignmentAsides", { count: list.length })}</summary><p>${sh("stack.workflow.yourFilesStayIntactIfAnExposure")}</p>${list.map((a) => `<p title="${e(reasonDetail(a))}">${e(a.name)} · ${e(reasonText(a).text)}</p>`).join("")}</details>`
       : "";
   }
   private outputSelect() {
     return this.prepared.length > 1
       ? list(
           "output",
-          "Résultat",
+          st("stack.workflow.result"),
           this.prepared.map((x) => desc(allLights(x.plan)[0])),
           this.output,
         )
@@ -1633,32 +1648,32 @@ export class Stacking {
     const residuals = prep.frames.filter((_, i) => i !== prep.reference).map((x) => x.registration.residual);
     const zone = r.zones[this.zone],
       before = r.zoneBefore?.[this.zone];
-    const gap = zone == null ? "Non mesuré" : (before != null ? fmt(before) + " → " : "") + fmt(zone) + " px";
-    return `${heading(count(lights.length, "pose") + " alignées", "Référence · " + fileName(lights[prep.reference].path) + " · Écart médian " + fmt(median(residuals)) + " px")}
+    const gap = zone == null ? st("stack.workflow.unmeasured") : (before != null ? fmt(before) + " → " : "") + fmt(zone) + " px";
+    return `${heading(st("stack.workflow.exposuresAligned", { count: lights.length }), st("stack.workflow.reference") + fileName(lights[prep.reference].path) + st("stack.workflow.medianOffset") + fmt(median(residuals)) + " px")}
     ${this.outputSelect()}${this.asides(prep.asides)}
     <div class="sk-inspect">
       <div>${this.pair ? compare(this.pair) : `<div class="sk-frame" style="--ratio:${lights[this.index].width / lights[this.index].height}">${photo(lights[this.index])}</div>`}</div>
       <div class="sk-reading">
         ${list(
           "aligned",
-          "Comparer à la référence",
+          st("stack.workflow.compareWithReference"),
           lights.map((f) => fileName(f.path)),
           this.index,
         )}
-        ${list("zone", "Secteur", zones, this.zone)}
-        ${this.pair ? "<p>Bleu · référence　 Orange · pose examinée　 Blanc · superposition</p>" : h("overlay", "Superposer les étoiles")}
-        <p class="measure">Écart du secteur <b>${gap}</b></p>
-        <p class="measure">Champ maximal <b>${+prep.bounds.width} × ${+prep.bounds.height}</b></p>
+        ${list("zone", st("stack.workflow.sector"), zones, this.zone)}
+        ${this.pair ? `<p>${sh("stack.workflow.blueReferenceOrangeInspectedExposureWhiteOverlap")}</p>` : h("overlay", st("stack.workflow.overlayStars"))}
+        <p class="measure">${sh("stack.workflow.sectorOffset")} <b>${gap}</b></p>
+        <p class="measure">${sh("stack.report.maximumField")} <b>${+prep.bounds.width} × ${+prep.bounds.height}</b></p>
       </div>
     </div>
-    <details><summary>Mesures et choix de la référence</summary>
-    <div class="sk-stats"><span>Écart du secteur<b>${r.zones[this.zone] == null ? "Non mesuré" : (r.zoneBefore?.[this.zone] != null ? fmt(r.zoneBefore[this.zone]!) + " → " : "") + fmt(r.zones[this.zone]!) + " px"}</b></span><span>Champ entier<b>${r.before == null ? "" : fmt(r.before) + " → "}${fmt(r.residual)} px</b></span><span>${r.checked ? "Contrôles indépendants" : "Étoiles utilisées"}<b>${r.zoneCounts?.[this.zone] ?? "—"} / ${fmt(r.checked || r.matched)}</b></span><span>Recouvrement<b>${fmt(r.overlap * 100)} %</b></span></div>
+    <details><summary>${sh("stack.workflow.measurementsAndReferenceSelection")}</summary>
+    <div class="sk-stats"><span>${sh("stack.workflow.sectorOffset")}<b>${r.zones[this.zone] == null ? st("stack.workflow.unmeasured") : (r.zoneBefore?.[this.zone] != null ? fmt(r.zoneBefore[this.zone]!) + " → " : "") + fmt(r.zones[this.zone]!) + " px"}</b></span><span>${sh("stack.workflow.fullField")}<b>${sh("stack.workflow.residualComparison", { before: r.before == null ? "" : fmt(r.before) + " → ", residual: fmt(r.residual) })}</b></span><span>${r.checked ? st("stack.workflow.independentChecks") : st("stack.workflow.starsUsed")}<b>${r.zoneCounts?.[this.zone] ?? "—"} / ${fmt(r.checked || r.matched)}</b></span><span>${sh("stack.workflow.overlap")}<b>${display.percent(r.overlap, 2)}</b></span></div>
 
-      <p>${fmt(r.matched)} étoiles associées · translation ${fmt(t.tx)} / ${fmt(t.ty)} px · rotation ${fmt((Math.atan2(t.b, t.a) * 180) / Math.PI)}°</p>
-      <p>Largeur stellaire ${fmt(old?.width ?? NaN)} → ${fmt(m.width)} px · détections ${old?.stars ?? "—"} → ${m.stars} · note sur les poses retenues ${scores.find((x) => x.f.hash === frame.hash)?.score ?? "—"}/100. Le tri est conservé.</p>
-      ${select("reference", "Recalculer avec", [["", "Référence automatique"], ...lights.map((f) => [f.hash, fileName(f.path)] as [string, string])], plan.reference ?? "")}
+      <p>${sh("stack.workflow.matchedStarsTranslationPxRotation", { stars: fmt(r.matched), x: fmt(t.tx), y: fmt(t.ty), rotation: fmt((Math.atan2(t.b, t.a) * 180) / Math.PI) })}</p>
+      <p>${sh("stack.workflow.starWidthPxDetectionsScoreAmongRetained", { beforeWidth: fmt(old?.width ?? NaN), afterWidth: fmt(m.width), beforeStars: String(old?.stars ?? "—"), afterStars: String(m.stars), score: String(scores.find((x) => x.f.hash === frame.hash)?.score ?? "—") })}</p>
+      ${select("reference", st("stack.workflow.recalculateWith"), [["", st("stack.workflow.automaticReference")], ...lights.map((f) => [f.hash, fileName(f.path)] as [string, string])], plan.reference ?? "")}
     </details>
-    <details><summary>Masters utilisés · ${prep.masters.length}</summary>${prep.masters.map((m) => `<p>${e(m.frame.path)} · ${m.sources.length} sources</p>`).join("")}</details>`;
+    <details><summary>${sh("stack.workflow.mastersUsed", { count: prep.masters.length })}</summary>${prep.masters.map((m) => `<p>${sh("stack.workflow.sources", { file: m.frame.path, count: m.sources.length })}</p>`).join("")}</details>`;
   }
   private estimate() {
     const drizzle = recipe(this.p).settings.drizzle;
@@ -1685,70 +1700,70 @@ export class Stacking {
       i = this.index,
       f = prep.frames[i];
     const factor = (s.drizzle ? 2 : 1) / prep.bounds.scale;
-    const titles = { balanced: "Équilibrée", faint: "Signal faible", sharp: "Netteté" };
+    const titles = { balanced: st("stack.workflow.balanced"), faint: st("stack.workflow.faintSignal"), sharp: st("stack.workflow.sharpness") };
     const reject = rejection(s.reject, all.length);
     const nights = batches(all, (x) => x.night);
     const method =
-      s.method === "weighted" ? "Pondération " + titles[s.priority].toLowerCase() : s.method === "mean" ? "Moyenne simple" : "Médiane";
+      s.method === "weighted" ? st("stack.workflow.weighting") + titles[s.priority].toLowerCase() : s.method === "mean" ? st("stack.report.simpleMean") : st("stack.workflow.median");
     const stacks = nights.map((g) => {
       const trails = g.filter((x) => x.metrics?.trail).length;
       return part(
         "poses",
         framePile(this.tiles, g),
         day(g[0].night),
-        `<p>${label(g)}</p>${trails ? `<p class="warn">${count(trails, "traînée possible")}</p>` : ""}`,
+        `<p>${label(g)}</p>${trails ? `<p class="warn">${stackCount("stack.count.possibleTrail", trails)}</p>` : ""}`,
       );
     });
     const output = part(
       "result",
       framePile(this.tiles, all, true),
-      "Ton image",
-      `<p>${prep.bounds.width * factor} × ${prep.bounds.height * factor} · FITS ${prep.bounds.channels === 3 ? "RVB" : "Mono"} · 32 bits</p>`,
+      st("stack.pile.yourImage"),
+      `<p>${sh("stack.workflow.fitsDimensions", { width: prep.bounds.width * factor, height: prep.bounds.height * factor, colour: prep.bounds.channels === 3 ? st("stack.pile.rgb") : st("stack.pile.mono") })}</p>`,
     );
-    return `${heading("Prêt à empiler " + count(all.length, "pose"), [all[0].object, all[0].filter, duration(seconds(all)) + " de pose"].filter(Boolean).join(" · "))}
+    return `${heading(st("stack.workflow.readyToStackExposures", { count: all.length }), [all[0].object, filterLabel(all[0].filter), duration(seconds(all)) + st("stack.workflow.exposureTimeSuffix")].filter(Boolean).join(" · "))}
       ${this.outputSelect()}${this.asides(prep.asides)}
       <div class="sk-lots">${stacks.join("")}${output}</div>
       <div class="head"><p>${method} · ${reject}</p>
-      <small>${this.prepared.length} FITS · ${size(this.estimate())} estimés · ${e(plan.folder)} · <b data-free>${size(this.free)}</b> libres</small>
-      ${this.insufficient() ? '<p class="warn">Espace insuffisant pour un calcul neuf. Vérifie les fichiers réutilisables ou change de volume.</p>' + h("retry", "Reprendre avec vérification des fichiers") : ""}</div>
-      <details data-options><summary>Options avancées</summary><div class="sk-grid">
+      <small>${sh("stack.workflow.estimatedWorkspace", { count: this.prepared.length, size: size(this.estimate()), folder: plan.folder })} <b data-free>${size(this.free)}</b> ${sh("stack.workflow.free3")}</small>
+      ${this.insufficient() ? `<p class="warn">${sh("stack.workflow.tooLittleSpaceForAFreshStack")}</p>` + h("retry", st("stack.workflow.resumeAndCheckWorkingFiles")) : ""}</div>
+      <details data-options><summary>${sh("stack.workflow.advancedOptions")}</summary><div class="sk-grid">
       ${select(
         "normalize",
-        "Normalisation",
+        st("stack.workflow.normalisation"),
         [
-          ["global", "Globale"],
-          ["local", "Locale"],
-          ["none", "Aucune"],
+          ["global", st("stack.report.global")],
+          ["local", st("stack.report.local")],
+          ["none", st("stack.report.none")],
         ],
         s.normalize,
       )}
       ${select(
         "method",
-        "Combinaison",
+        st("stack.workflow.combination"),
         [
-          ["weighted", "Moyenne pondérée"],
-          ["mean", "Moyenne simple"],
-          ["median", "Médiane"],
+          ["weighted", st("stack.report.weightedMean")],
+          ["mean", st("stack.report.simpleMean")],
+          ["median", st("stack.workflow.median")],
         ],
         s.method,
       )}
       ${select(
         "reject",
-        "Rejet statistique",
+        st("stack.workflow.statisticalRejection"),
         [
-          ["auto", "Automatique"],
-          ["sigma", "Sigma robuste"],
-          ["winsor", "Sigma winsorisé"],
-          ["none", "Aucun"],
+          ["auto", st("stack.workflow.automatic")],
+          ["sigma", st("stack.workflow.robustSigma")],
+          ["winsor", st("stack.workflow.winsorisedSigma")],
+          ["none", st("stack.workflow.none")],
         ],
         s.reject,
       )}
-      ${check("cosmetic", "Corriger les pixels défectueux", s.cosmetic !== false)}
-      ${check("drizzle", "Drizzle × 2", s.drizzle)}
-      ${s.reject !== "none" ? ["low", "high"].map((k, i) => `<label>Seuil ${i ? "haut" : "bas"} (σ)<input type="number" min="1.5" max="10" step=".1" data-field="${k}" value="${i ? s.high : s.low}"></label>`).join("") : ""}</div>
-      <h3>Pondérer les brutes</h3>${select("priority", "Priorité", Object.entries(titles), s.priority, s.method !== "weighted")}
-      ${s.method === "weighted" ? `<div class="sk-weights" style="--mean:${100 / max}%">${w.map((v, j) => `<button aria-label="${e(fileName(all[j].path))} · ${fmt(v)}" data-do="weight:${j}" class="${i === j ? "active" : ""}" style="height:${(100 * v) / max}%"></button>`).join("")}</div><p>${e(fileName(all[i].path))} · poids ${fmt(w[i])} (moyenne 1) · largeur ${fmt(f.metrics.width)} px · bruit corrigé ${fmt(f.metrics.noise * f.registration.gain, 5)}</p>` : "<p>Poids identiques pour cette méthode.</p>"}
-      <div class="sk-line">${h("optionsReset", "Rétablir les propositions")}${h("optionsUndo", "Annuler les réglages", false, !this.oldSettings)}</div></details>`;
+      ${check("cosmetic", st("stack.workflow.correctDefectivePixels"), s.cosmetic !== false)}
+      ${check("drizzle", st("stack.workflow.drizzle2"), s.drizzle)}
+      ${s.reject !== "none" ? ["low", "high"].map((k, i) => `<label>${i ? sh("stack.workflow.highThreshold") : sh("stack.workflow.lowThreshold")}<input type="text" inputmode="decimal" data-field="${k}" value="${fmt(i ? s.high : s.low, 20)}"></label>`).join("") : ""}</div>
+      <h3>${sh("stack.workflow.weightTheLights")}</h3>${select("priority", st("stack.workflow.priority"), Object.entries(titles), s.priority, s.method !== "weighted")}
+      ${s.method === "weighted" ? `<div class="sk-weights" style="--mean:${100 / max}%">${w.map((v, j) => `<button aria-label="${e(fileName(all[j].path))} · ${fmt(v)}" data-do="weight:${j}" class="${i === j ? "active" : ""}" style="height:${(100 * v) / max}%"></button>`).join("")}</div><p>${sh("stack.workflow.weightMean1WidthPxCorrectedNoise", { file: fileName(all[i].path), weight: fmt(w[i]), width: fmt(f.metrics.width), noise: fmt(f.metrics.noise * f.registration.gain, 5) })}</p>` : `<p>${sh("stack.workflow.thisMethodGivesExposuresEqualWeights")}</p>`}
+      <div class="sk-line">${h("optionsReset", st("stack.workflow.restoreSuggestedSettings"))}${h("optionsUndo", st("stack.workflow.undoSettings"), false, !this.oldSettings)}</div></details>`;
   }
   private oldSettings?: Settings;
   private reportView(): ReportView {
@@ -1769,7 +1784,7 @@ export class Stacking {
     if (!text) return;
     const match = await invoke<ObjectMatch | null>("lookup_object", { text }).catch(() => null);
     if (!view.isConnected || !match?.name || match.name === text) return;
-    view.querySelector("h1")!.textContent = match.name;
+    view.querySelector("h1")!.textContent = catalogueObjectLabel(match.name, sessionLanguage);
     view.querySelector<HTMLElement>("[data-designation]")!.hidden = false;
   }
   private showReportPanel(id: string) {
@@ -1798,7 +1813,7 @@ export class Stacking {
   }
   private async run(auto = false) {
     const pending = auto ? pendingPlans(this.p, this.economic) : plans(this.p, this.economic);
-    if (!auto && pending.length !== this.prepared.length) throw Error("Vérifie à nouveau les associations.");
+    if (!auto && pending.length !== this.prepared.length) throw Error(st("stack.workflow.checkTheLinksAgain"));
     const first = this.p.reports.length;
     const failures: string[] = [];
     // Nuits faites à la suite : chaque plan garde l’indice de son propre bilan.
@@ -1809,7 +1824,7 @@ export class Stacking {
       for (const [i, plan] of pending.entries()) {
         this.turn =
           pending.length > 1
-            ? `image ${i + 1} sur ${pending.length} · ${allLights(plan)[0].filter || "Filtre inconnu"} · ${unique(allLights(plan).map((f) => f.night)).join(" + ")}`
+            ? st("stack.workflow.currentBatch", { index: i + 1, total: pending.length, filter: filterLabel(allLights(plan)[0].filter) || st("stack.calibration.unknownFilter"), nights: unique(allLights(plan).map((f) => f.night)).map(night => nightDate(night)).join(" + ") })
             : "";
         try {
           const report = await this.task<Report>("run", { plan });
@@ -1822,7 +1837,7 @@ export class Stacking {
           if (pending.length < 2 || (this.cancelled && !done.length)) throw error;
           if (this.cancelled) break;
           failed.add(i);
-          failures.push(`${allLights(plan)[0].night} · ${error}`);
+          failures.push(`${nightDate(allLights(plan)[0].night)} · ${errorText(error)}`);
         }
         if (this.cancelled) break;
       }
@@ -1835,7 +1850,7 @@ export class Stacking {
     this.batch = done.filter((n) => n !== undefined);
     if (this.cancelled)
       failures.push(
-        ...pending.filter((_, i) => done[i] === undefined && !failed.has(i)).map((plan) => `${allLights(plan)[0].night} · interrompu`),
+        ...pending.filter((_, i) => done[i] === undefined && !failed.has(i)).map((plan) => st("stack.workflow.stopped", { night: nightDate(allLights(plan)[0].night) })),
       );
     this.failures = failures;
     this.navigate(6);
@@ -1884,7 +1899,7 @@ export class Stacking {
   private async openReport(path: string, hash?: string) {
     const r = await this.task<Report>("report", { path });
     validateReport(r);
-    if (hash && hash !== r.hash) throw Error("Ce bilan est celui d’un autre empilement.");
+    if (hash && hash !== r.hash) throw Error(st("stack.workflow.thisReportBelongsToADifferentStack"));
     const j = this.p.reports.findIndex((x) => x.path === r.path && x.hash === r.hash);
     // Des calibrations déjà lues dans la bibliothèque ne font pas un projet.
     const empty = !this.p.frames.some((f) => !f.library),
@@ -1953,7 +1968,7 @@ export class Stacking {
     layout.inert = true;
     const info = document.createElement("section");
     info.className = "sk-wait";
-    info.innerHTML = "<article><h2>Ouverture et analyse du FITS…</h2><progress></progress></article>";
+    info.innerHTML = `<article><h2>${sh("stack.workflow.openingAndAnalysingTheFits")}</h2><progress></progress></article>`;
     this.dialog.append(info);
     try {
       const origin: Origin = { path: r.path, hash: r.hash, project: this.path, flatCoverage: flatCoverage(r) };
@@ -1987,7 +2002,7 @@ export class Stacking {
         }
         const filter = this.dialog.querySelector<HTMLSelectElement>('[data-field="filterChoice"]')!.value;
         const custom = this.dialog.querySelector<HTMLInputElement>("[data-filter-custom]")!.value.trim();
-        if (filter === "*" && !custom) throw Error("Précise le modèle du filtre.");
+        if (filter === "*" && !custom) throw Error(st("stack.workflow.specifyTheFilterModel"));
         if (filter) edits.filter = filter === "?" ? "" : filter === "*" ? custom : filter;
         if (kind && !f.master && f.kind !== "result") edits.kind = kind;
         Object.assign(f, edits);
@@ -2021,17 +2036,17 @@ export class Stacking {
     if (
       !this.changes.length ||
       !(await confirm(
-        `Modifier les en-têtes de ${this.changes.length} FITS originaux selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de chaque en-tête sera créée.`,
+        st("stack.workflow.updateTheHeadersOfOriginalFitsFiles", { count: this.changes.length }),
         {
-          title: "Écriture dans les originaux",
+          title: st("stack.workflow.writingToOriginalFiles"),
           kind: "warning",
-          okLabel: "Écrire dans les FITS",
-          cancelLabel: "Annuler",
+          okLabel: st("stack.workflow.writeToFitsFiles"),
+          cancelLabel: st("stack.workflow.cancel"),
         },
       ))
     )
       return;
-    const { updated, failure } = await this.task<{ updated: Frame[]; failure: string | null }>("apply", {
+    const { updated, failure, failureMessage } = await this.task<{ updated: Frame[]; failure: string | null; failureMessage?: unknown }>("apply", {
       frames: this.corrected(),
       changes: this.changes,
     });
@@ -2053,7 +2068,9 @@ export class Stacking {
     // Les annulations gardent les anciennes empreintes.
     this.backup = this.previous = undefined;
     this.invalidate();
-    this.note = `${updated.length} FITS corrigés. ${failure ?? ""}`;
+    const warning = failure ? reasonText({ reason: failure, reasonMessage: failureMessage }) : undefined;
+    this.note = st("stack.workflow.headersCorrected", { count: updated.length, failure: warning?.text ?? "" });
+    this.noteDetail = warning?.detail ?? "";
     this.render();
   }
   private async overlay() {
@@ -2132,7 +2149,7 @@ export class Stacking {
           f = g[0],
           c = choice(p, f),
           lot = candidates(p, f, role)[+v];
-        if (lot?.errors.length) throw Error("Lot incompatible.");
+        if (lot?.errors.length) throw Error(st("stack.workflow.incompatibleSet"));
         this.previous = { key: groupKey(f), choice: JSON.stringify(c) };
         c.auto = false;
         c.links[role] = lot?.frames.map((x) => x.hash) ?? [];
@@ -2143,7 +2160,7 @@ export class Stacking {
           // Le dernier choix l’emporte sur celui qu’il rend inutile.
           const other = role !== "bias" ? "bias" : all.darkFlat.length ? "darkFlat" : "dark";
           c.links[other] = [];
-          this.note = `${kinds[other]} retirés : ils corrigeaient deux fois le même niveau.`;
+          this.note = st("stack.workflow.removedTheyWereCorrectingTheSameBlack", { removed: kinds[other] });
         }
         c.confirmed = false;
         this.invalidate();
@@ -2187,10 +2204,10 @@ export class Stacking {
       default: {
         const s = recipe(p).settings;
         this.oldSettings ??= { ...s };
-        if (key === "low" || key === "high") s[key] = Math.max(1.5, Math.min(10, +v || 3.5));
+        if (key === "low" || key === "high") s[key] = Math.max(1.5, Math.min(10, parseDecimal(v, sessionLanguage) || 3.5));
         else if (key === "drizzle") {
           if (el.checked && this.prepared.some((x) => x.prep.frames.length < 3))
-            throw Error("Drizzle indisponible avec moins de trois poses.");
+            throw Error(st("stack.workflow.drizzleIsUnavailableWithFewerThanThree"));
           s.drizzle = el.checked;
         } else if (key === "cosmetic") s.cosmetic = el.checked;
         else if (["method", "normalize", "reject", "priority"].includes(key)) Object.assign(s, { [key]: v });
@@ -2385,7 +2402,7 @@ export class Stacking {
       }
       case "creator": {
         this.dialog.querySelector("main")!.innerHTML =
-          `<h2>Logiciel de création</h2><p>${e(p.issues[i].path)} · ${e(p.issues[i].reason)}</p><input data-creator placeholder="Nom ou origine inconnue" value="${e(p.issues[i].creator)}"><p>Un champ vide rétablit la détection.</p>${h("setCreator:" + i, "Appliquer au projet")}${h("step:0", "Annuler")}`;
+          `<h2>${sh("stack.workflow.creatingSoftware")}</h2><p>${e(p.issues[i].path)} · ${e(reasonText(p.issues[i]).text)}</p><input data-creator placeholder="${sh("stack.workflow.unknownNameOrSource")}" value="${e(p.issues[i].creator)}"><p>${sh("stack.workflow.clearTheFieldToRestoreAutomaticDetection")}</p>${h("setCreator:" + i, st("stack.workflow.applyToProject"))}${h("step:0", st("stack.workflow.cancel"))}`;
         return;
       }
       case "setCreator":
@@ -2396,7 +2413,7 @@ export class Stacking {
         const inputs = this.dialog.querySelectorAll<HTMLInputElement>(`[data-batch="${i}"] input[type=number]`);
         const a = +inputs[0].value,
           b = +inputs[1].value;
-        if (a < 1 || a > b || b > +inputs[1].max) throw Error("Plage invalide.");
+        if (a < 1 || a > b || b > +inputs[1].max) throw Error(st("stack.workflow.invalidRange"));
         this.inventoryGroups()
           [i].slice(a - 1, b)
           .forEach((f) => this.selectedIds.add(f.hash));
@@ -2414,7 +2431,7 @@ export class Stacking {
         return;
       case "changes":
         this.changes = await this.task("changes", { frames: this.corrected() });
-        if (!this.changes.length) this.note = "Aucune carte FITS à modifier.";
+        if (!this.changes.length) this.note = st("stack.workflow.noFitsKeywordsToChange");
         break;
       case "apply":
         return this.applyHeaders();
@@ -2437,8 +2454,8 @@ export class Stacking {
           op === "propose" &&
           !(await confirm(
             ids.map((x) => fileName(x.path)).join("\n") +
-              "\nNote inférieure à 60/100 ou presque aucune étoile. Aucune autre pose ne sera écartée.",
-            { title: "Écarter " + label(ids) + " ?", okLabel: "Écarter ces poses", cancelLabel: "Conserver" },
+              st("stack.workflow.exclusionConsent"),
+            { title: st("stack.workflow.setAside3") + label(ids) + " ?", okLabel: st("stack.workflow.setTheseExposuresAside"), cancelLabel: st("stack.workflow.keep") },
           ))
         )
           return;
@@ -2481,9 +2498,9 @@ export class Stacking {
         if (
           cal.flat.length &&
           !cal.confirmSetup &&
-          !(await confirm("Le filtre et le montage optique des flats correspondent-ils à cette brute ?", {
-            okLabel: "Confirmer pour cet aperçu",
-            cancelLabel: "Annuler",
+          !(await confirm(st("stack.workflow.doTheseFlatsUseTheSameFilter"), {
+            okLabel: st("stack.workflow.confirmForThisPreview"),
+            cancelLabel: st("stack.workflow.cancel"),
           }))
         )
           return;
@@ -2501,19 +2518,19 @@ export class Stacking {
           f = g[0],
           cal = calibration(p, f);
         if (cal.dark.length && cal.bias.length && (!cal.flat.length || cal.flat[0].master || cal.darkFlat.length))
-          throw Error("Le dark inclut le bias. Retire le bias inutilisé.");
+          throw Error(st("stack.workflow.theDarkIncludesTheBiasRemoveThe"));
         const summary = roles
-          .map((k) => kinds[k] + " · " + (cal[k].length ? cal[k].length + " (" + desc(cal[k][0]) + ")" : "aucun"))
+          .map((k) => kinds[k] + " · " + (cal[k].length ? cal[k].length + " (" + desc(cal[k][0]) + ")" : st("stack.report.none")))
           .join("\n");
         if (
           !(await confirm(
-            `${desc(f)}\n${summary}\n${cal.flat.length ? "Je confirme le même filtre et le même montage optique." : "Sans flat, le vignettage et les poussières restent à contrôler."}${cautions(
+            `${desc(f)}\n${summary}\n${cal.flat.length ? st("stack.workflow.iConfirmTheFilterAndOpticalSetup") : st("stack.workflow.withoutAFlatCheckVignettingAndDust")}${cautions(
               cal,
               g,
             )
               .map((x) => "\n⚠ " + x.text)
               .join("")}`,
-            { title: "Valider pour " + label(g) + " ?", okLabel: "Valider ce groupe", cancelLabel: "Revoir" },
+            { title: st("stack.workflow.confirmFor") + label(g) + " ?", okLabel: st("stack.workflow.confirmThisGroup"), cancelLabel: st("stack.workflow.review") },
           ))
         )
           return;
@@ -2648,7 +2665,7 @@ export class Stacking {
           path = await save({ defaultPath: fileName(r.fits), filters: fitFilters });
         if (path) {
           await this.task("export", { path, source: r.fits, hash: r.hash });
-          this.note = "Copie vérifiée · " + path;
+          this.note = st("stack.workflow.verifiedCopy") + path;
         }
         break;
       }
@@ -2689,7 +2706,7 @@ export class Stacking {
     await drag("enter", [file]);
     if (zone() !== dropLabel([file])) throw Error("Dossier survolé non reconnu.");
     await drag("leave", []);
-    if (zone() !== "Dépose ton dossier ici") throw Error("Zone de dépôt non rétablie.");
+    if (zone() !== st("stack.home.dropYourFolderHere")) throw Error("Zone de dépôt non rétablie.");
     await drag("drop", [file]);
     // Passer par les vrais choix de l’import, y compris les assemblages multi-filtres.
     const screen = () => this.step;
@@ -2767,11 +2784,11 @@ export class Stacking {
         settings.close();
         await new Promise((resolve) => setTimeout(resolve, 400));
         if (linked("darkFlat").length !== expected || !field.value) throw Error(`Réglage des dark-flats sans effet : « ${value} ».`);
-        const warned = /à vérifier.*d’écart de température/.test(this.dialog.querySelector(".sk-part.flat")?.textContent ?? "");
+        const warned = summarize(this.p).lines.some(line => line.id === "flat" && line.state !== "ok");
         if (warned !== !linked("flat").length) throw Error("Le récapitulatif ne suit pas le réglage des dark-flats.");
       }
       await press("line:flat");
-      if (!/ignoré car une pose aussi courte/.test(this.dialog.querySelector(".sk-sheet")?.textContent ?? ""))
+      if (!this.dialog.querySelector(".sk-sheet")?.textContent?.includes(st("stack.calibration.becauseAnExposureThisShortCollectsVery")))
         throw Error("Écart ignoré non expliqué.");
       await press("line:flat");
     }
@@ -2852,14 +2869,14 @@ export class Stacking {
     if (crops.length !== 3) throw Error("Extraits de la traînée absents.");
     await this.action("toggle");
     const next = this.dialog.querySelector<HTMLButtonElement>("footer .primary");
-    if (next?.dataset.do !== "step:3" || next.disabled || !next.textContent?.includes("Vérifier les associations"))
+    if (next?.dataset.do !== "step:3" || next.disabled || next.textContent !== st("stack.workflow.checkLinks"))
       throw Error("Bouton de poursuite perdu après le tri.");
     next.click();
     if (this.step !== 3) throw Error("Associations inaccessibles.");
     await this.action("step:2");
     if (retained(this.p).length !== all.length - 1 || !this.p.excluded.includes(all[index].hash)) throw Error("Tri perdu au retour.");
     await this.action("step:7");
-    if (!this.dialog.querySelector("footer .primary")?.textContent?.includes(String(all.length - 1)))
+    if (!this.dialog.querySelector("footer .primary")?.textContent?.includes(stackNumber(all.length - 1)))
       throw Error("Décompte du récapitulatif incorrect.");
   }
 
@@ -2884,6 +2901,8 @@ export class Stacking {
     this.recent = [];
     document.querySelector<HTMLButtonElement>("[data-stack-start]")?.click();
     if (!this.dialog.open) throw Error("Entrée de l’empilement absente de l’accueil.");
+    if (this.dialog.querySelector(".sk-start h1")?.textContent !== st("stack.home.stackYourImages"))
+      throw Error("Langue de l’accueil d’empilement incohérente.");
     const pictures = [...this.dialog.querySelectorAll<HTMLImageElement>(".sk-hero img")];
     await Promise.all(pictures.map((x) => x.decode()));
     if (pictures.length !== 2 || this.pending) throw Error("Accueil de l’empilement incomplet.");
@@ -2929,9 +2948,9 @@ export class Stacking {
     for (const invalid of [{ hash: "0".repeat(64) }, { poses: input.poses + 1 }]) {
       let rejected = false;
       try {
-        await invoke("open_image", { path: r.fits, stackInput: { ...input, ...invalid } });
+        await invoke("open_image", { path: r.fits, stackInput: { ...input, ...invalid } }, nativeInvokeOptions);
       } catch (error) {
-        rejected = String(error).includes("bilan");
+        rejected = typeof error === "object" && error !== null && "code" in error && ["error.stack.handoff.fitsVersion", "error.stack.handoff.fitsMetadata"].includes(String(error.code));
       }
       if (!rejected) throw Error("Le FITS et le bilan incohérents ont été acceptés.");
     }
@@ -2969,6 +2988,7 @@ export class Stacking {
     if (this.origin()?.hash !== r.hash) throw Error("Lien non rétabli.");
     this.dialog.close();
     return {
+      language: sessionLanguage,
       path,
       hash: r.hash,
       fits: r.fits,

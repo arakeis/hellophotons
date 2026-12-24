@@ -1,12 +1,13 @@
-import { invoke } from "@tauri-apps/api/core";
+import { display, errorText, escapeHtml, sessionLanguage, t } from "../i18n/session.ts";
+import { invoke } from "../i18n/ipc.ts";
 import type { Advice, HeaderInfo } from "../types";
-import { ADVANCED_SUMMARY } from "./icons";
+import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 
 const filters = [
-  ["broadband", "Aucun · large bande"],
-  ["uv-ir", "UV/IR cut"],
-  ["light-pollution", "Anti-pollution large bande"],
-  ["dual-band", "Bi-bande (Hα + OIII)"],
+  ["broadband", t("steps.colorForm.noneBroadband")],
+  ["uv-ir", t("steps.colorForm.uvIrCut")],
+  ["light-pollution", t("steps.colorForm.broadbandLightPollutionFilter")],
+  ["dual-band", t("steps.colorForm.dualBandHOiii")],
   ["sho", "SHO (SII, Hα, OIII)"],
   ["hoo", "HOO (Hα, OIII, OIII)"],
 ] as const;
@@ -47,9 +48,9 @@ export interface ColorView {
   canApply: boolean;
 }
 
-const decimal = new Intl.NumberFormat("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const decimal = (n: number) => display.number(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ratios = (values: number[]) =>
-  values.map((value, c) => `${["R", "V", "B"][c]} ${decimal.format(value / values[1])}`).join(" · ");
+  values.map((value, c) => `${["R", sessionLanguage === "fr" ? "V" : "G", "B"][c]} ${decimal(value / values[1])}`).join(" · ");
 
 function gaiaChart(colors: GaiaColor[], gains: ColorView["gains"], solar: ColorView["gaiaSolar"]): string {
   const values = colors.flatMap(({ catalog, measured }) => [catalog, measured]);
@@ -64,19 +65,19 @@ function gaiaChart(colors: GaiaColor[], gains: ColorView["gains"], solar: ColorV
   const start = Math.max(low, pivot + (low - offset) / slope);
   const end = Math.min(high, pivot + (high - offset) / slope);
   return `<figure class="gaia-chart">
-    <figcaption>B − R · ${colors.length} étoiles appariées</figcaption>
-    <svg viewBox="0 0 220 181" role="img" aria-label="Couleur mesurée en ordonnée, couleur Gaia en abscisse">
+    <figcaption>${escapeHtml(t("steps.colorForm.gaiaMatchedStars", { count: colors.length }))}</figcaption>
+    <svg viewBox="0 0 220 181" role="img" aria-label="${t("steps.colorForm.measuredColourOnTheVerticalAxis")}">
       <path class="gaia-axis" d="M51 12V144H183" fill="none"/>
       ${start < end ? `<line class="gaia-fit" x1="${x(start)}" y1="${y(fitted(start))}" x2="${x(end)}" y2="${y(fitted(end))}"/>` : ""}
       ${colors.map(c => `<circle class="gaia-point" cx="${x(c.catalog)}" cy="${y(c.measured)}" r="2.6"/>`).join("")}
-      <text x="46" y="16" text-anchor="end">${decimal.format(high)}</text>
-      <text x="46" y="147" text-anchor="end">${decimal.format(low)}</text>
-      <text x="51" y="158" text-anchor="middle">${decimal.format(low)}</text>
-      <text x="183" y="158" text-anchor="middle">${decimal.format(high)}</text>
+      <text x="46" y="16" text-anchor="end">${decimal(high)}</text>
+      <text x="46" y="147" text-anchor="end">${decimal(low)}</text>
+      <text x="51" y="158" text-anchor="middle">${decimal(low)}</text>
+      <text x="183" y="158" text-anchor="middle">${decimal(high)}</text>
       <text x="117" y="176" text-anchor="middle">Gaia (mag)</text>
-      <text x="12" y="78" text-anchor="middle" transform="rotate(-90 12 78)">Mesuré (mag)</text>
+      <text x="12" y="78" text-anchor="middle" transform="rotate(-90 12 78)">${t("steps.colorForm.measuredMag")}</text>
     </svg>
-    <small>${solar ? "La droite montre la réponse mesurée de la caméra. Le blanc est fixé à la couleur du Soleil." : "La droite représente le décalage corrigé par l’étalonnage."}</small>
+    <small>${solar ? t("steps.colorForm.theFittedLineShowsTheCamera") : t("steps.colorForm.theLineShowsTheOffsetCorrected")}</small>
   </figure>`;
 }
 
@@ -131,11 +132,17 @@ export class ColorForm {
     if (!view) return "";
     return `
       <div class="color-method">
-        <b>${view.gaiaProfile ? "Étalonnage Gaia avec profil spectral" : view.gaiaSolar ? "Gaia · blanc solaire" : view.gaiaColors?.length ? "Étalonnage Gaia" : this.narrowband ? "Équilibrage des canaux" : "Équilibrage des couleurs"}</b>
-        ${view?.sky && view.sky[1] > 0 ? `<small>Fond mesuré · ${ratios(view.sky)}</small>` : ""}
-        ${view?.canApply ? `<small>Gains · R × ${decimal.format(view.gains[0])} · B × ${decimal.format(view.gains[2])}</small>` : ""}
+        <b>${view.gaiaProfile ? t("steps.colorForm.gaiaCalibrationWithSpectralProfile") : view.gaiaSolar ? t("steps.colorForm.gaiaSolarWhite") : view.gaiaColors?.length ? t("steps.colorForm.gaiaColourCalibration") : this.narrowband ? t("steps.colorForm.channelBalancing") : t("steps.colorForm.colourBalancing")}</b>
+        ${view?.sky && view.sky[1] > 0 ? `<small>${escapeHtml(t("steps.colorForm.measuredBackground", { ratios: String(ratios(view.sky)) }))}</small>` : ""}
+        ${view?.canApply ? `<small>${escapeHtml(t("steps.colorForm.gains", { red: String(decimal(view.gains[0])), blue: String(decimal(view.gains[2])) }))}</small>` : ""}
         ${view?.gaiaColors?.length ? gaiaChart(view.gaiaColors, view.gains, view.gaiaSolar) : ""}
       </div>`;
+  }
+
+  primaryHtml(running: boolean): string {
+    const p = this.params;
+    if (!p) return "";
+    return `<label class="color-neutral"><input data-color-sky type="checkbox" ${p.neutralize ? "checked" : ""} ${running ? "disabled" : ""}> ${t("steps.colorForm.neutraliseTheSkyBackground")}</label>`;
   }
 
   html(running: boolean, gaiaAvailable: boolean): string {
@@ -143,19 +150,19 @@ export class ColorForm {
     if (!p) return "";
     return `<details class="advanced color-options" ${this.expanded ? "open" : ""}>
       ${ADVANCED_SUMMARY}
-      <label class="color-neutral"><input data-color-sky type="checkbox" ${p.neutralize ? "checked" : ""} ${running ? "disabled" : ""}> Neutraliser le fond du ciel</label>
-      <label>Filtre<select data-color-filter ${running ? "disabled" : ""}>
+      ${automaticSettingsButton(running)}
+      <label>${t("steps.colorForm.filter")}<select data-color-filter ${running ? "disabled" : ""}>
         ${filters.map(([id, title]) => `<option value="${id}" ${id === p.filter ? "selected" : ""}>${title}</option>`).join("")}
       </select></label>
-      <p>Caméra <span data-color-camera></span></p>
+      <p>${t("steps.colorForm.camera")} <span data-color-camera></span></p>
       ${gaiaAvailable ? `<fieldset class="color-profile">
-        <legend>Profil spectral Gaia</legend>
+        <legend>${t("steps.colorForm.gaiaSpectralProfile")}</legend>
         <p data-color-profile-name></p>
-        <p>CSV à virgules et décimales au point. Colonnes <code>nm,r,v,b</code>, puis <code>transmission</code> si un filtre séparé est utilisé. Réponses entre 0 et 1.</p>
-        <p>L’étalonnage avec ce profil peut télécharger jusqu’à 96 Mio de spectres Gaia.</p>
+        <p>${t("steps.colorForm.commaSeparatedCsvWithDecimalPoints")} <code>nm,r,v,b</code>${t("steps.colorForm.then")} <code>transmission</code> ${t("steps.colorForm.ifUsingASeparateFilterResponse")}</p>
+        <p>${t("steps.colorForm.calibrationWithThisProfileMayDownload")}</p>
         <input data-color-profile-file type="file" accept=".csv,text/csv" hidden>
-        <button data-color-profile-import class="btn ghost" type="button" ${running ? "disabled" : ""}>Importer un profil CSV</button>
-        ${p.responseProfile ? `<button data-color-profile-remove class="btn ghost" type="button" ${running ? "disabled" : ""}>Retirer le profil</button>` : ""}
+        <button data-color-profile-import class="btn ghost" type="button" ${running ? "disabled" : ""}>${t("steps.colorForm.importACsvProfile")}</button>
+        ${p.responseProfile ? `<button data-color-profile-remove class="btn ghost" type="button" ${running ? "disabled" : ""}>${t("steps.colorForm.removeProfile")}</button>` : ""}
         <p data-color-profile-error role="alert"></p>
       </fieldset>` : ""}
     </details>`;
@@ -167,9 +174,9 @@ export class ColorForm {
     const details = root.querySelector<HTMLDetailsElement>(".color-options");
     if (details) details.ontoggle = () => { if (details.isConnected) this.expanded = details.open; };
     const camera = root.querySelector("[data-color-camera]");
-    if (camera) camera.textContent = p.camera ?? "Non renseignée";
+    if (camera) camera.textContent = p.camera ?? t("steps.colorForm.unspecified");
     const name = root.querySelector("[data-color-profile-name]");
-    if (name) name.textContent = p.responseProfile?.name ?? "Référence générale B/V/R";
+    if (name) name.textContent = p.responseProfile?.name ?? t("steps.colorForm.genericBGRReference");
     const change = () => {
       this.expanded = true;
       this.dirty = this.pending = true;
@@ -194,7 +201,7 @@ export class ColorForm {
       if (!file) return;
       const filter = p.filter;
       try {
-        if (file.size > 64 * 1024) throw Error("Le profil doit faire au plus 64 Kio.");
+        if (file.size > 64 * 1024) throw Error(t("steps.colorForm.theProfileMustBeNoLarger"));
         const profile = await invoke<ResponseProfile>("import_color_profile", {
           name: file.name, csv: await file.text(),
         });
@@ -206,7 +213,7 @@ export class ColorForm {
       } catch (error) {
         if (this.params !== p || p.filter !== filter) return;
         const alert = root.querySelector("[data-color-profile-error]");
-        if (alert) alert.textContent = String(error);
+        if (alert) alert.textContent = errorText(error);
       }
     });
     root.querySelector("[data-color-profile-remove]")?.addEventListener("click", () => {
@@ -285,10 +292,10 @@ export class ReferenceOverlay {
       }
     }
     const caption = hoveredColor
-      ? `B − R · Mesuré ${decimal.format(hoveredColor.measured)} mag · Gaia ${decimal.format(hoveredColor.catalog)} mag`
+      ? t("steps.colorForm.gaiaMeasuredColour", { measured: String(decimal(hoveredColor.measured)), catalogue: String(decimal(hoveredColor.catalog)) })
       : hovered
-      ? `Flux mesuré · ${ratios(hovered.flux)}`
-      : `${this.stars.length} étoiles utilisées · Survole un cercle pour lire ${this.colors.length ? "sa couleur" : "son flux"}.`;
+      ? t("steps.colorForm.measuredFlux", { ratios: String(ratios(hovered.flux)) })
+      : t("steps.colorForm.referenceStarsHint", { count: String(this.stars.length), value: String(this.colors.length ? t("steps.colorForm.itsColour") : t("steps.colorForm.itsFlux")) });
     if (this.caption.textContent !== caption) this.caption.textContent = caption;
   }
 }

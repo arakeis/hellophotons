@@ -47,7 +47,7 @@ Les brouillons de réduction du vert sont également conservés à l’étape 7.
 
 Les étapes 3 (GraXpert), 4 (Gaia) et 6 (NoiseXTerminator/GraXpert) utilisent le seul bouton principal pour prévisualiser puis appliquer. Les boutons secondaires lançant le même aperçu sont supprimés, comme aux étapes 2 bis, 5 BXT et 8. Le changement de réglage rend à nouveau l’aperçu nécessaire. Pendant un aperçu externe du bruit, le bouton Annuler reste disponible avec la progression. Les aperçus intégrés de bruit et de netteté continuent à s’actualiser dans la loupe.
 
-Les étapes 7 et 9 gardent leur aperçu interactif et leur action d’application. À l’étape 10, Prévisualiser la finition et Exporter restent deux actions distinctes. Les réglages, choix de moteur, remises à zéro et commandes de navigation ne sont pas des doublons d’application.
+Les étapes 7 et 9 gardent leur aperçu interactif et leur action d’application. À l’étape 10, l’aperçu se met à jour automatiquement et « Exporter l’image » est l’action principale. Les réglages, choix de moteur, remises à zéro et commandes de navigation ne sont pas des doublons d’application.
 
 ## Consultation et réactivation des étapes — 21 décembre 2026
 

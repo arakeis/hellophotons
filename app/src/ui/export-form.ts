@@ -1,12 +1,14 @@
+import { displayPercent, rich as messagesWithLinks, sessionLanguage, t } from "../i18n/session.ts";
 // Étape 10 · le choix des formats d'export (mockup 10, version simple du lot 4).
 //
 // L'utilisateur coche les formats ; le bouton « Exporter » du panneau demande ensuite
 // un dossier et un nom. Les choix restent en mémoire d'un export à l'autre.
 // Parallèle PHP : un formulaire dont on lit les cases cochées avant d'appeler le contrôleur.
 
-import { ADVANCED_SUMMARY } from "./icons";
+import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import { plainText } from "../wiki/content";
 import { rich } from "../wiki/terms";
+import { wikiHtml, wikiTerm } from "./wiki-text.ts";
 
 /** Miroir de `hp_io::ExportFormat`. */
 export type ExportFormat = "png" | "jpeg" | "tiff16" | "fits" | "xisf";
@@ -48,11 +50,11 @@ interface AnnotationOptions {
 }
 
 const FORMATS: { id: ExportFormat; name: string; use: string }[] = [
-  { id: "png", name: "PNG", use: "partager" },
-  { id: "jpeg", name: "JPEG", use: "léger" },
-  { id: "tiff16", name: "TIFF 16 bits", use: "imprimer, retravailler" },
-  { id: "fits", name: "[[FITS]] 32 bits", use: "archive brute" },
-  { id: "xisf", name: "[[XISF]] 32 bits", use: "pour PixInsight" },
+  { id: "png", name: "PNG", use: t("steps.exportForm.sharing") },
+  { id: "jpeg", name: "JPEG", use: t("steps.exportForm.smallFile") },
+  { id: "tiff16", name: t("steps.exportForm.bitTiff"), use: t("steps.exportForm.forPrintingAndEditing") },
+  { id: "fits", name: "[[FITS|fits]] " + t("steps.exportForm.bitDepth32"), use: t("steps.exportForm.rawArchive") },
+  { id: "xisf", name: "[[XISF|xisf]] " + t("steps.exportForm.bitDepth32"), use: t("steps.exportForm.forPixinsight") },
 ];
 
 function defaultAnnotation(): AnnotationOptions {
@@ -125,14 +127,17 @@ export class ExportForm {
     const boxes = FORMATS.map(f => {
       const termEnd = f.name.includes("]]") ? f.name.indexOf("]]") + 2 : 0;
       const label = `fmt-${f.id}`;
+      const labelText = sessionLanguage === "en" && termEnd ? f.name.slice(termEnd).trim() + " " + plainText(f.name.slice(0, termEnd)) : plainText(f.name);
+      const formatLabel = `<label for="${label}">${f.name.slice(termEnd)}</label>`;
+      const formatLink = rich(f.name.slice(0, termEnd));
       return `<div class="fmt">
-        <input id="${label}" type="checkbox" aria-label="${plainText(f.name)}" data-f="${f.id}"
+        <input id="${label}" type="checkbox" aria-label="${labelText}" data-f="${f.id}"
           ${this.#chosen.has(f.id) ? "checked" : ""} ${disabled ? "disabled" : ""}>
-        <b>${rich(f.name.slice(0, termEnd))}<label for="${label}">${f.name.slice(termEnd)}</label></b>
+        <b>${sessionLanguage === "en" && termEnd ? formatLabel + " " + formatLink : formatLink + formatLabel}</b>
         <label for="${label}"><small>${f.use}</small></label>
       </div>`;
     }).join("");
-    return `<div class="blk"><span class="lab">Formats</span><div class="fmts">${boxes}</div></div>`;
+    return `<div class="blk"><span class="lab">${t("steps.exportForm.formats")}</span><div class="fmts">${boxes}</div></div>`;
   }
 
   /** Les options avancées, repliées par défaut. */
@@ -141,10 +146,11 @@ export class ExportForm {
     return `
       <details class="adv-box" id="expAdv" ${this.#open ? "open" : ""}>${ADVANCED_SUMMARY}
         <div class="adv">
-          <label for="jq">Qualité JPEG <output id="jqo">${this.#quality} %</output></label>
+          ${automaticSettingsButton(disabled)}
+          <label for="jq">${t("steps.exportForm.jpegQuality")} <output id="jqo">${displayPercent(this.#quality)}</output></label>
           <input id="jq" type="range" min="50" max="100" step="1" value="${this.#quality}" ${d}>
-          <div class="chk"><input type="checkbox" id="rec" aria-label="Exporter une copie JSON de la recette avec les aperçus SD" ${this.#recipe ? "checked" : ""} ${d}>
-            <span><label for="rec">Exporter une copie JSON de la</label> ${rich("[[recette]]", true)} <label for="rec">avec les aperçus SD</label></span></div>
+          <div class="chk"><input type="checkbox" id="rec" aria-label="${t("steps.exportForm.exportAJsonCopyOfThe")}" ${this.#recipe ? "checked" : ""} ${d}>
+            <span><label for="rec">${t("steps.exportForm.recipeExportPrefix")}</label> ${wikiHtml(messagesWithLinks(wikiTerm(true), "steps.exportForm.recipeLink"))} <label for="rec">${t("steps.exportForm.withSdPreviews")}</label></span></div>
         </div>
       </details>`;
   }
@@ -155,30 +161,29 @@ export class ExportForm {
     const check = (key: "catalog" | "galaxies" | "clusters" | "nebulae" | "namedStars", label: string) =>
       `<label class="chk"><input type="checkbox" data-decoration="${key}" ${a[key] ? "checked" : ""}>${label}</label>`;
     return `<details class="adv-box" id="export-decoration" ${this.#decorationOpen ? "open" : ""}>
-      <summary>Annotations et signature</summary>
+      <summary>${t("steps.exportForm.annotationsAndSignature")}</summary>
       <div class="adv">
-      ${this.#hasSky ? `${check("catalog", "Annoter le champ")}
-        <div>${check("galaxies", "Galaxies")}${check("clusters", "Amas")}${check("nebulae", "Nébuleuses")}${check("namedStars", "Étoiles du catalogue")}</div>
-        <label for="annotation-mag">Magnitude limite</label><input id="annotation-mag" data-decoration="magnitude" type="number" step="0.5" min="0" max="22" value="${a.magnitude ?? ""}">
-        <label for="annotation-marker">Repères</label>
-        <select id="annotation-marker" data-decoration="marker">${[["ellipse", "Ellipses orientées"], ["circle", "Cercles"], ["point", "Repères simples"]].map(([value, label]) =>
+      ${this.#hasSky ? `${check("catalog", t("steps.exportForm.annotateTheField"))}
+        <div>${check("galaxies", t("steps.exportForm.galaxies"))}${check("clusters", t("steps.exportForm.clusters"))}${check("nebulae", t("steps.exportForm.nebulae"))}${check("namedStars", t("steps.exportForm.catalogueStars"))}</div>
+        <label for="annotation-mag">${t("steps.exportForm.limitingMagnitude")}</label><input id="annotation-mag" data-decoration="magnitude" type="number" step="0.5" min="0" max="22" value="${a.magnitude ?? ""}">
+        <label for="annotation-marker">${t("steps.exportForm.markers")}</label>
+        <select id="annotation-marker" data-decoration="marker">${[["ellipse", t("steps.exportForm.orientedEllipses")], ["circle", t("steps.exportForm.circles")], ["point", t("steps.exportForm.simpleMarkers")]].map(([value, label]) =>
           `<option value="${value}" ${a.marker === value ? "selected" : ""}>${label}</option>`).join("")}</select>` : ""}
-      <label for="annotation-signature">Signature</label>
+      <label for="annotation-signature">${t("steps.exportForm.signature")}</label>
       <input id="annotation-signature" data-decoration="signature" type="text" maxlength="160" value="${escape(a.signature)}">
-      ${this.#date ? `<label class="chk"><input type="checkbox" id="signature-date" ${this.#appendDate ? "checked" : ""}>Ajouter la date de prise de vue</label>` : ""}
-      ${this.#equipment ? `<label class="chk"><input type="checkbox" id="signature-equipment" ${this.#appendEquipment ? "checked" : ""}>Ajouter le matériel détecté</label>` : ""}
-      <label for="annotation-corner">Coin</label>
-      <select id="annotation-corner" data-decoration="corner">${[["bottom-right", "Bas droite"], ["bottom-left", "Bas gauche"], ["top-right", "Haut droite"], ["top-left", "Haut gauche"]].map(([value,label]) =>
+      ${this.#date ? `<label class="chk"><input type="checkbox" id="signature-date" ${this.#appendDate ? "checked" : ""}>${t("steps.exportForm.addTheCaptureDate")}</label>` : ""}
+      ${this.#equipment ? `<label class="chk"><input type="checkbox" id="signature-equipment" ${this.#appendEquipment ? "checked" : ""}>${t("steps.exportForm.addTheDetectedEquipment")}</label>` : ""}
+      <label for="annotation-corner">${t("steps.exportForm.corner")}</label>
+      <select id="annotation-corner" data-decoration="corner">${[["bottom-right", t("steps.exportForm.bottomRight")], ["bottom-left", t("steps.exportForm.bottomLeft")], ["top-right", t("steps.exportForm.topRight")], ["top-left", t("steps.exportForm.topLeft")]].map(([value,label]) =>
         `<option value="${value}" ${a.corner === value ? "selected" : ""}>${label}</option>`).join("")}</select>
-      <label for="annotation-size">Taille</label><input id="annotation-size" data-decoration="size" type="range" min="25" max="200" value="${a.size}">
-      <label for="annotation-opacity">Opacité</label><input id="annotation-opacity" data-decoration="opacity" type="range" min="0" max="100" value="${a.opacity}">
-      <label for="annotation-output">Image à exporter</label>
+      <label for="annotation-size">${t("steps.exportForm.size")}</label><input id="annotation-size" data-decoration="size" type="range" min="25" max="200" value="${a.size}">
+      <label for="annotation-opacity">${t("steps.exportForm.opacity")}</label><input id="annotation-opacity" data-decoration="opacity" type="range" min="0" max="100" value="${a.opacity}">
+      <label for="annotation-output">${t("steps.exportForm.imageToExport")}</label>
       <select id="annotation-output">
-        <option value="decorated" ${!a.cleanOnly && !a.cleanCopy ? "selected" : ""}>Avec annotations et signature</option>
-        <option value="clean" ${a.cleanOnly ? "selected" : ""}>Image propre</option>
-        <option value="both" ${a.cleanCopy ? "selected" : ""}>Les deux images</option>
+        <option value="decorated" ${!a.cleanOnly && !a.cleanCopy ? "selected" : ""}>${t("steps.exportForm.withAnnotationsAndSignature")}</option>
+        <option value="clean" ${a.cleanOnly ? "selected" : ""}>${t("steps.exportForm.cleanImage")}</option>
+        <option value="both" ${a.cleanCopy ? "selected" : ""}>${t("steps.exportForm.bothImages")}</option>
       </select>
-      <button type="button" class="tb" data-a="finish-preview">Prévisualiser la finition</button>
       </div>
     </details>`;
   }
@@ -189,6 +194,7 @@ export class ExportForm {
       const output = (event.currentTarget as HTMLSelectElement).value;
       this.#annotation.cleanOnly = output === "clean";
       this.#annotation.cleanCopy = output === "both";
+      this.onDecorationChange();
     });
     root.querySelector<HTMLDetailsElement>("#export-decoration")?.addEventListener("toggle", event => {
       this.#decorationOpen = (event.currentTarget as HTMLDetailsElement).open;
@@ -230,7 +236,7 @@ export class ExportForm {
     const q = root.querySelector<HTMLInputElement>("#jq");
     q?.addEventListener("input", () => {
       this.#quality = Number(q.value);
-      root.querySelector("#jqo")!.textContent = `${this.#quality} %`;
+      root.querySelector("#jqo")!.textContent = displayPercent(this.#quality);
     });
     const rec = root.querySelector<HTMLInputElement>("#rec");
     rec?.addEventListener("change", () => (this.#recipe = rec.checked));

@@ -1,3 +1,6 @@
+import { st, sh, civilNight, nightDate, stackCount, stackList, reasonText, filterLabel } from "../i18n/stack-messages.ts";
+import { sessionLanguage } from "../i18n/session.ts";
+import { locales } from "../i18n/language.ts";
 // Bilan, maquette 31. Afficher exclusivement les aperçus du résultat enregistrés
 // dans le bilan. Les brutes et le disque de travail peuvent être hors ligne.
 import {
@@ -14,7 +17,7 @@ import {
   type Origin,
   type Report,
 } from "./stack-model.ts";
-import { hours, nightOf, shots } from "./stack-summary.ts";
+import { hours, shots } from "./stack-summary.ts";
 import { picture, sampled } from "./stack-pile.ts";
 
 export interface ReportView {
@@ -27,15 +30,15 @@ export interface ReportView {
 
 const e = (value: string) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const fmt = (n: number, precision = 0) =>
-  Number.isFinite(n) ? n.toLocaleString("fr-FR", { maximumFractionDigits: precision }) : "—";
-const poses = (n: number) => fmt(n) + (n === 1 ? " pose" : " poses");
+  Number.isFinite(n) ? n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: precision }) : "—";
+const poses = (n: number) => stackCount("stack.count.pose", n);
 const duration = (s: number) => (s < 60 ? fmt(s, 3) + " s" : hours(s));
 const field = ({ preparation: { bounds: b } }: Report) => `${fmt(b.width)} × ${fmt(b.height)} px`;
-const target = (f: Frame) => f.object || "Cible inconnue";
+const target = (f: Frame) => f.object || st("stack.home.unknownTarget");
 const image = (src?: string | null, alt = "") =>
   picture(src)
     ? `<img src="${src}" alt="${e(alt)}" decoding="async">`
-    : '<span class="no-photo">Aperçu indisponible</span>';
+    : `<span class="no-photo">${sh("stack.report.previewUnavailable")}</span>`;
 const paths = {
   next: "M5 12h14m-6-6 6 6-6 6",
   back: "M19 12H5m6-6-6 6 6 6",
@@ -54,13 +57,13 @@ function icon(k: keyof typeof paths | "ok") {
 const button = (action: string, label: string, cls = "", attrs = "") =>
   `<button type="button" class="${cls}" data-do="${action}" ${attrs}>${label}</button>`;
 
-const date = (night: string) => nightOf(night).replace("la nuit du ", "").replace("la nuit sans date", "Date inconnue");
+const date = (night: string) => nightDate(night);
 function dates(r: Report) {
   const nights = reportNights(r).sort();
-  if (nights.length > 2) return nights.length + " nuits";
-  if (nights.length === 2 && nights[0] && nights[0].slice(0, 7) === nights[1].slice(0, 7))
-    return date(nights[0]).split(" ")[0] + " et " + date(nights[1]);
-  return nights.map(date).join(" et ");
+  if (nights.length > 2) return stackCount("stack.count.night", nights.length);
+  if (nights.length === 2 && nights.every(civilNight) && nights[0].slice(0, 7) === nights[1].slice(0, 7))
+    return st("stack.date.sharedMonth", { day: +nights[0].slice(8) === 1 ? st("stack.date.firstDay") : String(+nights[0].slice(8)), date: date(nights[1]) });
+  return stackList.format(nights.map(date));
 }
 
 function pile(lights: Frame[]) {
@@ -83,15 +86,15 @@ function nightRows(lights: Frame[]) {
   const sameYear = new Set(groups.map(([f]) => f.night.slice(0, 4))).size === 1 && groups.length <= 2;
   const rows = groups
     .map((group) => {
-      const night = date(group[0].night),
+      const night = nightDate(group[0].night, !sameYear),
         t = seconds(group);
-      return `<div><div class="night"><b>${e(sameYear ? night.replace(/ \d{4}$/, "") : night)}</b><span>${poses(group.length)} · ${duration(t)}</span></div>
+      return `<div><div class="night"><b>${e(night)}</b><span>${poses(group.length)} · ${duration(t)}</span></div>
       <div class="rule" aria-hidden="true"><b style="width:${total > 0 ? (t / total) * 100 : 0}%"></b></div></div>`;
     })
     .join("");
   const list = `<div class="nights">${rows}</div>`;
   return groups.length > 3
-    ? `<details><summary>Temps de pose par nuit · ${groups.length} nuits</summary>${list}</details>`
+    ? `<details><summary>${sh("stack.report.exposureTimePerNightNights", { count: groups.length })}</summary>${list}</details>`
     : list;
 }
 
@@ -102,13 +105,13 @@ function notices({ reports, index, origin, batch, failures }: ReportView) {
   const old = reports[linked];
   const notes: string[] = [];
   if (batch.includes(index) && failures.length)
-    notes.push(`<p class="warn">Non empilé · ${e(failures.join(" — "))}</p>`);
+    notes.push(`<p class="warn">${sh("stack.report.nightFailed", { failures: failures.join(" — ") })}</p>`);
   if (newer >= 0)
-    notes.push(button("newer:" + newer, "Voir l’empilement plus récent · " + shots(reportLights(reports[newer]))));
+    notes.push(button("newer:" + newer, st("stack.report.viewTheNewerStack") + shots(reportLights(reports[newer]))));
   if (old && linked < index && sameSeries(old, r)) {
     const previous = new Set(reportLights(old).map((f) => f.hash));
     const extra = reportLights(r).filter((f) => !previous.has(f.hash));
-    if (extra.length) notes.push(`<p>Ajout de ${shots(extra)}. Poursuivre crée un traitement indépendant.</p>`);
+    if (extra.length) notes.push(`<p>${sh("stack.report.addedContinuingCreatesASeparateProcessingProject", { exposures: shots(extra) })}</p>`);
   }
   return notes.join("");
 }
@@ -128,46 +131,46 @@ export function reportHtml(view: ReportView) {
           "bilan:versions",
           image(reports[other].comparison.after) +
             "<span>" +
-            (batch.includes(index) && batch.length > 1 ? batch.length + " images créées" : "Autres bilans") +
+            (batch.includes(index) && batch.length > 1 ? st("stack.report.imagesCreated", { count: batch.length }) : st("stack.report.otherReports")) +
             "</span>" +
             icon("down"),
           "switch",
-          'aria-label="Choisir un bilan"',
+          `aria-label="${sh("stack.report.chooseAReport")}"`,
         );
   const count = a.asides?.length ?? 0;
   const star = c.stars?.find((pair) => picture(pair?.after));
   const thumbs = [
-    star ? button("bilan:stars", image(star.after) + "Étoiles") : "",
-    picture(c.background?.after) ? button("bilan:sky", image(c.background.after) + "Fond du ciel") : "",
-    picture(c.trail?.after) ? button("bilan:trail", image(c.trail?.after) + "Traînée") : "",
+    star ? button("bilan:stars", image(star.after) + st("stack.report.stars")) : "",
+    picture(c.background?.after) ? button("bilan:sky", image(c.background.after) + st("stack.report.skyBackground")) : "",
+    picture(c.trail?.after) ? button("bilan:trail", image(c.trail?.after) + st("stack.report.trail")) : "",
   ].join("");
   return `<section class="sk-report">
     <div class="bar heading"><div>
-      <div class="done">${icon("ok")} Empilement terminé</div>
+      <div class="done">${icon("ok")} ${sh("stack.report.finished")}</div>
       <h1>${e(target(f))}</h1>
-      <p><span data-designation hidden>${e(f.object)} · </span>${f.filter ? "Filtre " + e(f.filter) : "Filtre inconnu"} · ${e(dates(r))}</p>
+      <p><span data-designation hidden>${e(f.object)} · </span>${f.filter ? sh("stack.report.filterName", { filter: filterLabel(f.filter) }) : st("stack.calibration.unknownFilter")} · ${e(dates(r))}</p>
     </div>${switcher}</div>
     ${notices(view)}
     <div class="layout">
-      ${picture(c.after) ? button("bilan:full", image(c.after, "Empilement de " + poses(lights.length) + " de " + target(f)) + "<span>" + icon("expand") + "</span>", "photo", 'aria-label="Agrandir le champ entier"') : image(null)}
+      ${picture(c.after) ? button("bilan:full", image(c.after, st("stack.report.stackAlt", { exposures: poses(lights.length), target: target(f) })) + "<span>" + icon("expand") + "</span>", "photo", `aria-label="${sh("stack.report.enlargeTheFullField")}"`) : image(null)}
       <aside>
         <section>
           <div class="stat">${pile(lights)}<div><div class="time">${duration(a.seconds)}</div><p>${shots(lights)}</p></div></div>
           ${nightRows(lights)}
-          ${count ? button("bilan:aside", icon("info") + poses(count) + " à l’écart" + icon("chevron"), "apart") : ""}
+          ${count ? button("bilan:aside", icon("info") + st("stack.pile.exposuresSetAside", { count }) + icon("chevron"), "apart") : ""}
         </section>
         <div class="inspection">
-          ${thumbs ? `<section class="inspect"><h2>Examiner l’image</h2><div class="thumbs">${thumbs}</div></section>` : ""}
-          ${button("bilan:more", icon("list") + "Détails du calcul" + icon("chevron"), "details")}
+          ${thumbs ? `<section class="inspect"><h2>${sh("stack.report.examineTheImage")}</h2><div class="thumbs">${thumbs}</div></section>` : ""}
+          ${button("bilan:more", icon("list") + st("stack.report.processingDetails") + icon("chevron"), "details")}
         </div>
       </aside>
     </div>
   </section>`;
 }
-export const reportBack = () => button("reviewReport", icon("back") + "Revoir l’empilement");
+export const reportBack = () => button("reviewReport", icon("back") + st("stack.report.reviewStack"));
 export const reportActions = () =>
-  button("export", icon("save") + "Enregistrer le FITS…") +
-  button("process", "Poursuivre le traitement " + icon("next"), "primary");
+  button("export", icon("save") + st("stack.report.saveFits")) +
+  button("process", st("stack.report.continueProcessing") + icon("next"), "primary");
 
 const figure = (src: string | undefined, alt: string) => `<figure>${image(src, alt)}</figure>`;
 const list = (items: Record<string, string>) =>
@@ -180,13 +183,13 @@ function versions({ reports, index, origin, batch }: ReportView) {
     .map((r, i) => {
       const lights = reportLights(r),
         f = lights[0];
-      const label = [target(f), f.filter || "Filtre inconnu", dates(r)].join(" · ");
+      const label = [target(f), filterLabel(f.filter) || st("stack.calibration.unknownFilter"), dates(r)].join(" · ");
       const sub = [
         poses(lights.length),
         duration(r.preparation.seconds),
         f.camera,
-        batch.includes(i) && batch.length > 1 ? "Dernier calcul" : "",
-        i === linked ? "Traitement actuel" : "",
+        batch.includes(i) && batch.length > 1 ? st("stack.report.latestCalculation") : "",
+        i === linked ? st("stack.report.currentProcessingProject") : "",
       ]
         .filter(Boolean)
         .join(" · ");
@@ -208,13 +211,13 @@ function details(r: Report) {
     s = r.plan.settings,
     elapsed = Math.round(r.elapsedMs / 1000);
   const fields = {
-    Caméra: lights[0].camera || "Inconnue",
-    "Champ maximal": field(r),
-    "Durée du calcul": (elapsed >= 60 ? Math.floor(elapsed / 60) + " min " : "") + (elapsed % 60) + " s",
-    Empilement: { weighted: "Moyenne pondérée", mean: "Moyenne simple", median: "Médiane" }[s.method] ?? "Inconnu",
-    Rejet: rejection(s.reject, lights.length) ?? "Inconnu",
-    Normalisation: { global: "Globale", local: "Locale", none: "Aucune" }[s.normalize] ?? "Inconnue",
-    Calibration: a.masters.length ? a.masters.length + " master" + (a.masters.length > 1 ? "s" : "") : "Sans master",
+    [st("stack.import.camera")]: lights[0].camera || st("stack.report.unknown"),
+    [st("stack.report.maximumField")]: field(r),
+    [st("stack.report.processingTime")]: (elapsed >= 60 ? Math.floor(elapsed / 60) + " min " : "") + (elapsed % 60) + " s",
+    [st("stack.progress.trackStacking")]: { weighted: st("stack.report.weightedMean"), mean: st("stack.report.simpleMean"), median: st("stack.workflow.median") }[s.method] ?? st("stack.report.unknown2"),
+    [st("stack.report.rejection")]: rejection(s.reject, lights.length) ?? st("stack.report.unknown2"),
+    [st("stack.workflow.normalisation")]: { global: st("stack.report.global"), local: st("stack.report.local"), none: st("stack.report.none") }[s.normalize] ?? st("stack.report.unknown"),
+    [st("stack.progress.trackCalibration")]: a.masters.length ? stackCount("stack.count.master", a.masters.length) : st("stack.report.withoutAMaster"),
   };
   const time = (f: Frame) => f.date?.slice(11, 19) || "—";
   const sessions = batches(lights, (f) => f.night)
@@ -225,20 +228,20 @@ function details(r: Report) {
     .join("");
   return (
     list(fields) +
-    `<details><summary>Mesures et fichiers</summary>
+    `<details><summary>${sh("stack.report.measurementsAndFiles")}</summary>
     ${sessions}
     ${list({
-      "Contributions rejetées": fmt(r.rejected) + " sur " + fmt(r.available),
-      "Valeurs sans couverture": fmt(r.empty),
-      ...(r.defects?.length ? { "Pixels corrigés par pose": r.defects.map((n) => fmt(n)).join(" + ") } : {}),
-      "Espace libéré": r.released >= 1e9 ? fmt(r.released / 1e9, 2) + " Go" : fmt(r.released / 1e6, 2) + " Mo",
+      [st("stack.report.rejectedContributions")]: st("stack.report.rejectedCount", { rejected: r.rejected, total: r.available }),
+      [st("stack.report.valuesWithNoCoverage")]: fmt(r.empty),
+      ...(r.defects?.length ? { [st("stack.report.pixelsCorrectedPerExposure")]: r.defects.map((n) => fmt(n)).join(" + ") } : {}),
+      [st("stack.report.spaceReleased")]: r.released >= 1e9 ? fmt(r.released / 1e9, 2) + st("stack.report.gigabytes") : fmt(r.released / 1e6, 2) + st("stack.report.megabytes"),
     })}
-    ${r.defects === null && s.cosmetic ? "<p>Les poses sont trop alignées pour distinguer un pixel défectueux d’une étoile.</p>" : ""}
+    ${r.defects === null && s.cosmetic ? `<p>${sh("stack.report.theExposuresAreTooCloselyAlignedTo")}</p>` : ""}
     ${a.masters.map((m) => `<p>${e(m.frame.path)}</p>`).join("")}
     <small>SHA-256</small><code>${e(r.hash)}</code>
   </details>
   <p>${e(r.fits)}</p>
-  <div class="sk-line">${button("reveal", "Afficher le dossier")}${button("locate", "Retrouver le FITS…")}${button("revisit", "Reprendre les réglages de ce bilan")}</div>`
+  <div class="sk-line">${button("reveal", st("stack.report.showFolder"))}${button("locate", st("stack.report.locateFits"))}${button("revisit", st("stack.report.reuseThisReportSSettings"))}</div>`
   );
 }
 
@@ -251,66 +254,67 @@ export function reportPanel(view: ReportView, id: string, zones: string[]) {
     body = "";
   switch (id) {
     case "versions":
-      title = "Choisir un bilan";
+      title = st("stack.report.chooseAReport");
       body = versions(view);
       break;
     case "full":
-      title = target(lights[0]) + " · Champ entier";
+      title = target(lights[0]) + st("stack.report.fullField");
       body =
         figure(c.after, title) +
-        `<p>${field(r)} · Aperçu éclairci pour l’affichage. Les bords peuvent provenir d’une seule pose.</p>`;
+        `<p>${sh("stack.report.previewBrightenedForDisplaySomeEdgesMay", { dimensions: field(r) })}</p>`;
       break;
     case "aside": {
       const aside = a.asides ?? [];
-      title = poses(aside.length) + " à l’écart";
-      const reasons = new Map<string, string[]>();
+      title = st("stack.pile.exposuresSetAside", { count: aside.length });
+      const reasons = new Map<string, { files: string[]; reason: ReturnType<typeof reasonText> }>();
       for (const f of aside) {
-        const files = reasons.get(f.reason) ?? [];
-        files.push(f.name);
-        reasons.set(f.reason, files);
+        const key = f.reasonMessage ? JSON.stringify([f.reasonMessage.code, f.reasonMessage.args]) : f.reason;
+        const group = reasons.get(key) ?? { files: [], reason: reasonText(f) };
+        group.files.push(f.name);
+        reasons.set(key, group);
       }
       body =
-        `<p>Seules les ${poses(lights.length)} empilées comptent dans les ${duration(a.seconds)} de pose. Les fichiers d’origine sont intacts.</p>` +
-        [...reasons]
+        `<p>${sh("stack.report.retainedExposureTime", { exposures: poses(lights.length), duration: duration(a.seconds) })}</p>` +
+        [...reasons.values()]
           .map(
-            ([reason, files]) =>
-              `<details open><summary>${e(reason)} · ${poses(files.length)}</summary>${files.map((file) => `<div><code>${e(file)}</code></div>`).join("")}</details>`,
+            ({ reason, files }) =>
+              `<details open><summary>${e(reason.text)} · ${poses(files.length)}</summary>${files.map((file) => `<div><code>${e(file)}</code></div>`).join("")}${reason.detail ? `<p><small>${sh("stack.calibration.originalReason")} · ${e(reason.detail)}</small></p>` : ""}</details>`,
           )
           .join("");
       break;
     }
     case "stars": {
-      title = "Étoiles · " + target(lights[0]);
+      title = st("stack.report.stars2") + target(lights[0]);
       const available = zones.map((label, i) => ({ label, i })).filter(({ i }) => picture(c.stars[i]?.after));
       body =
-        `<label class="sector">Zone de l’image<select data-field="reportZone">${available.map(({ label, i }) => `<option value="${i}">${e(label)}</option>`).join("")}</select></label>` +
-        figure(c.stars[available[0]?.i]?.after, "Étoiles du champ") +
-        "<p>Observe si les étoiles restent rondes jusque dans les coins.</p>";
+        `<label class="sector">${sh("stack.report.imageArea")}<select data-field="reportZone">${available.map(({ label, i }) => `<option value="${i}">${e(label)}</option>`).join("")}</select></label>` +
+        figure(c.stars[available[0]?.i]?.after, st("stack.report.starsInTheField")) +
+        `<p>${sh("stack.report.checkWhetherStarsStayRoundIntoThe")}</p>`;
       break;
     }
     case "sky":
-      title = "Fond du ciel · " + target(lights[0]);
+      title = st("stack.report.skyBackground2") + target(lights[0]);
       body =
-        figure(c.background?.after, "Fond du ciel de l’image empilée") +
-        "<p>Une zone de 160 × 120 pixels, agrandie pour examiner le grain.</p>" +
-        list({ "Dispersion du fond": fmt(c.dispersion[1], 6) + " unités du capteur" }) +
-        `<details><summary>Comment lire cette mesure ?</summary><p>Le calcul mesure de combien les pixels s’écartent du niveau médian dans une zone calme ${a.bounds.channels === 3 ? "du canal vert" : "de l’image"}. Les étoiles présentes dans cette zone sont incluses.</p></details>`;
+        figure(c.background?.after, st("stack.report.skyBackgroundOfTheStackedImage")) +
+        `<p>${sh("stack.report.a160120PixelAreaEnlargedTo")}</p>` +
+        list({ [st("stack.report.backgroundDispersion")]: fmt(c.dispersion[1], 6) + st("stack.report.sensorUnits") }) +
+        `<details><summary>${sh("stack.report.howDoIReadThisMeasurement")}</summary><p>${sh("stack.report.backgroundDispersionHelp", { area: a.bounds.channels === 3 ? st("stack.report.ofTheGreenChannel") : st("stack.report.ofTheImage") })}</p></details>`;
       break;
     case "trail":
-      title = "Traînée · " + target(lights[0]);
+      title = st("stack.report.trail2") + target(lights[0]);
       body =
-        figure(c.trail?.after, "Zone de la traînée dans l’empilement") +
-        `<p>Une trace a été détectée sur la pose <code>${e(fileName(lights[c.watch]?.path ?? ""))}</code>. Vérifie s’il en reste une marque dans l’image empilée.</p>` +
+        figure(c.trail?.after, st("stack.report.trailAreaInTheStack")) +
+        `<p>${sh("stack.report.inspectDetectedTrail", { file: fileName(lights[c.watch]?.path ?? "") })}</p>` +
         (picture(c.mask)
-          ? `<details><summary>Voir les rejets de cette pose</summary>${image(c.mask, "Rejets dans cette zone")}</details>`
+          ? `<details><summary>${sh("stack.report.viewRejectedPixelsFromThisExposure")}</summary>${image(c.mask, st("stack.report.rejectedPixelsInThisArea"))}</details>`
           : "");
       break;
     case "more":
-      title = "Détails du calcul";
+      title = st("stack.report.processingDetails");
       body = details(r);
       break;
     default:
-      throw Error("Détail de bilan inconnu.");
+      throw Error(st("stack.report.unknownPanel"));
   }
-  return `<div class="bar"><h2 id="sk-report-title">${e(title)}</h2>${button("closePanel", icon("cross"), "close", 'aria-label="Fermer"')}</div>${body}`;
+  return `<div class="bar"><h2 id="sk-report-title">${e(title)}</h2>${button("closePanel", icon("cross"), "close", `aria-label="${sh("stack.home.close")}"`)}</div>${body}`;
 }

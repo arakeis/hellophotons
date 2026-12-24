@@ -1,3 +1,4 @@
+import { displayPercent, t, escapeHtml } from "../i18n/session.ts";
 export interface BlurOptions {
   preserveBackground: boolean;
   protectBorders: boolean;
@@ -18,13 +19,13 @@ export function blurOptions(value: unknown): BlurOptions {
 export function opticsOptionsHtml(options: BlurOptions, sharpen: boolean, running: boolean): string {
   const d = running ? "disabled" : "";
   return `<div class="adv">
-    <label class="chk"><input type="checkbox" data-optics-param="preserveBackground" ${options.preserveBackground ? "checked" : ""} ${d}>Préserver le fond du ciel</label>
-    <small>${options.preserveBackground ? "Correction automatique des décalages du fond activée." : "Résultat du moteur sans correction supplémentaire du fond."} L’alerte reste active dans les deux cas.</small>
-    <label class="chk"><input type="checkbox" data-optics-param="protectBorders" ${options.protectBorders ? "checked" : ""} ${d}>Protéger les bords</label>
-    <label for="bxt-overlap">Recouvrement des tuiles <output>${options.overlap} %</output></label>
+    <label class="chk"><input type="checkbox" data-optics-param="preserveBackground" ${options.preserveBackground ? "checked" : ""} ${d}>${t("steps.opticsOptions.preserveTheSkyBackground")}</label>
+    <small>${escapeHtml(t("steps.opticsOptions.theWarningStaysActiveEitherWay", { status: String(options.preserveBackground ? t("steps.opticsOptions.automaticCorrectionOfBackgroundOffsetsIs") : t("steps.opticsOptions.engineResultWithoutAdditionalBackgroundCorrection")) }))}</small>
+    <label class="chk"><input type="checkbox" data-optics-param="protectBorders" ${options.protectBorders ? "checked" : ""} ${d}>${t("steps.opticsOptions.protectTheEdges")}</label>
+    <label for="bxt-overlap">${t("steps.opticsOptions.tileOverlap")} <output>${displayPercent(options.overlap)}</output></label>
     <input id="bxt-overlap" type="range" min="0" max="50" value="${options.overlap}" data-optics-param="overlap" ${d}>
-    ${sharpen ? `<label class="chk"><input type="checkbox" data-optics-param="automaticPsf" ${options.automaticPsf ? "checked" : ""} ${d}>Estimer automatiquement le flou</label>
-    <label for="bxt-psf">Largeur des étoiles (FWHM), en pixels</label>
+    ${sharpen ? `<label class="chk"><input type="checkbox" data-optics-param="automaticPsf" ${options.automaticPsf ? "checked" : ""} ${d}>${t("steps.opticsOptions.estimateBlurAutomatically")}</label>
+    <label for="bxt-psf">${t("steps.opticsOptions.starWidthFwhmInPixels")}</label>
     <input id="bxt-psf" type="number" min="0.1" max="8" step="0.1" value="${options.psfDiameter}" data-optics-param="psfDiameter" ${running || options.automaticPsf ? "disabled" : ""}>` : ""}
   </div>`;
 }

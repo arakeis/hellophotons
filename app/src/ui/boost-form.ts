@@ -1,4 +1,5 @@
-import { ADVANCED_SUMMARY } from "./icons";
+import { displayPercent, t } from "../i18n/session.ts";
+import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import { flatProfile, profileGraph, profileMean, ProfileGraph, setProfileMean, type HueProfiles, type Profile } from "./boost-profile";
 
 type Point = [number, number];
@@ -24,10 +25,10 @@ export interface BoostPreparation {
 }
 
 const HUES = [
-  ["Rouges", "#ec6571"], ["Jaunes", "#e8c46a"], ["Verts", "#60c888"],
-  ["Cyans", "#64d2d7"], ["Bleus", "#739aff"], ["Magentas", "#d681df"],
+  [t("steps.boostForm.reds"), "#ec6571"], [t("steps.boostForm.yellows"), "#e8c46a"], [t("steps.boostForm.greens"), "#60c888"],
+  [t("steps.boostForm.cyans"), "#64d2d7"], [t("steps.boostForm.blues"), "#739aff"], [t("steps.boostForm.magentas"), "#d681df"],
 ] as const;
-const COLORS = [["Générale", "#edf3ff"], ...HUES] as const;
+const COLORS = [[t("steps.boostForm.overall"), "#edf3ff"], ...HUES] as const;
 type EditableParams = BoostParams & { contrastProfile: Profile; saturationProfile: Profile; hueProfiles: HueProfiles };
 const WIDTH = 224, HEIGHT = 114, PAD = 8;
 const GAP = 0.015;
@@ -57,6 +58,13 @@ function curvePath(points: Point[]): string {
   }, `M${screenX(0)} ${screenY(0)}`);
 }
 
+function boostRange(id: string, label: string, profile: Profile, disabled: string): string {
+      const value = Math.round(profileMean(profile) * 100);
+      return `<label class="boost-slider" for="boost-${id}"><span>${label}</span>
+        <output for="boost-${id}">${displayPercent(value)}</output></label>
+        <input id="boost-${id}" type="range" min="0" max="100" value="${value}" ${disabled}>`;
+}
+
 export class BoostForm {
   params: EditableParams | null = null;
   dirty = false;
@@ -66,7 +74,6 @@ export class BoostForm {
   private preparation: BoostPreparation | null = null;
   private refreshPreparation = () => {};
   onChange = () => {};
-  onReset = () => {};
 
   load(params: BoostParams | null) {
     this.mask = null;
@@ -81,6 +88,14 @@ export class BoostForm {
   setPreparation(data: BoostPreparation): void {
     this.preparation = data;
     this.refreshPreparation();
+  }
+
+  resetAutomatic(): void {
+    if (!this.preparation) return;
+    this.mask = null;
+    this.params = this.editable(this.preparation.suggested);
+    this.expanded = true;
+    this.changed();
   }
 
   private editable(input: BoostParams): EditableParams {
@@ -101,61 +116,48 @@ export class BoostForm {
     this.onChange();
   }
 
+  primaryHtml(running: boolean): string {
+    const p = this.params;
+    if (!p) return "";
+    const disabled = running ? "disabled" : "";
+    return `<div class="adv boost-controls">
+        ${boostRange("contrast", t("steps.boostForm.localContrast"), p.contrastProfile, disabled)}
+        ${p.bands==="mono" ? "" : boostRange("saturation", t("steps.boostForm.mainSaturation"), p.saturationProfile, disabled)}
+      </div>
+`;
+  }
+
   html(running: boolean): string {
     const p = this.params;
     if (!p) return "";
     const disabled = running ? "disabled" : "";
-    const range = (id: string, label: string, profile: Profile) => {
-      const value = Math.round(profileMean(profile) * 100);
-      return `<label class="boost-slider" for="boost-${id}"><span>${label}</span>
-        <output for="boost-${id}">${value} %</output></label>
-        <input id="boost-${id}" type="range" min="0" max="100" value="${value}" ${disabled}>`;
-    };
     const supportsHoo = ["dual", "hoo", "sho"].includes(p.bands);
-    const paletteHint = p.bands === "broadband" ? "Les palettes SHO et HOO sont réservées aux images à bandes étroites."
-      : p.bands !== "sho" ? "Le SHO nécessite une couche distincte de soufre (S II)." : "";
+    const paletteHint = p.bands === "broadband" ? t("steps.boostForm.shoAndHooPalettesAreAvailable")
+      : p.bands !== "sho" ? t("steps.boostForm.shoRequiresASeparateSulphurChannel") : "";
     return `
-      <div class="adv boost-controls">
-        ${range("contrast", "Contraste local", p.contrastProfile)}
-        ${p.bands==="mono" ? "" : range("saturation", "Saturation", p.saturationProfile)}
-      </div>
-      <details class="advanced boost-explanation">
-        <summary>Comprendre la finition</summary>
-        <dl>
-          <dt>Contraste local</dt>
-          <dd>Il accentue l’écart entre une structure et ses voisines. Un filament clair ressort davantage et les creux autour se marquent. Si le grain ou les halos deviennent trop visibles, réduis le contraste.</dd>
-          ${p.bands !== "mono" ? `<dt>Saturation</dt>
-          <dd>Elle intensifie les couleurs déjà présentes. Pour renforcer uniquement les rouges, sélectionne « Rouges » dans le graphe.</dd>` : ""}
-          <dt>Lire les graphes</dt>
-          <dd>Sur les graphes d’intensité, la gauche correspond aux ombres, la droite aux hautes lumières. Monter un point renforce l’effet dans ces tons. L’histogramme indique où se trouvent les pixels concernés. La courbe de luminosité, elle, éclaircit ou assombrit les tons.</dd>
-        </dl>
-        <p>Pour comparer, ajuste l’image à la fenêtre et bouge un seul curseur à la fois. Le traitement atténue son effet sur le fond du ciel et autour des étoiles.</p>
-      </details>
       <details class="advanced boost-options" ${this.expanded ? "open" : ""}>
         ${ADVANCED_SUMMARY}
         <div class="boost-controls">
-          <button type="button" class="boost-reset boost-reset-all" data-boost-reset-all ${disabled} ${this.preparation ? "" : "disabled"}>
-            Rétablir les réglages proposés
-          </button>
+          ${automaticSettingsButton(running || !this.preparation)}
           ${p.finishV2 ? `<section class="boost-group">
-            ${([["filaments","Filaments",200],["broad","Structures larges",200],["diffuse","Inclure les structures faibles",100],["colorProtection","Protection du bruit coloré",100]] as const).map(([key,title,max]) =>
-              key==="colorProtection" && p.bands==="mono" ? "" : `<label class="boost-slider" for="boost-${key}">${title}<output for="boost-${key}">${p.finishV2![key]} %</output></label>
+            ${([["filaments",t("steps.boostForm.filaments"),200],["broad",t("steps.boostForm.broadStructures"),200],["diffuse",t("steps.boostForm.includeFaintStructures"),100],["colorProtection",t("steps.boostForm.colourNoiseProtection"),100]] as const).map(([key,title,max]) =>
+              key==="colorProtection" && p.bands==="mono" ? "" : `<label class="boost-slider" for="boost-${key}">${title}<output for="boost-${key}">${displayPercent(p.finishV2![key])}</output></label>
               <input id="boost-${key}" type="range" max="${max}" value="${p.finishV2![key]}" ${disabled}>`).join("")}
-            <label for="boost-mask">Diagnostic des protections</label>
-            <select id="boost-mask" ${disabled}><option value="">Image</option><option value="0">Ciel protégé en noir</option><option value="1">Structures fiables en blanc</option>${p.bands==="mono"?"":'<option value="2">Couleurs fiables en blanc</option>'}</select>
-            <small>Le diagnostic reste à l’écran uniquement. À 0 %, la protection du bruit coloré est désactivée.</small>
-          </section>` : '<small>Recette ancienne. Rétablis les réglages proposés pour utiliser les nouvelles protections.</small>'}
+            <label for="boost-mask">${t("steps.boostForm.protectionDiagnosticViews")}</label>
+            <select id="boost-mask" ${disabled}><option value="">${t("ui.app.image")}</option><option value="0">${t("steps.boostForm.protectedSkyInBlack")}</option><option value="1">${t("steps.boostForm.reliableStructuresInWhite")}</option>${p.bands==="mono"?"":`<option value="2">${t("steps.boostForm.reliableColoursInWhite")}</option>`}</select>
+            <small>${t("steps.boostForm.thisDiagnosticIsForDisplayOnly")}</small>
+          </section>` : `<small>${t("steps.boostForm.olderRecipeRestoreTheSuggestedSettings")}</small>`}
           <section class="boost-group">
-            <b id="boost-contrast-title">Contraste local</b>
+            <b id="boost-contrast-title">${t("steps.boostForm.localContrast")}</b>
 
             ${profileGraph("contrast")}
-            <small id="boost-contrast-help">Déplace les points pour doser l’effet selon la clarté. Le fond du graphe montre la répartition des pixels concernés avant finition.</small>
+            <small id="boost-contrast-help">${t("steps.boostForm.moveThePointsToAdjustThe")}</small>
           </section>
           ${p.bands === "mono" ? "" : `
             <section class="boost-group boost-colors">
-              <b id="boost-saturation-title" tabindex="-1"><i class="boost-color-icon" aria-hidden="true"></i>Saturation par couleur</b>
+              <b id="boost-saturation-title" tabindex="-1"><i class="boost-color-icon" aria-hidden="true"></i>${t("steps.boostForm.saturationByColour")}</b>
 
-              <div class="boost-color-picker" role="group" aria-label="Courbe à modifier">
+              <div class="boost-color-picker" role="group" aria-label="${t("steps.boostForm.curveToEdit")}">
                 ${COLORS.map(([name, color], i) => `
                   <button type="button" aria-pressed="${i === this.selectedHue}" data-boost-hue="${i}"
                     style="--hue:${color}" ${disabled}>${name}</button>
@@ -163,16 +165,16 @@ export class BoostForm {
               </div>
               ${profileGraph("saturation")}
               <div data-boost-hue-range ${this.selectedHue === 0 ? "hidden" : ""}>
-                ${range("hue", COLORS[this.selectedHue][0], p.hueProfiles[Math.max(0, this.selectedHue - 1)])}
+                ${boostRange("hue", COLORS[this.selectedHue][0], p.hueProfiles[Math.max(0, this.selectedHue - 1)], disabled)}
               </div>
-              <small id="boost-saturation-help">L’histogramme relatif montre les pixels concernés dans la teinte sélectionnée, avant finition. La courbe générale agit sur toutes les couleurs.</small>
+              <small id="boost-saturation-help">${t("steps.boostForm.theRelativeHistogramShowsPixelsIn")}</small>
             </section>
           `}
           <div class="boost-group">
-            <span id="boost-curve-title">Courbe de luminosité</span>
+            <span id="boost-curve-title">${t("steps.boostForm.brightnessCurve")}</span>
             <div class="boost-curve-actions">
-              <button type="button" class="boost-reset" data-boost-add-point aria-controls="boost-luminance-curve" ${disabled}>Ajouter un point</button>
-              <button type="button" class="boost-reset" data-boost-reset ${disabled}>Redresser la courbe</button>
+              <button type="button" class="boost-reset" data-boost-add-point aria-controls="boost-luminance-curve" ${disabled}>${t("steps.boostForm.addAPoint")}</button>
+              <button type="button" class="boost-reset" data-boost-reset ${disabled}>${t("steps.boostForm.resetToAStraightLine")}</button>
             </div>
             <svg id="boost-luminance-curve" class="boost-curve" viewBox="0 0 240 130" aria-labelledby="boost-curve-title" aria-describedby="boost-curve-help boost-curve-keys">
               <path class="boost-grid" d="M8 8H232V122H8ZM64 8V122M120 8V122M176 8V122M8 36.5H232M8 65H232M8 93.5H232"/>
@@ -180,13 +182,13 @@ export class BoostForm {
               <path data-boost-curve-line class="boost-line"/>
               <g data-boost-points></g>
             </svg>
-            <small id="boost-curve-help">Clique pour ajouter un point, tire pour le déplacer. Double-clique pour le retirer.</small>
-            <small id="boost-curve-keys">Les flèches déplacent le point. Maj accélère le déplacement. Suppr retire le point.</small>
+            <small id="boost-curve-help">${t("steps.boostForm.clickToAddAPointDrag")}</small>
+            <small id="boost-curve-keys">${t("steps.boostForm.useTheArrowKeysToMove")}</small>
           </div>
           ${p.bands === "mono" ? "" : `
             <fieldset class="boost-group boost-palettes">
-              <legend>Palette</legend>
-              ${([["natural", "Naturelle", true], ["sho", "SHO", p.bands === "sho"], ["hoo", "HOO", supportsHoo]] as const)
+              <legend>${t("steps.boostForm.palette")}</legend>
+              ${([["natural", t("steps.boostForm.natural"), true], ["sho", "SHO", p.bands === "sho"], ["hoo", "HOO", supportsHoo]] as const)
                 .map(([id, name, supported]) => `<label><input type="radio" name="boost-palette" value="${id}" ${p.palette === id ? "checked" : ""} ${!supported || running ? "disabled" : ""}><span>${name}</span></label>`).join("")}
               ${paletteHint ? `<small>${paletteHint}</small>` : ""}
             </fieldset>
@@ -194,7 +196,7 @@ export class BoostForm {
         </div>
       </details>
       ${p.bands !== "mono" ? `<button type="button" class="boost-color-jump btn ghost" data-boost-color-jump ${disabled}>
-        <i class="boost-color-icon" aria-hidden="true"></i> Saturation par couleur
+        <i class="boost-color-icon" aria-hidden="true"></i> ${t("steps.boostForm.saturationByColour")}
       </button>` : ""}`;
   }
 
@@ -214,7 +216,7 @@ export class BoostForm {
       const input = root.querySelector<HTMLInputElement>("#boost-" + key);
       if (input && p.finishV2) input.oninput = () => {
         p.finishV2![key] = input.valueAsNumber;
-        root.querySelector<HTMLOutputElement>(`output[for="${input.id}"]`)!.value = input.value + " %";
+        root.querySelector<HTMLOutputElement>(`output[for="${input.id}"]`)!.value = displayPercent(Number(input.value));
         this.changed();
       };
     }
@@ -225,25 +227,16 @@ export class BoostForm {
       title?.focus({ preventScroll: true });
       title?.scrollIntoView({ block: "nearest" });
     });
-    const resetAll = root.querySelector<HTMLButtonElement>("[data-boost-reset-all]")!;
-    resetAll.onclick = () => {
-      if (!this.preparation || running) return;
-      this.mask = null;
-      this.params = this.editable(this.preparation.suggested);
-      this.expanded = true;
-      this.dirty = true;
-      this.onReset();
-      this.changed();
-    };
+    const resetAll = root.querySelector<HTMLButtonElement>(".boost-options [data-reset-settings]")!;
     const contrastInput = root.querySelector<HTMLInputElement>("#boost-contrast")!;
     const reflect = (input: HTMLInputElement, values: Profile) => {
       const level = Math.round(profileMean(values) * 100);
       input.value = String(level);
-      root.querySelector<HTMLOutputElement>(`output[for="${input.id}"]`)!.value = `${level} %`;
+      root.querySelector<HTMLOutputElement>(`output[for="${input.id}"]`)!.value = displayPercent(level);
       return level;
     };
     const contrast = new ProfileGraph(root.querySelector<SVGSVGElement>('[data-profile="contrast"]')!,
-      [{ name: "Contraste local", color: "#82c5ff", values: p.contrastProfile }], running, () => {
+      [{ name: t("steps.boostForm.localContrast"), color: "#82c5ff", values: p.contrastProfile }], running, () => {
         p.contrast = reflect(contrastInput, p.contrastProfile);
         this.changed();
       });
@@ -327,9 +320,9 @@ export class BoostForm {
         const movable = !running && i > 0 && i < p.curve.length - 1;
         return `<circle class="boost-point" cx="${screenX(x)}" cy="${screenY(y)}" r="4.5"
           ${movable ? `data-point="${i}" tabindex="0" role="slider" aria-orientation="vertical"
-            aria-label="Point ${i} · entrée ${Math.round(x * 100)} %" aria-describedby="boost-curve-keys"
+            aria-label="${t("steps.boostForm.curvePoint", { index: i, input: Math.round(x * 100) })}" aria-describedby="boost-curve-keys"
             aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(y * 100)}"
-            aria-valuetext="Sortie ${Math.round(y * 100)} %"` : ""}/>`;
+            aria-valuetext="${t("steps.boostForm.curveOutput", { output: Math.round(y * 100) })}"` : ""}/>`;
       }).join("");
     };
     redraw();

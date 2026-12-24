@@ -1,3 +1,4 @@
+import { displayPercent, t } from "../i18n/session.ts";
 export type Profile = [number, number, number, number, number];
 export type HueProfiles = [Profile, Profile, Profile, Profile, Profile, Profile];
 
@@ -23,7 +24,7 @@ interface Series {
 }
 
 const WIDTH = 184, HEIGHT = 82, LEFT = 40, TOP = 12;
-const TEXT = ["Ombres", "Tons à 25 %", "Tons moyens", "Tons à 75 %", "Hautes lumières"];
+const TEXT = [t("steps.boostProfile.shadows"), t("steps.boostProfile.quarterTones"), t("steps.boostProfile.midtones"), t("steps.boostProfile.threeQuarterTones"), t("steps.boostProfile.highlights")];
 const percent = (value: number) => Math.round(value * 100);
 const pointX = (index: number) => LEFT + WIDTH * index / 4;
 const pointY = (value: number) => TOP + HEIGHT * (1 - value);
@@ -34,8 +35,8 @@ export function profileGraph(id: string): string {
     <path class="boost-profile-hist" data-profile-histogram aria-hidden="true"/>
     <path class="boost-grid" d="M40 12H224V94H40ZM86 12V94M132 12V94M178 12V94M40 53H224"/>
     <g class="boost-profile-labels" aria-hidden="true">
-      <text x="34" y="15" text-anchor="end">100 %</text><text x="34" y="97" text-anchor="end">0 %</text>
-      <text x="40" y="110">Ombres</text><text x="224" y="110" text-anchor="end">Hautes lumières</text>
+      <text x="34" y="15" text-anchor="end">${displayPercent(100)}</text><text x="34" y="97" text-anchor="end">${displayPercent(0)}</text>
+      <text x="40" y="110">${t("steps.boostProfile.shadows")}</text><text x="224" y="110" text-anchor="end">${t("steps.boostProfile.highlights")}</text>
     </g>
     <g data-profile-lines></g><g data-profile-points></g>
   </svg>`;

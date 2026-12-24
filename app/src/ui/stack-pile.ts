@@ -1,3 +1,6 @@
+import { st, sh, nightDate, stackCount } from "../i18n/stack-messages.ts";
+import { sessionLanguage } from "../i18n/session.ts";
+import { locales } from "../i18n/language.ts";
 // Récapitulatif d’un empilement (maquette 27) : poses − darks ÷ flats = image.
 // Chaque élément est posé là où il agit, avec les images de la personne.
 import {
@@ -17,8 +20,7 @@ import { blurred, hours, shots, summarize, weak, type Line, type Question } from
 // `escapeHtml` du mini-wiki charge tout le catalogue, absent des tests.
 const attr = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** Texte à lire : aucune ponctuation double ne commence une ligne. */
-const e = (v: string) => attr(v.replace(/ (?=[:;?!»%])/g, "\u00a0").replace(/« /g, "«\u00a0"));
-const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("fr-FR")} ${n > 1 ? many : one}`;
+const e = (v: string) => attr(sessionLanguage === "fr" ? v.replace(/ (?=[:;?!»%])/g, "\u00a0").replace(/« /g, "«\u00a0") : v);
 const button = (id: string, text: string, cls = "", extra = "") =>
   `<button type="button" class="${cls}" data-do="${attr(id)}" ${extra}>${e(text)}</button>`;
 
@@ -67,10 +69,10 @@ export function wanted(p: StackProject): Frame[] {
   return [...new Set(all.filter((f): f is Frame => !!f && !f.missing))];
 }
 
-const states = { ok: "Prêt", none: "À savoir", ask: "À choisir" };
+const states = { ok: st("stack.pile.ready"), none: st("stack.pile.worthChecking"), ask: st("stack.pile.chooseAnOption") };
 const dot = (state: Line["state"]) =>
   `<span class="sk-ic ${state}" role="img" aria-label="${states[state]}">${{ ok: "✓", none: "<i></i>", ask: "?" }[state]}</span>`;
-const look = (line: Line) => button("line:" + line.id, "Voir", "link", `aria-label="Voir · ${e(line.title)}"`);
+const look = (line: Line) => button("line:" + line.id, st("stack.pile.view"), "link", `aria-label="${sh("stack.pile.openDetails", { line: line.title })}"`);
 const see = (line?: Line) => (line?.more.length ? look(line) : "");
 const warn = (line?: Line) => (line?.warnings ?? []).map((w) => `<p class="warn">⚠ ${e(w)}</p>`).join("");
 
@@ -125,16 +127,11 @@ export const rowHtml = (x: Line) =>
   `<section class="sk-line2">${dot(x.state)}<div><strong>${e(x.title)}</strong><p>${e(x.text)}</p>${warn(x)}</div>
     <div class="sk-line">${x.also ? button(...x.also) : ""}${x.action && (!x.more.length || x.state === "ask") ? button(...x.action) : ""}${see(x)}</div></section>`;
 
-export const day = (night: string) => {
-  const d = new Date(night + "T12:00:00Z");
-  return Number.isNaN(d.getTime())
-    ? "date inconnue"
-    : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", timeZone: "UTC" }).replace(/^1 /, "1er ");
-};
+export const day = (night: string) => nightDate(night, false);
 /** Le grain d’une moyenne suit la racine du nombre de poses. */
 export const gain = (n: number) => {
   const x = Math.sqrt(n);
-  return x.toLocaleString("fr-FR", { maximumFractionDigits: x < 3 ? 1 : 0 });
+  return x.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: x < 3 ? 1 : 0 });
 };
 
 function sheet(p: StackProject, line: Line, tiles: Tiles, extra: string) {
@@ -142,8 +139,8 @@ function sheet(p: StackProject, line: Line, tiles: Tiles, extra: string) {
   const reasons = new Map(weak(p).map((x) => [x.f.hash, x.reason]));
   const view = (f: Frame, title: string, text: string) =>
     `<figure><i ${tile(tiles, f.hash)}></i><figcaption><b>${e(title)}</b><br>${e(text)}</figcaption></figure>`;
-  const clock = (f: Frame) => (f.date.length >= 16 ? `${+f.date.slice(11, 13)} h ${f.date.slice(14, 16)} UTC` : fileName(f.path));
-  const stars = (f: Frame) => (f.metrics ? plural(f.metrics.stars, "étoile détectée", "étoiles détectées") : "");
+  const clock = (f: Frame) => (f.date.length >= 16 ? st("stack.pile.utc", { hour: String(+f.date.slice(11, 13)), minute: f.date.slice(14, 16) }) : fileName(f.path));
+  const stars = (f: Frame) => (f.metrics ? st("stack.pile.detectedStars", { count: f.metrics.stars }) : "");
   let views = "";
   if (["triage", "sharp"].includes(line.id) && out.length) {
     // Parmi les poses de la pile, dont l’image est déjà chargée.
@@ -154,16 +151,16 @@ function sheet(p: StackProject, line: Line, tiles: Tiles, extra: string) {
       usual = [...keep].sort((a, b) => (a.metrics?.stars ?? 0) - (b.metrics?.stars ?? 0))[keep.length >> 1];
     views = out
       .slice(0, 3)
-      .map((f) => view(f, clock(f) + " · à l’écart", [reasons.get(f.hash), stars(f)].filter(Boolean).join(" · ")))
+      .map((f) => view(f, clock(f) + st("stack.pile.setAside"), [reasons.get(f.hash), stars(f)].filter(Boolean).join(" · ")))
       .join("");
-    if (usual) views += view(usual, "Une pose habituelle", stars(usual));
+    if (usual) views += view(usual, st("stack.pile.aTypicalExposure"), stars(usual));
   }
   const frames = line.id === "dark" ? black(p) : line.id === "flat" ? linked(p, "flat") : [];
-  if (frames.length) views = view(frames[0], fileName(frames[0].path), "La première image du lot");
+  if (frames.length) views = view(frames[0], fileName(frames[0].path), st("stack.pile.theFirstImageInTheSet"));
   return `<div class="sk-veil" data-do="line:${e(line.id)}"></div><section class="sk-sheet" role="dialog" aria-modal="true" aria-label="${e(line.title)}">
     <h2 tabindex="-1">${e(line.title)}</h2><p>${e(line.text)}</p>${warn(line)}${views ? `<div class="views">${views}</div>` : ""}
     ${line.more.map((m) => `<p>${e(m)}</p>`).join("")}
-    ${extra}<div class="sk-line">${line.action ? button(...line.action) : ""}${line.also ? button(...line.also) : ""}${button("line:" + line.id, "Fermer")}</div></section>`;
+    ${extra}<div class="sk-line">${line.action ? button(...line.action) : ""}${line.also ? button(...line.also) : ""}${button("line:" + line.id, st("stack.home.close"))}</div></section>`;
 }
 
 export interface Extra {
@@ -197,27 +194,27 @@ export function summaryHtml(p: StackProject, { folder, targets, open, tiles, sub
   const details: Line = {
     id: "settings",
     state: "ok",
-    title: "Détails et réglages",
+    title: st("stack.pile.detailsAndSettings"),
     text: shots(lights),
-    more: [...calendar, ...chips.filter((l) => l.id === "folder").map((l) => l.title), "Les fichiers d’origine restent intacts."],
+    more: [...calendar, ...chips.filter((l) => l.id === "folder").map((l) => l.title), st("stack.pile.originalFilesStayIntact")],
   };
   const time = (frames: Frame[]) =>
     frames.length && frames[0].exposure && frames.every((f) => f.exposure === frames[0].exposure)
-      ? frames[0].exposure.toLocaleString("fr-FR", { maximumFractionDigits: 4 }) + " s"
+      ? frames[0].exposure.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: 4 }) + " s"
       : "";
-  const caption = out.length ? plural(out.length, "pose") + " à l’écart" : time(lights) || shots(lights);
+  const caption = out.length ? st("stack.pile.exposuresSetAside", { count: out.length }) : time(lights) || shots(lights);
   const calibrated = (l: Line | undefined, kind: "dark" | "flat", name: string) => {
     const frames = kind === "dark" ? black(p) : linked(p, "flat");
     const q = kind === "flat" ? about : undefined;
     const asking = !!q && !q.value;
     const line: Line | undefined = asking && l ? { ...l, state: "ask" } : l;
     const action = line?.state === "ask" && line.action ? button(...line.action) : "";
-    const caption = kind === "flat" && !frames.length && discarded ? plural(discarded, "écarté") : time(frames);
+    const caption = kind === "flat" && !frames.length && discarded ? st("stack.pile.excluded", { count: discarded }) : time(frames);
     const text = line && !asking && (line.state === "ask" || (frames.length && line.state !== "ok")) ? line.text : caption;
     return part(
       kind,
       calibration(tiles, frames, line, kind),
-      asking ? "Des flats ?" : (line?.title ?? name).replace(/^(\d+ (?:darks?|flats?)) associés?$/, "$1"),
+      asking ? st("stack.pile.anyFlats") : line?.shortTitle ?? line?.title ?? name,
       (text ? "<p>" + e(text) + "</p>" : "") + (line ? warn(line) : "") + (q ? askHtml(q) : "") + action,
       line?.state === "ask" || line?.warnings?.length ? line : undefined,
       line ? "line:" + line.id : undefined,
@@ -232,46 +229,46 @@ export function summaryHtml(p: StackProject, { folder, targets, open, tiles, sub
   const extra =
     open === "settings"
       ? settings +
-        button("line:folder", "Dossier de travail") +
+        button("line:folder", st("stack.pile.workingFolder")) +
         chips
           .filter((l) => l.id !== "folder")
           .map((l) => button("line:" + l.id, l.title))
           .join("")
       : open === "flat" && discarded
-        ? button("identify", "Voir les flats écartés")
+        ? button("identify", st("stack.pile.viewExcludedFlats"))
         : "";
   const others = questions.filter((q) => q !== about);
   // Une question ou un choix à lire prend un peu de hauteur à la pile.
   const tight = targets || before.length || others.length || focus || (about && !about.value);
   return `${opened ? sheet(p, opened, tiles, extra) : ""}<div class="sk-sum${tight ? " tight" : ""}" ${opened ? "inert" : ""}>
-    <div class="head"><h1>${heading ? e(heading) : lights.length > 1 ? e(lights[0].object || "Cible inconnue") : "Pas encore assez de poses"}</h1><p>${e(subtitle)}</p>${targets}</div>
+    <div class="head"><h1>${heading ? e(heading) : lights.length > 1 ? e(lights[0].object || st("stack.home.unknownTarget")) : st("stack.pile.tooFewExposuresToStack")}</h1><p>${e(subtitle)}</p>${targets}</div>
     ${before.length || others.length || focus ? `<div class="rows">${before.map(rowHtml).join("")}${others.map(askHtml).join("")}${focus ? rowHtml(focus) : ""}</div>` : ""}
     <div class="sk-eq">
       ${part(
         "poses",
         poses(p, tiles),
-        plural(lights.length, "pose"),
+        stackCount("stack.count.pose", lights.length),
         (out.length && triage?.more.length ? button("line:" + triage.id, caption, "link") : "<p>" + e(caption) + "</p>") +
           (triage?.state === "none" ? rowHtml(triage) : ""),
         undefined,
         "step:2",
       )}
-      <span class="op" role="img" aria-label="moins">−</span>
-      ${calibrated(dark, "dark", "Darks")}
-      <span class="op" role="img" aria-label="divisé par">÷</span>
-      ${calibrated(flat, "flat", "Flats")}
-      <span class="op" role="img" aria-label="donne">=</span>
+      <span class="op" role="img" aria-label="${sh("stack.pile.minus")}">−</span>
+      ${calibrated(dark, "dark", st("stack.calibration.darks"))}
+      <span class="op" role="img" aria-label="${sh("stack.pile.dividedBy")}">÷</span>
+      ${calibrated(flat, "flat", st("stack.calibration.flats"))}
+      <span class="op" role="img" aria-label="${sh("stack.pile.gives")}">=</span>
       ${part(
         "result",
         result,
-        images > 1 ? `Tes ${images} images` : "Ton image",
+        images > 1 ? st("stack.pile.yourImages", { count: images }) : st("stack.pile.yourImage"),
         "<p>" +
           (few
-            ? "Il faut au moins deux poses par nuit."
+            ? st("stack.pile.eachNightNeedsAtLeastTwoExposures")
             : images > 1
-              ? "Une par nuit"
+              ? st("stack.pile.onePerNight")
               : lights.length
-                ? "FITS · " + (lights[0].bayer || lights[0].channels === 3 ? "RVB" : "Mono")
+                ? "FITS · " + (lights[0].bayer || lights[0].channels === 3 ? st("stack.pile.rgb") : st("stack.pile.mono"))
                 : "") +
           "</p>",
         undefined,

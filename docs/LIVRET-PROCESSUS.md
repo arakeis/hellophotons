@@ -63,10 +63,11 @@ Le parcours ne connaît que cette interface. Ajouter un traitement revient à é
   - [1. Charger et identifier](#1-charger-et-identifier)
   - [1 bis. Reconnaître le ciel (astrométrie)](#1-bis-reconnaître-le-ciel-astrométrie)
   - [2. Recadrer](#2-recadrer)
-  - [2 bis. Corriger les aberrations (BlurXTerminator, facultatif)](#2-bis-corriger-les-aberrations-blurxterminator-facultatif)
+  - [2 bis. Retirer les poussières](#2-bis-retirer-les-poussières)
+  - [2 ter. Corriger les aberrations](#2-ter-corriger-les-aberrations)
   - [3. Retirer le gradient](#3-retirer-le-gradient)
-  - [4. Couleurs : équilibrage ou étalonnage avec Gaia](#4-couleurs--équilibrage-ou-étalonnage-avec-gaia)
-  - [5. Netteté (facultative)](#5-netteté-facultative)
+  - [4. Régler les couleurs](#4-régler-les-couleurs)
+  - [5. Améliorer la netteté (facultative)](#5-améliorer-la-netteté-facultative)
   - [6. Réduire le bruit (facultative)](#6-réduire-le-bruit-facultative)
 - [Phase 2 · Révéler l'objet (image étirée)](#phase-2--révéler-lobjet-image-étirée)
   - [7. Étirer (GHS automatique)](#7-étirer-ghs-automatique)
@@ -290,11 +291,17 @@ while ($pire = $this->bordLePlusAbime($cadre)) {   // null quand les 4 bords son
 
 ---
 
-## 2 bis. Corriger les aberrations (BlurXTerminator, facultatif)
+## 2 bis. Retirer les poussières
+
+Après le recadrage, **Examiner les poussières** ouvre l’éditeur ByeByeDonut lorsqu’il est disponible. Vérifie les ombres et halos, puis garde les zones qui améliorent le fond du ciel. [Fiche Retirer les poussières](../app/wiki/parcours/retirer-les-poussieres.md)
+
+## 2 ter. Corriger les aberrations
 
 ### Le concept
 
-Si BlurXTerminator (RC Astro) est installé et activé, une étape facultative apparaît entre Recadrer et Retirer le gradient. Elle utilise le mode **Correct Only** : elle corrige la forme des étoiles selon leur position dans le champ (étoiles allongées dans les coins, coma, défauts de collimation), sans affûter l'image.
+L’étape facultative se place avant **Retirer le gradient**. HelloPhotons est le moteur par défaut. Il mesure les étoiles dans le champ et lance l’aperçu à l’arrivée. Ouvre **Avant / après** pour comparer les coins et le centre, puis clique sur **Appliquer la correction optique**.
+
+Si le CLI RC Astro est disponible, choisis **BlurXTerminator** dans la rangée **Moteur** et clique sur **Prévisualiser BlurXTerminator**. Son mode **Correct Only** corrige la forme des étoiles. [Fiche Corriger les aberrations](../app/wiki/parcours/corriger-les-aberrations.md)
 
 HelloPhotons ajoute sa propre **protection du fond** : après le passage du moteur externe, on retire toute variation lente qu'il aurait introduite dans le ciel, et une alerte informative signale les variations suspectes.
 
@@ -367,7 +374,7 @@ La pollution lumineuse, la Lune ou l'humidité ajoutent un **voile** qui varie d
 ### L'intérêt face à AstroWizard
 
 - **Automatique d'abord, manuel si besoin** : points, boîtes et **zones à préserver** (halo, nébulosité faible que l'appli ne doit jamais prendre pour du ciel).
-- **L'appli sait s'abstenir.** Si aucun modèle fiable ne se dégage, elle propose « Continuer sans corriger » plutôt que d'abîmer l'image.
+- **L'appli sait s'abstenir.** Si aucun modèle fiable ne se dégage, elle propose « Passer » plutôt que d'abîmer l'image.
 - **Validation croisée** : une courbure n'est retenue que si elle prédit mieux des mesures gardées à part.
 - Les repères montrent clairement les cases retenues et celles seulement candidates.
 - **Deux moteurs comparables** avant d'appliquer, chacun avec son aperçu.
@@ -436,11 +443,11 @@ $mesuresRetenues = array_filter(
 
 ---
 
-## 4. Couleurs : équilibrage ou étalonnage avec Gaia
+## 4. Régler les couleurs
 
 ### Le concept
 
-Une caméra et ses filtres ne voient pas les couleurs comme l'œil. L'étape **Couleurs** corrige cette dominante. Deux méthodes :
+Une caméra et ses filtres ne voient pas les couleurs comme l'œil. L'étape **Régler les couleurs** corrige cette dominante. Deux méthodes :
 
 - **Équilibrage des couleurs** (moteur intégré) : la médiane des couleurs d'une population d'étoiles sert de « blanc » de référence, et le fond du ciel est neutralisé.
 - **Étalonnage avec Gaia** : chaque étoile de l'image est comparée à sa vraie couleur, mesurée par le satellite Gaia de l'ESA. Proposé par défaut quand l'astrométrie a réussi sur une image couleur large bande.
@@ -525,7 +532,7 @@ function mediane(array $valeurs): float
 
 ---
 
-## 5. Netteté (facultative)
+## 5. Améliorer la netteté (facultative)
 
 ### Le concept
 
@@ -1127,7 +1134,7 @@ C'est l'idée de l'**event sourcing** : on ne garde pas seulement l'état final,
 | 1. Identifier | Corrélation de Pearson, en-tête FITS | Norme FITS | — |
 | 1 bis. Astrométrie | Motifs de 4 étoiles, projection TAN | Lang, Hogg et al. 2010 ; norme WCS | ASTAP (embarqué) |
 | 2. Recadrer | Épluchage par bruit, vides et marches | Statistiques robustes (MAD) | — |
-| 2 bis. Aberrations | Correct Only + protection du fond | Manuel RC Astro | BlurXTerminator |
+| 2 ter. Aberrations | Mesure locale des étoiles | Profils stellaires | BlurXTerminator (Correct Only) |
 | 3. Gradient | Moindres carrés, validation croisée | — | GraXpert |
 | 4. Couleurs | Photométrie d'ouverture, Gaia DR3 | Photutils, documentation Gaia | — |
 | 5. Netteté | Moffat, Richardson-Lucy, variation totale | Moffat 1969 ; Richardson 1972 ; Lucy 1974 ; Dey et al. 2006 | BlurXTerminator |

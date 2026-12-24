@@ -1,11 +1,13 @@
+import { st, sh, reasonText, reasonDetail, stackCount, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
+import { sessionLanguage } from "../i18n/session.ts";
+import { locales } from "../i18n/language.ts";
 import { divider } from "./comparison.ts";
 // Accueil de l’empilement (maquette 26) : une image, une action, puis de quoi reprendre.
-import { fileName, type Kind } from "./stack-model.ts";
+import { fileName, issueKind, type Issue, type Kind } from "./stack-model.ts";
 import { hours } from "./stack-summary.ts";
 
 // `escapeHtml` du mini-wiki charge tout le catalogue, absent des tests.
 const e = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const plural = (n: number, one: string, many = one + "s") => `${n} ${n > 1 ? many : one}`;
 
 /** Résumé d’un projet ou d’un bilan récent, lu sur le disque par `stack_recent`. */
 export interface Card {
@@ -48,33 +50,33 @@ export function day(ms: number, now = Date.now()) {
     today = new Date(now),
     midnight = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
   const gap = Math.round((midnight(today) - midnight(d)) / 864e5);
-  if (gap === 0) return "aujourd’hui";
-  if (gap === 1) return "hier";
+  if (gap === 0) return st("stack.home.today");
+  if (gap === 1) return st("stack.home.yesterday");
   return d
-    .toLocaleDateString("fr-FR", {
+    .toLocaleDateString(locales[sessionLanguage], {
       day: "numeric",
       month: "long",
       ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
     })
-    .replace(/^1 /, "1er ");
+    .replace(/^1 /, st("stack.date.firstDay") + " ");
 }
 const order: Kind[] = ["light", "dark", "flat", "darkFlat", "bias", "unknown", "result"];
 const names: Record<Kind, [string, string]> = {
-  light: ["brute", "brutes"],
-  dark: ["dark", "darks"],
-  flat: ["flat", "flats"],
-  darkFlat: ["dark-flat", "dark-flats"],
-  bias: ["bias", "bias"],
-  unknown: ["à identifier", "à identifier"],
-  result: ["déjà empilée", "déjà empilées"],
+  light: [st("stack.home.lightOne"), st("stack.home.lightMany")],
+  dark: [st("stack.home.darkOne"), st("stack.home.darkMany")],
+  flat: [st("stack.home.flatOne"), st("stack.home.flatMany")],
+  darkFlat: [st("stack.home.darkFlatOne"), st("stack.home.darkFlatMany")],
+  bias: [st("stack.home.biasOne"), st("stack.home.biasMany")],
+  unknown: [st("stack.home.unidentifiedLabel"), st("stack.home.unidentifiedLabel")],
+  result: [st("stack.home.alreadyStackedOne"), st("stack.home.alreadyStackedMany")],
 };
 /** Les seuls types rencontrés, et toujours celui que l’on attend. */
-export function tally(counts: string, expected: Kind = "light") {
-  const values = counts.split(",").map(Number);
+export function tally(counts: string | number[], expected: Kind = "light") {
+  const values = typeof counts === "string" ? counts.split(",").map(Number) : counts;
   return order
     .map((kind, i) => ({ kind, n: values[i] || 0 }))
     .filter(({ kind, n }) => n || kind === expected)
-    .map(({ kind, n }) => `<div><b>${n}</b><small>${names[kind][n > 1 ? 1 : 0]}</small></div>`)
+    .map(({ kind, n }) => `<div><b>${stackNumber(n)}</b><small>${names[kind][n > 1 ? 1 : 0]}</small></div>`)
     .join("");
 }
 const saved = (path: string) => /\.(hpstack|json)$/i.test(path);
@@ -85,8 +87,8 @@ export function dropped(paths: string[]): { open?: string; add: string[] } {
 }
 export function dropLabel(paths: string[]) {
   const { open } = dropped(paths);
-  if (open) return `Lâche pour ouvrir « ${fileName(open)} »`;
-  return paths.length === 1 ? `Lâche pour importer « ${fileName(paths[0])} »` : `Lâche pour importer ${paths.length} éléments`;
+  if (open) return st("stack.home.dropToOpen", { file: fileName(open) });
+  return paths.length === 1 ? st("stack.home.dropToImport", { file: fileName(paths[0]) }) : st("stack.home.dropToImportItems", { count: paths.length });
 }
 
 const icons = {
@@ -98,49 +100,49 @@ const icons = {
   stars: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v6m-3-3h6M6 15v4m-2-2h4M17 13v4m-2-2h4"/></svg>',
 };
 const hero = `<figure class="sk-hero" data-comparator data-viewport>
-  <img src="stack/iris-empilement.jpg" alt="Nébuleuse de l’Iris après empilement de 148 poses : fond lisse, poussières visibles">
-  <img class="one" src="stack/iris-pose.jpg" alt="La même zone sur une seule pose de 3 minutes, couverte de grain">
+  <img src="stack/iris-empilement.jpg" alt="${sh("stack.home.irisStackAlt")}">
+  <img class="one" src="stack/iris-pose.jpg" alt="${sh("stack.home.irisExposureAlt")}">
   ${divider()}
-  <button type="button" class="hero-toggle" data-comparison aria-pressed="true" title="Touche C">Avant / après</button>
-  <span class="tag a">1 pose · 3 min</span><span class="tag b">148 poses · 7 h 24</span>
-  <figcaption><strong>Chaque pose ajoute de la lumière. Le grain s’efface.</strong><p>Nébuleuse de l’Iris, NGC 7023 · même stretching des deux côtés</p></figcaption>
+  <button type="button" class="hero-toggle" data-comparison aria-pressed="true" title="${sh("stack.home.cKey")}">${sh("stack.home.beforeAfter")}</button>
+  <span class="tag a">${sh("stack.home.irisExposureTime")}</span><span class="tag b">${sh("stack.home.irisStackExposureTime")}</span>
+  <figcaption><strong>${sh("stack.home.irisExplanation")}</strong><p>${sh("stack.home.irisCaption")}</p></figcaption>
 </figure>`;
 
 function card({ path, index, card: c }: Recent) {
   const image = c && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(c.image) ? `<img src="${c.image}" alt="">` : icons.stars;
-  const title = c?.poses ? [c.object || "Cible inconnue", c.filter].filter(Boolean).join(" · ") : fileName(path);
-  const text = c && !c.poses ? "Projet sans brute retenue" : c
+  const title = c?.poses ? [c.object || st("stack.home.unknownTarget"), filterLabel(c.filter)].filter(Boolean).join(" · ") : fileName(path);
+  const text = c && !c.poses ? st("stack.home.projectWithNoRetainedLights") : c
     ? [
-        plural(c.poses, "pose"),
+        stackCount("stack.count.pose", c.poses),
         hours(c.seconds),
-        c.nights > 1 ? plural(c.nights, "nuit") : "",
-        c.stacked ? "bilan prêt" : "à empiler",
+        c.nights > 1 ? stackCount("stack.count.night", c.nights) : "",
+        c.stacked ? st("stack.home.reportReady") : st("stack.home.readyToStack"),
       ]
         .filter(Boolean)
         .join(" · ")
     : c === null
-      ? "Introuvable ou illisible. Son disque est-il branché ?"
-      : "Lecture…";
+      ? st("stack.home.missingOrUnreadableIsItsDriveConnected")
+      : st("stack.home.reading");
   return `<button type="button" class="sk-recent" data-do="recent:${index}" title="${e(path)}"><span class="pic">${image}</span><span><strong>${e(title)}</strong><small>${e(text)}</small></span>${c ? `<em>${e(day(c.modified))}</em>` : ""}</button>`;
 }
 export function recentHtml(items: Recent[]) {
   if (!items.length) return "";
   const shown = items.slice(0, 3),
     rest = items.slice(3);
-  return `<h2>Reprendre</h2><div class="sk-recents">${shown.map(card).join("")}</div>${
-    rest.length ? `<details><summary>Plus anciens · ${rest.length}</summary><div class="sk-recents">${rest.map(card).join("")}</div></details>` : ""
+  return `<h2>${sh("stack.home.resume")}</h2><div class="sk-recents">${shown.map(card).join("")}</div>${
+    rest.length ? `<details><summary>${sh("stack.home.olderItems", { count: rest.length })}</summary><div class="sk-recents">${rest.map(card).join("")}</div></details>` : ""
   }`;
 }
 /** Fichiers laissés de côté, quand aucun dossier n’a donné d’image. */
-export function unreadHtml(all: { path: string; reason: string }[]) {
-  const issues = all.filter((x) => x.reason !== "Doublon identique");
+export function unreadHtml(all: Issue[]) {
+  const issues = all.filter((x) => issueKind(x) !== "duplicate");
   if (!issues.length) return "";
-  const why = (reason: string) => (reason.startsWith("Hors inventaire") ? "ce n’est pas un FITS" : reason);
+  const why = (issue: Issue) => issueKind(issue) === "nonFits" ? st("stack.home.notAFitsFile") : reasonText(issue).text;
   const more = issues.length - 12;
-  return `<details><summary>${plural(issues.length, "élément non lu", "éléments non lus")}</summary>${issues
+  return `<details><summary>${st("stack.home.unread", { count: issues.length })}</summary>${issues
     .slice(0, 12)
-    .map((x) => `<p title="${e(x.path)}">${e(fileName(x.path))} · ${e(why(x.reason))}</p>`)
-    .join("")}${more > 0 ? `<p>Et ${plural(more, "autre")}.</p>` : ""}</details>`;
+    .map((x) => `<p title="${e([x.path, reasonDetail(x)].filter(Boolean).join(" · "))}">${e(fileName(x.path))} · ${e(why(x))}</p>`)
+    .join("")}${more > 0 ? `<p>${st("stack.home.moreUnread", { count: more })}</p>` : ""}</details>`;
 }
 export interface Places {
   folder: string;
@@ -156,26 +158,27 @@ const button = (id: string, text: string, extra = "") =>
 export function placesHtml(p: Places) {
   const n = p.library.length;
   const folder = !p.folder
-    ? "Résultats · dossier à choisir plus tard"
+    ? st("stack.home.resultsChooseAFolderLater")
     : p.reachable
-      ? `Résultats dans ${e(p.folder.split(/[\\/]/).filter(Boolean).slice(-2).join("/"))}`
-      : `Résultats · dossier inaccessible (${e(fileName(p.folder))})`;
-  return `<div>${icons.out}<span title="${e(p.folder)}">${folder}</span>${p.folder && p.reachable && p.free ? `<small>${e(p.free)} libres</small>` : ""}${p.folder ? button("folder", "Changer…") : ""}</div>
-    <div>${icons.library}<span>Bibliothèque de calibrations · ${n ? plural(n, "dossier") : "vide"}</span>${n ? button("line:library", p.open ? "Fermer" : "Gérer…", `aria-expanded="${p.open}"`) : button("library", "Ajouter…")}</div>
+      ? st("stack.home.resultsInFolder", { folder: e(p.folder.split(/[\\/]/).filter(Boolean).slice(-2).join("/")) })
+      : st("stack.home.unreachableFolder", { folder: e(fileName(p.folder)) });
+  return `<div>${icons.out}<span title="${e(p.folder)}">${folder}</span>${p.folder && p.reachable && p.free ? `<small>${sh("stack.home.free", { space: p.free })}</small>` : ""}${p.folder ? button("folder", st("stack.home.change")) : ""}</div>
+    <div>${icons.library}<span>${sh("stack.home.calibrationLibrary", { contents: n ? stackCount("stack.count.folder", n) : st("stack.home.emptyLibrary") })}</span>${n ? button("line:library", p.open ? st("stack.home.close") : st("stack.home.manage"), `aria-expanded="${p.open}"`) : button("library", st("stack.home.add"))}</div>
     ${
       p.open && n
-        ? `<section><p>Tes darks, flats et bias servent à chaque nouvel empilement. Les fichiers restent à leur place.</p>
-      ${p.library.map((path, i) => `<div><span title="${e(path)}">${e(path)}</span>${button("forget:" + i, "Retirer", `aria-label="Retirer ${e(path)}"`)}</div>`).join("")}
-      <div>${button("library", "Ajouter un dossier…")}${p.known ? button("step:1", `Vérifier ${plural(p.known, "calibration")}`) : ""}</div></section>`
+        ? `<section><p>${sh("stack.home.yourDarksFlatsAndBiasesAreAvailable")}</p>
+      ${p.library.map((path, i) => `<div><span title="${e(path)}">${e(path)}</span>${button("forget:" + i, st("stack.home.remove"), `aria-label="${sh("stack.home.removeFolderAccessible", { path: path })}"`)}</div>`).join("")}
+      <div>${button("library", st("stack.home.addAFolder"))}${p.known ? button("step:1", st("stack.home.review", { calibrations: stackCount("stack.count.calibration", p.known) })) : ""}</div></section>`
         : ""
     }`;
 }
-export function homeHtml(parts: { note: string; extra: string; recent: string; places: string }) {
+export function homeHtml(parts: { note: string; detail?: string; extra: string; recent: string; places: string }) {
   return `${hero}<section class="sk-start">
-    <div><h1>Empile tes images</h1><p class="lead">Donne le dossier de ta nuit. HelloPhotons reconnaît les brutes et les calibrations, puis te propose la suite.</p></div>
+    <div><h1>${sh("stack.home.stackYourImages")}</h1><p class="lead">${sh("stack.home.chooseAFolderForYourNightHellophotons")}</p></div>
     ${parts.note ? `<p role="alert" class="warn">${e(parts.note)}</p>` : ""}
-    <div class="sk-drop">${icons.folder}<strong data-drop-text>Dépose ton dossier ici</strong><button type="button" class="primary" data-do="folders">Choisir un dossier…</button><button type="button" class="link" data-do="files">ou choisir des fichiers FITS</button></div>
-    <div class="sk-safe">${icons.safe}<span>Plusieurs nuits ? Ajoute tous les dossiers. Tes fichiers restent intacts.</span></div>
+    <div class="sk-drop">${icons.folder}<strong data-drop-text>${sh("stack.home.dropYourFolderHere")}</strong><button type="button" class="primary" data-do="folders">${sh("stack.home.chooseAFolder")}</button><button type="button" class="link" data-do="files">${sh("stack.home.orChooseFitsFiles")}</button></div>
+    <div class="sk-safe">${icons.safe}<span>${sh("stack.home.severalNightsAddAllTheirFoldersYour")}</span></div>
+    ${parts.detail ? `<details><summary>${sh("stack.calibration.originalReason")}</summary><p>${e(parts.detail)}</p></details>` : ""}
     ${parts.extra}
     <div data-recent>${parts.recent}</div>
     <div class="sk-places" data-places>${parts.places}</div>
@@ -183,4 +186,4 @@ export function homeHtml(parts: { note: string; extra: string; recent: string; p
 }
 /** Remplace la zone de dépôt pendant la lecture des fichiers. */
 export const readingHtml = (kind: Kind) =>
-  `<h2 role="status" tabindex="-1">Lecture de tes ${kind === "light" ? "images" : "calibrations"}…</h2><div class="sk-count">${tally("", kind)}</div><progress></progress><small>Recherche des fichiers…</small><button type="button" data-do="stop">Interrompre…</button>`;
+  `<h2 role="status" tabindex="-1">${kind === "light" ? sh("stack.home.readingImages") : sh("stack.home.readingCalibrations")}</h2><div class="sk-count">${tally("", kind)}</div><progress></progress><small>${sh("stack.home.findingFiles")}</small><button type="button" data-do="stop">${sh("stack.home.stop")}</button>`;

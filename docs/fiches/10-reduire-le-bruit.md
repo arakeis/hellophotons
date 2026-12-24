@@ -12,11 +12,11 @@ Sur un fond de ciel, des pixels voisins peuvent être tantôt un peu trop clairs
 
 En phase linéaire, l’image est souvent trop sombre à l’écran. La loupe utilise le **même éclaircissement d’écran des deux côtés**. Glisse le curseur pour comparer une zone de ciel, puis déplace le cadre sur un filament ou une étoile. Tu peux aussi cliquer sur **Choisir une zone**, puis sur l’image. La molette ou les boutons **−** et **+** ajustent le zoom de la loupe de 50 % à 400 %. Clique sur le pourcentage pour revenir à 100 %.
 
-Dans le moteur intégré, **Intensité** mélange l’image corrigée avec l’image d’origine. **Protection des détails** préserve davantage les structures. Si tu choisis **NoiseXTerminator**, **Prévisualiser NoiseXTerminator** lance le CLI RC Astro sur l’image entière et affiche le résultat dans la grande image et dans la loupe. Le bouton **Appliquer avec NoiseXTerminator** réutilise cet aperçu aux mêmes réglages. Le réglage **Intensité** devient alors celui de NoiseXTerminator. [Installation et activation du CLI](https://www.rc-astro.com/stand-alone-rc-astro-tools-installation-instructions/)
+Dans le moteur intégré, **Intensité** mélange l’image corrigée avec l’image d’origine. **Protection des détails** préserve davantage les structures. Si tu choisis **NoiseXTerminator**, **Prévisualiser NoiseXTerminator** lance le CLI RC Astro sur l’image entière et affiche le résultat dans la grande image et dans la loupe. Le bouton **Réduire le bruit** réutilise cet aperçu aux mêmes réglages. Le réglage **Intensité** devient alors celui de NoiseXTerminator. [Installation et activation du CLI](https://www.rc-astro.com/stand-alone-rc-astro-tools-installation-instructions/)
 
 **Grain irrégulier** indique que le fond a été davantage lissé que le voisinage des étoiles. **Lissage marqué** indique que le grain a fortement baissé dans plusieurs zones du fond. Le bouton proposé place la loupe sur une zone mesurée et montre une correction plus douce à vérifier.
 
-Après l’étirement ou la finition, reviens à **Réduire le bruit** et clique sur **Ajuster la réduction du bruit**. La loupe compare les images avant l’étirement. **Appliquer et recalculer la suite** reprend les réglages enregistrés des étapes suivantes.
+Après l’étirement ou la finition, reviens à **Réduire le bruit** et clique sur **Modifier**. La loupe compare les images avant l’étirement. **Appliquer les nouveaux réglages et recalculer la suite** reprend les réglages enregistrés des étapes suivantes.
 
 ## Les maths
 

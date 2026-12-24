@@ -1,3 +1,4 @@
+import { t } from "../i18n/session.ts";
 import type { HistoryLine } from "../types";
 
 // Les réglages du formulaire ne contiennent que les options modifiables.
@@ -11,7 +12,7 @@ export function appliedColor(history: readonly Pick<HistoryLine, "step" | "actio
 }
 
 export function colorLabels(applied: ReturnType<typeof appliedColor>, integratedPreview: boolean) {
-  if (integratedPreview) return ["Avant l’équilibrage", "Aperçu de l’équilibrage"];
-  if (applied === "gaia" || applied === "legacy-gaia") return ["Avant l’étalonnage", "Après l’étalonnage Gaia"];
-  return ["Avant l’équilibrage", "Après l’équilibrage"];
+  if (integratedPreview) return [t("steps.colorMethod.beforeBalancing"), t("steps.colorMethod.balancingPreview")];
+  if (applied === "gaia" || applied === "legacy-gaia") return [t("steps.colorMethod.beforeCalibration"), t("steps.colorMethod.afterGaiaCalibration")];
+  return [t("steps.colorMethod.beforeBalancing"), t("steps.colorMethod.afterBalancing")];
 }

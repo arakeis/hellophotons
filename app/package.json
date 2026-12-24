@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "tauri": "node scripts/tauri.mjs",
+    "test": "node --import ./tests/locale-fixture.mjs --test tests/*.test.mjs",
     "test:wiki": "node --test tests/wiki.test.mjs"
   },
   "dependencies": {

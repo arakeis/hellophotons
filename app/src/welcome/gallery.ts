@@ -1,3 +1,4 @@
+import { wt } from "../wiki/labels";
 // Les crédits et les licences des images d’accueil sont dans public/welcome/CREDITS.md.
 import { articles } from "../wiki/catalogue";
 import type { ObjectImage } from "../wiki/content";
@@ -16,5 +17,5 @@ export function pickShot(storage: Pick<Storage, "getItem" | "setItem"> = localSt
 }
 
 export function skyLabel(sky: ObjectImage["sky"]): string {
-  return sky === "les deux" ? "Visible des deux hémisphères" : `Surtout visible de l’hémisphère ${sky}`;
+  return wt(sky === "les deux" ? "wiki.both" : sky === "nord" ? "wiki.north" : "wiki.south");
 }

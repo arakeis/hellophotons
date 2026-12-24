@@ -1,14 +1,19 @@
+import { st, civilNight, nightDate, stackCount, stackList, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
+import { sessionLanguage } from "../i18n/session.ts";
+import { locales } from "../i18n/language.ts";
 // Récapitulatif d’un empilement : ce que l’application propose, pourquoi, et les
 // rares questions auxquelles seule la personne qui a fait les images peut répondre.
 // Une proposition n’écrase jamais un choix fait à la main.
 import {
   batches,
   candidates,
+  calibrationName,
   cautions,
   choice,
   clashes,
   fileName,
   flatExclusion,
+  compatibilityLabel,
   groupKey,
   heatMatters,
   ignoredHeat,
@@ -57,6 +62,7 @@ export interface Line {
   id: string;
   state: "ok" | "none" | "ask";
   title: string;
+  shortTitle?: string;
   text: string;
   more: string[];
   warnings?: string[];
@@ -77,38 +83,34 @@ export interface Summary {
   blocker: string;
 }
 
-const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("fr-FR")} ${n > 1 ? many : one}`;
-const poses = (n: number) => plural(n, "pose");
+const poses = (n: number) => stackCount("stack.count.pose", n);
 export const hours = (s: number) => {
   const m = Math.round(s / 60);
-  if (s < 60) return `${Math.round(s)} s`;
-  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+  if (s < 60) return st("stack.progress.seconds", { seconds: Math.round(s) });
+  return m < 60 ? st("stack.summary.minutes", { minutes: String(m) }) : st("stack.progress.hoursAndMinutes", { hours: Math.floor(m / 60), minutes: String(m % 60).padStart(2, "0") });
 };
-const secondsText = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 3 }) + " s";
+const secondsText = (n: number) => n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: 3 }) + " s";
 /** « 49 poses de 300 s », ou « 40 poses de 300 s + 12 de 60 s » quand les durées diffèrent. */
 export function shots(frames: Frame[]) {
   const timed = frames.filter((f) => f.exposure > 0).sort((a, b) => b.exposure - a.exposure);
-  const lots = batches(timed, (f) => secondsText(f.exposure));
+  const lots = batches(timed, (f) => stackNumber(f.exposure, 3));
   if (!lots.length) return poses(frames.length);
   const untimed = frames.length - timed.length;
-  const rest = untimed ? ` + ${untimed.toLocaleString("fr-FR")} sans durée` : "";
+  const rest = untimed ? st("stack.summary.withoutAnExposureTime", { count: untimed.toLocaleString(locales[sessionLanguage]) }) : "";
   // Au-delà de trois durées, la liste devient plus longue qu’utile.
-  if (lots.length > 3) return `${poses(timed.length)} de ${secondsText(timed.at(-1)!.exposure).slice(0, -2)} à ${secondsText(timed[0].exposure)}${rest}`;
-  return lots.map((g, i) => `${i ? g.length.toLocaleString("fr-FR") : poses(g.length)} de ${secondsText(g[0].exposure)}`).join(" + ") + rest;
+  if (lots.length > 3) return st("stack.summary.exposureTimeRange", { exposures: poses(timed.length), minimum: stackNumber(timed.at(-1)!.exposure, 3), maximum: secondsText(timed[0].exposure), untimed: rest });
+  return lots.map((g, i) => st("stack.summary.exposureTime", { exposures: i ? g.length.toLocaleString(locales[sessionLanguage]) : poses(g.length), duration: secondsText(g[0].exposure) })).join(" + ") + rest;
 }
-const day = (night: string) => {
-  const d = new Date(night + "T12:00:00Z");
-  return Number.isNaN(d.getTime())
-    ? "date inconnue"
-    : d.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).replace(/^1 /, "1er ");
-};
-const from = (f: Frame) => (day(f.night) === "date inconnue" ? "de date inconnue" : `du ${day(f.night)}`);
-export const nightOf = (night: string) => (day(night) === "date inconnue" ? "la nuit sans date" : `la nuit du ${day(night)}`);
-const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
-/** Phrase complète, car « ils datent du date inconnue » ne veut rien dire. */
+const from = (f: Frame) => civilNight(f.night)
+  ? st("stack.summary.fromDate", { date: nightDate(f.night) })
+  : st("stack.summary.withAnUnknownDate");
+export const nightOf = (night: string) => civilNight(night)
+  ? st("stack.summary.nightOf", { date: nightDate(night) })
+  : st("stack.date.theUnknownNight");
+const capital = (s: string) => s[0].toLocaleUpperCase(locales[sessionLanguage]) + s.slice(1);
 const dated = (lots: Frame[][]) => {
-  const known = uniq(lots.map((l) => day(l[0].night))).filter((d) => d !== "date inconnue");
-  return known.length ? `Ils datent du ${list(known.map((d, i) => (i ? "du " : "") + d))}.` : "Leur date n’est pas renseignée.";
+  const known = uniq(lots.map((l) => l[0].night)).filter(civilNight).map(night => nightDate(night));
+  return known.length ? st("stack.summary.theyWereTakenOn", { dates: list(known) }) : st("stack.summary.theirDateIsMissing");
 };
 const daysApart = (a: Frame, b: Frame) => Math.abs(Date.parse(a.night) - Date.parse(b.night)) / 86400000;
 const instant = (f: Frame) => Date.parse(f.date.slice(0, 19).replace(" ", "T") + "Z") / 3600000;
@@ -122,8 +124,7 @@ function hoursApart(a: Frame[], b: Frame[]) {
   const days = daysApart(a[0], b[0]);
   return Number.isFinite(days) ? 24 * days : 1e6;
 }
-const list = (items: string[]) =>
-  items.length < 2 ? items.join("") : items.slice(0, -1).join(", ") + " et " + items[items.length - 1];
+const list = (items: string[]) => stackList.format(items);
 const uniq = <T>(items: T[]) => [...new Set(items)];
 const settingsKey = (f: Frame) => JSON.stringify([f.gain, f.offset]);
 
@@ -133,13 +134,13 @@ export function doubts(role: Role, frames: Frame[], reference: Frame): string[] 
   const oneSided = (a: unknown, b: unknown) => (a == null || a === "") !== (b == null || b === "");
   const heat = (v: Frame[]) => (v.some((x) => x.temp != null) ? 1 : null);
   return [
-    oneSided(f.camera, reference.camera) ? "caméra non renseignée" : "",
-    oneSided(f.gain, reference.gain) ? "gain non renseigné" : "",
-    oneSided(f.offset, reference.offset) ? "offset non renseigné" : "",
+    oneSided(f.camera, reference.camera) ? st("stack.summary.cameraUnspecified") : "",
+    oneSided(f.gain, reference.gain) ? st("stack.summary.gainUnspecified") : "",
+    oneSided(f.offset, reference.offset) ? st("stack.summary.offsetUnspecified") : "",
     heatMatters(role, f.exposure) && oneSided(heat(frames), heat([reference]))
-      ? "température non renseignée"
+      ? st("stack.summary.temperatureUnspecified")
       : "",
-    !f.master && frames.length < MIN_LOT ? `${plural(frames.length, "image")} seulement` : "",
+    !f.master && frames.length < MIN_LOT ? st("stack.summary.only", { images: stackCount("stack.count.image", frames.length) }) : "",
   ].filter(Boolean);
 }
 
@@ -222,12 +223,12 @@ function others(p: StackProject): Frame[] {
   return selected(p).filter((f) => !soft.has(f));
 }
 /** Poses à proposer à l’écart, avec leur raison. */
-export function weak(p: StackProject): { f: Frame; reason: string }[] {
+export function weak(p: StackProject) {
   return batches(selected(p), groupKey).flatMap((g) => {
-    const blind = g.filter((f) => starless(p, f)).map((f) => ({ f, reason: "presque aucune étoile détectée" }));
+    const blind = g.filter((f) => starless(p, f)).map((f) => ({ f, code: "starless", reason: st("stack.summary.almostNoStarsDetected") }));
     if (g.length < COMPARABLE) return blind;
     const low = quality(g).filter((x) => x.score != null && x.score < WEAK && !starless(p, x.f));
-    return [...blind, ...low.map((x) => ({ f: x.f, reason: why[x.alerts[0]] ?? "mesures faibles" }))];
+    return [...blind, ...low.map((x) => ({ f: x.f, code: x.worst, reason: why[x.worst] }))];
   });
 }
 /**
@@ -293,8 +294,8 @@ export function focusChange(group: Frame[]): { soft: Frame[]; ratio: number; whe
   const sharp = all.filter((f) => !measured.includes(f));
   const at = (i: number) => all[i].date.slice(11, 16);
   const when = all.every((f) => f.date.length >= 16)
-    ? list(blurred.map(({ from, to }) => (!from ? `avant ${at(to)}` : to === n ? `à partir de ${at(from)}` : `de ${at(from)} à ${at(to)}`))) + " UTC"
-    : "sur une partie des poses";
+    ? list(blurred.map(({ from, to }) => (!from ? st("stack.summary.before", { time: at(to) }) : to === n ? st("stack.summary.from", { time: at(from) }) : st("stack.summary.fromTo", { start: at(from), end: at(to) })))) + " UTC"
+    : st("stack.summary.onSomeOfTheExposures");
   const mid = (v: Frame[]) => median(v.map((f) => f.metrics!.width));
   return { soft, ratio: mid(measured) / mid(sharp), when };
 }
@@ -309,7 +310,7 @@ function trades(p: StackProject, from: Frame[], soft: Frame[]) {
     const w = v.flatMap((f) => ((f.metrics?.width ?? 0) > 0 ? [f.metrics!.width] : []));
     return Math.round((10 * w.reduce((a, b) => a + b, 0)) / w.length) / 10;
   };
-  const px = (n: number) => n.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  const px = (n: number) => n.toLocaleString(locales[sessionLanguage], { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   const images = separate ? batches(from, (f) => f.night) : [from];
   return images
     .filter((all) => all.some((f) => out.has(f)))
@@ -320,14 +321,14 @@ function trades(p: StackProject, from: Frame[], soft: Frame[]) {
       return {
         image: images.length > 1 ? nightOf(all[0].night) : "",
         // Une autre nuit, encore moins nette, peut masquer le gain.
-        stars: width(kept) < width(all) ? `étoiles de ${px(width(kept))} px en moyenne au lieu de ${px(width(all))}` : "étoiles pas plus fines en moyenne",
+        stars: width(kept) < width(all) ? st("stack.summary.averageStarWidthPxInsteadOfPx", { keptWidth: px(width(kept)), allWidth: px(width(all)) }) : st("stack.summary.noImprovementInAverageStarWidth"),
         left: hours(seconds(kept)),
         total: hours(seconds(all)),
         noise: !Number.isFinite(noise)
           ? ""
           : noise >= 1.95
-            ? `environ ${noise.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} fois plus de bruit`
-            : `environ ${Math.max(1, Math.round(100 * (noise - 1)))} % de bruit en plus`,
+            ? st("stack.summary.aboutTimesAsMuchNoise", { factor: noise.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: 1 }) })
+            : st("stack.summary.aboutMoreNoise", { percent: Math.max(1, Math.round(100 * (noise - 1))) }),
       };
     });
 }
@@ -337,21 +338,21 @@ function focusLines(p: StackProject): Line[] {
     changes = focusChanges(p),
     lines: Line[] = [];
   const causes =
-    "La mise au point a pu bouger, par exemple au retournement au méridien ou avec la température. Le ciel peut aussi s’être dégradé.";
-  const inspect = (f: Frame): [string, string] => [`inspect:${all.indexOf(f)}`, "Examiner ces poses"];
+    st("stack.summary.focusMayHaveShiftedForExampleAfter");
+  const inspect = (f: Frame): [string, string] => [`inspect:${all.indexOf(f)}`, st("stack.summary.examineTheseExposures")];
   const noise = (set: ReturnType<typeof trades>) =>
-    set.filter((t) => t.noise).map((t) => `Pour le fond${t.image ? ` de ${t.image}` : ""}, compte ${t.noise}.`);
+    set.filter((t) => t.noise).map((t) => st("stack.summary.expectInTheBackground", { image: t.image ? st("stack.summary.of2", { night: t.image }) : "", noise: t.noise }));
   if (out.length) {
     const set = trades(p, [...retained(p), ...out], out);
     lines.push({
       id: "sharp",
       state: "ok",
-      title: `${poses(out.length)} moins nette${out.length > 1 ? "s" : ""} à l’écart, à ta demande`,
+      title: st("stack.summary.softExcluded", { count: out.length }),
       text: set
-        .map((t) => `${capital((t.image ? `${t.image} : ` : "") + t.stars)}. Il reste ${t.left} de pose sur ${t.total}.`)
+        .map((t) => st("stack.summary.ofExposureTimeRemainsOutOf", { stars: capital((t.image ? `${t.image} : ` : "") + t.stars), remaining: t.left, total: t.total }))
         .join(" "),
       more: [causes, ...noise(set)],
-      also: ["softBack", out.length > 1 ? "Les reprendre" : "La reprendre"],
+      also: ["softBack", out.length > 1 ? st("stack.summary.bringThemBack") : st("stack.summary.bringItBack")],
       action: inspect(out[0]),
     });
   }
@@ -359,17 +360,17 @@ function focusLines(p: StackProject): Line[] {
     const soft = changes.flatMap((x) => x.soft),
       set = trades(p, retained(p), soft);
     const text = changes.map(
-      ({ soft, ratio, when }) => `${capital(nightOf(soft[0].night))}, ${when}, les étoiles sont ${Math.round(100 * (ratio - 1))} % plus larges.`,
+      ({ soft, ratio, when }) => st("stack.summary.starsAreWider", { night: capital(nightOf(soft[0].night)), time: when, percent: Math.round(100 * (ratio - 1)) }),
     );
     lines.push({
       id: "focus",
       state: "none",
-      title: `${poses(soft.length)} moins nettes que les autres`,
-      text: `${text.join(" ")} Elles restent dans le calcul. ${set
-        .map((t) => `Sans elles${t.image ? `, pour ${t.image}` : ""} : ${t.stars}, mais ${t.left} de pose au lieu de ${t.total}.`)
-        .join(" ")}`,
-      more: [causes, ...noise(set), "Pour un objet faible, tout garder est souvent préférable. Pour des détails fins, essaie les poses nettes."],
-      also: ["sharpOnly", "N’empiler que les poses nettes"],
+      title: st("stack.summary.lessSharpThanTheOthers", { exposures: poses(soft.length) }),
+      text: st("stack.summary.theyStayInTheStack", { measurements: text.join(" "), result: set
+        .map((t) => st("stack.summary.withoutThemExpectWithOfExposureTime", { image: t.image ? st("stack.summary.for", { night: t.image }) : "", stars: t.stars, remaining: t.left, total: t.total }))
+        .join(" ") }),
+      more: [causes, ...noise(set), st("stack.summary.keepingAllExposuresOftenHelpsAFaint")],
+      also: ["sharpOnly", st("stack.summary.stackOnlyTheSharpExposures")],
       action: inspect(soft[0]),
     });
   }
@@ -551,11 +552,11 @@ function questions(p: StackProject): Question[] {
     const filter = keep[0].filter;
     out.push({
       id: "nights",
-      title: nights.length === 2 ? "Même filtre les deux nuits ?" : `Même filtre les ${nights.length} nuits ?`,
-      text: `${filter ? `Elles sont toutes marquées « ${filter} ».` : "Leur filtre n’est pas renseigné."} Oui : une seule image. Sinon : une image par nuit.`,
+      title: nights.length === 2 ? st("stack.summary.sameFilterOnBothNights") : st("stack.summary.sameFilterOnAllNights", { nights: nights.length }),
+      text: st("stack.summary.chooseYesForOneImageOrOne", { filter: filter ? st("stack.summary.theyAreAllLabelled", { filter: filterLabel(filter) }) : st("stack.summary.theirFilterIsUnspecified") }),
       options: [
-        ["together", "Oui, les réunir"],
-        ["separate", "Non ou je ne sais pas"],
+        ["together", st("stack.summary.yesCombineThem")],
+        ["separate", st("stack.summary.noOrIMUnsure")],
       ],
       value: r.nights,
     });
@@ -569,11 +570,11 @@ function questions(p: StackProject): Question[] {
     out.push({
       id: "variant",
       ...(separate ? { night: set[0].night } : {}),
-      title: separate && nights.length > 1 ? `Quels réglages empiler pour ${nightOf(set[0].night)} ?` : "Quels réglages empiler ?",
-      text: "Des poses de gain ou d’offset différents ne se combinent pas. Les autres seront mises à l’écart.",
+      title: separate && nights.length > 1 ? st("stack.summary.whichSettingsShouldBeStackedFor", { night: nightOf(set[0].night) }) : st("stack.summary.whichSettingsShouldBeStacked"),
+      text: st("stack.summary.exposuresWithDifferentGainOrOffsetCannot"),
       options: options.map((g) => [
         settingsKey(g[0]),
-        `Gain ${g[0].gain ?? "?"}, offset ${g[0].offset ?? "?"} · ${poses(g.length)}, ${hours(seconds(g))}`,
+        st("stack.summary.gainOffset", { gain: String(g[0].gain ?? "?"), offset: String(g[0].offset ?? "?"), exposures: poses(g.length), duration: hours(seconds(g)) }),
       ]),
       value: "",
     });
@@ -582,11 +583,11 @@ function questions(p: StackProject): Question[] {
   if (alone.length && alone.length < nights.length)
     out.push({
       id: "single",
-      title: alone.length > 1 ? "Ces nuits n’ont qu’une pose" : "Cette nuit n’a qu’une pose",
-      text: `${capital(list(alone.map((g) => nightOf(g[0].night))))}. Il en faut deux pour empiler.`,
+      title: alone.length > 1 ? st("stack.summary.theseNightsHaveOnlyOneExposureEach") : st("stack.summary.thisNightHasOnlyOneExposure"),
+      text: st("stack.summary.stackingNeedsTwoExposures", { nights: capital(list(alone.map((g) => nightOf(g[0].night)))) }),
       options: [
-        ["drop", alone.length > 1 ? "Les écarter" : "L’écarter"],
-        ["together", "Même filtre : réunir toutes les nuits"],
+        ["drop", alone.length > 1 ? st("stack.summary.setThemAside") : st("stack.summary.setItAside")],
+        ["together", st("stack.summary.sameFilterCombineAllNights")],
       ],
       value: "",
     });
@@ -598,23 +599,23 @@ function questions(p: StackProject): Question[] {
   if (doubtful.length)
     out.push({
       id: "flats",
-      title: "Montage inchangé depuis les flats ?",
-      text: `${dated(doubtful)} Caméra, rotation, mise au point et filtre doivent être les mêmes.`,
+      title: st("stack.summary.sameOpticalSetupAsTheFlats"),
+      text: st("stack.summary.cameraRotationFocusAndFilterMustMatch", { dates: dated(doubtful) }),
       options: [
-        ["yes", "Oui, les utiliser"],
-        ["no", "Non ou je ne sais pas"],
+        ["yes", st("stack.summary.yesUseThem")],
+        ["no", st("stack.summary.noOrIMUnsure")],
       ],
       value: r.flats ?? "",
     });
   return out;
 }
 
-const why: Record<string, string> = {
-  Détections: "peu d’étoiles détectées",
-  "Largeur (px)": "étoiles étalées",
-  Rondeur: "étoiles allongées",
-  Fond: "fond trop clair",
-  Variation: "fond irrégulier",
+const why = {
+  stars: st("stack.summary.fewStarsDetected"),
+  width: st("stack.summary.broadStars"),
+  round: st("stack.summary.elongatedStars"),
+  background: st("stack.summary.backgroundTooBright"),
+  gradient: st("stack.summary.unevenBackground"),
 };
 function triageLine(p: StackProject): Line {
   const all = others(p),
@@ -624,39 +625,39 @@ function triageLine(p: StackProject): Line {
   const proposed = t?.auto ? out.filter((f) => t.hashes.includes(f.hash)) : [];
   if (proposed.length) {
     const reasons = batches(
-      weak(p).filter((x) => t!.hashes.includes(x.f.hash)).map((x) => ({ ...x.f, creator: x.reason })),
-      (f) => f.creator,
+      weak(p).filter((x) => t!.hashes.includes(x.f.hash)),
+      (x) => x.code,
     ).sort((a, b) => b.length - a.length);
     const others = out.length - proposed.length;
     return {
       ...line,
-      title: `${poses(proposed.length)} proposée${proposed.length > 1 ? "s" : ""} à l’écart`,
-      text: `${reasons.length > 1 ? "Surtout : " : "Raison : "}${reasons[0][0].creator}. ${hours(seconds(proposed))} en moins.`,
+      title: st("stack.summary.suggestedExclusions", { count: proposed.length }),
+      text: st("stack.summary.less", { prefix: reasons.length > 1 ? st("stack.summary.mainReason") : st("stack.summary.reason"), reason: reasons[0][0].reason, duration: hours(seconds(proposed)) }),
       more: [
-        ...reasons.map((g) => `${poses(g.length)} · ${g[0].creator}`),
+        ...reasons.map((g) => `${poses(g.length)} · ${g[0].reason}`),
         ...batches(proposed, (f) => f.night).map((g) => `${capital(nightOf(g[0].night))} · ${poses(g.length)}`),
-        ...(others ? [`${poses(others)} déjà à l’écart par ailleurs.`] : []),
-        `La note compare chaque pose à celles de sa nuit. Le seuil est de ${WEAK} sur 100.`,
+        ...(others ? [st("stack.summary.alreadySetAsideForOtherReasons", { exposures: poses(others) })] : []),
+        st("stack.summary.theScoreComparesEachExposureWithOthers", { threshold: WEAK }),
       ],
-      action: ["keepAll", "Tout garder"],
+      action: ["keepAll", st("stack.summary.keepAll")],
     };
   }
   if (out.length)
     return {
       ...line,
-      title: `${poses(out.length)} à l’écart`,
-      text: `Ton choix est conservé. ${hours(seconds(out))} en moins.`,
-      more: ["Tu peux revoir chaque pose dans « Régler chaque étape »."],
-      action: ["proposeAgain", "Reprendre la proposition"],
+      title: st("stack.summary.setAside", { exposures: poses(out.length) }),
+      text: st("stack.summary.yourChoiceIsSavedLess", { duration: hours(seconds(out)) }),
+      more: [st("stack.summary.reviewIndividualExposuresInAdjustEachStep")],
+      action: ["proposeAgain", st("stack.summary.restoreTheSuggestedSelection")],
     };
   const blind = all.filter((f) => starless(p, f)).length;
   if (all.length - blind < 2 && blind)
     return {
       ...line,
       state: "none",
-      title: "Presque aucune étoile détectée",
-      text: "Ces poses ne pourront sans doute pas être alignées. Regarde-les avant de lancer le calcul.",
-      action: ["inspect:0", "Examiner les poses"],
+      title: st("stack.summary.almostNoStarsDetected2"),
+      text: st("stack.summary.theseExposuresAreUnlikelyToAlignInspect"),
+      action: ["inspect:0", st("stack.summary.examineExposures")],
     };
   const comparable = batches(all, groupKey).some((g) => g.length >= COMPARABLE);
   const found = weak(p).filter((x) => all.includes(x.f)).length,
@@ -665,29 +666,29 @@ function triageLine(p: StackProject): Line {
     return {
       ...line,
       state: "none",
-      title: "Peu de poses utilisables",
-      text: `${poses(found)} ${found > 1 ? "semblent faibles" : "semble faible"}, mais il en resterait moins de deux sans ${found > 1 ? "elles" : "elle"}.`,
-      action: ["inspect:0", "Examiner les poses"],
+      title: st("stack.summary.fewUsableExposures"),
+      text: st("stack.summary.fewUsable", { count: found }),
+      action: ["inspect:0", st("stack.summary.examineExposures")],
     };
   return {
     ...line,
     title: apart
-      ? `${poses(all.length)} gardées`
+      ? st("stack.summary.retained", { count: all.length })
       : found || !comparable || focusChanges(p).length
-        ? "Toutes les poses sont gardées"
-        : "Toutes les poses sont bonnes",
+        ? st("stack.summary.allExposuresRetained")
+        : st("stack.summary.allExposuresLookGood"),
     text: found
-      ? `${poses(found)} plus faible${found > 1 ? "s" : ""} que les autres reste${found > 1 ? "nt" : ""} dans le calcul.`
+      ? st("stack.summary.weakRetained", { count: found })
       : comparable
-        ? `Aucune ${apart ? "autre " : ""}exclusion proposée.`
-        : "Il y en a trop peu pour les comparer entre elles.",
-    ...(found ? { more: ["Tu les as gardées."], action: ["proposeAgain", "Reprendre la proposition"] as [string, string] } : {}),
+        ? apart ? st("stack.summary.noOtherExclusions") : st("stack.summary.noExclusions")
+        : st("stack.summary.thereAreTooFewExposuresToCompare"),
+    ...(found ? { more: [st("stack.summary.youKeptThem")], action: ["proposeAgain", st("stack.summary.restoreTheSuggestedSelection")] as [string, string] } : {}),
   };
 }
 
 const named = (role: Role, frames: Frame[]) => {
-  const one = { dark: "dark", flat: "flat", darkFlat: "dark-flat", bias: "bias" }[role];
-  return frames[0].master ? `Master ${one}` : `${frames.length} ${frames.length > 1 ? kinds[role].toLowerCase() : one}`;
+  const one = calibrationName(role);
+  return frames[0].master ? st("stack.summary.master", { calibration: one }) : stackCount(`stack.count.${role}`, frames.length);
 };
 /** Meilleurs dark-flats d’un lot de flats qui n’est pas encore relié. */
 function darkFlatsFor(p: StackProject, light: Frame, flats: Frame[]) {
@@ -700,7 +701,7 @@ function darkFlatsFor(p: StackProject, light: Frame, flats: Frame[]) {
     c.links = before;
   }
 }
-const choose = "Tu peux choisir un lot dans « Régler chaque étape ».";
+const choose = st("stack.summary.youCanChooseASetInAdjust");
 /** Pourquoi rien n’a été relié pour ce rôle, et ce qu’il est possible de faire. */
 function absence(p: StackProject, lights: Frame[], role: "dark" | "flat"): { text: string; advice?: string } {
   const light = lights[0];
@@ -708,21 +709,21 @@ function absence(p: StackProject, lights: Frame[], role: "dark" | "flat"): { tex
   const maybe = p.frames.filter((f) => f.kind === "unknown" && !f.missing && f.exposure === light.exposure).length;
   if (role === "dark" && maybe && !candidates(p, light, role).length)
     return {
-      text: `${plural(maybe, "image")} de type inconnu ${maybe > 1 ? "durent" : "dure"} ${secondsText(light.exposure)} comme les brutes. Type à vérifier.`,
-      advice: "Vérifie ces images avant de les associer.",
+      text: st("stack.summary.unknownMatchingExposure", { count: maybe, duration: secondsText(light.exposure) }),
+      advice: st("stack.summary.checkTheseImagesBeforeLinkingThem"),
     };
   const every = p.frames.filter((f) => f.kind === role && !f.missing);
   if (!every.length)
     return {
       text: p.frames.some((f) => f.kind === role)
-        ? `Les ${kinds[role].toLowerCase()} du projet sont introuvables.`
-        : `Aucun ${role} dans tes images ni dans la bibliothèque.`,
+        ? st("stack.summary.calibrationMissing", { calibrations: kinds[role].toLowerCase() })
+        : st("stack.summary.calibrationAbsent", { calibration: calibrationName(role) }),
     };
   if (role === "flat" && every.every((f) => flatExclusion(f, light))) {
-    const saturated = every.filter((f) => flatExclusion(f, light) === "saturé").length;
-    const reasons = [saturated && plural(saturated, "flat saturé", "flats saturés"),
-      every.length > saturated && plural(every.length - saturated, "flat hors plage", "flats hors plage")];
-    return { text: "Écartés automatiquement · " + reasons.filter(Boolean).join(" et ") + "." };
+    const saturated = every.filter((f) => flatExclusion(f, light) === "saturated").length;
+    const reasons = [saturated && st("stack.summary.saturatedFlats", { count: saturated }),
+      every.length > saturated && st("stack.summary.flatsOutsideRange", { count: every.length - saturated })];
+    return { text: st("stack.summary.flatsExcluded", { reasons: list(reasons.filter((reason): reason is string => !!reason)) }) };
   }
   const lots = candidates(p, light, role);
   if (!lots.length) {
@@ -730,8 +731,8 @@ function absence(p: StackProject, lights: Frame[], role: "dark" | "flat"): { tex
     return {
       text:
         light.exposure > 0
-          ? `Il faut des darks de ${secondsText(light.exposure)}. Ceux trouvés durent ${list(found.slice(0, 4).map(secondsText))}.`
-          : "La durée des brutes n’est pas renseignée.",
+          ? st("stack.summary.darksOfAreNeededTheAvailableOnes", { required: secondsText(light.exposure), available: list(found.slice(0, 4).map(secondsText)) })
+          : st("stack.summary.theLightsExposureTimeIsUnspecified"),
     };
   }
   const ready = p.frames.filter((f) => proposal(p, lights, "yes").links[role]?.includes(f.hash));
@@ -739,42 +740,42 @@ function absence(p: StackProject, lights: Frame[], role: "dark" | "flat"): { tex
     return {
       text:
         role === "dark" || choice(p, light).auto === false || sameSession(ready, lights)
-          ? "Un lot compatible existe, mais il n’est pas relié."
-          : `Les flats trouvés ne sont pas de la même session. ${dated([ready])}`,
+          ? st("stack.summary.aCompatibleSetIsAvailableLinkIt")
+          : st("stack.summary.theFlatsAreFromAnotherSession", { dates: dated([ready]) }),
       advice: choose,
     };
   const best = lots[0];
   const name = `${kinds[role].toLowerCase()} ${from(best.frames[0])}`;
   if (best.errors.length) {
-    if (role === "flat" && best.errors.join() === "filtre") {
+    if (role === "flat" && best.errors.length === 1 && best.errors[0] === "filter") {
       const other = best.frames[0].filter;
-      const missing = [other ? "" : "des flats", light.filter ? "" : "des brutes"].filter(Boolean);
+      const missing = [other ? "" : st("stack.summary.forTheFlats"), light.filter ? "" : st("stack.summary.forTheLights")].filter(Boolean);
       return {
-        text: other ? `Les flats trouvés sont pour le filtre « ${other} ».` : "Le filtre des flats trouvés n’est pas renseigné.",
+        text: other ? st("stack.summary.theAvailableFlatsAreForFilter", { filter: filterLabel(other) }) : st("stack.summary.theFilterOfTheAvailableFlatsIs"),
         ...(missing.length
-          ? { advice: `Indique le filtre ${missing.join(" et ")} à l’étape « Identifier les images », dans « Régler chaque étape ».` }
+          ? { advice: st("stack.summary.specifyTheFilterAtIdentifyTheImages", { appliesTo: list(missing) }) }
           : {}),
       };
     }
-    return { text: `Les ${name} ne conviennent pas : ${list(best.errors)}.` };
+    return { text: st("stack.summary.calibrationIncompatible", { calibrations: name, reasons: list(best.errors.map(compatibilityLabel)) }) };
   }
   const unsure = [...best.warnings, ...doubts(role, best.frames, light)];
-  if (unsure.length) return { text: `Les ${name} sont à vérifier : ${list(unsure)}.`, advice: choose };
+  if (unsure.length) return { text: st("stack.summary.calibrationToReview", { calibrations: name, reasons: list(unsure) }), advice: choose };
   if (role === "flat") {
     const { dark, bias } = proposal(p, lights).links;
-    if (!dark?.length && !bias?.length) return { text: "Il faudrait aussi des darks ou des bias pour les brutes." };
+    if (!dark?.length && !bias?.length) return { text: st("stack.summary.theLightsAlsoNeedDarksOrBiases") };
     const found = darkFlatsFor(p, light, best.frames);
     if (found) {
-      const why = found.errors.length ? found.errors : [...found.warnings, ...doubts("darkFlat", found.frames, best.frames[0])];
-      if (why.length) return { text: `Les flats trouvés ont des dark-flats, à vérifier : ${list(why)}.`, advice: choose };
+      const why = found.errors.length ? found.errors.map(compatibilityLabel) : [...found.warnings, ...doubts("darkFlat", found.frames, best.frames[0])];
+      if (why.length) return { text: st("stack.summary.theAvailableFlatsHaveDarkFlatsCheck", { reasons: list(why) }), advice: choose };
     }
-    return { text: "Il manque des dark-flats ou des bias pour corriger les flats trouvés." };
+    return { text: st("stack.summary.theAvailableFlatsNeedDarkFlatsOr") };
   }
-  return { text: "Un lot compatible existe, mais il n’est pas relié.", advice: choose };
+  return { text: st("stack.summary.aCompatibleSetIsAvailableLinkIt"), advice: choose };
 }
 const purpose = {
-  dark: "Un dark est une image prise bouchon fermé, de même durée que les brutes. Il retire le signal thermique du capteur. Sans lui, tu peux continuer : l’image gardera plus de points chauds et un fond moins régulier.",
-  flat: "Un flat est l’image d’une surface uniformément éclairée. Il corrige les coins sombres et les ombres de poussières. Sans lui, tu peux continuer : ces défauts resteront visibles.",
+  dark: st("stack.summary.aDarkIsTakenWithTheSensor"),
+  flat: st("stack.summary.aFlatIsAnImageOfAn"),
 };
 function calibrationLine(p: StackProject, role: "dark" | "flat"): Line {
   const groups = batches(retained(p), groupKey);
@@ -794,15 +795,15 @@ function calibrationLine(p: StackProject, role: "dark" | "flat"): Line {
       return {
         ...lines,
         state: "none",
-        title: "Sans dark, avec un bias",
-        text: `${reason} Le bias retire le niveau du capteur, pas le signal thermique.`,
-        more: [purpose.dark, ...biased.map((g) => `${named("bias", linked(g, "bias"))} pour ${poses(g.length)}`), ...advice],
+        title: st("stack.summary.biasWithoutDark"),
+        text: st("stack.summary.theBiasRemovesTheSensorSBlack", { reason: reason }),
+        more: [purpose.dark, ...biased.map((g) => st("stack.summary.for2", { bias: named("bias", linked(g, "bias")), exposures: poses(g.length) })), ...advice],
       };
     return {
       ...lines,
       state: "none",
-      title: `Sans ${role}`,
-      text: role === "flat" ? `${reason} Contrôle le vignettage et les poussières.` : reason,
+      title: st("stack.summary.withoutCalibration", { calibration: calibrationName(role) }),
+      text: role === "flat" ? st("stack.summary.checkForVignettingAndDustShadows", { reason: reason }) : reason,
       more: [purpose[role], ...advice],
     };
   }
@@ -814,24 +815,25 @@ function calibrationLine(p: StackProject, role: "dark" | "flat"): Line {
   const ready = frames.filter((f) => f.master).length;
   const title =
     ready && ready < frames.length
-      ? `${plural(ready, "master")} et ${plural(frames.length - ready, role)} associés`
+      ? st("stack.summary.andLinked", { masters: stackCount("stack.count.master", ready), calibrations: stackCount(`stack.count.${role}`, frames.length - ready) })
       : sets.length > 1 && !ready
-      ? `${frames.length} ${kinds[role].toLowerCase()} associés`
+      ? st("stack.summary.linked", { count: frames.length, calibrations: kinds[role].toLowerCase() })
       : sets.length > 1
-        ? `${sets.length} masters ${role} associés`
-        : `${named(role, frames)} associé${frames.length > 1 ? "s" : ""}`;
+        ? st("stack.summary.masterLinked", { count: sets.length, calibration: calibrationName(role) })
+        : st(frames.length > 1 ? "stack.summary.linkedSet" : "stack.summary.linkedSingle", { calibration: named(role, frames) });
   const filter = groups[0][0].filter;
   const others = uniq(frames.map((f) => f.filter)).filter((x) => x.toLowerCase() !== filter.toLowerCase());
   const text =
     role === "dark"
-      ? `${list(uniq(frames.map((f) => secondsText(f.exposure))))}${frames.some((f) => f.temp != null) ? `, ${temperatures(frames)}` : ""} : même durée que les brutes.`
+      ? st("stack.summary.sameExposureTimeAsTheLights", { duration: list(uniq(frames.map((f) => secondsText(f.exposure)))), temperature: frames.some((f) => f.temp != null) ? `, ${temperatures(frames)}` : "" })
       : others.length
-        ? `Flats ${others.map((x) => (x ? `« ${x} »` : "sans filtre renseigné")).join(", ")} pour des brutes ${filter ? `« ${filter} »` : "sans filtre renseigné"}.`
-        : "Même filtre que les brutes. En validant, tu confirmes le même montage optique.";
+        ? st("stack.summary.flatsForLights", { flatFilter: others.map((x) => (x ? `« ${filterLabel(x)} »` : st("stack.summary.withNoFilterSpecified"))).join(", "), lightFilter: filter ? `« ${filterLabel(filter)} »` : st("stack.summary.withNoFilterSpecified") })
+        : st("stack.summary.sameFilterAsTheLightsConfirmThat");
   return {
     ...lines,
     state: all ? "ok" : "none",
-    title: all ? title : `${title} pour ${count(withRole)} poses sur ${count(groups)}`,
+    shortTitle: all && sets.length === 1 && !ready ? named(role, frames) : undefined,
+    title: all ? title : st("stack.summary.someGroupsCalibrated", { calibrations: title, count: count(withRole), total: count(groups) }),
     text: all ? text : `${text} ${uniq(groups.filter((g) => !withRole.includes(g)).map((g) => absence(p, g, role).text)).join(" ")}`,
     more: [
       ...withRole.map((g) => {
@@ -839,7 +841,7 @@ function calibrationLine(p: StackProject, role: "dark" | "flat"): Line {
           dark = linked(g, "darkFlat"),
           bias = role === "flat" && !dark.length && !lot[0].master ? linked(g, "bias") : [];
         const black = dark.length ? named("darkFlat", dark) : bias.length ? named("bias", bias) : "";
-        return `Brutes ${from(g[0])} (${poses(g.length)}) · ${named(role, lot)} ${from(lot[0])}${role === "flat" && black ? ` · ${black}` : ""}`;
+        return st("stack.summary.lights", { lightDate: from(g[0]), exposures: poses(g.length), calibration: named(role, lot), calibrationDate: from(lot[0]), level: role === "flat" && black ? ` · ${black}` : "" });
       }),
       ...(role === "flat"
         ? uniq(withRole.map((g) => ignoredHeat({ dark: [], flat: linked(g, "flat"), darkFlat: linked(g, "darkFlat"), bias: [] }))).filter(Boolean)
@@ -892,48 +894,48 @@ export function summarize(p: StackProject): Summary {
   if (lost.length) {
     // Sans aucune brute présente, continuer viderait le projet.
     const rest = p.frames.some((f) => f.kind === "light" && !f.library && !f.missing);
-    problems.push("Retrouve les fichiers absents pour continuer");
+    problems.push(st("stack.summary.locateTheMissingFilesToContinue"));
     lines.unshift({
       id: "missing",
       state: "ask",
-      title: `${plural(lost.length, "fichier")} introuvable${lost.length > 1 ? "s" : ""}`,
-      text: `Par exemple « ${fileName(lost[0].path)} ». Rebranche le disque puis actualise l’inventaire${rest ? `, ou continue sans ${lost.length > 1 ? "eux" : "lui"}` : ""}.`,
-      more: [...lost.slice(0, 8).map((f) => f.path), ...(lost.length > 8 ? [`… et ${lost.length - 8} de plus.`] : [])],
-      action: rest ? ["forgetMissing", lost.length > 1 ? "Continuer sans eux" : "Continuer sans lui"] : ["scan", "Actualiser l’inventaire"],
-      ...(rest ? { also: ["scan", "Actualiser l’inventaire"] as [string, string] } : {}),
+      title: st("stack.summary.missingFiles", { count: lost.length }),
+      text: st("stack.summary.forExampleReconnectTheDriveAndRefresh", { file: fileName(lost[0].path), choice: rest ? st("stack.summary.orContinueWithout", { files: lost.length > 1 ? "eux" : "lui" }) : "" }),
+      more: [...lost.slice(0, 8).map((f) => f.path), ...(lost.length > 8 ? [st("stack.summary.andMore", { count: lost.length - 8 })] : [])],
+      action: rest ? ["forgetMissing", lost.length > 1 ? st("stack.summary.continueWithoutThem") : st("stack.summary.continueWithoutIt")] : ["scan", st("stack.summary.refreshInventory")],
+      ...(rest ? { also: ["scan", st("stack.summary.refreshInventory")] as [string, string] } : {}),
     });
   }
   if (lights.length && !knownBayer(lights[0])) {
-    problems.push("Motif de Bayer inconnu");
+    problems.push(st("stack.summary.unknownBayerPattern"));
     lines.unshift({
       id: "bayer",
       state: "ask",
-      title: `Motif de Bayer inconnu · ${lights[0].bayer}`,
-      text: "L’empilement lit les motifs RGGB, GRBG, GBRG et BGGR (carte FITS BAYERPAT).",
+      title: st("stack.summary.unknownBayerPattern2", { pattern: lights[0].bayer }),
+      text: st("stack.summary.stackingSupportsRggbGrbgGbrgAndBggr"),
       more: [],
     });
   }
   const timeless = lights.filter((f) => !(f.exposure > 0));
   if (timeless.length) {
-    problems.push("Durée de pose absente");
+    problems.push(st("stack.summary.missingExposureTime"));
     lines.unshift({
       id: "timeless",
       state: "ask",
-      title: `Durée absente de l’en-tête de ${poses(timeless.length)}`,
-      text: "Le calcul a besoin de la durée de chaque pose (carte FITS EXPTIME).",
+      title: st("stack.summary.exposureTimeMissingFromTheHeaderFor", { exposures: poses(timeless.length) }),
+      text: st("stack.summary.theCalculationNeedsTheExposureTimeOf"),
       more: [],
-      ...(timeless.length < lights.length ? { action: ["dropTimeless", timeless.length > 1 ? "Les écarter" : "L’écarter"] as [string, string] } : {}),
+      ...(timeless.length < lights.length ? { action: ["dropTimeless", timeless.length > 1 ? st("stack.summary.setThemAside") : st("stack.summary.setItAside")] as [string, string] } : {}),
     });
   }
   if (r.settings.drizzle && fewest < 3 && lights.length > 1) {
-    problems.push("Le Drizzle demande au moins 3 poses");
+    problems.push(st("stack.summary.drizzleNeedsAtLeast3Exposures"));
     lines.push({
       id: "drizzle",
       state: "ask",
-      title: "Drizzle impossible avec moins de 3 poses",
-      text: "Cette option, activée dans les réglages avancés, double la taille de l’image.",
+      title: st("stack.summary.drizzleUnavailableWithFewerThan3Exposures"),
+      text: st("stack.summary.thisAdvancedOptionDoublesTheImageSize"),
       more: [],
-      action: ["noDrizzle", "La désactiver"],
+      action: ["noDrizzle", st("stack.summary.turnItOff")],
     });
   }
   if (lights.length) lines.push(calibrationLine(p, "dark"), calibrationLine(p, "flat"));
@@ -948,7 +950,7 @@ export function summarize(p: StackProject): Summary {
     if (!line || !texts.length) return;
     line.warnings = uniq([...(line.warnings ?? []), ...texts]);
     line.state = state;
-    if (state === "ask") line.action = ["proposeLinks", "Reprendre la proposition"];
+    if (state === "ask") line.action = ["proposeLinks", st("stack.summary.restoreTheSuggestedSelection")];
   };
   const notes = associated.flatMap(({ g, cal }) => cautions(cal, g));
   for (const on of ["dark", "flat"] as const) warn(on, notes.filter((x) => x.on === on).map((x) => x.text), "none");
@@ -956,24 +958,24 @@ export function summarize(p: StackProject): Summary {
   const trails = r.settings.reject !== "none" && fewest >= MIN_REJECT;
   const seen = lights.filter((f) => f.metrics?.trail).length;
   const text = [
-    seen ? `${poses(seen)} ${seen > 1 ? "portent" : "porte"} une traînée possible.` : "",
+    seen ? st("stack.summary.exposuresWithTrail", { count: seen }) : "",
     trails
       ? ""
       : r.settings.reject === "none"
-        ? "Le rejet des traînées est désactivé dans les options avancées."
-        : `Il faut au moins ${MIN_REJECT} poses pour retirer les traînées d’avions et de satellites.`,
-    "Les poses impossibles à aligner seront mises de côté et listées au bilan.",
+        ? st("stack.summary.trailRejectionIsTurnedOffInAdvanced")
+        : st("stack.summary.atLeastExposuresAreNeededToRemove", { minimum: MIN_REJECT }),
+    st("stack.summary.exposuresThatCannotBeAlignedWillBe"),
   ];
   lines.push({
     id: "safe",
     state: trails && pixels ? "ok" : "none",
     title: trails
       ? pixels
-        ? "Traînées et pixels défectueux filtrés pendant le calcul"
-        : "Traînées filtrées pendant le calcul"
+        ? st("stack.summary.trailsAndDefectivePixelsFilteredDuringStacking")
+        : st("stack.summary.trailsFilteredDuringStacking")
       : pixels
-        ? "Pixels défectueux corrigés, traînées non filtrées"
-        : "Traînées et pixels défectueux non filtrés",
+        ? st("stack.summary.defectivePixelsCorrectedTrailsRetained")
+        : st("stack.summary.trailsAndDefectivePixelsRetained"),
     text: text.filter(Boolean).join(" "),
     more: [],
   });
@@ -983,33 +985,33 @@ export function summarize(p: StackProject): Summary {
     lines.push({
       id: "unknown",
       state: "none",
-      title: `${plural(unknown.length, "image")} de type inconnu`,
-      text: `Par exemple « ${fileName(unknown[0].path)} »${lengths.length === 1 ? `, ${secondsText(lengths[0])}` : ""}. ${unknown.length > 1 ? "Elles ne sont pas utilisées" : "Elle n’est pas utilisée"}.`,
-      action: ["identify", "Vérifier ces images"],
+      title: st("stack.summary.ofUnknownType", { images: stackCount("stack.count.image", unknown.length) }),
+      text: st("stack.summary.forExample", { file: fileName(unknown[0].path), duration: lengths.length === 1 ? `, ${secondsText(lengths[0])}` : "", exclusion: unknown.length > 1 ? st("stack.summary.theyWillStayOutOfTheStack") : st("stack.summary.itWillStayOutOfTheStack") }),
+      action: ["identify", st("stack.summary.checkTheseImages")],
       more: [],
     });
   }
   const open = asked.filter((q) => !q.value).length;
   let blocker = open
     ? open > 1
-      ? "Réponds aux questions pour continuer"
-      : "Réponds à la question pour continuer"
+      ? st("stack.summary.answerTheQuestionsToContinue")
+      : st("stack.summary.answerTheQuestionToContinue")
     : lights.length < 2
-      ? "Il faut au moins deux poses"
-      : (problems[0] ?? (fewest < 2 ? "Il faut deux poses par nuit, ou des nuits réunies" : p.folder ? "" : "Choisis où enregistrer"));
+      ? st("stack.summary.atLeastTwoExposuresAreNeeded")
+      : (problems[0] ?? (fewest < 2 ? st("stack.summary.keepTwoExposuresPerNightOrCombine") : p.folder ? "" : st("stack.summary.chooseWhereToSaveTheResults")));
   if (!blocker) {
     // Dernier contrôle avec la vraie recette, sans valider à la place de la personne.
     try {
       accepted({ ...p, choices: structuredClone(p.choices), recipes: structuredClone(p.recipes) });
     } catch (error) {
       const refused = associated.flatMap(({ g, cal }) => refusal(g[0], cal) ?? []);
-      blocker = refused.length ? "Associations à revoir" : "Poses à revoir";
+      blocker = refused.length ? st("stack.summary.checkTheCalibrationLinks") : st("stack.summary.checkTheExposures");
       for (const x of refused) warn(x.on, [x.text], "ask");
       if (!refused.length)
         lines.unshift({
           id: "recipe",
           state: "ask",
-          title: "Ces poses ne peuvent pas être empilées ensemble",
+          title: st("stack.summary.theseExposuresCannotBeStackedTogether"),
           text: error instanceof Error ? error.message : String(error),
           more: [],
         });

@@ -1,3 +1,4 @@
+import { escapeHtml, t } from "../i18n/session.ts";
 // <hp-step-tile> : une étape dans la colonne de gauche.
 // L'état se lit sur la tuile (validé au mockup 1) : en cours = ambre et plus grande,
 // à faire = estompée, faite = verte avec une coche, passée = pointillés.
@@ -6,8 +7,9 @@
 import { stepNumber } from "./step-panel";
 import type { StepView } from "../types";
 import { SPINNER, icon, picto } from "./icons";
+import { stepName } from "./step-text.ts";
 
-const STATE_TEXT = { done: "faite", skipped: "passée", todo: "à faire" } as const;
+const STATE_TEXT = { done: t("steps.stepTile.done"), skipped: t("steps.stepTile.skipped"), todo: t("steps.stepTile.toDo") } as const;
 
 export class StepTile extends HTMLElement {
   #step: StepView | null = null;
@@ -50,8 +52,11 @@ export class StepTile extends HTMLElement {
     const now = this.#current && s.state === "todo";
     const cls = now ? "now" : s.state === "done" ? "done" : s.state === "skipped" ? "skip" : "todo";
     this.className = `st ${cls}${this.#current ? " sel" : ""}`;
-    const stateText = now ? "en cours" : STATE_TEXT[s.state];
-    const label = `${stepNumber(s.number)}. ${s.name}${s.optional ? " (option)" : ""} : ${stateText}`;
+    const stateText = now ? t("steps.stepTile.inProgress") : STATE_TEXT[s.state];
+    const name = stepName(s);
+    const number = stepNumber(s.number);
+    const optional = t("steps.stepTile.optional");
+    const label = t("steps.stepTile.description", { number, step: name, optional: s.optional ? " " + optional : "", state: stateText });
     this.title = label;
     this.setAttribute("aria-label", label);
     this.setAttribute("aria-current", this.#current ? "step" : "false");
@@ -61,7 +66,7 @@ export class StepTile extends HTMLElement {
         ? `<span class="bd" style="color:var(--ok)">${icon("ok")}</span>`
         : "";
     this.innerHTML = `<span class="tile" aria-hidden="true">${picto(s.key)}${badge}</span>
-      <span class="nm"><b>${stepNumber(s.number)}. ${s.name}</b>${s.optional ? '<span class="opt">(option)</span>' : ""}</span>`;
+      <span class="nm"><b>${number}. ${escapeHtml(name)}</b>${s.optional ? `<span class="opt">${optional}</span>` : ""}</span>`;
   }
 }
 

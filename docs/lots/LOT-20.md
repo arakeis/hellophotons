@@ -36,7 +36,7 @@ Rendre HelloPhotons **installable par n'importe qui**, sur macOS, Windows et Lin
 - **Mises à jour** : module officiel de Tauri, fichiers publiés sur GitHub Releases, signés avec une clé dédiée (à garder hors du dépôt).
 - Notes de version générées à partir de la roadmap.
 - **Vérifications avant diffusion** (backlog) :
-  - marques (INPI, EUIPO) et domaines (hellophotons.com, .app) ;
+  - marques (INPI, EUIPO) et domaine retenu `hellophotons.org` (23/12/2026) ;
   - licences de tout ce qui est appelé ou intégré (GraXpert, StarNet, Gaia, OpenNGC, images d'accueil) ;
   - avis d'un juriste avant toute commercialisation.
 

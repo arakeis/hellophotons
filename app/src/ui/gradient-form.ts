@@ -1,4 +1,5 @@
-import { ADVANCED_SUMMARY } from "./icons";
+import { displayPercent, t } from "../i18n/session.ts";
+import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import type { Advice } from "../types";
 import type { Frame } from "./crop-form";
 
@@ -34,12 +35,12 @@ export interface GradientView {
 }
 
 const samplingTools: readonly (readonly [Exclude<SkyTool, "protect">, string, string])[] = [
-  ["point", "Placer des points", "Clique sur du ciel vide, loin des étoiles brillantes."],
-  ["box", "Tracer des boîtes", "Trace un rectangle dans une zone de ciel vide."],
+  ["point", t("steps.gradientForm.placePoints"), t("steps.gradientForm.clickOnEmptySkyAwayFrom")],
+  ["box", t("steps.gradientForm.drawBoxes"), t("steps.gradientForm.drawARectangleOnAnArea")],
 ];
 
 const protectionShapes: readonly (readonly [ProtectionShape, string])[] = [
-  ["rectangle", "Tracer un rectangle"], ["polygon", "Tracer un contour"],
+  ["rectangle", t("steps.gradientForm.drawARectangle")], ["polygon", t("steps.gradientForm.drawAnOutline")],
 ];
 const cross = (a: SkyPoint, b: SkyPoint, c: SkyPoint) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
 function intersects(a: SkyPoint, b: SkyPoint, c: SkyPoint, d: SkyPoint): boolean {
@@ -110,10 +111,10 @@ export class GradientForm {
     const points = this.polygonDraft;
     const last = points.at(-1);
     if (points.length >= 64) {
-      this.polygonError = "Le contour a atteint 64 sommets. Ferme-le ou annule un sommet.";
+      this.polygonError = t("steps.gradientForm.theOutlineHasReachedVerticesClose");
     } else if (points.some((p) => p.x === point.x && p.y === point.y)
       || (last && points.slice(0, -2).some((p, i) => intersects(last, point, p, points[i + 1])))) {
-      this.polygonError = "Choisis un sommet qui évite de croiser le contour.";
+      this.polygonError = t("steps.gradientForm.chooseAVertexThatDoesNot");
     } else {
       this.polygonError = "";
       points.push(point);
@@ -128,7 +129,7 @@ export class GradientForm {
     if (!this.params || this.markCount >= 200 || points.length < 3 || !last) return;
     const area = points.reduce((sum, p, i) => sum + cross(first, p, points[(i + 1) % points.length]), 0);
     if (!area || points.slice(1, -2).some((p, i) => intersects(last, first, p, points[i + 2]))) {
-      this.polygonError = "Le contour ne peut pas se fermer ici. Ajoute ou annule un sommet.";
+      this.polygonError = t("steps.gradientForm.theOutlineCannotCloseHereAdd");
       this.onTool();
       return;
     }
@@ -151,60 +152,67 @@ export class GradientForm {
     this.onChange();
   }
 
+  primaryHtml(running: boolean): string {
+    const p = this.params;
+    if (!p) return "";
+    return `<fieldset class="adv"${running ? " disabled" : ""}>
+          <label for="gradient-strength">${t("steps.gradientForm.strength")} <output id="gradient-strength-value">${displayPercent(p.intensity)}</output></label>
+          <input id="gradient-strength" type="range" min="0" max="100" value="${p.intensity}">
+    </fieldset>`;
+  }
+
   html(running: boolean): string {
     const p = this.params;
     if (!p) return "";
     const disabled = running ? " disabled" : "";
-    const options: [Fineness, string][] = [["simple", "Simple (plan incliné)"], ["normal", "Normale (automatique)"], ["fine", "Fine (si le ciel le permet)"]];
+    const options: [Fineness, string][] = [["simple", t("steps.gradientForm.simpleTiltedPlane")], ["normal", t("steps.gradientForm.normalAutomatic")], ["fine", t("steps.gradientForm.fineIfSkyConditionsAllow")]];
     const sampleHint = samplingTools.find(([tool]) => tool === this.tool)?.[2] ?? "";
     const limit = this.markCount >= 200;
     const valid = this.view?.analysis.samples.filter((sample) => sample.manual && sample.accepted).length ?? 0;
     return `
-      <p class="gradient-eng">Moteur intégré de HelloPhotons</p>
       <details class="gradient-options"${this.expanded ? " open" : ""}>
         ${ADVANCED_SUMMARY}
         <fieldset${disabled}>
-          <label for="gradient-strength">Intensité <output id="gradient-strength-value">${p.intensity} %</output></label>
-          <input id="gradient-strength" type="range" min="0" max="100" value="${p.intensity}">
-          <label for="gradient-fineness">Finesse du modèle</label>
+          ${automaticSettingsButton(running)}
+          <label for="gradient-fineness">${t("steps.gradientForm.modelDetail")}</label>
           <select id="gradient-fineness">${options.map(([id, label]) => `<option value="${id}"${p.fineness === id ? " selected" : ""}>${label}</option>`).join("")}</select>
           <div class="gradient-mark-group" role="group" aria-labelledby="gradient-sample-title">
-          <strong id="gradient-sample-title">Indiquer où mesurer</strong>
-          <label for="gradient-mode" class="gradient-visually-hidden">Mesure du ciel</label>
+          <strong id="gradient-sample-title">${t("steps.gradientForm.indicateWhereToSample")}</strong>
+          <label for="gradient-mode" class="gradient-visually-hidden">${t("steps.gradientForm.skyBackgroundMeasurement")}</label>
           <select id="gradient-mode" aria-describedby="gradient-mode-hint">
-            <option value="automatic"${p.mode === "automatic" ? " selected" : ""}>Automatique</option>
-            <option value="manual"${p.mode === "manual" ? " selected" : ""}>Manuel</option>
+            <option value="automatic"${p.mode === "automatic" ? " selected" : ""}>${t("steps.gradientForm.automatic")}</option>
+            <option value="manual"${p.mode === "manual" ? " selected" : ""}>${t("steps.gradientForm.manual")}</option>
           </select>
           <small id="gradient-mode-hint">${p.mode === "manual"
             ? this.view?.analysis.degree != null && !this.pending
-              ? `${valid} références valides. Consulte « Image » pour voir l’aperçu corrigé.`
-              : "Place au moins trois marques de ciel à des endroits différents."
-            : "L’appli mesure le ciel seule. Pour choisir tes références, place des points ou trace des boîtes."}</small>
+              ? t("steps.gradientForm.validSamplesOpenImageToSee", { count: valid })
+              : t("steps.gradientForm.placeAtLeastThreeSkyMarkers")
+            : t("steps.gradientForm.theAppSamplesTheSkyAutomatically")}</small>
             <div class="gradient-tools">
               ${samplingTools.map(([id, label]) => `<button type="button" data-sky-tool="${id}" aria-describedby="gradient-sample-hint" aria-pressed="${this.tool === id}"${limit ? " disabled" : ""}>${label}</button>`).join("")}
             </div>
             <small id="gradient-sample-hint">${p.mode === "manual" || this.tool === "point" || this.tool === "box" ? sampleHint : ""}</small>
           </div>
           <div class="gradient-mark-group" role="group" aria-labelledby="gradient-protect-title">
-            <strong id="gradient-protect-title">Protéger une zone</strong>
-            <small>Cette zone est exclue des mesures de ciel. La correction reste globale.</small>
+            <strong id="gradient-protect-title">${t("steps.gradientForm.protectAnArea")}</strong>
+            <small>${t("steps.gradientForm.thisAreaIsExcludedFromSky")}</small>
             <div class="gradient-tools">
               ${protectionShapes.map(([shape, label]) => `<button type="button" class="gradient-shape-button" data-sky-tool="protect" data-sky-shape="${shape}" aria-describedby="gradient-protect-hint" aria-pressed="${this.tool === "protect" && this.protectionShape === shape}"${limit ? " disabled" : ""}><i class="gradient-shape ${shape}" aria-hidden="true"></i>${label}</button>`).join("")}
             </div>
             <small id="gradient-protect-hint">${this.tracingPolygon
-              ? "Clique autour de l’objet, puis sur le premier point ou sur « Fermer le contour »."
-              : this.tool === "protect" ? "Glisse sur l’image pour entourer le signal à protéger." : ""}</small>
+              ? t("steps.gradientForm.clickAroundTheObjectThenClick")
+              : this.tool === "protect" ? t("steps.gradientForm.dragOnTheImageToOutline") : ""}</small>
             ${this.polygonDraft.length ? `<div class="gradient-tools gradient-polygon-actions">
-              <button type="button" data-gradient-close${this.polygonDraft.length < 3 ? " disabled" : ""}>Fermer le contour</button>
-              <button type="button" data-gradient-cancel>Annuler le tracé</button>
+              <button type="button" data-gradient-close${this.polygonDraft.length < 3 ? " disabled" : ""}>${t("steps.gradientForm.closeOutline")}</button>
+              <button type="button" data-gradient-cancel>${t("steps.gradientForm.cancelOutline")}</button>
             </div>` : ""}
             ${this.polygonError ? `<small class="gradient-shape-error" role="status">${this.polygonError}</small>` : ""}
           </div>
-          ${limit ? '<p class="why" role="status">Limite de 200 marques atteinte.</p>' : ""}
-          ${this.tool ? "<small>Au clavier, les flèches déplacent le repère sur l’image. Maj accélère le déplacement.</small>" : ""}
+          ${limit ? `<p class="why" role="status">${t("steps.gradientForm.theLimitOfMarkersHasBeen")}</p>` : ""}
+          ${this.tool ? `<small>${t("steps.gradientForm.useTheArrowKeysToMove")}</small>` : ""}
           <div class="gradient-tools">
-            <button type="button" data-gradient-undo${this.edits.length || this.polygonDraft.length ? "" : " disabled"}>${this.polygonDraft.length ? "Annuler le dernier sommet" : "Annuler la dernière marque"}</button>
-            <button type="button" data-gradient-reset${p.mode === "manual" || this.markCount || this.polygonDraft.length ? "" : " disabled"}>Effacer les marques et repasser en automatique</button>
+            <button type="button" data-gradient-undo${this.edits.length || this.polygonDraft.length ? "" : " disabled"}>${this.polygonDraft.length ? t("steps.gradientForm.undoLastVertex") : t("steps.gradientForm.undoLastMarker")}</button>
+            <button type="button" data-gradient-reset${p.mode === "manual" || this.markCount || this.polygonDraft.length ? "" : " disabled"}>${t("steps.gradientForm.clearMarkers")}</button>
           </div>
         </fieldset>
       </details>`;
@@ -217,7 +225,7 @@ export class GradientForm {
     options?.addEventListener("toggle", () => { if (options.isConnected) this.expanded = options.open; });
     const slider = root.querySelector<HTMLInputElement>("#gradient-strength");
     slider?.addEventListener("input", () => {
-      root.querySelector("#gradient-strength-value")!.textContent = `${slider.value} %`;
+      root.querySelector("#gradient-strength-value")!.textContent = displayPercent(Number(slider.value));
     });
     slider?.addEventListener("change", () => {
       p.intensity = Number(slider.value);

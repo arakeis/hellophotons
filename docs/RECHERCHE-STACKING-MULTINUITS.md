@@ -2,7 +2,7 @@
 
 **Étude préalable du 21 décembre 2026 · Support de discussion pour la V2**
 
-La demande part d’un dossier de prises de vue et aboutit à un FITS linéaire prêt pour le traitement. La [feuille de route](ROADMAP.md) situe cet empilement en V2. L’étape 2 bis concerne la correction optique d’une image déjà empilée. Elle reste indépendante.
+La demande part d’un dossier de prises de vue et aboutit à un FITS linéaire prêt pour le traitement. La [feuille de route](ROADMAP.md) situe cet empilement en V2. L’étape 2 ter concerne la correction optique d’une image déjà empilée. Elle reste indépendante.
 
 Cette note confronte des parcours publics au besoin exprimé. Les références décrivent des versions et des exemples précis. Aucun logiciel tiers n’a été exécuté, aucun de ses fichiers source n’a été consulté. Les propositions restent à discuter. Aucun seuil, écran ou lot de développement n’est validé ici.
 

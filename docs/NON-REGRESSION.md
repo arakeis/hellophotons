@@ -25,7 +25,7 @@ DOSSIER="$(mktemp -d)"
 "$HP" --laboratoire verifier "$FITS" "$DOSSIER/reference" "$DOSSIER/finition" --isoler 9
 ```
 
-Le raccourci suivant crée une référence de correction optique native sur le champ complet, sans recette préalable. L’étape 2 bis porte le numéro interne 11.
+Le raccourci suivant crée une référence de correction optique native sur le champ complet, sans recette préalable. L’étape 2 ter porte le numéro interne 11.
 
 ```sh
 "$HP" --laboratoire optique "$FITS" "$DOSSIER/optique" --repetitions 5

@@ -1,3 +1,4 @@
+import { t } from "../i18n/session.ts";
 import type { ProjectView } from "../types";
 import { outputName, type Origin } from "./stack-model.ts";
 
@@ -94,12 +95,12 @@ export function installNaming(getProject: () => ProjectView | null, getOrigin: (
   const input = document.querySelector<HTMLInputElement>("#name-pattern")!;
   const preview = document.querySelector<HTMLOutputElement>("#name-preview")!;
   const sample: Values = {objet:"NGC6960", date:"2026-12-18", filtre:"HOO", duree:"3h45",
-    telescope:"Newton 200", camera:"ASI533MC", poses:"75", nom:"Petites Dentelles du Cygne", source:"Mosaïque"};
+    telescope:"Newton 200", camera:"ASI533MC", poses:"75", nom:t("ui.projectName.sampleObject"), source:t("ui.projectName.sampleSource")};
   const update = () => {
     const valid = validPattern(input.value);
     input.setAttribute("aria-invalid", String(!valid));
     if (!valid) {
-      preview.textContent = "Modèle invalide. Le dernier modèle valide reste enregistré.";
+      preview.textContent = t("ui.projectName.invalidPatternTheLastValidPattern");
       return;
     }
     const p = getProject();

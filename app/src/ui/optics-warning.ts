@@ -1,8 +1,9 @@
+import { t } from "../i18n/session.ts";
 /** Cette alerte n'intervient jamais dans l'état des actions ni la navigation. */
 export function opticsWarningHtml(visible: boolean): string {
   return visible ? `<aside class="processing-warning" role="status">
-    <strong>Fond du ciel à vérifier</strong>
-    <p>L’analyse signale des variations inhabituelles du fond. Des plaques ou des raccords peuvent subsister. Compare l’avant / après ; tu peux appliquer le résultat et continuer.</p>
+    <strong>${t("steps.opticsWarning.checkTheSkyBackground")}</strong>
+    <p>${t("steps.opticsWarning.theAnalysisDetectedUnusualBackgroundVariations")}</p>
   </aside>` : "";
 }
 

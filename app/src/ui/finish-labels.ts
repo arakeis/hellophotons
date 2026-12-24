@@ -1,5 +1,7 @@
+import { sessionLanguage } from "../i18n/session.ts";
 import { articlesByCatalog } from "../wiki/catalogue";
 import { catalogKey } from "../wiki/content";
+import { catalogueObjectLabel } from "../wiki/sky-names.ts";
 import { termButton } from "../wiki/terms";
 import { moveWikiAnchor } from "../wiki/ui";
 import type { Viewer } from "../viewer";
@@ -28,9 +30,10 @@ export class FinishLabels {
       const article = articlesByCatalog.get(catalogKey(area.name));
       if (!article) return [];
       const template = document.createElement("template");
-      template.innerHTML = termButton(area.name, article.id, true);
+      const name = catalogueObjectLabel(area.name, sessionLanguage);
+      template.innerHTML = termButton(name, article.id, true);
       const button = template.content.firstElementChild as HTMLButtonElement;
-      button.setAttribute("aria-label", `${area.name} · ${article.title}`);
+      button.setAttribute("aria-label", `${name} · ${article.title}`);
       button.hidden = true;
       this.layer.append(button);
       return [{ area, button }];

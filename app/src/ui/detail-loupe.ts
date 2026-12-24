@@ -1,3 +1,4 @@
+import { displayPercent, t } from "../i18n/session.ts";
 import { bindDivider, divider, dragDivider, position } from "./comparison";
 import type { Viewer } from "../viewer";
 import type { Frame } from "./crop-form";
@@ -37,16 +38,16 @@ export class DetailLoupe {
   constructor(private readonly parent: HTMLElement) {
     this.element.className = "detail-loupe";
     this.element.hidden = true;
-    this.element.setAttribute("aria-label", "Loupe de comparaison");
+    this.element.setAttribute("aria-label", t("steps.detailLoupe.comparisonLoupe"));
     this.element.innerHTML = `
-      <header><strong>Loupe</strong>
-        <div class="detail-loupe-zoom" role="group" aria-label="Zoom de la loupe">
-          <button type="button" class="tb" data-zoom-out aria-label="Dézoomer la loupe" title="Dézoomer la loupe">−</button>
-          <button type="button" class="tb" data-zoom-reset title="Revenir à 100 %">100 %</button>
-          <button type="button" class="tb" data-zoom-in aria-label="Zoomer la loupe" title="Zoomer la loupe">+</button>
+      <header><strong>${t("steps.detailLoupe.loupe")}</strong>
+        <div class="detail-loupe-zoom" role="group" aria-label="${t("steps.detailLoupe.loupeZoom")}">
+          <button type="button" class="tb" data-zoom-out aria-label="${t("steps.detailLoupe.zoomOutInTheLoupe")}" title="${t("steps.detailLoupe.zoomOutInTheLoupe")}">−</button>
+          <button type="button" class="tb" data-zoom-reset title="${t("steps.detailLoupe.returnTo")}">${displayPercent(100)}</button>
+          <button type="button" class="tb" data-zoom-in aria-label="${t("steps.detailLoupe.zoomInOnTheLoupe")}" title="${t("steps.detailLoupe.zoomInOnTheLoupe")}">+</button>
         </div>
-        <button type="button" class="tb" data-pick aria-pressed="false">Choisir une zone</button>
-        <button type="button" class="tb" data-center aria-label="Revenir à la zone proposée" title="Revenir à la zone proposée">⟲</button>
+        <button type="button" class="tb" data-pick aria-pressed="false">${t("steps.detailLoupe.chooseAnArea")}</button>
+        <button type="button" class="tb" data-center aria-label="${t("steps.detailLoupe.returnToTheSuggestedArea")}" title="${t("steps.detailLoupe.returnToTheSuggestedArea")}">⟲</button>
       </header>
       <div class="detail-loupe-view">
         <canvas></canvas><canvas></canvas>
@@ -68,9 +69,9 @@ export class DetailLoupe {
     this.marker.type = "button";
     this.marker.className = "detail-loupe-marker";
     this.marker.hidden = true;
-    this.marker.setAttribute("aria-label", "Déplacer la loupe avec les flèches");
+    this.marker.setAttribute("aria-label", t("steps.detailLoupe.moveTheLoupeWithTheArrow"));
     this.marker.setAttribute("aria-describedby", "detail-loupe-location");
-    this.marker.title = "Fais glisser la zone à examiner";
+    this.marker.title = t("steps.detailLoupe.dragTheAreaToInspect");
     parent.append(this.marker, this.element);
 
     bindDivider(this.splitter, () => this.fraction, x => this.split(x));
@@ -160,7 +161,7 @@ export class DetailLoupe {
   private updateLocation(): void {
     const center = this.keyboardOrigin && this.frame ? this.frameCenter(this.frame) : null;
     this.location.textContent = center
-      ? `Zone centrée sur ${Math.round(center.x)}, ${Math.round(center.y)} px. Entrée valide, Échap annule.` : "";
+      ? t("steps.detailLoupe.areaCentredOnPxEnterConfirms", { x: String(Math.round(center.x)), y: String(Math.round(center.y)) }) : "";
   }
 
   show(width: number, height: number, sky: Frame): void {
@@ -194,8 +195,8 @@ export class DetailLoupe {
     const y = Math.max(0, Math.min(this.height - height, Math.round(point.y - anchor.y * height)));
     this.element.style.setProperty("--loupe-width", `${Math.min(viewport.width, width * scale) / dpr}px`);
     this.element.style.setProperty("--loupe-height", `${Math.min(viewport.height, height * scale) / dpr}px`);
-    this.zoomReset.textContent = `${this.zoom} %`;
-    this.zoomReset.setAttribute("aria-label", `Zoom de la loupe à ${this.zoom} %, revenir à 100 %`);
+    this.zoomReset.textContent = displayPercent(this.zoom);
+    this.zoomReset.setAttribute("aria-label", t("steps.detailLoupe.loupeZoomAtReturnTo", { zoom: String(this.zoom) }));
     this.zoomOut.disabled = this.zoom === zoomLevels[0];
     this.zoomIn.disabled = this.zoom === zoomLevels.at(-1);
     const old = this.frame;
@@ -237,7 +238,7 @@ export class DetailLoupe {
     this.picking = picking;
     if (!picking) this.keyboardOrigin = null;
     this.pick.setAttribute("aria-pressed", String(picking));
-    this.pick.textContent = !picking ? "Choisir une zone" : this.keyboardOrigin ? "Déplacer le cadre" : "Clique sur l’image";
+    this.pick.textContent = !picking ? t("steps.detailLoupe.chooseAnArea") : this.keyboardOrigin ? t("steps.detailLoupe.moveTheFrame") : t("steps.detailLoupe.clickTheImage");
     this.element.parentElement?.classList.toggle("loupe-picking", picking);
     this.updateLocation();
   }

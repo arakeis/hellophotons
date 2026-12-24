@@ -1,3 +1,4 @@
+import { display, t } from "../i18n/session.ts";
 // Étape 2 · les réglages du recadrage (mockup 2) : format, rotation, miroir.
 //
 // Le cadre lui-même se règle sur l'image, avec les poignées (voir crop-overlay.ts).
@@ -5,7 +6,7 @@
 // Parallèle PHP : un objet « formulaire » qui valide et convertit ses champs avant l'envoi.
 
 
-import { ADVANCED_SUMMARY } from "./icons";
+import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 /** Miroir de `hp_analyze::Frame` : un rectangle en pixels de l'image. */
 export interface Frame {
   x: number;
@@ -34,14 +35,14 @@ export interface CropParams {
 }
 
 const RATIOS: { id: string; label: string; value: number | null }[] = [
-  { id: "free", label: "Libre", value: null },
+  { id: "free", label: t("steps.cropForm.free"), value: null },
   { id: "3:2", label: "3:2", value: 3 / 2 },
   { id: "4:3", label: "4:3", value: 4 / 3 },
   { id: "16:9", label: "16:9", value: 16 / 9 },
   { id: "1:1", label: "1:1", value: 1 },
 ];
 
-const num = (n: number) => n.toLocaleString("fr-FR");
+const num = (n: number) => display.number(n);
 
 /** Le plus grand cadre de rapport `r` (largeur / hauteur), centré dans `f`. */
 export function fitRatio(f: Frame, r: number): Frame {
@@ -97,52 +98,64 @@ export class CropForm {
     if (!p) return "";
     const turned = p.rotate % 180 === 90;
     const [w, h] = turned ? [p.frame.height, p.frame.width] : [p.frame.width, p.frame.height];
-    return `Image finale : ${num(w)} × ${num(h)} px`;
+    return t("steps.cropForm.finalImagePx", { width: String(num(w)), height: String(num(h)) });
   }
 
   /** La liste des côtés coupés automatiquement, avec la raison et la couleur de la zone. */
   sidesHtml(): string {
     const sides = this.#p?.sides ?? [];
     if (!sides.length) return "";
-    const names: Record<string, string> = { top: "En haut", bottom: "En bas", left: "À gauche", right: "À droite" };
-    const unit = (s: SideCut) => (s.side === "left" || s.side === "right" ? "colonnes" : "lignes");
+    const names: Record<string, string> = { top: t("steps.cropForm.top"), bottom: t("steps.cropForm.bottom"), left: t("steps.cropForm.left"), right: t("steps.cropForm.right") };
+    const size = (s: SideCut) => t(s.side === "left" || s.side === "right"
+      ? "steps.cropForm.croppedColumns" : "steps.cropForm.croppedRows", { count: s.lines });
     const why = (s: SideCut) =>
       s.reason === "empty"
-        ? "pixels vides"
+        ? t("steps.cropForm.emptyPixels")
         : s.reason === "noisy"
-          ? `bruit ${s.noiseRatio.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} × celui du centre`
-          : "marche sombre";
+          ? t("steps.cropForm.noiseTimesThatOfTheCentre", { ratio: display.number(s.noiseRatio, { maximumFractionDigits: 1 }) })
+          : t("steps.cropForm.abruptDarkEdge");
     const rows = sides
-      .map((s) => `<li><i class="sw ${s.reason}" aria-hidden="true"></i>${names[s.side]} : ${num(s.lines)} ${unit(s)} · ${why(s)}</li>`)
+      .map((s) => `<li><i class="sw ${s.reason}" aria-hidden="true"></i>${t("steps.cropForm.croppedEdge", { side: names[s.side], size: size(s), reason: why(s) })}</li>`)
       .join("");
-    return `<ul class="cuts" aria-label="Bords coupés automatiquement">${rows}</ul>`;
+    return `<ul class="cuts" aria-label="${t("steps.cropForm.automaticallyCroppedEdges")}">${rows}</ul>`;
+  }
+
+  primaryHtml(disabled: boolean): string {
+    const p = this.#p;
+    if (!p) return "";
+    const orientation = p.rotate ? " " + t("steps.cropForm.rotated", { angle: String(p.rotate) }) : "";
+    const mirrored = p.mirror ? " " + t("steps.cropForm.flipped") : "";
+    const formats = RATIOS.map(r => `<button type="button" role="radio" data-r="${r.id}"
+      aria-checked="${p.ratio === r.id}" tabindex="${p.ratio === r.id ? 0 : -1}" ${disabled ? "disabled" : ""}>${r.label}</button>`).join("");
+    return `<p class="hint" id="cropSum">${this.summary()}${orientation}${mirrored}</p>
+      <span class="lab">${t("steps.cropForm.aspectRatio")}</span>
+      <div class="seg" role="radiogroup" aria-label="${t("steps.cropForm.aspectRatio")}">${formats}</div>`;
+  }
+
+  resetAutomatic(): void {
+    const p = this.#p;
+    if (!p) return;
+    Object.assign(p, {ratio: "free", frame: {...p.auto}, rotate: 0, mirror: false});
+    this.changed();
   }
 
   html(disabled: boolean): string {
     const p = this.#p;
     if (!p) return "";
     const d = disabled ? "disabled" : "";
-    const seg = RATIOS.map(
-      (r) => `<button type="button" role="radio" data-r="${r.id}" aria-checked="${p.ratio === r.id}" tabindex="${p.ratio === r.id ? 0 : -1}" ${d}>${r.label}</button>`,
-    ).join("");
-    const deg = p.rotate ? ` · tournée de ${p.rotate}°` : "";
-    const flip = p.mirror ? " · retournée" : "";
     return `
-      ${this.sidesHtml()}
-      <p class="hint" id="cropSum">${this.summary()}${deg}${flip}</p>
       <details class="adv-box" id="cropAdv" ${this.#open ? "open" : ""}>${ADVANCED_SUMMARY}
         <div class="adv">
-          <p class="hint">Tire les poignées du cadre sur l’image. Au clavier, sélectionne le cadre ou une poignée avec Tab, puis utilise les flèches. Maj déplace de 10 pixels.</p>
-          <span class="lab">Format</span>
-          <div class="seg" role="radiogroup" aria-label="Format">${seg}</div>
-          <span class="lab">Rotation</span>
+          ${automaticSettingsButton(disabled)}
+          ${this.sidesHtml()}
+          <p class="hint">${t("steps.cropForm.dragTheCropHandlesOnThe")}</p>
+          <span class="lab">${t("steps.cropForm.rotation")}</span>
           <div class="seg">
-            <button type="button" data-rot="-90" ${d} title="Tourner d'un quart de tour vers la gauche">↺ 90°</button>
-            <button type="button" data-rot="90" ${d} title="Tourner d'un quart de tour vers la droite">↻ 90°</button>
-            <button type="button" data-flip aria-pressed="${p.mirror}" ${d}>Retourner</button>
+            <button type="button" data-rot="-90" ${d} title="${t("steps.cropForm.rotateAQuarterTurnLeft")}">↺ 90°</button>
+            <button type="button" data-rot="90" ${d} title="${t("steps.cropForm.rotateAQuarterTurnRight")}">↻ 90°</button>
+            <button type="button" data-flip aria-pressed="${p.mirror}" ${d}>${t("steps.cropForm.flip")}</button>
           </div>
-          <p class="hint">La rotation et le retournement s’appliquent avec le recadrage.</p>
-          <button type="button" class="btn ghost" data-a="auto" ${d}>Revenir au cadre automatique</button>
+          <p class="hint">${t("steps.cropForm.rotationAndFlippingAreAppliedWith")}</p>
         </div>
       </details>`;
   }
@@ -184,13 +197,6 @@ export class CropForm {
     root.querySelector("[data-flip]")?.addEventListener("click", () => {
       p.mirror = !p.mirror;
       change("[data-flip]");
-    });
-    root.querySelector('[data-a="auto"]')?.addEventListener("click", () => {
-      p.ratio = "free";
-      p.frame = { ...p.auto };
-      p.rotate = 0;
-      p.mirror = false;
-      change('[data-a="auto"]');
     });
     details.addEventListener("toggle", () => {
       if (details.isConnected) this.#open = details.open;

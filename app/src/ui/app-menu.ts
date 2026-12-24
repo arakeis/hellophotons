@@ -1,3 +1,4 @@
+import { t } from "../i18n/session.ts";
 import { Menu, MenuItem, Submenu, type MenuItemOptions } from "@tauri-apps/api/menu";
 
 interface Actions {
@@ -30,70 +31,70 @@ export async function installAppMenu(actions: Actions): Promise<AppMenu> {
   const mac = /Mac/.test(navigator.userAgent);
   const action = (run: () => void, ready = actions.available) => () => { if (ready()) run(); };
   const settings: MenuItemOptions = {
-    id: "settings", text: "Réglages…", accelerator: "CmdOrCtrl+Comma",
+    id: "settings", text: t("ui.appMenu.settings"), accelerator: "CmdOrCtrl+Comma",
     action: action(actions.settings, actions.settingsAvailable),
   };
   const saveImage = await MenuItem.new({
-    id: "save-image", text: "Enregistrer l’image…", enabled: false,
+    id: "save-image", text: t("ui.appMenu.saveImage"), enabled: false,
     action: action(actions.saveImage),
   });
   const saveProject = await MenuItem.new({
-    id: "save-project", text: "Enregistrer le projet", enabled: false,
+    id: "save-project", text: t("ui.window.saveProject"), enabled: false,
     accelerator: "CmdOrCtrl+S", action: action(() => actions.saveProject()),
   });
   const saveProjectAs = await MenuItem.new({
-    id: "save-project-as", text: "Enregistrer le projet sous…", enabled: false,
+    id: "save-project-as", text: t("ui.appMenu.saveProjectAs"), enabled: false,
     accelerator: "CmdOrCtrl+Shift+S", action: action(() => actions.saveProject(true)),
   });
   const redo = await MenuItem.new({
-    id: "project-redo", text: "Rétablir l’instantané suivant", enabled: false,
+    id: "project-redo", text: t("ui.appMenu.redoToTheNextSnapshot"), enabled: false,
     action: action(actions.redo),
   });
-  const recent = await Submenu.new({ text: "Projets récents", enabled: false });
-  const project = await Submenu.new({ text: "Projet", items: [
-    { id: "new-project", text: "Nouveau depuis une image…", action: action(actions.open) },
-    { id: "open-project", text: "Ouvrir un projet…", accelerator: "CmdOrCtrl+Shift+O", action: action(() => actions.openProject()) },
+  const recent = await Submenu.new({ text: t("ui.appMenu.recentProjects"), enabled: false });
+  const project = await Submenu.new({ text: t("ui.appMenu.project"), items: [
+    { id: "new-project", text: t("ui.appMenu.newFromImage"), action: action(actions.open) },
+    { id: "open-project", text: t("ui.appMenu.openAProject"), accelerator: "CmdOrCtrl+Shift+O", action: action(() => actions.openProject()) },
     recent,
     { item: "Separator" }, saveProject, saveProjectAs,
     { item: "Separator" },
-    { id: "recover-project", text: "Reprendre la sauvegarde de secours", action: action(actions.recoverProject) },
+    { id: "recover-project", text: t("ui.appMenu.restoreRecoveryBackup"), action: action(actions.recoverProject) },
     redo,
   ] });
   const file = await Submenu.new({
-    text: "Fichier", items: [
-      { id: "open-image", text: "Ouvrir une image…", accelerator: "CmdOrCtrl+O", action: action(actions.open) },
-      { id: "stack", text: "Empiler des images…", action: action(actions.stack) },
+    text: t("ui.appMenu.file"), items: [
+      { id: "open-image", text: t("ui.appMenu.openAnImage"), accelerator: "CmdOrCtrl+O", action: action(actions.open) },
+      { id: "stack", text: t("ui.appMenu.stackImages"), action: action(actions.stack) },
       saveImage,
       { item: "Separator" }, project,
-      ...(!mac ? [settings, { item: "Separator" as const }, { item: "Quit" as const, text: "Quitter" }] : []),
+      ...(!mac ? [settings, { item: "Separator" as const }, { item: "Quit" as const, text: t("ui.appMenu.quit") }] : []),
     ],
   });
   const help = await Submenu.new({
-    text: "Aide", items: [
-      { id: "help", text: "Aide et préférences", action: action(actions.help) },
-      ...(!mac ? [{ id: "about", text: "À propos de HelloPhotons", action: action(actions.about) }] : []),
+    text: t("ui.appMenu.help"), items: [
+      { id: "help", text: t("ui.window.helpAndPreferences"), action: action(actions.help) },
+      ...(!mac ? [{ id: "about", text: t("ui.window.aboutHellophotons"), action: action(actions.about) }] : []),
     ],
   });
   const menu = await Menu.new({ items: [
     ...(mac ? [{ text: "HelloPhotons", items: [
-      { id: "about", text: "À propos de HelloPhotons", action: action(actions.about) },
+      { id: "about", text: t("ui.window.aboutHellophotons"), action: action(actions.about) },
       { item: "Separator" as const }, settings, { item: "Separator" as const },
-      { item: "Services" as const, text: "Services" }, { item: "Separator" as const },
-      { item: "Hide" as const, text: "Masquer HelloPhotons" },
-      { item: "HideOthers" as const, text: "Masquer les autres" },
-      { item: "ShowAll" as const, text: "Tout afficher" }, { item: "Separator" as const },
-      { item: "Quit" as const, text: "Quitter HelloPhotons" },
+      { item: "Services" as const, text: t("ui.appMenu.services") }, { item: "Separator" as const },
+      { item: "Hide" as const, text: t("ui.appMenu.hideHellophotons") },
+      { item: "HideOthers" as const, text: t("ui.appMenu.hideOthers") },
+      { item: "ShowAll" as const, text: t("ui.appMenu.showAll") }, { item: "Separator" as const },
+      { item: "Quit" as const, text: t("ui.appMenu.quitHellophotons") },
     ] }] : []),
     file,
-    { text: "Édition", items: [
-      { item: "Undo", text: "Annuler" }, { item: "Redo", text: "Rétablir" },
+    { text: t("ui.appMenu.edit"), items: [
+      { item: "Undo", text: t("ui.appMenu.undo") }, { item: "Redo", text: t("ui.appMenu.redo") },
       { item: "Separator" },
-      { item: "Cut", text: "Couper" }, { item: "Copy", text: "Copier" },
-      { item: "Paste", text: "Coller" }, { item: "SelectAll", text: "Tout sélectionner" },
+      { item: "Cut", text: t("ui.appMenu.cut") }, { item: "Copy", text: t("ui.appMenu.copy") },
+      { item: "Paste", text: t("ui.appMenu.paste") }, { item: "SelectAll", text: t("ui.appMenu.selectAll") },
     ] },
-    { text: "Fenêtre", items: [
-      { item: "Minimize", text: "Réduire" }, { item: "Maximize", text: "Agrandir" },
-      { item: "CloseWindow", text: "Fermer la fenêtre" },
+    { text: t("ui.appMenu.window"), items: [
+      { item: "Minimize", text: t("ui.appMenu.minimise") }, { item: "Maximize", text: t("ui.appMenu.maximise") },
+      { item: "CloseWindow", text: t("ui.appMenu.closeWindow") },
     ] },
     help,
   ] });

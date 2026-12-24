@@ -1,17 +1,90 @@
+import { st, sh, stackCount, stackNumber } from "../i18n/stack-messages.ts";
+import { sessionLanguage } from "../i18n/session.ts";
+import { locales } from "../i18n/language.ts";
+import { native } from "../i18n/session.ts";
 // Écran de calcul (maquette 28) : la pile s’aligne, l’image se forme et chaque
 // message du moteur laisse une trace. Rien n’est simulé.
 import { MIN_REJECT } from "./stack-model.ts";
 import { picture, sampled, tile, type Tiles } from "./stack-pile.ts";
 
 const e = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString("fr-FR")} ${n > 1 ? many : one}`;
 
-export interface Message {
+interface LegacyProgress {
   stage: string;
   n: number;
   total: number;
   message: string;
   free: number | null;
+}
+const historicalStages = {
+  Dossiers: "folders",
+  Inventaire: "inventory",
+  "Sources du master": "masterSources",
+  "Masters": "masters",
+  "Médiane": "median",
+  "Mesures": "measure",
+  "Alignement": "align",
+  "Reprise": "resume",
+  "Pixels défectueux": "cosmetic",
+  "Projection": "project",
+  "Debayering": "debayer",
+  "Intégration": "integrate",
+  "Bilan": "report",
+  "Écriture": "write",
+  "Vérification": "verify",
+} as const;
+type StageCode = typeof historicalStages[keyof typeof historicalStages];
+type Payload =
+  | { messageKind: "folder"; path: string }
+  | { messageKind: "frame"; frameName: string; frameHash: string }
+  | { messageKind: "inventory"; fileName: string | null; counts: number[] }
+  | { messageKind: "channel"; channel: string; percent: number }
+  | { messageKind: "notice"; notice: unknown };
+export type Message = LegacyProgress & ({ stageCode: StageCode } & Payload | { stageCode?: undefined });
+
+export function progressEvent(event: Message) {
+  const { stage, message } = event;
+  const code = event.stageCode ?? (Object.hasOwn(historicalStages, stage) ? historicalStages[stage as keyof typeof historicalStages] : undefined);
+  const known = Object.hasOwn(historicalStages, stage);
+  const name = code ? native.stage(code, stage) : stage;
+  let text = message, detail = "", frameName = "", frameHash = "", channel = "", counts: number[] | undefined;
+  if (event.stageCode) {
+    switch (event.messageKind) {
+      case "folder": text = event.path; break;
+      case "frame": text = frameName = event.frameName; frameHash = event.frameHash; break;
+      case "inventory": text = event.fileName ?? native.inventoryDone(); counts = event.counts; break;
+      case "channel":
+        channel = native.stage("integrate", name);
+        channel = native.message({ code: "stack.channel." + event.channel, args: {} }).text;
+        text = native.channel(event.channel, event.percent, message);
+        break;
+      case "notice": {
+        const rendered = native.message(event.notice, message);
+        text = rendered.text;
+        detail = rendered.detail ?? (text === message ? "" : message);
+        break;
+      }
+    }
+  } else if (known) {
+    if (code === "inventory") {
+      const match = /^(.*)\t(\d+(?:,\d+){6})$/s.exec(message);
+      if (match) {
+        counts = match[2].split(",").map(Number);
+        text = event.n >= event.total ? native.inventoryDone() : match[1];
+      }
+    }
+    if (code === "project" || code === "debayer" || code === "cosmetic") frameName = message;
+    if (code === "integrate") {
+      const match = /^(Canal rouge|Canal vert|Canal bleu|Champ) · (\d+) %$/.exec(message);
+      if (match) {
+        const channels = { "Canal rouge": "red", "Canal vert": "green", "Canal bleu": "blue", Champ: "field" } as const;
+        const id = channels[match[1] as keyof typeof channels];
+        channel = native.message({ code: "stack.channel." + id, args: {} }).text;
+        text = native.channel(id, +match[2], message);
+      }
+    }
+  }
+  return { code, name, text, detail, frameName, frameHash, channel, counts };
 }
 /** Vue calculée par le moteur, sans effet sur le résultat. */
 export interface View {
@@ -32,27 +105,33 @@ interface Stage {
   /** Part de l’étape, à peu près proportionnelle à sa durée. */
   share: number;
 }
-export const steps = ["Calibration", "Alignement", "Empilement", "Vérification"];
-const prepare = "Je prépare tes calibrations",
-  verify = "Je vérifie le résultat",
-  search = "Je cherche les pixels défectueux";
+const stepTerms = [
+  ["calibration", st("stack.progress.trackCalibration")],
+  ["alignement", native.stage("align", "Alignement")],
+  ["empilement", st("stack.progress.trackStacking")],
+  ["", native.stage("verify", "Vérification")],
+] as const;
+export const steps = stepTerms.map(([, label]) => label);
+const prepare = st("stack.progress.preparingYourCalibrations"),
+  verify = st("stack.progress.checkingYourResult"),
+  search = st("stack.progress.checkingForDefectivePixels");
 /** Noms du moteur, traduits dans les termes habituels de l’empilement. */
 export const stages: Record<string, Stage> = {
-  "Sources du master": { step: 0, name: "Images du master", title: prepare, unit: "images relues", share: 0.1 },
-  Masters: { step: 0, name: "Masters", title: prepare, unit: "images lues", share: 0.1 },
-  Médiane: { step: 0, name: "Calcul du master", title: prepare, share: 0.1 },
-  Mesures: { step: 0, name: "Détection des étoiles", title: "Je repère tes étoiles", unit: "poses mesurées", share: 0.7 },
-  Alignement: { step: 1, name: "Alignement · calcul", title: "Je calcule l’alignement", unit: "alignements calculés", share: 0.04 },
-  Reprise: { step: 1, name: "Fichiers de travail", title: "Je contrôle les fichiers de travail", unit: "fichiers contrôlés", share: 0.02 },
-  "Pixels défectueux": { step: 1, name: "Pixels défectueux", title: search, unit: "poses examinées", share: 0.1 },
-  Projection: { step: 1, name: "Alignement · application", title: "Ton image se forme", unit: "poses alignées", share: 0.84 },
-  Intégration: { step: 2, name: "Empilement", title: "J’empile tes poses", share: 1 },
-  Bilan: { step: 3, name: "Bilan", title: verify, share: 0.3 },
-  Écriture: { step: 3, name: "Écriture", title: verify, share: 0.4 },
-  Vérification: { step: 3, name: "Vérification", title: verify, share: 0.3 },
+  masterSources: { step: 0, name: st("stack.progress.masterSourceImages"), title: prepare, unit: st("stack.progress.imagesChecked"), share: 0.1 },
+  masters: { step: 0, name: native.stage("masters", "Masters"), title: prepare, unit: st("stack.progress.imagesRead"), share: 0.1 },
+  median: { step: 0, name: st("stack.progress.buildingTheMaster"), title: prepare, share: 0.1 },
+  measure: { step: 0, name: st("stack.progress.starDetection"), title: st("stack.progress.detectingYourStars"), unit: st("stack.progress.exposuresMeasured"), share: 0.7 },
+  align: { step: 1, name: st("stack.progress.alignmentCalculating"), title: st("stack.progress.calculatingTheAlignment"), unit: st("stack.progress.alignmentsCalculated"), share: 0.04 },
+  resume: { step: 1, name: st("stack.progress.workingFiles"), title: st("stack.progress.checkingWorkingFiles"), unit: st("stack.progress.filesChecked"), share: 0.02 },
+  cosmetic: { step: 1, name: native.stage("cosmetic", "Pixels défectueux"), title: search, unit: st("stack.progress.exposuresInspected"), share: 0.1 },
+  project: { step: 1, name: st("stack.progress.alignmentApplying"), title: st("stack.progress.yourImageIsTakingShape"), unit: st("stack.progress.exposuresAligned"), share: 0.84 },
+  integrate: { step: 2, name: st("stack.progress.trackStacking"), title: st("stack.progress.stackingYourExposures"), share: 1 },
+  report: { step: 3, name: native.stage("report", "Bilan"), title: verify, share: 0.3 },
+  write: { step: 3, name: native.stage("write", "Écriture"), title: verify, share: 0.4 },
+  verify: { step: 3, name: native.stage("verify", "Vérification"), title: verify, share: 0.3 },
 };
 /** Opération annoncée par le moteur avant l’alignement de chaque pose couleur. */
-const DEBAYER = "Debayering";
+const DEBAYER = "debayer";
 export interface Entry {
   /** Heure du message, en millisecondes. */
   at: number;
@@ -61,14 +140,15 @@ export interface Entry {
   name: string;
   count: string;
   text: string;
+  detail?: string;
 }
 export const lasting = (ms: number) => {
   const s = Math.max(0, Math.round(ms / 1000));
-  if (s < 60) return `${s} s`;
+  if (s < 60) return st("stack.progress.seconds", { seconds: s });
   const m = Math.floor(s / 60);
-  return m < 60 ? `${m} min ${String(s % 60).padStart(2, "0")}` : `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}`;
+  return m < 60 ? st("stack.progress.minutesAndSeconds", { minutes: m, seconds: String(s % 60).padStart(2, "0") }) : st("stack.progress.hoursAndMinutes", { hours: Math.floor(m / 60), minutes: String(m % 60).padStart(2, "0") });
 };
-const decimal = (n: number) => n.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+const decimal = (n: number) => n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: 1 });
 
 /** Suit les messages du moteur, sans rien afficher. */
 export class Progress {
@@ -76,6 +156,7 @@ export class Progress {
   n = 0;
   total = 0;
   text = "";
+  channel = "";
   free: number | null = null;
   /** Rang de la pose en cours, sur toutes celles du calcul. */
   now = -1;
@@ -99,11 +180,13 @@ export class Progress {
   last: number;
   start: number;
   names: string[];
+  hashes: string[];
   rejecting: boolean;
   /** Mesures et alignement seuls, sans empilement. */
   partial: boolean;
-  constructor(names: string[], now: number, { rejecting = true, partial = false } = {}) {
+  constructor(names: string[], now: number, { rejecting = true, partial = false, hashes = [] as string[] } = {}) {
     this.names = names;
+    this.hashes = hashes;
     this.rejecting = rejecting;
     this.partial = partial;
     this.start = this.since = this.last = now;
@@ -115,18 +198,21 @@ export class Progress {
     return this.info?.step ?? 0;
   }
   get title() {
-    if (this.stage === "Intégration" && this.rejecting && this.kept >= MIN_REJECT) return "J’empile sans les traînées";
-    return this.info?.title ?? "Je prépare le calcul";
+    if (this.stage === "integrate" && this.rejecting && this.kept >= MIN_REJECT) return st("stack.progress.stackingAndRejectingTrails");
+    return this.info?.title ?? st("stack.progress.preparingTheCalculation");
   }
   /** Poses réellement réunies. */
   get kept() {
     return this.names.length - this.out.size;
   }
-  receive({ stage: sent, n, total, message, free }: Message, now: number, clock = now) {
+  receive(event: Message, now: number, clock = now) {
+    const { n, total, free } = event;
+    const { code: sent, name, text, detail, frameName, frameHash, channel } = progressEvent(event);
+    this.channel = channel;
     // Le debayering et l’alignement d’une pose se suivent sous le même compteur.
     const mosaic = sent === DEBAYER,
-      stage = mosaic ? "Projection" : sent,
-      again = this.part === "debayer" && stage === "Projection" && !mosaic;
+      stage = mosaic ? "project" : (sent ?? ""),
+      again = this.part === "debayer" && stage === "project" && !mosaic;
     this.part = mosaic ? "debayer" : again ? "align" : "";
     if (stage !== this.stage) {
       const before = this.step;
@@ -135,7 +221,7 @@ export class Progress {
       this.base = this.fraction;
       [this.from, this.since] = [n, now];
     } else if (n < this.n) [this.from, this.since] = [n, now];
-    [this.n, this.total, this.text, this.free] = [n, total, message, free];
+    [this.n, this.total, this.text, this.free] = [n, total, text, free];
     const share = total ? Math.min(1, n / total) : 0;
     const part = total > this.from ? Math.min(1, (n - this.from) / (total - this.from)) : share;
     if (this.info) {
@@ -147,27 +233,27 @@ export class Progress {
       // Une seconde référence relance l’alignement : la barre ne recule pas.
       this.fraction = Math.max(this.fraction, this.base + (1 - this.base) * weight * part);
     }
-    if (!again) this.follow(stage, n, total, message);
-    const count = !total ? "" : this.info && !this.info.unit && total > 3 ? `${Math.floor(100 * share)} %` : `${Math.min(n + 1, total)}/${total}`;
-    this.entries.push({ at: clock, took: now - this.last, name: mosaic ? DEBAYER : (this.info?.name ?? stage), count, text: message });
+    if (!again) this.follow(stage, n, total, frameName, frameHash);
+    const count = !total ? "" : this.info && !this.info.unit && total > 3 ? st("stack.progress.percentage", { value: Math.floor(100 * share) }) : `${stackNumber(Math.min(n + 1, total))}/${stackNumber(total)}`;
+    this.entries.push({ at: clock, took: now - this.last, name: mosaic ? name : (this.info?.name ?? name), count, text, detail });
     this.last = now;
   }
-  private follow(stage: string, n: number, total: number, message: string) {
+  private follow(stage: string, n: number, total: number, frameName: string, frameHash: string) {
     this.now = -1;
     const end = n >= total;
-    if (stage === "Mesures" || stage === "Alignement") {
+    if (stage === "measure" || stage === "align") {
       if (!end) this.now = n;
-      if (stage === "Alignement") this.aligned = Math.max(this.aligned, end ? this.names.length - 1 : n);
+      if (stage === "align") this.aligned = Math.max(this.aligned, end ? this.names.length - 1 : n);
       return;
     }
-    if (stage === "Pixels défectueux") this.now = this.names.indexOf(message);
-    if (stage !== "Projection") {
+    if (stage === "cosmetic") this.now = frameHash ? this.hashes.indexOf(frameHash) : this.names.indexOf(frameName);
+    if (stage !== "project") {
       if (this.step > 1) this.joined = this.names.length - 1;
       return;
     }
     this.aligned = this.names.length - 1;
     // Le moteur saute les poses mises de côté. Deux nuits peuvent porter les mêmes noms.
-    let at = end ? this.names.length : this.names.indexOf(message, this.joined + 1);
+    let at = end ? this.names.length : frameHash ? this.hashes.indexOf(frameHash, this.joined + 1) : this.names.indexOf(frameName, this.joined + 1);
     if (at < 0) at = Math.min(this.joined + 1, this.names.length - 1);
     for (let i = this.joined + 1; i < at; ++i) this.out.add(i);
     this.joined = Math.min(at, this.names.length - 1);
@@ -180,13 +266,13 @@ export class Progress {
   /** Compteur de l’opération en cours. */
   get count() {
     if (!this.total) return "";
-    if (this.info && !this.info.unit) return this.total > 3 ? `${Math.floor((100 * this.n) / this.total)} %` : "Presque fini";
-    return `${Math.min(this.n + 1, this.total)} / ${this.total}`;
+    if (this.info && !this.info.unit) return this.total > 3 ? st("stack.progress.percentage", { value: Math.floor((100 * this.n) / this.total) }) : st("stack.progress.nearlyDone");
+    return `${stackNumber(Math.min(this.n + 1, this.total))} / ${stackNumber(this.total)}`;
   }
   left(now: number) {
     const done = this.n - this.from;
     if (done < 3 || this.n >= this.total) return "";
-    return `reste ≈ ${lasting(((now - this.since) * (this.total - this.n)) / done)} pour cette opération`;
+    return st("stack.progress.aboutLeftForThisOperation", { duration: lasting(((now - this.since) * (this.total - this.n)) / done) });
   }
   /** Sans message depuis longtemps au regard des précédents. */
   quiet(now: number) {
@@ -197,22 +283,22 @@ export class Progress {
 }
 
 const closing: Record<string, string> = {
-  Bilan: "Préparation du bilan",
-  Écriture: "Enregistrement de l’image",
-  Vérification: "Contrôle des fichiers enregistrés",
+  report: st("stack.progress.preparingTheReport"),
+  write: st("stack.progress.savingTheImage"),
+  verify: st("stack.progress.checkingSavedFiles"),
 };
 /** Texte posé sur l’aperçu. */
 export function caption(p: Progress): [string, string] {
   const v = p.view;
-  if (!v) return ["Ton aperçu arrive", "Il se construit dès la première pose alignée."];
-  if (v.look === "pose") return ["Une seule pose", p.step < 1 ? (v.stars.length ? "Les cercles montrent les étoiles repérées" : "Brute calibrée") : "Les étoiles servent de repères pour aligner les poses"];
-  if (p.step === 2) return [`${plural(v.poses, "pose")} · empilement en cours`, p.text.split(" · ")[0]];
-  if (p.step === 3 || v.look === "result") return [`${plural(v.poses, "pose")} réunies`, closing[p.stage] ?? closing.Bilan];
-  return [`Aperçu provisoire · ${plural(v.poses, "pose")}`, "Le grain baisse à chaque pose alignée"];
+  if (!v) return [st("stack.progress.yourPreviewIsOnTheWay"), st("stack.progress.itStartsWithTheFirstAlignedExposure")];
+  if (v.look === "pose") return [st("stack.progress.aSingleExposure"), p.step < 1 ? (v.stars.length ? st("stack.progress.circlesMarkTheDetectedStars") : st("stack.progress.calibratedLight")) : st("stack.progress.starsActAsReferencePointsForAligning")];
+  if (p.step === 2) return [st("stack.progress.stackingInProgress", { exposures: stackCount("stack.count.pose", v.poses) }), p.channel];
+  if (p.step === 3 || v.look === "result") return [st("stack.progress.combinedExposures", { count: v.poses }), closing[p.stage] ?? closing.report];
+  return [st("stack.progress.interimPreview", { exposures: stackCount("stack.count.pose", v.poses) }), st("stack.progress.grainDecreasesWithEachAlignedExposure")];
 }
 /** Position de la bande en cours et canal, pendant l’empilement. */
 export function band(p: Progress, channels: number) {
-  if (p.stage !== "Intégration" || !p.total || p.n >= p.total) return;
+  if (p.stage !== "integrate" || !p.total || p.n >= p.total) return;
   const x = (p.n / p.total) * channels;
   const channel = Math.min(channels - 1, Math.floor(x));
   return { channel, top: x - channel };
@@ -230,23 +316,23 @@ export function liveHtml(o: {
   /** Étapes montrées, 2 pour la préparation seule. */
   steps: number;
   /** Termes du mini-wiki. */
-  term: (label: string) => string;
+  term: (label: string, id?: string) => string;
 }) {
   const cards = sampled(o.hashes.length);
-  return `<div class="sk-live"><section class="left"><div><h2 role="status" class="title" tabindex="-1">Je prépare le calcul</h2><p>${e(o.subtitle.replace(/(\d) h (?=\d)/g, "$1\u00a0h\u00a0"))}</p>
-      <ol class="track">${steps.slice(0, o.steps).map((s) => `<li>${o.term(s)}</li>`).join("")}</ol></div>
+  return `<div class="sk-live"><section class="left"><div><h2 role="status" class="title" tabindex="-1">${sh("stack.progress.preparingTheCalculation")}</h2><p>${e(o.subtitle)}</p>
+      <ol class="track">${stepTerms.slice(0, o.steps).map(([id, label]) => `<li>${o.term(label, id || undefined)}</li>`).join("")}</ol></div>
       <div class="stage"><div class="sk-pile live" style="--c:${cards.length}" aria-hidden="true"><i class="floor"></i>${cards
         .map((i, j) => `<i ${tile(o.tiles, o.hashes[i], j).replace(/"$/, `;${scatter(j)}"`)} data-card="${i}"></i>`)
         .join("")}</div></div>
-      <div class="count"><div class="chain" hidden><small>Chaque pose</small><span>${o.term(DEBAYER)}</span><i aria-hidden="true">→</i><span>${o.term("Alignement")}</span></div><strong></strong><span></span></div></section>
+      <div class="count"><div class="chain" hidden><small>${sh("stack.progress.eachExposure")}</small><span>${o.term(native.stage("debayer", "Debayering"), "debayering")}</span><i aria-hidden="true">→</i><span>${o.term(native.stage("align", "Alignement"), "alignement")}</span></div><strong></strong><span></span></div></section>
     <section class="view"><img class="old" alt=""><img class="new" alt=""><svg class="stars" preserveAspectRatio="xMidYMid slice" aria-hidden="true"></svg><div class="scan" hidden></div>
       <div class="tag"><b></b><small></small></div>
-      <div class="grain" hidden><b></b><small>par rapport à une seule pose</small><svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke"/></svg></div></section>
-    <footer><div class="pulse"><span class="beat"></span><div><div class="bars" role="img" aria-label="Durée des dernières opérations"></div><span class="life"></span></div></div>
-      <div class="log" role="log" aria-live="off" aria-label="Journal du calcul" tabindex="0"></div>
-      <div class="btns"><button type="button" data-do="log" aria-expanded="false">Tout le journal</button><button type="button" data-do="stop">Interrompre…</button></div></footer></div>`;
+      <div class="grain" hidden><b></b><small>${sh("stack.progress.comparedWithASingleExposure")}</small><svg viewBox="0 0 100 30" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke"/></svg></div></section>
+    <footer><div class="pulse"><span class="beat"></span><div><div class="bars" role="img" aria-label="${sh("stack.progress.durationOfRecentOperations")}"></div><span class="life"></span></div></div>
+      <div class="log" role="log" aria-live="off" aria-label="${sh("stack.progress.processingLog")}" tabindex="0"></div>
+      <div class="btns"><button type="button" data-do="log" aria-expanded="false">${sh("stack.progress.fullLog")}</button><button type="button" data-do="stop">${sh("stack.home.stop")}</button></div></footer></div>`;
 }
-const hour = (at: number) => new Date(at).toLocaleTimeString("fr-FR");
+const hour = (at: number) => new Date(at).toLocaleTimeString(locales[sessionLanguage]);
 const LINES = 3000;
 
 /** Écrit l’état dans la page, au plus une fois par image affichée. */
@@ -271,7 +357,7 @@ export class Live {
       if (!button) return;
       const open = this.get(".log").classList.toggle("full");
       button.setAttribute("aria-expanded", String(open));
-      button.textContent = open ? "Réduire le journal" : "Tout le journal";
+      button.textContent = open ? st("stack.progress.collapseLog") : st("stack.progress.fullLog");
       this.end();
     });
     this.paint();
@@ -306,8 +392,8 @@ export class Live {
     this.write(
       ".life",
       quiet
-        ? `Toujours en cours · opération plus longue, ${lasting(quiet)}`
-        : `Actif · ${lasting(now - p.start)} écoulées${p.free == null ? "" : ` · ${this.size(p.free)} libres`}`,
+        ? st("stack.progress.slowOperation", { duration: lasting(quiet) })
+        : st("stack.progress.activeOperation", { duration: lasting(now - p.start), space: p.free == null ? "" : st("stack.progress.freeSpaceSuffix", { space: this.size(p.free) }) }),
     );
     const left = p.left(now),
       unit = p.info?.unit ?? "";
@@ -368,7 +454,7 @@ export class Live {
     const grain = p.curve.at(-1)?.[1] ?? 0;
     this.get(".grain").hidden = grain < 1.05;
     if (grain >= 1.05) {
-      this.write(".grain b", `Grain ÷ ${decimal(grain)}`);
+      this.write(".grain b", st("stack.progress.grain", { factor: decimal(grain) }));
       const d = [[1, 1] as [number, number], ...p.curve].map(([n, g], i) => `${i ? "L" : "M"}${(100 * (n - 1)) / Math.max(1, p.kept - 1)} ${28 - 26 / g}`).join("");
       // Le grain descend : la courbe aussi.
       this.get(".grain path").setAttribute("d", d);
@@ -384,7 +470,7 @@ export class Live {
     stars.innerHTML = v.stars.map(([x, y]) => `<circle cx="${+x * v.size[0]}" cy="${+y * v.size[1]}" r="${r}"/>`).join("");
     if (!first) old.src = next.src;
     next.src = v.image;
-    next.alt = v.look === "pose" ? "Une brute calibrée" : v.look === "stack" ? "Aperçu provisoire de l’image" : "Image empilée";
+    next.alt = v.look === "pose" ? st("stack.progress.aCalibratedLight") : v.look === "stack" ? st("stack.progress.interimImagePreview") : st("stack.progress.stackedImage");
     if (!this.calm) next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: "ease-out" });
   }
   private journal() {
@@ -399,6 +485,13 @@ export class Live {
         name = document.createElement("em");
       name.textContent = `${x.name} ${x.count}`;
       line.append(hour(x.at) + "  ", name, x.text);
+      if (x.detail) {
+        const original = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = st("stack.calibration.originalReason");
+        original.append(summary, x.detail);
+        line.append(original);
+      }
       part.append(line);
     }
     log.append(part);

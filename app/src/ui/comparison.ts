@@ -1,9 +1,10 @@
+import { t } from "../i18n/session.ts";
 // Même séparation dans le canevas de traitement et dans les aperçus d’empilement.
 export function divider(main = false) {
-  const side = (title: string, id: string) => `<span><b>${title}</b><small ${main ? 'id="' + id + '"' : ""} hidden></small></span>`;
+  const side = (title: string, id: string) => `<span><b ${main ? `id="${id}"` : ""}>${title}</b></span>`;
   return `<div class="split" ${main ? 'id="split" hidden' : ""} role="slider" tabindex="0"
-    aria-label="Position de la séparation avant et après" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-    ${side("Avant", "lblBefore")}${side("Après", "lblAfter")}<i class="knob" aria-hidden="true">⇔</i></div>`;
+    aria-label="${t("steps.comparison.beforeAndAfterDividerPosition")}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
+    ${side(t("steps.comparison.before"), "lblBefore")}${side(t("steps.comparison.after"), "lblAfter")}<i class="knob" aria-hidden="true">⇔</i></div>`;
 }
 
 export function position(el: HTMLElement, value: number) {

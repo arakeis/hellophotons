@@ -1,3 +1,4 @@
+import { t } from "./i18n/session.ts";
 // Visionneuse WebGL2 avec repli Canvas 2D.
 //
 // Principe :
@@ -86,7 +87,7 @@ export class Viewer {
       gl = canvas.getContext("webgl2", { antialias: false, premultipliedAlpha: false });
       if (gl) webGl = initWebGl(gl);
     } catch (error) {
-      console.warn("Impossible d’initialiser l’affichage WebGL2.", error);
+      console.warn(t("ui.viewer.couldNotInitialiseTheWebglDisplay"), error);
     }
     if (gl && !webGl) {
       // Un canvas déjà associé à WebGL2 ne peut pas recevoir un contexte 2D.
@@ -320,19 +321,19 @@ export class Viewer {
 function initWebGl(gl: WebGL2RenderingContext): WebGlSurface {
   const shader = (type: number, source: string) => {
     const handle = gl.createShader(type);
-    if (!handle) throw new Error("Shader WebGL2 indisponible.");
+    if (!handle) throw new Error(t("ui.viewer.webglShaderUnavailable"));
     gl.shaderSource(handle, source);
     gl.compileShader(handle);
-    if (!gl.getShaderParameter(handle, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(handle) ?? "Shader WebGL2 invalide.");
+    if (!gl.getShaderParameter(handle, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(handle) ?? t("ui.viewer.invalidWebglShader"));
     return handle;
   };
   const program = gl.createProgram();
   const buffer = gl.createBuffer();
-  if (!program || !buffer) throw new Error("Impossible d’allouer les ressources WebGL2.");
+  if (!program || !buffer) throw new Error(t("ui.viewer.couldNotAllocateWebglResources"));
   gl.attachShader(program, shader(gl.VERTEX_SHADER, VERT));
   gl.attachShader(program, shader(gl.FRAGMENT_SHADER, FRAG));
   gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? "Programme WebGL2 invalide.");
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? t("ui.viewer.invalidWebglProgram"));
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
   const a = gl.getAttribLocation(program, "a_pos");
@@ -344,6 +345,6 @@ function initWebGl(gl: WebGL2RenderingContext): WebGlSurface {
   const rect = gl.getUniformLocation(program, "u_rect");
   const view = gl.getUniformLocation(program, "u_view");
   const canvas = gl.getUniformLocation(program, "u_canvas");
-  if (!rect || !view || !canvas || gl.isContextLost()) throw new Error("Contexte WebGL2 inutilisable.");
+  if (!rect || !view || !canvas || gl.isContextLost()) throw new Error(t("ui.viewer.webglContextUnusable"));
   return { gl, program, rect, view, canvas };
 }

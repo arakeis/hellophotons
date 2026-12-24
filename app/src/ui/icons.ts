@@ -1,3 +1,4 @@
+import { t } from "../i18n/session.ts";
 // Icônes de l'appli, reprises des mockups validés.
 // Une forme d'icône par état (pour les daltoniens), toujours associée à la même couleur.
 
@@ -23,7 +24,27 @@ export function icon(id: IconId, cls = "i"): string {
   return `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
 }
 
-export const ADVANCED_SUMMARY = `<summary class="advanced-summary">${icon("settings")}Options avancées</summary>`;
+export const ADVANCED_SUMMARY = `<summary class="advanced-summary">${icon("settings")}${t("steps.icons.advancedOptions")}</summary>`;
+export function automaticSettingsButton(disabled: boolean): string {
+  return `<button type="button" class="btn ghost small" data-reset-settings ${disabled ? "disabled" : ""}>${t("steps.icons.restoreAutomaticSettings")}</button>`;
+}
+
+interface EngineChoice {
+  key: string;
+  label: string;
+  selected: boolean;
+  reason?: string;
+}
+
+export function engineRow(attribute: string, choices: EngineChoice[], running: boolean): string {
+  const buttons = choices.map(({key, label, selected, reason}) => `<button type="button" data-${attribute}="${key}"
+    aria-pressed="${selected}" ${reason ? `aria-describedby="${attribute}-${key}-reason"` : ""}
+    ${running || reason ? "disabled" : ""}>${label}</button>`).join("");
+  const reasons = choices.filter(choice => choice.reason).map(({key, label, reason}) =>
+    `<small id="${attribute}-${key}-reason">${label} · ${reason}</small>`).join("");
+  return `<div class="engine-row"><b>${t("steps.history.engine")}</b><div class="gradient-tools" role="group" aria-label="${t("steps.history.engine")}">${buttons}</div>${reasons}</div>`;
+}
+
 
 /** Anneau qui tourne : l'état « en cours ». */
 export const SPINNER = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="2.6" opacity=".3"/><path class="spin" d="M12 3.5a8.5 8.5 0 0 1 8.5 8.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg>`;

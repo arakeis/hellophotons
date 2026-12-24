@@ -1,3 +1,7 @@
+import { displayPercent, display, errorText, escapeHtml, native, rich as messageWithLinks, sessionLanguage, t } from "../i18n/session.ts";
+import { invoke } from "../i18n/ipc.ts";
+import { OperationProgress } from "./operation-progress";
+import { appliedStarEngine, sameSettings, stepStatus } from "./step-status";
 import { appliedColor } from "./color-method";
 import { variantPlan } from "./variant-plan";
 import { DRAFT_PREFERENCE } from "./draft-navigation";
@@ -15,7 +19,7 @@ import { ColorForm, type ColorParams } from "./color-form";
 import type { ActionButton, ButtonState } from "./action-button";
 import { type CropParams, CropForm, type Frame, type SideCut } from "./crop-form";
 import { type ExportOptions, type ExportWorkspace, ExportForm } from "./export-form";
-import { ADVANCED_SUMMARY, picto } from "./icons";
+import { ADVANCED_SUMMARY, automaticSettingsButton, engineRow, picto, SPINNER } from "./icons";
 import { GradientForm, type GradientParams } from "./gradient-form";
 import { cornerChart, correctionHint, graxpertAdvice, suggestDivision, type CornerGaps } from "./graxpert-gradient";
 import type { Origin } from "./stack-model";
@@ -24,14 +28,17 @@ import { NoiseForm, type NoiseParams, type NoiseWarning } from "./noise-form";
 import { type GhsParams, StretchForm } from "./stretch-form";
 import { rich } from "../wiki/terms";
 import { stepArticles } from "../wiki/content";
+import { adviceText, stepName } from "./step-text.ts";
+import { wikiHtml, wikiTerm } from "./wiki-text.ts";
 
 /** Ce que le panneau demande à l'application. */
 export type PanelEvent =
-  | { type: "run"; step: number; params: unknown }
+  | { type: "run"; step: number; params: unknown; green?: number | null }
   | { type: "skip"; step: number }
   | { type: "restart-stretch" }
   | { type: "variant"; step: number }
   | { type: "cancel" }
+  | { type: "discard" }
   | { type: "select"; step: number }
   | { type: "open" }
   | { type: "confirm"; identity: Identity }
@@ -123,8 +130,13 @@ export class StepPanel extends HTMLElement {
   }
 
   #running = false;
+  #automaticOptics = false;
   opticsPreviewState: "idle" | "running" | "ready" = "idle";
-  #opticsProgress = 0;
+  #progress = new OperationProgress();
+  #showBlocks = false;
+  #cancellable = false;
+  #cancelPending = false;
+  #cancelled = false;
   #solvingSky = false;
   #catalog = "";
   #error = "";
@@ -149,17 +161,19 @@ export class StepPanel extends HTMLElement {
 
   constructor() {
     super();
+    this.addEventListener("click", event => {
+      const button = (event.target as Element).closest<HTMLButtonElement>("[data-reset-settings]");
+      if (button && this.#step && !this.#running) void this.resetAutomatic(this.#step, button);
+    });
     this.#identify.onChange = () => this.render();
+    this.#identify.onDraftInput = () => this.updateButton();
     this.#stretch.onPreview = () => this.emit({ type: "preview" });
     this.#stretch.onChange = () => this.updateButton();
-    this.#stretch.onGreenPreview = (intensity, compare) => this.emit({ type: "green-preview", intensity, compare });
-    this.#stretch.onGreenApply = (intensity) => this.emit({ type: "green-apply", intensity });
-    this.#export.onChange = () => this.render();
-    this.boost.onReset = () => {
-      this.#error = "";
-      this.render();
-      this.querySelector<HTMLElement>("[data-boost-reset-all]")?.focus({ preventScroll: true });
+    this.#stretch.onGreenPreview = (intensity, compare) => {
+      this.updateButton();
+      this.emit({ type: "green-preview", intensity, compare });
     };
+    this.#export.onChange = () => this.render();
     this.boost.onChange = () => {
       this.updateButton();
       this.emit({ type: "boost" });
@@ -203,8 +217,140 @@ export class StepPanel extends HTMLElement {
   #drafts = new DraftStore();
   #draftSource = "";
   #skipDraftRestore = false;
+  #baseline: unknown;
+  #previewRequested = false;
+  #previewWork = false;
+  #legacyGaiaEdit = false;
+
+  private get settings(): unknown {
+    switch (this.#step?.number) {
+      case 1: return this.#identify.draft;
+      case 2: return this.#crop.params;
+      case 3: return this.graxpertGradient ? this.graxpertSettings : this.gradient.params;
+      case 4: return { gaia: this.colorUsesGaia, params: this.color.params };
+      case 5: return this.bxtSettings ?? this.sharpParams;
+      case 6: return this.noise.params;
+      case 7: return { stretch: this.#stretch.params, green: this.#stretch.greenDraft };
+      case 8: return this.starEngine;
+      case 9: return this.boost.params;
+      case 11: return this.nativeOptics ? "integrated" : this.opticsOptions;
+      default: return null;
+    }
+  }
+
+  private get settingsChanged(): boolean {
+    const s = this.#step;
+    if (!s || !this.#project || (s.state !== "todo" && !s.adjustable && s.number !== 1)) return false;
+    return !sameSettings(this.settings, this.#baseline)
+      || (s.number === 1 && this.#identify.hasUnconfirmedObject)
+      || (s.number === 3 && !this.graxpertGradient && this.gradient.polygonDraft.length > 0)
+      || (s.number === 9 && !!this.boost.params?.paletteReset && this.boost.dirty);
+  }
+
+  get hasUnappliedDraft(): boolean { return this.settingsChanged || this.#previewRequested; }
+
+  stopStretchPreview(): void { this.#stretch.unload(); }
+
+  discardDraft(): void {
+    this.#drafts.delete(this.#draftSource);
+    this.#draftSource = "";
+    this.#previewRequested = false;
+    if (this.#step?.number === 1) this.#identify.reset();
+  }
+
+  prepareNoise(data: Parameters<NoiseForm["prepare"]>[0], applied: boolean): void {
+    const updateBaseline = !applied && !this.noise.dirty && !this.settingsChanged;
+    this.noise.prepare(data, applied);
+    if (updateBaseline) this.#baseline = structuredClone(this.settings);
+    this.render();
+  }
+
+  markPreviewRequested(): void {
+    this.#previewRequested = true;
+    this.updateButton();
+  }
+  private async resetAutomatic(s: StepView, button: HTMLButtonElement): Promise<void> {
+    const source = this.#draftSource;
+    const before = structuredClone(this.settings);
+    const current = () => this.#step === s && this.#draftSource === source && !this.#running && sameSettings(this.settings, before);
+    button.disabled = true;
+    try {
+      this.#error = "";
+      if (s.number === 1) {
+        const input = this.querySelector<HTMLInputElement>("[data-sky-height]");
+        if (input) input.value = "";
+      } else if (s.number === 2) {
+        this.#crop.resetAutomatic();
+      } else if (s.number === 3 && this.graxpertGradient) {
+        this.graxpertSettings = {engine: "graxpert", smoothing: 10,
+          division: suggestDivision(this.flatCoverage, this.gradient.view?.analysis)};
+        this.#graxpertExplicit = false;
+        this.gradient.dirty = true;
+        this.emit({type: "gradient-engine"});
+      } else if (s.number === 5 && this.bxtSettings || s.number === 11) {
+        this.opticsOptions = blurOptions(null);
+        this.opticsDirty = true;
+        if (s.number === 5) {
+          this.#bxt = {engine: "bxt", stars: 50, details: 50};
+          this.sharpDirty = true;
+        }
+        this.opticsPreviewState = "idle";
+        this.opticsWarning = false;
+        this.emit({type: "optics-options"});
+      } else if (s.number === 6 && this.noise.params && this.noise.preparation) {
+        this.noise.params = {...this.noise.preparation.suggested, engine: this.noise.params.engine};
+        this.noise.dirty = true;
+        this.emit({type: "noise"});
+      } else if (s.number === 7) {
+        await this.#stretch.reset(undefined, current);
+        if (this.#step !== s || this.#running) return;
+      } else if (s.number === 9) {
+        this.resetStarMix();
+        this.boost.resetAutomatic();
+      } else if (s.number === 10) {
+        this.resetStarMix();
+        this.#export.workspace = null;
+        this.emit({type: "finish-preview", options: this.finishOptions});
+      } else if (s.number === 3 || s.number === 4 || s.number === 5) {
+        const proposed = await invoke<Record<string, unknown>>("default_params", {step: s.number, automatic: true});
+        if (!current()) return;
+        if (s.number === 3 && this.gradient.params) {
+          const defaults = proposed as unknown as GradientParams;
+          // Les repères posés à la main ont leur propre commande.
+          this.gradient.params = {...this.gradient.params, intensity: defaults.intensity, fineness: defaults.fineness};
+          this.gradient.dirty = this.gradient.pending = true;
+          this.emit({type: "gradient"});
+        } else if (s.number === 4) {
+          this.color.params = proposed as unknown as ColorParams;
+          this.color.dirty = true;
+          this.emit({type: "color"});
+        } else if (s.number === 5) {
+          this.#params = proposed;
+          this.sharpDirty = true;
+          this.emit({type: "sharp"});
+        }
+      }
+      if (this.#step !== s || this.#running) return;
+      this.render();
+      const restored = this.querySelector<HTMLButtonElement>("[data-reset-settings]");
+      const details = restored?.closest("details");
+      if (details) details.open = true;
+      restored?.focus({preventScroll: true});
+    } catch (error) {
+      if (this.#step === s) this.error = t("steps.stepPanel.couldNotRestoreAutomaticSettings", { detail: errorText(error) });
+    } finally {
+      if (button.isConnected) button.disabled = false;
+    }
+  }
+
+  private resetStarMix(): void {
+    if (!this.#project?.hasStarLayers) return;
+    this.starsAmount = this.starsSize = 100;
+    this.starsV2 = {brightness: 100, saturation: 100};
+  }
+
   private snapshot() {
-    return { params:this.#params, sharpBxt:this.#sharpBxt,bxt:this.#bxt,opticsOptions:this.opticsOptions,sharpDirty:this.sharpDirty,opticsDirty:this.opticsDirty,nativeOptics:this.nativeOptics,
+    return { previewRequested: this.#previewRequested, baseline: this.#baseline, params:this.#params, sharpBxt:this.#sharpBxt,bxt:this.#bxt,opticsOptions:this.opticsOptions,sharpDirty:this.sharpDirty,opticsDirty:this.opticsDirty,nativeOptics:this.nativeOptics,
       gradient:this.gradient.params,gradientDirty:this.gradient.dirty,graxpert:this.graxpertGradient,graxpertSettings:this.graxpertSettings,graxpertExplicit:this.#graxpertExplicit,
       noise:this.noise.params,noiseDirty:this.noise.dirty,noiseDrafts:this.noise.drafts,
       colorVariants:this.#colorVariants,color:this.color.params,colorDirty:this.color.dirty,colorChoice:this.#colorChoice,
@@ -219,10 +365,12 @@ export class StepPanel extends HTMLElement {
   get pendingChanges(): boolean {
     const s=this.#step;if(!s || !this.#project || s.number===10 || s.number===12)return false;
     if(s.number===1)return this.#identify.dirty;
-    return s.number===7 && this.#stretch.greenDirty || s.state==="todo" && s.advice.level!=="unavailable" || this.adjusting(s);
+    return s.state === "todo" && s.advice.level !== "unavailable" || this.hasUnappliedDraft;
   }
   private get longPreviewEvent(): PanelEvent | null {
-    const s=this.#step;if(!s || !this.pendingChanges)return null;
+    const s=this.#step;if(!s)return null;
+    if (s.number === 4 && this.#legacyGaiaEdit && this.colorUsesGaia && !this.gaiaPreviewReady) return {type: "gaia", apply: false};
+    if (!this.pendingChanges) return null;
     if((s.number===11 || s.number===5 && !!this.bxtSettings) && this.opticsPreviewState!=="ready")return {type:"optics-preview"};
     if(s.number===3 && this.graxpertGradient && !this.graxpertPreviewReady)return {type:"graxpert-gradient-preview"};
     if(s.number===4 && this.colorUsesGaia && !this.gaiaPreviewReady)return {type:"gaia",apply:false};
@@ -232,11 +380,11 @@ export class StepPanel extends HTMLElement {
   }
   get draftApplication(): PanelEvent | null {
     const s=this.#step;if(!s || this.blocked(s) || this.longPreviewEvent)return null;
-    if(s.number===1) {const identity=this.#identify.draft;return identity?{type:"confirm",identity:{...identity}}:null;}
-    if(s.number===7 && this.#stretch.greenDirty)return {type:"green-apply",intensity:this.#stretch.greenDraft??0};
+    if(s.number===1) {const identity=this.#identify.draft;return identity && !this.#identify.hasUnconfirmedObject?{type:"confirm",identity:{...identity}}:null;}
+    if(s.number===7 && this.#stretch.greenDirty && !this.stretchDirty)return {type:"green-apply",intensity:this.#stretch.greenDraft??0};
     if(s.number===4 && this.colorUsesGaia)return {type:"gaia",apply:true};
     const params=s.number===8?{engine:this.starEngine}:this.isStretch(s)?this.#stretch.params:this.isCrop(s)?this.#crop.params:s.number===3?(this.graxpertGradient?this.graxpertSettings:this.gradient.params):s.number===4?this.color.params:s.number===5?this.sharpParams:s.number===6?this.noise.params:s.number===9?this.boost.params:this.#params;
-    return {type:"run",step:s.number,params};
+    return {type:"run",step:s.number,params,green:this.stretchGreen};
   }
 
   /** Affiche une étape. `params` : réglages par défaut (null si l'étape n'a pas encore de traitement). */
@@ -248,10 +396,11 @@ export class StepPanel extends HTMLElement {
     const capture = project?.analysis?.header;
     this.#export.capture = capture ? {date: capture.dateObs, equipment: [capture.telescope, capture.camera].filter(Boolean).join(" · ")} : null;
     this.#step = step;
+    this.#previewReady = this.#previewInLoupe = false;
     this.gaiaPreviewReady=this.graxpertPreviewReady=false;
     this.opticsWarning = savedOpticsWarning(project?.history ?? [],step.number);
     const previous = [...(project?.history ?? [])].reverse().find(e => e.step === step.number)?.params;
-    this.nativeOptics = step.number === 11 && (previous?.engine === "integrated" || (!this.bxtAvailable && step.state === "todo"));
+    this.nativeOptics = step.number === 11 && (previous?.engine === "integrated" || step.state === "todo");
     const report = previous?.report as {references?: number; refinedStars?: number; psfCorrectedStars?: number; shapeCorrectedStars?: number} | undefined;
     this.opticsReferences = Number(report?.references ?? 0);
     this.opticsRefined = Number(report?.refinedStars ?? 0);
@@ -261,7 +410,12 @@ export class StepPanel extends HTMLElement {
     this.opticsOptions = blurOptions(savedOptics);
     this.opticsDirty = false;
     this.#params = params;
-    if (step.number === 8) { this.starDirty=false;this.starPreviewReady=false;this.starLayer = "object"; this.starEngine = params?.engine === "starnet" ? "starnet" : params?.engine === "sxt" ? "sxt" : this.starEngines.sxt ? "sxt" : "starnet"; }
+    if (step.number === 8) {
+      this.starDirty = false;
+      this.starPreviewReady = false;
+      this.starLayer = "object";
+      this.starEngine = appliedStarEngine(project?.history ?? []) ?? (this.starEngines.sxt ? "sxt" : "starnet");
+    }
     this.sharp = null;
     this.sharpDirty = false;
     this.#sharpBxt = step.number === 5 && params?.engine === "bxt";
@@ -269,9 +423,10 @@ export class StepPanel extends HTMLElement {
       this.#bxt = {engine: "bxt", stars: Number(params?.stars ?? 50), details: Number(params?.details ?? 50)};
       if (this.#sharpBxt) this.#params = {strength: 50, protectStars: true};
     }
-    this.#running = false;
+    this.#running = this.#automaticOptics = false;
     this.opticsPreviewState = "idle";
-    this.#opticsProgress = 0;
+    this.#progress.finish();
+    this.#showBlocks = this.#cancellable = this.#cancelPending = this.#cancelled = false;
     this.#error = "";
     this.#files = [];
     const method = step.number === 4 && step.state === "done" ? appliedColor(project?.history ?? []) : null;
@@ -301,6 +456,8 @@ export class StepPanel extends HTMLElement {
       this.#stretch.load(params as unknown as GhsParams, project.channels, (step.state === "todo" || previewStretch) && !project.greenIntensity);
     }
     else this.#stretch.unload();
+    this.#previewRequested = this.#previewWork = this.#legacyGaiaEdit = false;
+    this.#baseline = structuredClone(step.number === 1 ? project?.identity ?? project?.proposed ?? this.settings : this.settings);
     const d=this.#drafts.get<ReturnType<typeof this.snapshot>>(sourceKey);
     if(d) {
       if(step.number===5) {this.#bxt=d.bxt;if(this.#sharpBxt)this.#params=d.params;else this.opticsOptions=d.opticsOptions;}
@@ -314,6 +471,8 @@ export class StepPanel extends HTMLElement {
         }
       }
       if(!this.#skipDraftRestore) {
+        this.#previewRequested = d.previewRequested;
+        if (step.number === 6 && step.state === "todo" && d.noiseDirty) this.#baseline = d.baseline;
         if(step.number===11) this.nativeOptics=d.nativeOptics || !this.bxtAvailable;
         if(step.number===5 || step.number===11) {this.opticsOptions=d.opticsOptions;this.opticsDirty=d.opticsDirty;}
         if(step.number===5) {this.#params=d.params;this.#sharpBxt=d.sharpBxt;this.sharpDirty=d.sharpDirty;}
@@ -321,7 +480,7 @@ export class StepPanel extends HTMLElement {
         if(step.number===4) {this.color.load(d.color,!!d.color,capture??null,false);this.color.dirty=d.colorDirty;this.#colorChoice=d.colorChoice;}
         if(step.number===6) {this.noise.params=d.noise;this.noise.dirty=d.noiseDirty;}
         if(step.number===2 && d.crop) {this.#crop.load(d.crop,d.cropEditing);this.#crop.dirty=d.cropDirty;}
-        if(step.number===7 && d.stretch) {this.#stretch.load(d.stretch,project?.channels??3,true);this.#stretch.dirty=d.stretchDirty;this.#stretch.greenDraft=d.greenDraft;}
+        if(step.number===7 && d.stretch) {this.#stretch.load(d.stretch,project?.channels??3,step.state === "todo" || !sameSettings(d.stretch, this.#stretch.params));this.#stretch.dirty=d.stretchDirty;this.#stretch.greenDraft=d.greenDraft;}
         if(step.number===9) {this.boost.load(d.boost);this.boost.dirty=d.boostDirty;}
         if(step.number===8){this.starEngine=d.starEngine;this.starDirty=d.starDirty;}
       }
@@ -342,11 +501,21 @@ export class StepPanel extends HTMLElement {
     this.#identify.reset();
   }
 
-  get greenComparisonDraft():number|null {return this.#stretch.greenDirty?this.#stretch.greenDraft:null;}
+  /** Vert en aperçu sur l’étirement appliqué. Avec un étirement modifié, voir `stretchGreen`. */
+  get greenComparisonDraft():number|null {return this.#stretch.greenDirty && !this.stretchDirty?this.#stretch.greenDraft:null;}
+  /** Réduction du vert à montrer et à appliquer avec l’étirement en cours de réglage. */
+  get stretchGreen():number|null {return this.#step && this.isStretch(this.#step)?this.#stretch.greenDraft:null;}
+
+  get stretchDirty(): boolean {
+    const baseline = this.#baseline as {stretch?: GhsParams | null} | undefined;
+    return !!this.#step && this.isStretch(this.#step) && !sameSettings(this.#stretch.params, baseline?.stretch);
+  }
+
+  get stretchPreviewReady(): boolean { return this.#stretch.displayReady; }
 
   get stretchComparisonDraft(): GhsParams | null {
     const step = this.#step;
-    if (!step || !this.isStretch(step) || (step.state === "done" && !this.#stretch.dirty)) return null;
+    if (!step || !this.isStretch(step) || (step.state === "done" && !this.stretchDirty)) return null;
     return this.#stretch.params;
   }
 
@@ -354,49 +523,81 @@ export class StepPanel extends HTMLElement {
     this.render();
   }
 
-  /** Début ou fin d'un calcul. */
-  set running(v: boolean) {
-    if (this.#step?.number === 6) {
-      if (v && !this.#running) this.noise.beginProgress(this, "apply", true);
-      else if (!v && this.#running) this.noise.endProgress(this);
-    }
-    if (v && !this.#running) this.#opticsProgress = 0;
-    this.#running = v;
-    if (!v) this.#solvingSky = false;
+  startCalculation(kind: "preview" | "apply", cancellable: boolean, showBlocks = true, automaticOptics = false): number {
+    this.#running = true;
+    this.#automaticOptics = automaticOptics;
+    this.#previewWork = kind === "preview";
+    this.#cancellable = cancellable;
+    this.#showBlocks = showBlocks;
+    this.#cancelPending = this.#cancelled = false;
+    this.#error = "";
+    const generation = this.#progress.start(kind);
+    this.render();
+    return generation;
+  }
+
+  finishCalculation(): void {
+    this.#running = this.#automaticOptics = this.#solvingSky = this.#previewWork = this.#cancellable = false;
+    this.#progress.finish();
     this.render();
   }
 
-  startSkyResolution(catalog = ""): void {
+  showCancellation(): void {
+    this.#cancelled = true;
+    this.render();
+  }
+
+  stopCancellation(generation: number): void {
+    if (!this.#running || generation !== this.#progress.generation) return;
+    this.#cancellable = false;
+    if (this.#step) this.updateActions(this.#step);
+  }
+
+  async cancelCalculation(send: () => Promise<boolean>): Promise<void> {
+    if (!this.#cancellable || this.#cancelPending) return;
+    const generation = this.#progress.generation;
+    this.#cancelPending = true;
+    if (this.#step) this.updateActions(this.#step);
+    try {
+      if (await send()) return;
+    } catch (error) {
+      if (this.#running && generation === this.#progress.generation) this.error = t("steps.stepPanel.couldNotCancelProcessing", { detail: errorText(error) });
+    }
+    if (generation !== this.#progress.generation) return;
+    this.#cancelPending = false;
+    if (this.#step) this.updateActions(this.#step);
+  }
+
+  startSkyResolution(catalog = ""): number {
     this.#catalog = catalog;
     this.#solvingSky = true;
-    this.running = true;
+    return this.startCalculation("apply", true);
   }
 
-  set progress(p: number) {
-    if (this.#step?.number === 6) this.noise.updateProgress(this, p);
-    if (this.#running && (this.#step?.number === 11 || this.bxtSettings)) {
-      if (!Number.isFinite(p)) return;
-      this.#opticsProgress = Math.max(this.#opticsProgress, Math.min(1, p));
-      this.renderOpticsProgress();
-      return;
-    }
-    if (this.#solvingSky && this.#catalog && p >= 0.9) {
+  reportProgress(value: number | null, generation: number): void {
+    if (!this.#running || generation !== this.#progress.generation) return;
+    this.#progress.report(value, generation);
+    if (this.#solvingSky && this.#catalog && value === null) {
       this.#catalog = "";
       const status = this.querySelector(".sky-status");
-      if (status) status.textContent = "Résolution du champ avec ASTAP…";
+      if (status) status.textContent = t("steps.stepPanel.plateSolvingWithAstap");
     }
-    const b = this.querySelector<ActionButton>("hp-action-button");
-    if (b) b.progress = p;
+    this.renderProgress();
   }
 
-  private renderOpticsProgress(): void {
-    const meter = this.querySelector<HTMLElement>(".optics-progress");
+  private renderProgress(): void {
+    const meter = this.querySelector<HTMLElement>(".step-progress");
     if (!meter) return;
-    const percent = Math.floor(Math.round(this.#opticsProgress * 1000) / 10);
-    meter.setAttribute("aria-valuenow", String(percent));
-    meter.querySelector(".optics-percent")!.textContent = `${percent} %`;
-    meter.querySelectorAll(".optics-blocks span").forEach((block, index) => {
-      block.classList.toggle("filled", percent >= (index + 1) * 10);
+    const value = this.#progress.value;
+    const percent = value === null ? null : Math.min(100, Math.floor(value * 100 + 1e-5));
+    if (percent === null) meter.removeAttribute("aria-valuenow");
+    else meter.setAttribute("aria-valuenow", String(percent));
+    meter.querySelector<HTMLElement>(".step-progress-spinner")!.hidden = percent !== null;
+    const label = percent === null ? t("steps.actionButton.inProgress") : displayPercent(percent);
+    meter.setAttribute("aria-valuetext", label);
+    meter.querySelector(".step-progress-label")!.textContent = label;
+    meter.querySelectorAll(".step-progress-blocks span").forEach((block, index) => {
+      block.classList.toggle("filled", percent !== null && percent >= (index + 1) * 10);
     });
   }
 
@@ -427,16 +628,30 @@ export class StepPanel extends HTMLElement {
     this.render();
   }
 
-  #processingStatus={title:"",detail:""};
-  setProcessingStatus(title:string,detail:string):void {this.#processingStatus={title,detail};this.updateProcessingStatus();}
-  private updateProcessingStatus():void {
-    const element=this.querySelector<HTMLElement>("[data-processing-state]");if(!element)return;
-    const title=document.createElement("strong"),detail=document.createElement("small");
-    title.textContent=this.#processingStatus.title;detail.textContent=this.#processingStatus.detail;
-    element.replaceChildren(title,detail);
+  #previewReady = false;
+  #previewInLoupe = false;
+
+  setPreviewStatus(ready: boolean, inLoupe: boolean): void {
+    this.#previewReady = ready;
+    this.#previewInLoupe = inLoupe;
+    if (this.#step) this.updateProcessingStatus(this.actions(this.#step));
+  }
+
+  private updateProcessingStatus(status: ReturnType<typeof stepStatus>): void {
+    const element = this.querySelector<HTMLElement>("[data-processing-state]");
+    if (!element) return;
+    element.dataset.condition = status.condition;
+    element.toggleAttribute("data-applied-result", status.appliedResult);
+    element.querySelector("strong")!.textContent = status.title;
+    element.querySelector("small")!.textContent = status.detail;
+    element.querySelector("small")!.toggleAttribute("hidden", !status.detail);
   }
 
   private emit(detail: PanelEvent): void {
+    if (detail.type === "optics-preview" || detail.type === "noise-preview" || detail.type === "star-preview"
+      || detail.type === "graxpert-gradient-preview" || detail.type === "gaia" && !detail.apply) {
+      this.markPreviewRequested();
+    }
     this.dispatchEvent(new CustomEvent<PanelEvent>("panel", { detail, bubbles: true }));
   }
 
@@ -462,8 +677,11 @@ export class StepPanel extends HTMLElement {
     this.color.dirty = true;
   }
 
+  get starEngineName(): string { return this.starEngine === "sxt" ? "StarXTerminator" : "StarNet"; }
+  private get starEngineAvailable(): boolean { return this.starEngine === "sxt" ? this.starEngines.sxt : this.starEngines.starnet; }
+
   private blocked(s: StepView): boolean {
-    return (s.number === 11 && !this.nativeOptics && !this.bxtAvailable) || (s.number === 5 && !!this.sharpParams && (this.bxtSettings ? !this.bxtAvailable : !this.sharp?.reliable)) || (s.number === 6 && !this.noiseCanApply()) || this.gradientBlocked(s) || (s.number === 4 && !!this.color.params
+    return (s.number === 8 && !this.starEngineAvailable) || (s.number === 11 && !this.nativeOptics && !this.bxtAvailable) || (s.number === 5 && !!this.sharpParams && (this.bxtSettings ? !this.bxtAvailable : !this.sharp?.reliable)) || (s.number === 6 && !this.noiseCanApply()) || this.gradientBlocked(s) || (s.number === 4 && !!this.color.params
       && !this.colorUsesGaia && (this.color.pending || !this.color.view?.canApply));
   }
 
@@ -472,33 +690,193 @@ export class StepPanel extends HTMLElement {
       && this.noise.engineAvailable;
   }
 
+  private resumePlan(s: StepView) {
+    return s.state === "skipped" && this.#project
+      ? variantPlan(this.#project.history, this.#project.restorable, s.number) : null;
+  }
+
+  private following(s: StepView): StepView | undefined {
+    const steps = this.#project?.steps ?? [];
+    const projected = s.state === "todo" && steps.find(step => step.state === "todo"
+      && step.availableAfterPrevious && (s.number === 2 && step.number === 12 || s.number === 7 && step.number === 8));
+    return projected || nextPendingStep(steps, s.number);
+  }
+
+  private chooseSky(s: StepView): boolean {
+    return s.number === 3 && !this.graxpertGradient && !this.#running && !this.gradient.pending
+      && this.gradient.params?.mode === "automatic" && this.gradient.view?.analysis.degree === null
+      && !this.gradient.polygonDraft.length;
+  }
+
+  private modify(s: StepView): void {
+    if (s.number === 1) {
+      const field = this.querySelector<HTMLInputElement>("#objName");
+      if (field) field.focus();
+      else this.querySelector<HTMLButtonElement>('.pen[data-f="object"]')?.click();
+    } else if (s.number === 12) {
+      this.emit({type: "run", step: s.number, params: null});
+    } else if (this.isCrop(s)) {
+      this.#crop.editing = true;
+      this.render();
+      this.emit({type: "crop"});
+    } else if (this.isStretch(s)) {
+      this.#stretch.openAdvanced();
+    } else if (s.number === 6) {
+      this.noise.expanded = true;
+      this.render();
+      this.querySelector<HTMLElement>("#noise-intensity")?.focus({preventScroll: true});
+    } else {
+      if (s.number === 4 && this.colorUsesGaia && appliedColor(this.#project?.history ?? []) === "legacy-gaia") {
+        this.#legacyGaiaEdit = true;
+        this.updateButton();
+      }
+      const selector = "input:not(:disabled), select:not(:disabled), [aria-pressed]:not(:disabled)";
+      const primary = this.querySelector<HTMLElement>("[data-primary-settings]");
+      const details = this.querySelector<HTMLDetailsElement>(":scope > details.advanced");
+      const direct = primary?.querySelector<HTMLElement>(selector);
+      if (!direct && details) details.open = true;
+      const field = direct ?? (details ?? this).querySelector<HTMLElement>(selector);
+      field?.focus();
+      field?.scrollIntoView({block: "nearest"});
+    }
+  }
+
+  private actions(s: StepView) {
+    let state = this.buttonState(s);
+    let label = this.actionLabel(s);
+    const preview = this.longPreviewEvent;
+    const running = this.#running;
+    const applied = s.state === "done";
+    const advice = this.advice(s);
+    const modifying = this.adjusting(s);
+    if (this.isExport(s)) label = this.#files.length ? t("steps.stepPanel.exportAgain") : t("steps.stepPanel.export");
+    else if (s.number === 1) {
+      if (!this.#project?.analysis) {
+        label = t("steps.stepPanel.openAnImage");
+        if (!running && this.#project) state = "avail";
+      } else {
+        label = this.#identify.dirty ? t("steps.stepPanel.confirmIdentification") : t("ui.window.identificationConfirmed");
+        if (!running) state = this.#identify.hasUnconfirmedObject ? "off" : this.#identify.dirty ? "reco" : "ok";
+      }
+    } else if (!running && s.state === "skipped") {
+      const resume = this.resumePlan(s);
+      state = resume ? "avail" : "off";
+      label = !resume ? t("ui.app.stepSkipped") : resume.index === this.#project!.history.length - 1
+        ? t("steps.stepPanel.reEnableThisStep") : t("steps.stepPanel.reEnableInAVariant");
+    } else if (!running && this.chooseSky(s)) {
+      state = "avail";
+      label = t("steps.stepPanel.chooseWhereToSample");
+    } else if (!running && applied && !modifying && !preview) {
+      label = s.number === 9 ? t("steps.stepPanel.objectEnhanced") : t("steps.stepPanel.stepDone", { step: stepName(s) });
+    } else if (!running && (preview || modifying)) {
+      state = this.blocked(s) ? "off" : "reco";
+      label = preview ? this.previewLabel(preview) : this.adjustmentLabel(s);
+    }
+    const last = this.lastAppliedEntry;
+    const engine = s.number === 12 ? "ByeByeDonut" : s.number === 11 ? this.opticsName
+      : s.number === 5 && (this.bxtSettings || !s.adjustable && applied && last?.params?.engine === "bxt") ? "BlurXTerminator"
+      : s.number === 3 && (this.graxpertGradient || !s.adjustable && applied && last?.params?.engine === "graxpert") ? "GraXpert"
+      : s.number === 4 && (this.colorUsesGaia || !s.adjustable && applied && appliedColor(this.#project?.history ?? [])?.includes("gaia")) ? "Gaia DR3"
+      : s.number === 6 ? this.noise.engineName : s.number === 8 ? this.starEngineName : "HelloPhotons";
+    return stepStatus({
+      applied, skipped: s.state === "skipped", pending: this.pendingChanges, running, cancellable: this.#cancellable,
+      changed: this.settingsChanged, previewRequested: this.#previewRequested,
+      canModify: s.number === 1 ? !!this.#project?.analysis : s.adjustable && (s.number !== 12 || advice.level === "available"),
+      canSkip: !!this.#project && s.state === "todo" && (!running || this.#automaticOptics) && !(s.number === 4 && this.color.pending && !this.colorUsesGaia)
+        && (this.chooseSky(s) || s.number === 8 && s.advice.level !== "unavailable"
+          || advice.level !== "unavailable" && (s.optional || s.skippable && advice.level === "available")),
+      state, label, engine, exportPreview: s.number === 10,
+      previewReady: this.#previewReady, inLoupe: this.#previewInLoupe,
+      condition: s.number === 8 && !this.starEngineAvailable && (applied || s.advice.level !== "unavailable") ? "missing"
+        : this.chooseSky(s) ? "insufficient"
+        : s.number === 3 && this.gradient.pending || s.number === 4 && this.color.pending && !this.colorUsesGaia
+          || s.number === 5 && !!this.sharpParams && !this.bxtSettings && !this.sharp
+          || s.number === 6 && !!this.noise.params && !this.noise.preparation ? "measuring"
+        : !applied && s.advice.level === "unavailable" ? "unavailable" : "normal",
+      previewWork: this.#previewWork || s.number === 6 && this.noise.previewing,
+      recorded: applied && !s.adjustable,
+      historyLabel: last ? native.history(last).text : "",
+      settings: s.number === 5 && this.bxtSettings ? t("steps.stepPanel.bxtSettings", { stars: String(this.bxtSettings.stars), details: String(this.bxtSettings.details) })
+        : s.number === 5 && this.sharpParams ? t("steps.stepPanel.sharpnessStrength", { strength: String(this.sharpParams.strength) })
+        : s.number === 6 && this.noise.params ? t("steps.stepPanel.noiseStrength", { strength: String(this.noise.params.intensity) })
+        : s.number === 9 && this.boost.params ? t("steps.stepPanel.finishContrast", { contrast: String(this.boost.params.contrast) }) : "",
+      recomputes: s.number === 6 && !!this.#project?.noiseReplaysLater,
+    });
+  }
+
+  private get lastAppliedEntry(): ProjectView["history"][number] | undefined {
+    return [...(this.#project?.history ?? [])].reverse()
+      .find(entry => entry.step === this.#step?.number && entry.action === "applied");
+  }
+
+  private updateActions(s: StepView): void {
+    const button = this.querySelector<ActionButton>("hp-action-button");
+    const secondary = this.querySelector<HTMLButtonElement>("[data-secondary]");
+    if (!button || !secondary) return;
+    const status = this.actions(s);
+    button.label = status.primary.label;
+    button.state = status.primary.state;
+    button.toggleAttribute("data-preview-action", !this.#running && !!this.longPreviewEvent);
+    button.toggleAttribute("data-reactivate-action", s.state === "skipped" && !!this.resumePlan(s));
+    button.toggleAttribute("data-sample-action", this.chooseSky(s));
+    const right = status.right;
+    secondary.hidden = !right;
+    secondary.disabled = right === "cancel" && this.#cancelPending;
+    secondary.dataset.a = right ?? "";
+    secondary.textContent = right === "modify" ? t("steps.identify.editButton") : right === "discard" ? t("steps.stepPanel.discardChanges")
+      : right === "skip" ? t("steps.stepPanel.skip") : right === "cancel" ? this.#cancelPending ? t("steps.stepPanel.cancelling") : t("ui.window.cancel") : "";
+    secondary.parentElement?.classList.toggle("two", !!right);
+    const next = this.following(s);
+    const nextButton = this.querySelector("[data-a=next]");
+    if (next && nextButton) {
+      nextButton.classList.toggle("go", status.nextPrimary);
+      nextButton.setAttribute("data-next-step", String(next.number));
+      nextButton.querySelector("span")!.textContent = t("steps.stepPanel.nextSummary", {
+        action: status.nextPrimary ? t("steps.stepPanel.nextStep") : t("steps.stepPanel.next"),
+        number: stepNumber(next.number), step: stepName(next),
+      });
+    }
+    const message = this.querySelector<HTMLElement>(".draft-note")!;
+    message.hidden = !status.message || !!this.#error || this.#cancelled;
+    message.textContent = status.message;
+    this.updateProcessingStatus(status);
+  }
+
   private advice(s: StepView) {
     if (s.number === 12 && s.state === "todo" && s.advice.level === "available"
         && (this.flatCoverage === "none" || this.flatCoverage === "mixed")) {
-      const title = this.flatCoverage === "none" ? "Empilement sans flat" : "Certaines poses sont sans flat";
-      return { ...s.advice, title };
+      const title = this.flatCoverage === "none" ? t("steps.stepPanel.stackedWithoutFlats") : t("steps.stepPanel.someExposuresLackFlats");
+      return { ...adviceText(s.advice), title };
+    }
+    if (s.number === 8 && (s.state === "done" || s.advice.level !== "unavailable") && !this.starEngineAvailable) {
+      return {level: "unavailable", title: t("steps.stepPanel.unavailable", { engine: String(this.starEngineName) }),
+        sentence: s.state === "done" ? t("steps.stepPanel.savedLayersRemainAvailableCheckThe")
+          : t("steps.stepPanel.checkTheEngineInSettingsOr")} as const;
+    }
+    if (s.number === 11 && !this.nativeOptics && s.state !== "done" && this.bxtAvailable) {
+      return { ...adviceText(s.advice), title: "BlurXTerminator · Correct Only" };
     }
     if (s.number === 5 && this.bxtSettings && this.sharpParams) return this.bxtAvailable
-      ? {level: "available", title: "BlurXTerminator · mode complet", sentence: "Ajuste séparément les étoiles et les détails de l’objet. Le flou est estimé automatiquement."} as const
-      : {level: "unavailable", title: "BlurXTerminator indisponible", sentence: "Vérifie le CLI et sa licence dans Réglages ou choisis HelloPhotons."} as const;
-    if (s.number === 5 && this.sharp) return this.sharp.advice;
-    if (s.number === 6 && this.noise.preparation && !this.#project?.noiseReplaysLater) return this.noise.preparation.advice;
+      ? {level: "available", title: t("steps.stepPanel.blurxterminatorFullMode"), sentence: t("steps.stepPanel.adjustStarsAndObjectDetailSeparately")} as const
+      : {level: "unavailable", title: t("steps.stepPanel.blurxterminatorUnavailable"), sentence: t("steps.stepPanel.checkTheCliAndItsLicence")} as const;
+    if (s.number === 5 && this.sharp) return adviceText(this.sharp.advice);
+    if (s.number === 6 && this.noise.preparation && !this.#project?.noiseReplaysLater) return adviceText(this.noise.preparation.advice);
     if (s.number === 3 && this.graxpertGradient) return graxpertAdvice(this.flatCoverage, this.gradient.view?.analysis);
-    if (s.number === 3 && this.gradient.view) return this.gradient.view.advice;
+    if (s.number === 3 && this.gradient.view) return adviceText(this.gradient.view.advice);
     if (s.number === 4 && this.color.view && !this.color.pending) {
       if (this.color.view.gaiaColors?.length && s.state === "done" && !this.color.dirty) {
-        return {level: "available", title: "Étalonnage Gaia appliqué",
+        return {level: "available", title: t("steps.stepPanel.gaiaCalibrationApplied"),
           sentence: appliedColor(this.#project?.history ?? []) === "legacy-gaia"
-            ? "Ancien étalonnage. Tu peux comparer le blanc solaire avant de remplacer ce résultat."
-            : `${this.color.view.gaiaColors.length} références Gaia DR3.`} as const;
+            ? t("steps.stepPanel.olderCalibrationYouCanCompareThe")
+            : t("steps.stepPanel.gaiaReferences", { count: this.color.view.gaiaColors.length })} as const;
       }
-      return this.color.view.advice;
+      return adviceText(this.color.view.advice);
     }
     if (s.number === 4 && this.colorUsesGaia) return {
-      level: "available", title: "Champ résolu",
-      sentence: "Gaia compare les couleurs des étoiles de l’image à celles du catalogue.",
+      level: "available", title: t("steps.identify.solvedField"),
+      sentence: t("steps.stepPanel.gaiaComparesStarColoursInThe"),
     } as const;
-    return s.advice;
+    return adviceText(s.advice);
   }
 
   private buttonState(s: StepView): ButtonState {
@@ -520,254 +898,163 @@ export class StepPanel extends HTMLElement {
     const objectSelection = objectInput && document.activeElement === objectInput
       ? [objectInput.selectionStart, objectInput.selectionEnd] as const : null;
     const project = this.#project;
-    const state = this.buttonState(s);
+    const state = this.actions(s).primary.state;
     const advice = this.advice(s);
-    const opticsRunning = (s.number === 11 || !!this.bxtSettings) && this.#running;
+    const showProgress = this.#running && this.#showBlocks;
     const measuring = s.number === 3 && this.gradient.pending;
     const vignette = s.number === 3 && !measuring && this.gradient.view?.analysis.possibleVignetting;
     const measuringColor = s.number === 4 && this.color.pending && !this.colorUsesGaia;
-    const loadingTitle = s.number === 5 && this.sharpParams && !this.bxtSettings && !this.sharp ? "Mesure du flou…" : s.number === 6 && this.noise.params && !this.noise.preparation ? "Mesure du bruit…" : measuring ? "Mesure du ciel…" : measuringColor ? "Analyse des couleurs…" : null;
-    const chooseSky = s.number === 3 && !this.graxpertGradient && !this.#running && !measuring
-      && this.gradient.params?.mode === "automatic" && this.gradient.view?.analysis.degree === null
-      && !this.gradient.polygonDraft.length;
-    const canSkip =
-      !!project &&
-      !this.#running &&
-      !measuringColor &&
-      !(s.number === 6 && this.noise.previewing) &&
-      s.state === "todo" &&
-      advice.level !== "unavailable" &&
-      (s.optional || (s.skippable && advice.level === "available"));
-    const continueWithoutCorrection = chooseSky && canSkip;
-    const showSkip = canSkip && !continueWithoutCorrection;
-    const steps = project?.steps ?? [];
-    const next = nextPendingStep(steps, s.number);
+    const loadingTitle = s.number === 5 && this.sharpParams && !this.bxtSettings && !this.sharp ? t("steps.stepPanel.measuringBlur") : s.number === 6 && this.noise.params && !this.noise.preparation ? t("steps.stepPanel.measuringNoise") : measuring ? t("steps.stepPanel.measuringTheSkyBackground") : measuringColor ? t("steps.stepPanel.analysingColours") : null;
+    const next = this.following(s);
     const done = s.state !== "todo";
     const skipped = s.state === "skipped";
-    const resume = skipped && project ? variantPlan(project.history, project.restorable, s.number) : null;
+    const resume = this.resumePlan(s);
     const direct = resume && resume.index === project!.history.length - 1;
 
     const why = this.#error
       ? '<p class="why err" role="alert"></p>'
       : this.#running
         ? s.number === 12
-          ? '<p class="why" role="status">Vérifie les zones dans la fenêtre ByeByeDonut. Tu peux aussi la fermer sans modifier le projet.</p>'
+          ? `<p class="why" role="status">${t("steps.stepPanel.reviewTheAreasInByebyedonutYou")}</p>`
           : this.#solvingSky
-          ? `<p class="why sky-status" role="status">${this.#catalog ? "Téléchargement et vérification du catalogue ASTAP " + this.#catalog + "…" : "Résolution du champ avec ASTAP…"}</p>`
+          ? `<p class="why sky-status" role="status">${this.#catalog ? escapeHtml(t("steps.stepPanel.checkingAstapCatalogue", { catalogue: this.#catalog })) : t("steps.stepPanel.plateSolvingWithAstap")}</p>`
           : this.opticsPreviewState === "running"
-            ? `<p class="why" role="status">Calcul ${this.opticsName} sur l’image entière (${project ? (project.width * project.height / 1e6).toFixed(1).replace(".", ",") : ""} MP). Le résultat sera réutilisé à l’application.</p>`
-            : '<p class="why">Calcul en cours. Tu peux continuer à regarder l’image.</p>'
+            ? `<p class="why" role="status">${escapeHtml(t("steps.stepPanel.fullImageCalculation", { engine: String(this.bxtSettings ? "BlurXTerminator" : this.opticsName), megapixels: project ? display.number(project.width * project.height / 1e6, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "" }))}</p>`
+            : ""
+        : this.#cancelled ? `<p class="why" role="status" data-cancelled>${t("steps.stepPanel.processingCancelledTheImageIsUnchanged")}</p>`
         : s.state === "skipped"
-          ? !resume ? '<p class="why">L’image précédant cette étape n’est plus dans l’historique.</p>'
-            : direct ? '<p class="why">Retrouve les réglages sans appliquer de traitement.</p>'
-            : '<p class="why">Une variante conservera la version actuelle et permettra de reprendre ici.</p>'
+          ? !resume ? `<p class="why">${t("steps.stepPanel.theImageBeforeThisStepIs")}</p>`
+            : direct ? `<p class="why">${t("steps.stepPanel.returnToTheSettingsWithoutApplying")}</p>`
+            : `<p class="why">${t("steps.stepPanel.aVariantWillKeepTheCurrent")}</p>`
           : this.#files.length
             ? this.filesHtml()
             : this.isExport(s) && state === "off"
-              ? '<p class="why">Coche au moins un format.</p>'
-              : state === "ok"
-            ? s.number === 6 && this.#project?.noiseReplaysLater
-              ? '<p class="why">La grande image et la loupe montrent le débruitage avant l’étirement.</p>'
-              : !s.adjustable && !s.frame?.canCompare ? ""
-              : `<p class="why">Traitement appliqué. Clique sur « Avant / après » sous l’image (touche C) pour comparer.</p>`
-            : "";
-
+              ? `<p class="why">${t("steps.stepPanel.selectAtLeastOneFormat")}</p>`
+              : "";
+    const showingResult = s.state === "done" && !this.adjusting(s) && !this.#running;
+    const missingStars = s.number === 8 && !this.starEngineAvailable;
+    const identify = s.number === 1 && !!project?.analysis;
     const isLoad = s.number === 1;
-    // Étape 1 avec une image : l'action principale valide l'identification.
-    const identify = isLoad && !!project?.analysis;
-    const confirmed = identify && !this.#identify.dirty;
-    const adjusting = this.adjusting(s);
-    const updateGaia = s.number === 4 && s.adjustable && this.colorUsesGaia && !adjusting && !this.#running
-      && appliedColor(project?.history ?? []) === "legacy-gaia";
-    const editDust = s.number === 12 && s.adjustable && advice.level === "available" && !this.#running;
-    const editNoise = s.number === 6 && s.adjustable && !!this.noise.params && !adjusting && !this.#running && !this.noise.previewing;
-    const editStretch = s.adjustable && this.isStretch(s) && !adjusting && !this.#running;
-    const label = adjusting
-      ? this.adjustmentLabel(s)
-      : updateGaia ? "Prévisualiser le blanc solaire"
-      : editDust ? "Revoir les poussières"
-      : editNoise ? "Ajuster la réduction du bruit"
-      : editStretch
-      ? "Ajuster l’étirement"
-      : identify
-      ? confirmed
-        ? "Identification validée"
-        : "Valider l’identification"
-      : this.isExport(s)
-        ? this.#files.length ? "Exporter à nouveau" : "Exporter"
-        : isLoad
-        ? "Ouvrir une image"
-        : state === "ok"
-          ? s.number === 9 ? "Objet sublimé" : `${s.name} : fait`
-          : this.actionLabel(s);
+    const primary = this.primaryControls(s);
 
+    const helpArticle = stepArticles[s.number];
+    const lead = s.number === 3 && this.graxpertGradient ? t("steps.stepPanel.correctVariationsInSkyBackgroundBrightness")
+      : !s.lead || sessionLanguage === "fr" ? rich(s.lead)
+      : wikiHtml(native.stepLead(s.number, wikiTerm(), s.lead));
     this.innerHTML = `
       <div class="sh">
         <span class="stile ${state === "ok" || (this.isExport(s) && s.state === "done" && !this.#running) ? "ok" : s.state === "skipped" ? "skip" : ""}">${picto(s.key, "")}</span>
-        <div><small>${s.number === 11 || s.number === 12 ? "Après le recadrage" : `Étape ${s.number} sur 10 · phase ${s.phase}`}</small><h2>${s.name}</h2></div>
+        <div><small>${s.number === 11 || s.number === 12 ? t("steps.stepPanel.afterCropping") : t("steps.stepPanel.stepPosition", { step: String(s.number), phase: String(s.phase) })}</small><h2>${escapeHtml(stepName(s))}</h2></div>
       </div>
-      <p class="lead">${s.number === 3 && this.graxpertGradient ? "Corrige les variations de luminosité du fond de ciel." : rich(s.lead)}</p>
-      ${project && s.number!==1 && (s.number!==12 || done) ? '<div class="processing-state" role="status" data-processing-state></div>' : ""}
-      ${s.optional && !done && s.number !== 12 ? '<p class="optnote">Étape facultative : tu peux l’appliquer ou la passer.</p>' : ""}
-      ${isLoad ? this.loadInfo() : project && (!done || s.adjustable) ? `<div class="diag${vignette ? " vignette" : ""}"><div><b>${loadingTitle ?? advice.title}</b><small>${loadingTitle ? "" : advice.sentence}</small></div></div>` : ""}
-      ${this.gaiaAvailable ? `<div class="gradient-tools" role="group" aria-label="Méthode de correction des couleurs">
-        <button type="button" data-color-method="gaia" aria-pressed="${this.colorUsesGaia}" ${this.#running ? "disabled" : ""}>Étalonnage avec Gaia</button>
-        <button type="button" data-color-method="integrated" aria-pressed="${!this.colorUsesGaia}" ${this.#running ? "disabled" : ""}>Équilibrage des couleurs</button>
-      </div>` : ""}
+      <p class="lead">${lead}</p>
+      ${project && s.number!==1 ? '<div class="processing-state" role="status" data-processing-state><strong></strong><small hidden></small></div>' : ""}
+      ${s.optional && !done && s.number !== 12 ? `<p class="optnote">${t("steps.stepPanel.optionalStepYouCanApplyOr")}</p>` : ""}
+      ${isLoad ? this.loadInfo() : showingResult && !missingStars && s.number !== 10
+        ? (this.lastAppliedEntry ? '<div class="diag"><div><b data-applied-diagnostic></b></div></div>' : "")
+        : project && (!done || s.adjustable || missingStars)
+          ? `<div class="diag${vignette ? " vignette" : ""}"${s.number === 3 && this.flatCoverage ? ` data-flat-coverage="${this.flatCoverage}"` : ""}><div><b>${escapeHtml(loadingTitle ?? advice.title)}</b><small>${loadingTitle ? "" : escapeHtml(advice.sentence)}</small></div></div>` : ""}
       ${s.number === 4 ? this.color.methodHtml() : ""}
-      ${s.number === 6 && this.noise.preparation?.snr != null
-        ? `<p class="noise-snr">${rich("Rapport signal/bruit ([[SNR]]) local estimé")} · ${this.noise.preparation.snr.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}</p>` : ""}
+      ${s.number === 6 && !showingResult && this.noise.preparation?.snr != null
+        ? `<p class="noise-snr">${wikiHtml(messageWithLinks(wikiTerm(), "steps.stepPanel.estimatedSnr"))} · ${display.number(this.noise.preparation.snr, { maximumFractionDigits: 1 })}</p>` : ""}
       ${s.number === 9 && (this.boost.params || s.state === "done")
-        ? `<p class="boost-scope">${project?.hasStarLayers ? "Objet et étoiles réglables séparément" : "Image entière · étoiles protégées"}</p>` : ""}
+        ? `<p class="boost-scope">${project?.hasStarLayers ? t("steps.stepPanel.adjustObjectAndStarsSeparately") : t("steps.stepPanel.fullImageStarsProtected")}</p>` : ""}
       ${this.isExport(s) ? this.#export.formatsHtml(this.#running) : ""}
       ${s.number === 6 && this.noise.params ? `<div class="noise-warning" hidden>
         <div role="status"><strong></strong><p></p></div><button type="button" class="btn ghost" ${this.#running ? "disabled" : ""}></button>
       </div>` : ""}
-      ${s.number === 3 && this.gradient.params ? `<div class="gradient-tools" role="group" aria-label="Moteur du gradient">
-        <button type="button" data-gradient-engine="integrated" aria-pressed="${!this.graxpertGradient}" ${this.#running ? "disabled" : ""}>HelloPhotons</button>
-        <button type="button" data-gradient-engine="graxpert" aria-pressed="${this.graxpertGradient}" ${this.#running || !this.graxpertAvailable ? "disabled" : ""}>GraXpert</button>
-      </div>` : ""}
-      ${s.number === 3 && this.graxpertGradient && this.gradient.params ? this.graxpertOptions() : ""}
-      ${s.number === 11 && (s.state === "todo" || s.adjustable) ? `
-        <div class="gradient-tools" role="group" aria-label="Moteur de correction optique">
-          <button type="button" data-optics-engine="integrated" aria-pressed="${this.nativeOptics}" ${this.#running ? "disabled" : ""}>HelloPhotons</button>
-          <button type="button" data-optics-engine="bxt" aria-pressed="${!this.nativeOptics}" ${this.#running || !this.bxtAvailable ? "disabled" : ""}>BlurXTerminator</button>
-        </div>
-        <p class="why">${this.nativeOptics
-          ? "Sans IA · Atténue les déformations des étoiles et les petites traînées" + (project?.channels === 3 ? " et réduit les franges colorées." : ".")
-          : "BlurXTerminator · Correct Only"}</p>
-        ${this.nativeOptics && this.opticsReferences > 0 ? `<p class="why">${this.opticsReferences.toLocaleString("fr-FR")} étoiles de référence${this.opticsShapeCorrected ? `<br>Forme affinée sur ${this.opticsShapeCorrected.toLocaleString("fr-FR")} étoiles` : this.opticsRefined ? `<br>Profils affinés sur ${this.opticsRefined.toLocaleString("fr-FR")} étoiles isolées` : ""}${this.opticsPsfCorrected ? `<br>Forme corrigée par PSF locale sur ${this.opticsPsfCorrected.toLocaleString("fr-FR")} étoiles` : ""}</p>` : ""}` : ""}
-      ${s.number === 5 && this.sharpParams ? this.sharpControls() : ""}
-      ${s.number === 6 ? this.noise.engineHtml(this.#running) : ""}
-      ${s.number === 6 ? this.noise.progressHtml() : ""}
-      ${s.number === 8 && s.advice.level !== "unavailable" && (s.state === "todo" || s.adjustable) ? `<label class="lab" for="star-engine">Moteur</label>
-        <select id="star-engine" ${this.#running ? "disabled" : ""}>
-          <option value="sxt" ${this.starEngines.sxt ? "" : "disabled"} ${this.starEngine === "sxt" ? "selected" : ""}>StarXTerminator</option>
-          <option value="starnet" ${this.starEngines.starnet ? "" : "disabled"} ${this.starEngine === "starnet" ? "selected" : ""}>StarNet</option>
-        </select>` : ""}
-      ${s.number === 8 && (project?.hasStarLayers || this.starPreviewReady) ? `<div class="gradient-tools" aria-label="Calque affiché">
-        ${[["original", "Image étirée"], ["object", "Sans étoiles"], ["stars", "Étoiles seules"]].map(([key, text]) =>
+      ${this.engineControls(s)}
+      ${primary ? `<div data-primary-settings>${primary}</div>` : ""}
+      ${s.number === 11 && this.nativeOptics && this.opticsReferences > 0
+        ? `<p class="why">${t("steps.stepPanel.referenceStars", { count: this.opticsReferences })}
+          ${this.opticsShapeCorrected ? `<br>${t("steps.stepPanel.refinedShapes", { count: this.opticsShapeCorrected })}`
+            : this.opticsRefined ? `<br>${t("steps.stepPanel.refinedProfiles", { count: this.opticsRefined })}` : ""}
+          ${this.opticsPsfCorrected ? `<br>${t("steps.stepPanel.localPsf", { count: this.opticsPsfCorrected })}` : ""}</p>` : ""}
+      ${s.number === 8 && (project?.hasStarLayers || this.starPreviewReady) ? `<div class="gradient-tools" aria-label="${t("steps.stepPanel.displayedLayer")}">
+        ${[["original", t("steps.stepPanel.stretchedImage")], ["object", t("steps.stepPanel.starless")], ["stars", t("steps.stepPanel.starsOnly")]].map(([key, text]) =>
           `<button type="button" data-star-layer="${key}" aria-pressed="${this.starLayer === key}">${text}</button>`).join("")}</div>` : ""}
-      ${(s.number === 9 || s.number === 10) && project?.hasStarLayers ? `<div class="adv">
-        <b>Réintégration des étoiles</b>
-        <label for="stars-amount">Quantité d’étoiles <output for="stars-amount">${this.starsAmount} %</output></label>
+      ${(s.number === 9 || s.number === 10) && project?.hasStarLayers ? `<fieldset class="adv star-adjustments" ${this.#running ? "disabled" : ""}>
+        <b>${t("steps.stepPanel.starRecombination")}</b>
+        <label for="stars-amount">${t("steps.stepPanel.starAmount")} <output for="stars-amount">${displayPercent(this.starsAmount)}</output></label>
         <input id="stars-amount" type="range" min="0" max="100" value="${this.starsAmount}">
-        <label for="stars-size">Taille des étoiles <output for="stars-size">${this.starsSize} %</output></label>
+        <label for="stars-size">${t("steps.stepPanel.starSize")} <output for="stars-size">${displayPercent(this.starsSize)}</output></label>
         <input id="stars-size" type="range" min="0" max="100" value="${this.starsSize}">
-        <details class="advanced"><summary>Réglages fins des étoiles</summary>
-          ${this.starsV2 ? "" : '<p class="why">Ancien profil de taille. Modifier ces réglages active le nouveau profil.</p>'}
-          <label for="stars-brightness">Luminosité <output for="stars-brightness">${this.starsV2?.brightness ?? 100} %</output></label>
+        <details class="advanced"><summary>${t("steps.stepPanel.fineStarAdjustments")}</summary>
+          ${this.starsV2 ? "" : `<p class="why">${t("steps.stepPanel.olderSizeProfileEditingTheseSettings")}</p>`}
+          <label for="stars-brightness">${t("steps.stepPanel.brightness")} <output for="stars-brightness">${displayPercent(this.starsV2?.brightness ?? 100)}</output></label>
           <input id="stars-brightness" type="range" min="0" max="200" value="${this.starsV2?.brightness ?? 100}">
-          ${this.boost.params?.bands==="mono" || project.channels===1 ? "" : `<label for="stars-saturation">Saturation des étoiles <output for="stars-saturation">${this.starsV2?.saturation ?? 100} %</output></label>
+          ${this.boost.params?.bands==="mono" || project.channels===1 ? "" : `<label for="stars-saturation">${t("steps.stepPanel.starSaturation")} <output for="stars-saturation">${displayPercent(this.starsV2?.saturation ?? 100)}</output></label>
           <input id="stars-saturation" type="range" min="0" max="200" value="${this.starsV2?.saturation ?? 100}">`}
-          <small>Ces réglages sont partagés avec l’export. La saturation ne restaure pas les couleurs des cœurs écrêtés.</small>
+          <small>${t("steps.stepPanel.theseSettingsAreSharedWithExport")}</small>
         </details>
-      </div>` : ""}
+      </fieldset>` : ""}
       <div class="act" data-s="${state}">
-        <div class="duo${showSkip || this.#running || s.number === 6 && this.noise.previewing ? " two" : ""}">
-          <hp-action-button ${opticsRunning || (s.number === 12 && this.#running) || (s.number === 6 && (this.#running || this.noise.previewing)) ? "hidden" : ""}></hp-action-button>
-          ${opticsRunning ? `<div class="optics-progress" role="progressbar"
-            aria-label="Progression ${this.opticsName}" aria-valuemin="0" aria-valuemax="100">
-            <span class="optics-percent" aria-hidden="true"></span>
-            <span class="optics-blocks" aria-hidden="true">${"<span></span>".repeat(10)}</span>
+        <div class="duo">
+          <hp-action-button ${showProgress ? "hidden" : ""}></hp-action-button>
+          ${showProgress ? `<div class="step-progress" role="progressbar"
+            aria-label="${t("steps.stepPanel.processingProgress")}" aria-valuemin="0" aria-valuemax="100">
+            <div class="step-progress-caption" aria-hidden="true">
+              <span class="step-progress-spinner">${SPINNER}</span><span class="step-progress-label"></span>
+            </div>
+            <span class="step-progress-blocks" aria-hidden="true">${"<span></span>".repeat(10)}</span>
           </div>` : ""}
-          ${showSkip ? '<button type="button" class="btn ghost" data-a="skip">Passer</button>' : ""}
-          ${this.#running || s.number === 6 && this.noise.previewing ? `<button type="button" class="btn ghost" data-a="cancel">${this.#solvingSky ? "Annuler la résolution" : "Annuler"}</button>` : ""}
+          <button type="button" class="btn ghost" data-secondary hidden></button>
         </div>
-        ${continueWithoutCorrection ? '<button type="button" class="btn ghost" data-a="choose-sky">Choisir où mesurer</button>' : ""}
-        ${isLoad && !project && !this.#running ? '<button type="button" class="btn ghost" data-stack-start>Empiler des images…</button>' : ""}
-        ${isLoad && project && !this.#running ? '<button type="button" class="btn ghost" data-a="open">Ouvrir une autre image</button>' : ""}
-        ${s.number === 1 && project && !this.#running && !project.sky ? `<details class="advanced">
-          <summary>Champ de l’image</summary>
-          <label>Hauteur en degrés <input data-sky-height type="number" step="any" min="0.01" max="180" placeholder="Automatique"></label>
-          <p class="why">Laisse ce champ vide pour utiliser les données de l’image.</p>
-        </details>
-        <button class="btn ghost" type="button" data-a="solve-sky">Résoudre le champ avec ASTAP</button>` : ""}
-        ${s.number === 4 && project && !project.sky && project.channels === 3 && !project.stretched && project.identity?.imageType === "osc"
-          ? '<p class="why">Résous le champ à l’étape 1 pour utiliser Gaia.</p>' : ""}
+        ${isLoad && !project && !this.#running ? `<button type="button" class="btn ghost" data-stack-start>${t("ui.appMenu.stackImages")}</button>` : ""}
+        ${isLoad && project && !this.#running ? `<button type="button" class="btn ghost" data-a="open">${t("steps.stepPanel.openAnotherImage")}</button>` : ""}
         ${why}
         ${s.number === 3 && this.graxpertGradient ? cornerChart(this.graxpertCorners, this.graxpertSettings.division, project?.channels === 1) : ""}
-        ${this.pendingChanges && s.number!==1 ? '<p class="draft-note">Réglages non appliqués : la suite utilisera le dernier résultat appliqué. Tes réglages restent conservés.</p>' : ""}
+        <p class="draft-note" hidden></p>
         ${opticsWarningHtml(this.opticsWarning && (s.number === 11 || (s.number === 5 && !!this.bxtSettings)))}
         ${s.number === 7 && s.state === "done" && project?.canRestartStretch && !this.#running
-          ? '<button type="button" class="btn ghost" data-a="restart-stretch">Repartir avant l’étirement…</button>' : ""}
+          ? `<button type="button" class="btn ghost" data-a="restart-stretch">${t("steps.stepPanel.returnToBeforeStretching")}</button>` : ""}
         ${s.number === 9 && this.boost.params?.paletteReset
-          ? '<p class="why">La palette naturelle est proposée pour l’identification actuelle. Applique les réglages pour l’enregistrer.</p>' : ""}
-        ${localStorage.getItem(DRAFT_PREFERENCE)==="true" ? '<button class="wiki-help" type="button" data-a="draft-preference">Redemander avant de quitter un aperçu</button>' : ""}
-        ${next && project && !this.#running ? `<button type="button" class="next${done ? " go" : ""}" data-a="next">${picto(next.key, "")}<span>${done ? "Étape suivante" : "Ensuite"} : ${stepNumber(next.number)}. ${next.name}</span></button>` : ""}
+          ? `<p class="why">${t("steps.stepPanel.theNaturalPaletteIsSuggestedFor")}</p>` : ""}
+        ${localStorage.getItem(DRAFT_PREFERENCE)==="true" ? `<button class="wiki-help" type="button" data-a="draft-preference">${t("steps.stepPanel.askAgainBeforeLeavingAPreview")}</button>` : ""}
+        ${next && project && (!this.#running || this.#automaticOptics) ? `<button type="button" class="next" data-a="next">${picto(next.key, "")}<span></span></button>` : ""}
       </div>
-      ${project && s.state==="done" && !s.adjustable && variantPlan(project.history,project.restorable,s.number) ? '<button class="btn ghost" type="button" data-a="variant">Ajuster dans une variante…</button>' : ""}
-      ${s.number <= 10 ? `<button class="wiki-help" type="button" data-wiki-article="${stepArticles[s.number - 1]}">En savoir plus</button>` : ""}
+      ${project && s.state==="done" && !s.adjustable && variantPlan(project.history,project.restorable,s.number) ? `<button class="btn ghost" type="button" data-a="variant">${t("steps.stepPanel.adjustInAVariant")}</button>` : ""}
+      ${helpArticle ? `<button class="wiki-help" type="button" data-wiki-article="${helpArticle}">${t("steps.stepPanel.learnMore")}</button>` : ""}
       ${this.advanced(s)}`;
 
     if (graxpertFocus) this.querySelector<HTMLElement>("#" + graxpertFocus)?.focus({preventScroll: true});
     const btn = this.querySelector<ActionButton>("hp-action-button")!;
-    this.updateProcessingStatus();
-    if (opticsRunning) this.renderOpticsProgress();
+    this.updateActions(s);
+    const recorded = this.querySelector<HTMLElement>("[data-applied-diagnostic]");
+    if (recorded && this.lastAppliedEntry) {
+      const result = native.history(this.lastAppliedEntry);
+      recorded.textContent = result.text;
+      if (result.detail) recorded.title = result.detail;
+    }
+    if (showProgress) this.renderProgress();
     const error = this.querySelector(".act .why.err");
     if (error) error.textContent = this.#error;
-    const previewEvent=this.longPreviewEvent;
-    btn.label = previewEvent ? this.previewLabel(previewEvent) : continueWithoutCorrection ? "Continuer sans corriger" : chooseSky ? "Choisir où mesurer" : label;
-    btn.state = chooseSky || editDust || editStretch || editNoise || updateGaia ? "avail" : adjusting && !this.#running && !this.blocked(s) ? "reco" : this.#running ? state : identify ? (confirmed ? "ok" : "reco") : isLoad ? (project ? "avail" : "reco") : state;
-    if (skipped && !this.#running) {
-      btn.label = !resume ? "Étape passée" : direct ? "Réactiver cette étape" : "Réactiver dans une variante…";
-      btn.state = resume ? "avail" : "off";
-    }
     btn.addEventListener("run", () => {
       if (skipped) {
         if (resume) this.emit({ type: "variant", step: s.number });
-        return;
-      }
-      if (s.number === 12 && (editDust || state === "avail")) {
-        this.emit({ type: "run", step: s.number, params: null });
-        return;
-      }
-      if (continueWithoutCorrection) {
-        this.emit({ type: "skip", step: s.number });
-        return;
-      }
-      if (chooseSky) {
+      } else if (this.chooseSky(s)) {
         this.gradient.startManual();
-        return;
+      } else if (isLoad && !identify) {
+        this.emit({ type: "open" });
+      } else if (this.isExport(s)) {
+        this.emit({ type: "export", options: this.finishOptions });
+      } else {
+        const action = this.longPreviewEvent ?? this.draftApplication;
+        if (action) this.emit(action);
       }
-      if (updateGaia) {
-        this.emit({ type: "gaia", apply: false });
-        return;
+    });
+    this.querySelector("[data-secondary]")?.addEventListener("click", () => {
+      switch (this.actions(s).right) {
+        case "cancel": this.emit({type: "cancel"}); break;
+        case "skip": this.emit({type: "skip", step: s.number}); break;
+        case "modify": this.modify(s); break;
+        case "discard": this.emit({type: "discard"}); break;
       }
-      const currentPreview = this.longPreviewEvent;
-      if(currentPreview && !this.blocked(s)){this.emit(currentPreview);return;}
-      if (editNoise && !this.adjusting(s)) {
-        this.noise.expanded = true;
-        this.render();
-        this.querySelector<HTMLElement>("#noise-intensity")?.focus();
-        return;
-      }
-      if (editStretch && !this.adjusting(s)) {
-        this.#stretch.openAdvanced();
-        return;
-      }
-      const draft = this.#identify.draft;
-      if (identify && draft) {
-        if (!confirmed) this.emit({ type: "confirm", identity: { ...draft } });
-      } else if (isLoad) this.emit({ type: "open" });
-      else if (this.isExport(s)) {
-        if (state !== "off") this.emit({ type: "export", options: this.finishOptions });
-      } else if (this.blocked(s) || state === "off" || (state === "ok" && !this.adjusting(s))) return;
-      else if (s.number === 4 && this.colorUsesGaia) this.emit({type: "gaia", apply: true});
-      else
-        this.emit({
-          type: "run",
-          step: s.number,
-          params: s.number === 8 ? {engine: this.starEngine} : this.isStretch(s) ? this.#stretch.params : this.isCrop(s) ? this.#crop.params : s.number === 3 ? (this.graxpertGradient ? this.graxpertSettings : this.gradient.params) : s.number === 4 ? this.color.params : s.number === 6 ? this.noise.params : s.number === 9 ? this.boost.params : this.#params,
-        });
     });
     this.querySelector('[data-a="draft-preference"]')?.addEventListener("click",()=>{localStorage.removeItem(DRAFT_PREFERENCE);this.render();});
     this.querySelector('[data-a="open"]')?.addEventListener("click", () => this.emit({ type: "open" }));
     if (identify) this.#identify.bind(this);
     this.querySelector('[data-a="variant"]')?.addEventListener("click",()=>this.emit({type:"variant",step:s.number}));
     this.querySelector('[data-a="restart-stretch"]')?.addEventListener("click", () => this.emit({ type: "restart-stretch" }));
-    this.querySelector('[data-a="skip"]')?.addEventListener("click", () => this.emit({ type: "skip", step: s.number }));
-    this.querySelector('[data-a="choose-sky"]')?.addEventListener("click", () => this.gradient.startManual());
     this.querySelector('[data-a="solve-sky"]')?.addEventListener("click", () => {
       const field = this.querySelector<HTMLInputElement>("[data-sky-height]");
       if (field && !field.reportValidity()) return;
@@ -803,12 +1090,17 @@ export class StepPanel extends HTMLElement {
         this.emit({type:"optics-options"});
       };
     });
-    this.querySelector('[data-a="cancel"]')?.addEventListener("click", () => this.emit({ type: "cancel" }));
     this.querySelector('[data-a="next"]')?.addEventListener("click", () => next && this.emit({ type: "select", step: next.number }));
     if (this.isStretch(s)) this.#stretch.bind(this);
-    this.querySelector<HTMLSelectElement>("#star-engine")?.addEventListener("change", event => {
-      this.starEngine = (event.currentTarget as HTMLSelectElement).value;this.starDirty=true;this.starPreviewReady=false;this.emit({type:"star-engine"});this.render();
-    });
+    this.querySelectorAll<HTMLButtonElement>("[data-star-engine]").forEach(button => button.addEventListener("click", () => {
+      const engine = button.dataset.starEngine;
+      if (!engine || engine === this.starEngine) return;
+      this.starEngine = engine;
+      this.starDirty = true;
+      this.starPreviewReady = false;
+      this.render();
+      this.emit({type: "star-engine"});
+    }));
     this.querySelectorAll<HTMLButtonElement>("[data-star-layer]").forEach(button => button.addEventListener("click", () => {
       this.starLayer = button.dataset.starLayer ?? "object";
       this.render();
@@ -821,13 +1113,14 @@ export class StepPanel extends HTMLElement {
       });
       bindStarControls(this, this, requestPreview);
       this.#export.onDecorationChange = requestPreview;
-      this.querySelector('[data-a="finish-preview"]')?.addEventListener("click", requestPreview);
     }
     if (this.isCrop(s)) this.#crop.bind(this);
     if (s.number === 3) {
       this.gradient.bind(this);
       this.querySelectorAll<HTMLButtonElement>("[data-gradient-engine]").forEach(button => button.addEventListener("click", () => {
-        this.graxpertGradient = button.dataset.gradientEngine === "graxpert";
+        const external = button.dataset.gradientEngine === "graxpert";
+        if (external === this.graxpertGradient) return;
+        this.graxpertGradient = external;
         this.gradient.tool = null;
         this.gradient.dirty = true;
         this.render();
@@ -847,7 +1140,7 @@ export class StepPanel extends HTMLElement {
         this.graxpertCorners = null;
         this.querySelector(".corner-chart")?.remove();
         const output = this.querySelector("output[for=graxpert-smoothing]");
-        if (output) output.textContent = `${this.graxpertSettings.smoothing} %`;
+        if (output) output.textContent = displayPercent(this.graxpertSettings.smoothing);
         this.gradient.dirty = true;
         this.updateButton();
         // Ne pas reconstruire le curseur sous le pointeur pendant le glissement.
@@ -860,7 +1153,7 @@ export class StepPanel extends HTMLElement {
       Object.assign(this.opticsOptions,{[key]:input.type==="checkbox" ? input.checked : input.valueAsNumber});
       this.opticsOptions=blurOptions(this.opticsOptions);
       this.opticsDirty=true;this.sharpDirty ||= s.number===5;this.opticsWarning=false;this.opticsPreviewState="idle";
-      if (input.type==="range") {const output=input.previousElementSibling?.querySelector("output");if(output)output.textContent=`${input.value} %`;}
+      if (input.type==="range") {const output=input.previousElementSibling?.querySelector("output");if(output)output.textContent=displayPercent(Number(input.value));}
       else this.render();
       this.updateButton();this.emit({type:"optics-options"});
     }));
@@ -881,7 +1174,7 @@ export class StepPanel extends HTMLElement {
       for (const key of ["stars", "details"] as const) {
         this.querySelector<HTMLInputElement>("#bxt-" + key)?.addEventListener("input", event => {
           const input = event.currentTarget as HTMLInputElement;
-          this.querySelector("output[for=bxt-" + key + "]")!.textContent = input.value + " %";
+          this.querySelector("output[for=bxt-" + key + "]")!.textContent = displayPercent(Number(input.value));
           this.opticsPreviewState = "idle";
           this.setSharp(key, input.valueAsNumber);
         });
@@ -890,7 +1183,7 @@ export class StepPanel extends HTMLElement {
         const input = event.currentTarget as HTMLInputElement;
         this.setSharp("strength", input.valueAsNumber);
         const value = this.querySelector("output[for=sharp-strength]");
-        if (value) value.textContent = `${input.value} %`;
+        if (value) value.textContent = displayPercent(Number(input.value));
       });
       this.querySelector<HTMLInputElement>("#sharp-protect")?.addEventListener("change", event => {
         this.setSharp("protectStars", (event.currentTarget as HTMLInputElement).checked);
@@ -901,11 +1194,6 @@ export class StepPanel extends HTMLElement {
       this.boost.bind(this, this.#running);
       bindStarControls(this, this, () => this.emit({type:"boost"}));
     }
-    this.querySelector('[data-a="edit-crop"]')?.addEventListener("click", () => {
-      this.#crop.editing = true;
-      this.render();
-      this.emit({ type: "crop" });
-    });
     this.querySelector('[data-a="reveal"]')?.addEventListener("click", () => this.emit({ type: "reveal", path: this.#files[0] }));
     if (objectSelection) {
       const input = this.querySelector<HTMLInputElement>("#objName");
@@ -914,21 +1202,57 @@ export class StepPanel extends HTMLElement {
     }
   }
 
-  private sharpControls(): string {
-    const bxt = this.bxtSettings;
-    const disabled = this.#running ? "disabled" : "";
-    const slider = (key: "stars" | "details", label: string, max: number) => `<label for="bxt-${key}">${label}
-      <output for="bxt-${key}">${this.#bxt[key]} %</output></label>
-      <input id="bxt-${key}" type="range" min="0" max="${max}" value="${this.#bxt[key]}" ${disabled}>`;
-    return `<div class="gradient-tools" role="group" aria-label="Moteur de netteté">
-      <button type="button" data-sharp-engine="integrated" aria-pressed="${!bxt}" ${disabled}>HelloPhotons</button>
-      <button type="button" data-sharp-engine="bxt" aria-pressed="${!!bxt}" ${this.#running || !this.bxtAvailable ? "disabled" : ""}>BlurXTerminator</button>
-    </div>
-    ${!this.bxtAvailable ? '<p class="why">BlurXTerminator nécessite le CLI RC Astro et une licence active.</p>' : ""}
-    ${bxt && this.bxtAvailable ? `<div class="adv">
-      ${slider("stars", "Netteté des étoiles", 70)}
-      ${slider("details", "Détails de l’objet", 100)}
-      </div>` : ""}`;
+  private engineControls(s: StepView): string {
+    const running = this.#running;
+    const bxtReason = this.bxtAvailable ? undefined : t("steps.noiseForm.requiresTheRcAstroCliAnd");
+    const graxpertReason = this.graxpertAvailable ? undefined : t("steps.noiseForm.installOrConfigureGraxpertInSettings");
+    if (s.number === 6) return this.noise.engineHtml(running);
+    if (s.number === 3 && this.gradient.params) return engineRow("gradient-engine", [
+      {key: "integrated", label: "HelloPhotons", selected: !this.graxpertGradient},
+      {key: "graxpert", label: "GraXpert", selected: this.graxpertGradient, reason: graxpertReason},
+    ], running);
+    if (s.number === 4 && this.color.params && this.#project?.identity?.imageType === "osc") return engineRow("color-method", [
+      {key: "integrated", label: "HelloPhotons", selected: !this.colorUsesGaia},
+      {key: "gaia", label: "Gaia DR3", selected: this.colorUsesGaia,
+        reason: this.gaiaAvailable ? undefined : this.#project.sky
+          ? t("steps.stepPanel.availableForLinearBroadbandColourImages") : t("steps.stepPanel.solveTheFieldInStep")},
+    ], running);
+    if (s.number === 5 && this.sharpParams || s.number === 11 && (s.state === "todo" || s.adjustable)) {
+      const native = s.number === 5 ? !this.bxtSettings : this.nativeOptics;
+      return engineRow(s.number === 5 ? "sharp-engine" : "optics-engine", [
+        {key: "integrated", label: "HelloPhotons", selected: native},
+        {key: "bxt", label: "BlurXTerminator", selected: !native, reason: bxtReason},
+      ], running);
+    }
+    if (s.number === 8 && s.advice.level !== "unavailable" && (s.state === "todo" || s.adjustable)) return engineRow("star-engine", [
+      {key: "sxt", label: "StarXTerminator", selected: this.starEngine === "sxt",
+        reason: this.starEngines.sxt ? undefined : t("steps.noiseForm.requiresTheRcAstroCliAnd")},
+      {key: "starnet", label: "StarNet", selected: this.starEngine === "starnet",
+        reason: this.starEngines.starnet ? undefined : t("steps.stepPanel.installStarnetAndAcceptItsLicence")},
+    ], running);
+    return "";
+  }
+
+  private primaryControls(s: StepView): string {
+    if (this.isCrop(s)) return this.#crop.primaryHtml(this.#running);
+    if (s.number === 3) return this.graxpertGradient && this.gradient.params
+      ? this.graxpertOptions(true) : this.gradient.primaryHtml(this.#running);
+    if (s.number === 4) return this.color.primaryHtml(this.#running);
+    if (s.number === 5 && this.sharpParams) {
+      const disabled = this.#running ? "disabled" : "";
+      const bxt = this.bxtSettings;
+      const slider = (key: "stars" | "details", label: string, max: number) => `<label for="bxt-${key}">${label}
+        <output for="bxt-${key}">${displayPercent(this.#bxt[key])}</output></label>
+        <input id="bxt-${key}" type="range" min="0" max="${max}" value="${this.#bxt[key]}" ${disabled}>`;
+      return bxt ? this.bxtAvailable ? `<div class="adv">${slider("stars", t("steps.stepPanel.starSharpening"), 70)}
+        ${slider("details", t("steps.stepPanel.objectDetail"), 100)}</div>` : ""
+        : this.sharp?.reliable ? `<div class="adv"><label for="sharp-strength">${t("steps.stepPanel.strength")} <output for="sharp-strength">${displayPercent(Number(this.sharpParams.strength))}</output></label>
+          <input id="sharp-strength" type="range" min="0" max="100" value="${this.sharpParams.strength}" ${disabled}></div>` : "";
+    }
+    if (s.number === 6) return this.noise.primaryHtml(this.#running);
+    if (this.isStretch(s)) return `<div class="ghs-primary">${this.#stretch.html(this.#running, true)}</div>`;
+    if (s.number === 9) return this.boost.primaryHtml(this.#running);
+    return "";
   }
 
   private setSharp(key: string, value: number | boolean): void {
@@ -954,69 +1278,41 @@ export class StepPanel extends HTMLElement {
   /** Le retour d'export : combien de fichiers, lesquels, et où les trouver. */
   private filesHtml(): string {
     const n = this.#files.length;
-    const names = this.#files.map((f) => `<li>${f.split(/[\\/]/).pop()}</li>`).join("");
-    const where = /Mac/i.test(navigator.userAgent) ? "le Finder" : /Win/i.test(navigator.userAgent) ? "l’Explorateur" : "le dossier";
-    return `<div class="done-files" role="status"><p class="why">${n} fichier${n > 1 ? "s" : ""} enregistré${n > 1 ? "s" : ""} :</p><ul>${names}</ul>
-      <button type="button" class="btn ghost" data-a="reveal">Afficher dans ${where}</button></div>`;
+    const names = this.#files.map((f) => `<li>${escapeHtml(f.split(/[\\/]/).pop() ?? f)}</li>`).join("");
+    const where = /Mac/i.test(navigator.userAgent) ? t("steps.stepPanel.finder") : /Win/i.test(navigator.userAgent) ? t("steps.stepPanel.fileExplorer") : t("steps.stepPanel.folder");
+    return `<div class="done-files" role="status"><p class="why">${t("steps.stepPanel.exportedFiles", { count: n })}</p><ul>${names}</ul>
+      <button type="button" class="btn ghost" data-a="reveal">${t("steps.stepPanel.revealFile", { location: where })}</button></div>`;
   }
 
   private loadInfo(): string {
     const p = this.#project;
-    if (!p) return '<div class="diag"><div><b>Aucune image ouverte</b><small>Ton image empilée, au format FITS, XISF ou TIFF.</small></div></div>';
+    if (!p) return `<div class="diag"><div><b>${t("ui.window.noImageOpen")}</b><small>${t("steps.stepPanel.yourStackedImageInFitsXisf")}</small></div></div>`;
     return this.#identify.html();
   }
 
   /** Étape faite dont l'utilisateur a changé les réglages : le bouton propose de les appliquer. */
   private adjusting(s: StepView): boolean {
-    return s.state === "done" && ((this.isStretch(s) && this.#stretch.dirty) || (this.isCrop(s) && this.#crop.dirty)
-      || (s.number === 11 && s.adjustable && this.opticsDirty)
-      || (s.number === 3 && s.adjustable && this.gradient.dirty)
-      || (s.number === 4 && s.adjustable && this.color.dirty)
-      || (s.number === 5 && s.adjustable && this.sharpDirty)
-      || (s.number === 6 && s.adjustable && this.noise.dirty)
-      || (s.number === 8 && s.adjustable && this.starDirty)
-      || (s.number === 9 && s.adjustable && this.boost.dirty));
+    return s.state === "done" && s.adjustable && this.hasUnappliedDraft;
   }
 
-  /** Met à jour le bouton principal sans redessiner le panneau (les curseurs restent en main). */
+  /** Les curseurs restent en main pendant la mise à jour des actions. */
   private updateButton(): void {
     const s = this.#step;
-    const btn = this.querySelector<ActionButton>("hp-action-button");
-    if (!s || !btn || this.#running) return;
-    if (!this.adjusting(s)) {
-      if (this.longPreviewEvent) btn.label = this.previewLabel(this.longPreviewEvent);
-      else if (this.isStretch(s) && s.state !== "done") btn.label = this.actionLabel(s);
-      return;
-    }
-    btn.label = this.longPreviewEvent ? this.previewLabel(this.longPreviewEvent) : this.adjustmentLabel(s);
-    btn.state = "reco";
-    const why = this.querySelector(".act .why");
-    if (why)
-      why.textContent = this.isCrop(s)
-        ? "Cadre modifié. Applique-le pour refaire le recadrage à partir de l’image d’avant."
-        : s.number === 5
-          ? "Applique les réglages pour remplacer la netteté précédente."
-        : s.number === 9
-          ? "Applique les réglages pour remplacer la finition précédente."
-          : s.number === 6 ? this.#project?.noiseReplaysLater
-            ? "La loupe montre le réglage. À l’application, les traitements suivants seront recalculés."
-            : "Applique les réglages pour remplacer la réduction du bruit précédente."
-          : "Réglages modifiés : l’aperçu montre le résultat. Applique-les pour remplacer l’étirement.";
+    if (s && !this.#running) this.updateActions(s);
   }
 
   private adjustmentLabel(s: StepView): string {
-    if (s.number === 4 || s.number === 5) return this.actionLabel(s);
+    if (s.number === 4) return this.actionLabel(s);
     return s.number === 6 && this.#project?.noiseReplaysLater
-      ? `Appliquer avec ${this.noiseEngineLabel()} et recalculer la suite`
-      : s.number === 6 ? `Appliquer avec ${this.noiseEngineLabel()}` : "Appliquer les nouveaux réglages";
+      ? t("steps.stepPanel.applyNewSettingsAndRecalculateLater") : t("steps.stepPanel.applyNewSettings");
   }
 
   private previewLabel(event: PanelEvent): string {
-    if (event.type === "optics-preview") return `Prévisualiser ${this.opticsName}`;
-    if (event.type === "star-preview") return "Prévisualiser la séparation";
-    if (event.type === "graxpert-gradient-preview") return "Prévisualiser GraXpert";
-    if (event.type === "gaia") return "Prévisualiser l’étalonnage Gaia";
-    return `Prévisualiser ${this.noiseEngineLabel()}`;
+    if (event.type === "optics-preview") return t("steps.stepPanel.previewWithEngine", { engine: String(this.bxtSettings ? "BlurXTerminator" : this.opticsName) });
+    if (event.type === "star-preview") return t("steps.stepPanel.previewWithEngine", { engine: String(this.starEngineName) });
+    if (event.type === "graxpert-gradient-preview") return t("steps.stepPanel.previewGraxpert");
+    if (event.type === "gaia") return this.#legacyGaiaEdit ? t("steps.stepPanel.previewSolarWhite") : t("steps.stepPanel.previewGaiaCalibration");
+    return t("steps.stepPanel.previewWithEngine", { engine: String(this.noiseEngineLabel()) });
   }
 
   private noiseEngineLabel(): string {
@@ -1024,13 +1320,12 @@ export class StepPanel extends HTMLElement {
   }
 
   private actionLabel(s: StepView): string {
-    if (s.number === 5 && this.sharpParams) return this.bxtSettings ? "Appliquer avec BlurXTerminator" : "Appliquer avec HelloPhotons";
-    if (s.number === 6 && this.noise.params) return `Appliquer avec ${this.noiseEngineLabel()}`;
-    if (s.number === 4) return this.colorUsesGaia ? "Étalonner les couleurs"
-      : this.color.narrowband ? "Équilibrer les canaux" : "Équilibrer les couleurs";
+    if (s.number === 4) return this.colorUsesGaia ? t("steps.stepPanel.calibrateColours")
+      : this.color.narrowband ? t("steps.stepPanel.balanceChannels") : t("steps.stepPanel.balanceColours");
     const sky = this.gradient.view?.analysis;
-    if (s.number === 3 && !this.graxpertGradient && sky?.possibleVignetting && sky.degree === 1) return "Corriger la pente";
-    return this.isStretch(s) && this.#stretch.params?.custom ? "Appliquer l’étirement" : s.action;
+    if (s.number === 3 && !this.graxpertGradient && sky?.possibleVignetting && sky.degree === 1) return t("steps.stepPanel.correctLinearGradient");
+    return this.isStretch(s) && this.#stretch.params?.custom ? t("steps.stepPanel.applyStretch")
+      : sessionLanguage === "fr" ? s.action : native.step(s.number, "action", s.action);
   }
 
   /** Étape 7 à faire, avec des réglages GHS : on montre l'histogramme et les réglages. */
@@ -1038,49 +1333,48 @@ export class StepPanel extends HTMLElement {
     return s.number === 7 && (s.state === "todo" || s.adjustable) && Array.isArray(this.#params?.channels);
   }
 
-  private graxpertOptions(): string {
+  private graxpertOptions(primary: boolean): string {
     const { division, smoothing } = this.graxpertSettings;
     const disabled = this.#running || this.gradient.pending ? "disabled" : "";
-    return `<div class="adv graxpert-options">
-      <label for="graxpert-correction">Correction</label>
-      <div class="graxpert-select">
-        <select id="graxpert-correction" aria-describedby="graxpert-hint" ${disabled}>
-          <option value="subtraction" ${!division ? "selected" : ""}>Soustraction</option>
-          <option value="division" ${division ? "selected" : ""}>Division</option>
-        </select>
-      </div>
+    if (!primary) return `<details class="advanced">${ADVANCED_SUMMARY}
+      <div class="adv graxpert-options">${automaticSettingsButton(this.#running || this.gradient.pending)}
+      <label for="graxpert-correction">${t("steps.stepPanel.correction")}</label>
+      <select id="graxpert-correction" aria-describedby="graxpert-hint" ${disabled}>
+        <option value="subtraction" ${!division ? "selected" : ""}>${t("steps.graxpertGradient.subtraction")}</option>
+        <option value="division" ${division ? "selected" : ""}>${t("steps.graxpertGradient.division")}</option>
+      </select>
       <small id="graxpert-hint">${correctionHint(division)}</small>
-    </div>
-    <div class="adv graxpert-smoothing">
-      <label for="graxpert-smoothing">Lissage <output for="graxpert-smoothing">${smoothing} %</output></label>
+      </div></details>`;
+    return `    <div class="adv graxpert-smoothing">
+      <label for="graxpert-smoothing">${t("steps.stepPanel.smoothing")} <output for="graxpert-smoothing">${displayPercent(smoothing)}</output></label>
       <input id="graxpert-smoothing" type="range" min="0" max="100" value="${smoothing}" ${disabled}>
     </div>`;
   }
 
   private advanced(s: StepView): string {
-    if ((s.number === 11 && !this.nativeOptics) || (s.number === 5 && !!this.bxtSettings)) return `<details class="advanced optics-options">${ADVANCED_SUMMARY}${opticsOptionsHtml(this.opticsOptions,s.number===5,this.#running)}</details>`;
+    if (s.number === 1 && this.#project && !this.#project.sky) return `<details class="advanced">
+      ${ADVANCED_SUMMARY}
+      <div class="adv">
+        ${automaticSettingsButton(this.#running)}
+        <label>${t("steps.stepPanel.fieldHeightInDegrees")} <input data-sky-height type="number" step="any" min="0.01" max="180" placeholder="${t("steps.gradientForm.automatic")}" ${this.#running ? "disabled" : ""}></label>
+        <p class="why">${t("steps.stepPanel.leaveThisBlankToUseThe")}</p>
+        <button class="btn ghost" type="button" data-a="solve-sky" ${this.#running ? "disabled" : ""}>${t("steps.stepPanel.solveFieldWithAstap")}</button>
+      </div></details>`;
+    if ((s.number === 11 && !this.nativeOptics) || (s.number === 5 && !!this.bxtSettings)) return `<details class="advanced optics-options">${ADVANCED_SUMMARY}${automaticSettingsButton(this.#running)}${opticsOptionsHtml(this.opticsOptions,s.number===5,this.#running)}</details>`;
     if (this.isExport(s)) return this.#export.decorationHtml() + this.#export.advancedHtml(this.#running);
-    if (s.number === 3 && this.graxpertGradient) return "";
+    if (s.number === 3 && this.graxpertGradient) return this.graxpertOptions(false);
     if (s.number === 3) return this.gradient.html(this.#running);
     if (s.number === 4) return this.color.html(this.#running, this.gaiaAvailable);
     if (s.number === 5 && this.sharpParams && !this.bxtSettings && this.sharp?.reliable) {
       const disabled = this.#running ? "disabled" : "";
-      const strength = Number(this.sharpParams.strength);
       return `<details class="advanced sharp-options">${ADVANCED_SUMMARY}
-        <div class="adv"><label for="sharp-strength">Force <output for="sharp-strength">${strength} %</output></label>
-        <input id="sharp-strength" type="range" min="0" max="100" value="${strength}" ${disabled}>
-        <label><input id="sharp-protect" type="checkbox" ${this.sharpParams.protectStars ? "checked" : ""} ${disabled}> Protéger les étoiles brillantes</label></div>
+        <div class="adv">${automaticSettingsButton(this.#running)}
+        <label><input id="sharp-protect" type="checkbox" ${this.sharpParams.protectStars ? "checked" : ""} ${disabled}> ${t("steps.stepPanel.protectBrightStars")}</label></div>
       </details>`;
     }
     if (s.number === 6) return this.noise.advancedHtml(this.#running);
     if (s.number === 9) return this.boost.html(this.#running);
-    if (this.isCrop(s)) {
-      const edit =
-        s.state === "done" && !this.#crop.editing && !this.#running
-          ? '<button type="button" class="btn ghost" data-a="edit-crop">Modifier le cadre</button>'
-          : "";
-      return edit + this.#crop.html(this.#running);
-    }
+    if (this.isCrop(s)) return this.#crop.html(this.#running);
     return this.isStretch(s) ? `<div class="ghs">${this.#stretch.html(this.#running)}</div>` : "";
   }
 }

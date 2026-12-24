@@ -24,7 +24,7 @@ L'étape est **facultative** : la mention « Étape facultative » et les deux b
    - Au clavier, « Choisir une zone » place le focus sur le cadre. Les flèches déplacent la loupe, Maj accélère le déplacement, Entrée valide et Échap retrouve la zone précédente. L’image se recentre si le repère est hors champ.
 3. HelloPhotons est le moteur par défaut. NoiseXTerminator est disponible en option si le CLI RC Astro est installé et activé. L’appli le détecte ou permet de le localiser. Elle utilise des XISF flottants temporaires et n’installe ni le CLI ni les licences. [Instructions officielles](https://www.rc-astro.com/stand-alone-rc-astro-tools-installation-instructions/)
 4. Options avancées : **Intensité** (60 % par défaut) et **Protection des détails** (70 %).
-5. En mode intégré, les curseurs mettent à jour la loupe sur la zone visible et sa marge. « Prévisualiser NoiseXTerminator » lance le traitement de l’image entière et affiche son résultat dans la grande image et dans la loupe. Le bouton principal indique « Appliquer avec HelloPhotons » ou « Appliquer avec NoiseXTerminator ». Avec NoiseXTerminator, l’application réutilise le résultat de l’aperçu si l’intensité et l’image de départ sont identiques.
+5. En mode intégré, les curseurs mettent à jour la loupe sur la zone visible et sa marge. « Prévisualiser NoiseXTerminator » lance le traitement de l’image entière et affiche son résultat dans la grande image et dans la loupe. Le bouton principal indique « Réduire le bruit ». Avec NoiseXTerminator, l’application réutilise le résultat de l’aperçu si l’intensité et l’image de départ sont identiques.
 6. L’étape est recommandée lorsque le bruit de fond est marqué et mesurable. Sinon, elle reste facultative avec un aperçu prudent. Les deux valeurs de départ sont ajustables.
 7. Passer = tuile « ignorée » + ligne dans l'historique, comme l'étape 5 du mockup.
 
@@ -68,7 +68,7 @@ L’alerte propose d’essayer une intensité plus douce et déplace la loupe su
 
 ### Reprendre le bruit après l’étirement ou la finition
 
-Dans la session ouverte, revenir à **Réduire le bruit → Ajuster la réduction du bruit**. La loupe repart de l’image linéaire conservée avant le débruitage. La grande image montre le résultat final pendant le réglage. **Appliquer et recalculer la suite** relance l’étirement, la réduction du vert si elle a été appliquée, et la finition à partir du nouveau débruitage, avec leurs réglages enregistrés. La nouvelle image et la recette sont validées ensemble après réussite du calcul.
+Dans la session ouverte, revenir à **Réduire le bruit → Modifier**. La loupe repart de l’image linéaire conservée avant le débruitage. La grande image montre le résultat final pendant le réglage. **Appliquer les nouveaux réglages et recalculer la suite** relance l’étirement, la réduction du vert si elle a été appliquée, et la finition à partir du nouveau débruitage, avec leurs réglages enregistrés. La nouvelle image et la recette sont validées ensemble après réussite du calcul.
 
 Vérifié dans l’app macOS sur NGC 7000 après recadrage, gradient, couleurs, étirement et finition. Le passage de 49 % à 34 % a conservé la préparation et les réglages de l’étirement et de la finition. Le test Rust a également vérifié le recalcul avec une réduction du vert et obtenu les mêmes pixels qu’en exécutant directement la recette avec les nouveaux réglages. La reprise après fermeture dépend de l’enregistrement des projets, prévu au [lot 18](LOT-18.md).
 

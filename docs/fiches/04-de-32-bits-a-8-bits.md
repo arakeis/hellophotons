@@ -28,9 +28,7 @@ Comme des températures mesurées au centième de degré, qu'on arrondirait au d
 
 ### 2. Le visuel : les bandes, et le tramage qui les efface
 
-Un fond de ciel monte doucement, par exemple de 0,100 à 0,104 sur 1 000 pixels.
-En 256 nuances, cela ne fait qu'**une seule marche** : 0,100 × 255 = 25,5 et 0,104 × 255 = 26,5.
-Résultat : deux larges bandes, avec une frontière nette au milieu. L'œil la voit tout de suite.
+Le fond du ciel monte régulièrement de 26/255 à 27/255 sur 1 000 pixels. Sans tramage, l’arrondi 8 bits passe de 26 à 27 au milieu de la rampe, à 26,5/255. L’œil voit deux larges bandes avec une frontière nette.
 
 ```
 vraie valeur   : ▁▁▁▂▂▂▂▃▃▃▃▄▄▄▄▅   (monte doucement)
@@ -88,7 +86,7 @@ pour chaque pixel p et chaque couleur c :
 ```
 
 Le « hasard » est **reproductible** : il dépend seulement de la position du pixel.
-Exporter deux fois la même image donne deux fichiers identiques.
+À image et réglages identiques, le tramage produit les mêmes valeurs 8 bits par canal.
 
 ### 5. Le code commenté
 

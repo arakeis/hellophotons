@@ -1,10 +1,12 @@
-import { invoke } from "@tauri-apps/api/core";
+import { native, t } from "../i18n/session.ts";
+import { invoke } from "../i18n/ipc.ts";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 export interface ToolStatus {
   available: boolean;
   message: string;
+  messageInfo?: unknown;
 }
 
 interface ToolsStatus {
@@ -47,7 +49,7 @@ export class ExternalTools {
   ) {
     dialog.querySelector("[data-graxpert-choose]")?.addEventListener("click", async () => {
       if (this.busy()) return;
-      const path = await open({ title: "Choisir l’exécutable GraXpert", directory: false, multiple: false }).catch(() => null);
+      const path = await open({ title: t("ui.externalTools.chooseTheGraxpertExecutable"), directory: false, multiple: false }).catch(() => null);
       if (typeof path === "string") {
         localStorage.setItem(graxpertKey, path);
         void this.detectGraXpert();
@@ -81,7 +83,7 @@ export class ExternalTools {
     });
     dialog.querySelector("[data-download]")?.addEventListener("click", () => {
       void openUrl("https://www.rc-astro.com/stand-alone-rc-astro-tools-installation-instructions/").catch(() => {
-        this.error = "Impossible d’ouvrir les instructions d’installation.";
+        this.error = t("ui.externalTools.couldNotOpenTheInstallationInstructions");
         this.render();
       });
     });
@@ -96,12 +98,12 @@ export class ExternalTools {
   private async selectPath(): Promise<void> {
     if (this.busy() || this.pending) return;
     try {
-      const file = await open({ title: "Choisir l’exécutable rc-astro", multiple: false, directory: false });
+      const file = await open({ title: t("ui.externalTools.chooseTheRcAstroExecutable"), multiple: false, directory: false });
       if (typeof file !== "string" || this.busy()) return;
       localStorage.setItem(pathKey, file);
       await this.detect();
     } catch {
-      this.error = "Impossible de choisir l’exécutable RC Astro.";
+      this.error = t("ui.externalTools.couldNotSelectTheRcAstro");
       this.render();
     }
   }
@@ -111,14 +113,15 @@ export class ExternalTools {
   async detectGraXpert(): Promise<void> {
     const revision = ++this.graxpertRevision;
     const search = this.dialog.querySelector<HTMLElement>("[data-graxpert-status]")!;
-    search.textContent = "Vérification…";
+    search.textContent = t("ui.window.checking");
     const status = await invoke<GraXpertStatus>("graxpert_status", {path: localStorage.getItem(graxpertKey)})
       .catch(() => ({path: null, version: null, gradient: false, noise: false}));
     if (revision !== this.graxpertRevision) return;
-    this.dialog.querySelector("[data-graxpert-path]")!.textContent = status.path ?? "Exécutable introuvable";
-    this.dialog.querySelector("[data-graxpert-version]")!.textContent = status.version ?? "Inconnue";
-    const modes = [status.gradient ? "gradient" : "", status.noise ? "bruit" : ""].filter(Boolean);
-    search.textContent = modes.length ? modes.join(" et ") : "Aucune commande compatible détectée.";
+    this.dialog.querySelector("[data-graxpert-path]")!.textContent = status.path ?? t("ui.externalTools.executableNotFound");
+    this.dialog.querySelector("[data-graxpert-version]")!.textContent = status.version ?? t("ui.externalTools.unknown");
+    search.textContent = status.gradient && status.noise ? t("ui.externalTools.gradientAndNoise")
+      : status.gradient ? t("ui.externalTools.gradient")
+      : status.noise ? t("ui.externalTools.noise") : t("ui.externalTools.noCompatibleCommandDetected");
     this.onGraXpert(status);
   }
 
@@ -131,7 +134,7 @@ export class ExternalTools {
       this.status = await invoke<ToolsStatus>("external_tools", { path: localStorage.getItem(pathKey) });
       this.onStatus(this.status);
     } catch {
-      this.error = "Impossible de vérifier les logiciels externes. Tu peux relancer la vérification.";
+      this.error = t("ui.externalTools.couldNotCheckExternalToolsYou");
     } finally {
       this.pending = false;
       this.render();
@@ -140,20 +143,23 @@ export class ExternalTools {
 
   private render(): void {
     const manual = localStorage.getItem(pathKey);
-    this.pathMode.textContent = manual ? "Emplacement manuel" : "Détection automatique";
-    this.path.textContent = this.pending ? (manual ?? "Recherche en cours…") : this.status?.path ?? "Exécutable introuvable";
-    this.version.textContent = this.pending ? "…" : this.status?.version ?? "Inconnue";
+    this.pathMode.textContent = manual ? t("ui.externalTools.manualLocation") : t("ui.window.automaticDetection");
+    this.path.textContent = this.pending ? (manual ?? t("ui.window.automaticDetectionPending")) : this.status?.path ?? t("ui.externalTools.executableNotFound");
+    this.version.textContent = this.pending ? "…" : this.status?.version ?? t("ui.externalTools.unknown");
     this.showTool(this.noise, this.status?.noise);
     this.showTool(this.optics, this.status?.optics);
     this.showTool(this.dialog.querySelector("[data-sxt]")!, this.status?.stars);
     this.automatic.disabled = !manual || this.pending;
     this.refresh.disabled = this.pending;
     this.choose.disabled = this.pending;
-    this.message.textContent = this.error || (this.pending ? "Vérification des licences…" : "");
+    this.message.textContent = this.error || (this.pending ? t("ui.externalTools.checkingLicences") : "");
   }
 
   private showTool(element: HTMLElement, tool?: ToolStatus): void {
-    element.textContent = this.pending ? "Vérification…" : tool?.message ?? "Vérification indisponible.";
+    const status = tool?.messageInfo ? native.message(tool.messageInfo, tool.message) : null;
+    element.textContent = this.pending ? t("ui.window.checking")
+      : status?.text ?? tool?.message ?? t("ui.externalTools.verificationUnavailable");
+    element.title = !this.pending && status?.detail ? status.detail : "";
     element.classList.toggle("available", !this.pending && tool?.available === true);
   }
 }

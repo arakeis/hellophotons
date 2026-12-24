@@ -1,17 +1,24 @@
+import { st, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
+import { locales } from "../i18n/language.ts";
+import type { NativeMessage } from "../i18n/native.ts";
+import { parseDecimal } from "../i18n/format.ts";
+import { sessionLanguage } from "../i18n/session.ts";
+
 // Le projet garde les choix par empreinte. Un dossier retrouvé ne peut donc
 // ni remplacer une calibration, ni transmettre une correction à la nuit suivante.
 export const kinds = {
-  light: "Brutes",
-  dark: "Darks",
-  flat: "Flats",
-  darkFlat: "Dark-flats",
-  bias: "Bias",
-  unknown: "À identifier",
-  result: "Résultats antérieurs",
+  light: st("stack.calibration.lights"),
+  dark: st("stack.calibration.darks"),
+  flat: st("stack.calibration.flats"),
+  darkFlat: st("stack.calibration.darkFlats"),
+  bias: st("stack.calibration.biases"),
+  unknown: st("stack.calibration.unknownKind"),
+  result: st("stack.calibration.previousResults"),
 };
 export type Kind = keyof typeof kinds;
 export const roles = ["dark", "flat", "darkFlat", "bias"] as const;
 export type Role = (typeof roles)[number];
+export const calibrationName = (role: Role) => st(`stack.calibration.single.${role}`);
 export interface Metrics {
   brightStructure?: boolean;
   stars: number;
@@ -57,7 +64,18 @@ export interface Frame extends Labels {
 export interface Issue {
   path: string;
   reason: string;
+  reasonMessage?: NativeMessage;
   creator?: string;
+}
+export const missingFileReason = "Fichier absent. Retrouve l’original pour réutiliser cette sélection.";
+export function issueKind(issue: Issue) {
+  if (issue.reasonMessage) {
+    if (issue.reasonMessage.code === "stack.inventory.duplicate") return "duplicate";
+    if (["stack.inventory.nonFits", "stack.inventory.nonFitsUnknown"].includes(issue.reasonMessage.code)) return "nonFits";
+    return;
+  }
+  if (issue.reason === "Doublon identique") return "duplicate";
+  if (/^Hors inventaire FITS · [^\r\n]+$/.test(issue.reason)) return "nonFits";
 }
 export type Calibration = Record<Role, Frame[]> & { confirmSetup: boolean };
 export interface Group {
@@ -115,6 +133,7 @@ export interface Aside {
   hash: string;
   name: string;
   reason: string;
+  reasonMessage?: NativeMessage;
 }
 export interface CalibrationView extends Pair {
   detail?: (Pair & { x: number; y: number; channel: number; raw: number; corrected: number }) | null;
@@ -274,9 +293,9 @@ export const defaults = (): Settings => ({
 /** En dessous, aucune valeur ne se distingue assez sûrement des autres. */
 export const MIN_REJECT = 5;
 export function rejection(reject: Settings["reject"], poses: number) {
-  if (reject === "none") return "Sans rejet";
-  if (poses < MIN_REJECT) return `Sans rejet, il faut au moins ${MIN_REJECT} poses`;
-  return { auto: "Rejet automatique selon le bruit de chaque pose", sigma: "Rejet sigma", winsor: "Rejet winsorisé" }[reject];
+  if (reject === "none") return st("stack.calibration.noRejection");
+  if (poses < MIN_REJECT) return st("stack.calibration.noRejectionAtLeastExposuresAreNeeded", { minimum: MIN_REJECT });
+  return { auto: st("stack.calibration.automaticRejectionByExposureNoise"), sigma: st("stack.calibration.sigmaRejection"), winsor: st("stack.calibration.winsorisedRejection") }[reject];
 }
 export const labels = ({ object, filter, kind, creator }: Frame): Labels => ({ object, filter, kind, creator });
 // Le format de projet peut réordonner les clés d’un objet à la sauvegarde.
@@ -299,9 +318,9 @@ export const batchKey = (f: Frame) =>
     f.path.slice(0, -fileName(f.path).length),
   ]);
 export const targetName = (f: Frame) =>
-  [f.object || "Cible inconnue", f.filter || "Filtre inconnu", f.camera || "Caméra inconnue"].join(" · ");
-export function batches(frames: Frame[], key: (f: Frame) => string): Frame[][] {
-  const groups = new Map<string, Frame[]>();
+  [f.object || st("stack.home.unknownTarget"), filterLabel(f.filter) || st("stack.calibration.unknownFilter"), f.camera || st("stack.calibration.unknownCamera")].join(" · ");
+export function batches<T>(frames: T[], key: (f: T) => string): T[][] {
+  const groups = new Map<string, T[]>();
   for (const f of frames) {
     const k = key(f);
     if (!groups.has(k)) groups.set(k, []);
@@ -333,16 +352,14 @@ export function lots(frames: Frame[]) {
   }
   return result.sort((a, b) => a[0].date.localeCompare(b[0].date));
 }
-const degrees = (t: number) => t.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+const degrees = (temperature: number) => stackNumber(temperature, 1);
 export function temperatures(frames: Frame[]) {
   const values = frames.flatMap((f) => (f.temp == null ? [] : [f.temp]));
-  if (!values.length) return "Température inconnue";
+  if (!values.length) return st("stack.calibration.unknownTemperature");
   const lo = Math.min(...values),
     hi = Math.max(...values);
   return (
-    (lo === hi ? degrees(lo) : degrees(lo) + " à " + degrees(hi)) +
-    " °C" +
-    (values.length === frames.length ? "" : " · " + (frames.length - values.length) + " inconnue(s)")
+    (lo === hi ? st("stack.calibration.temperature", { value: degrees(lo) }) : st("stack.calibration.temperatureRange", { min: degrees(lo), max: degrees(hi) })) + (values.length === frames.length ? "" : " · " + st("stack.calibration.unknownTemperatures", { count: frames.length - values.length }))
   );
 }
 export const targets = (p: StackProject) =>
@@ -415,7 +432,7 @@ export function merge(p: StackProject, frames: Frame[], issues: Issue[]) {
   const linked = (h: string) => manual.some((c) => Object.values(c.links).some((items) => items.includes(h)));
   for (const f of p.frames) {
     if (known.has(f.hash) || changed.has(f.hash) || replaced.has(f.hash) || (f.library && !linked(f.hash))) continue;
-    issues.push({ path: f.path, reason: "Fichier absent. Retrouve l’original pour réutiliser cette sélection." });
+    issues.push({ path: f.path, reason: missingFileReason });
     frames.push({ ...f, missing: true });
   }
   for (const issue of issues) issue.creator = p.issues.find((i) => i.path === issue.path)?.creator;
@@ -465,11 +482,11 @@ export function median(values: number[]) {
 }
 export function quality(group: Frame[]) {
   const criteria = [
-    ["stars", "Détections", true],
-    ["width", "Largeur (px)", false],
-    ["round", "Rondeur", true],
-    ["background", "Fond", false],
-    ["gradient", "Variation", false],
+    ["stars", st("stack.calibration.detections"), true],
+    ["width", st("stack.calibration.widthPx"), false],
+    ["round", st("stack.calibration.roundness"), true],
+    ["background", st("stack.calibration.background"), false],
+    ["gradient", st("stack.calibration.variation"), false],
   ] as const;
   const refs = criteria.map(([k]) => median(group.flatMap((f) => (f.metrics ? [f.metrics[k]] : []))));
   return group.map((f) => {
@@ -478,7 +495,7 @@ export function quality(group: Frame[]) {
       const value = m?.[k] ?? NaN,
         ref = refs[i];
       const ratio = higher ? value / ref : ref / value;
-      return { name, value, ref, points: Math.round(100 * Math.min(1, ratio)) };
+      return { criterion: k, name, value, ref, points: Math.round(100 * Math.min(1, ratio)) };
     });
     const worst = items.slice().sort((a, b) => a.points - b.points)[0];
     const score =
@@ -489,12 +506,12 @@ export function quality(group: Frame[]) {
         ? null
         : worst.points;
     const alerts = [
-      score == null ? "Note indisponible" : score < 70 ? worst.name : "",
-      m?.trail ? "Traînée possible" : "",
-      m && m.saturation > 0.01 ? "Saturation" : "",
-      m && m.invalid > 0 ? "Pixels manquants" : "",
+      score == null ? st("stack.calibration.scoreUnavailable") : score < 70 ? worst.name : "",
+      m?.trail ? st("stack.calibration.possibleTrail") : "",
+      m && m.saturation > 0.01 ? st("stack.calibration.saturation") : "",
+      m && m.invalid > 0 ? st("stack.calibration.missingPixels") : "",
     ].filter(Boolean);
-    return { f, items, score, alerts };
+    return { f, items, score, alerts, worst: worst.criterion };
   });
 }
 // Le signal thermique double environ tous les 6 °C. Au-delà de 3 °C d’écart,
@@ -505,8 +522,8 @@ function temperatureGap(a: Frame[], b: Frame[]) {
   return Number.isFinite(gap) ? gap : 0;
 }
 // Juste au-dessus de la limite, « 3 °C » ne se comprendrait pas.
-const gapText = (gap: number) => degrees(gap < 3.5 ? Math.max(3.1, gap) : Math.round(gap)) + " °C d’écart";
-const heatNote = (gap: number) => gapText(gap) + " de température";
+const gapText = (gap: number) => st("stack.calibration.temperatureDifference", { value: degrees(gap < 3.5 ? Math.max(3.1, gap) : Math.round(gap)) });
+const heatNote = (gap: number) => st("stack.calibration.thermalDifference", { gap: gapText(gap) });
 /**
  * Un flat court reçoit beaucoup de lumière et presque pas de signal thermique. Jusqu’à
  * cette durée en secondes, la température de ses dark-flats ne compte pas.
@@ -515,9 +532,9 @@ export const DARK_FLAT_SECONDS = 10;
 /** Règles réglables dans l’application. Zéro : la température compte toujours. */
 export const limits = { darkFlatSeconds: DARK_FLAT_SECONDS };
 /** Valeur saisie dans les Réglages, ou rien si elle n’est pas utilisable. */
-export function darkFlatLimit(text: string | null) {
-  const n = text?.trim() ? Number(text) : NaN;
-  return n >= 0 && n <= 60 ? n : undefined;
+export function darkFlatLimit(text: string | null, language = sessionLanguage) {
+  const n = text == null ? undefined : parseDecimal(text, language);
+  return n !== undefined && n >= 0 && n <= 60 ? n : undefined;
 }
 export const heatMatters = (role: Role, seconds: number) =>
   role === "dark" || (role === "darkFlat" && seconds > limits.darkFlatSeconds);
@@ -526,9 +543,9 @@ export function ignoredHeat({ flat, darkFlat }: Record<Role, Frame[]>) {
   const gap = temperatureGap(darkFlat, flat);
   if (gap <= 3 || heatMatters("darkFlat", darkFlat[0].exposure)) return "";
   const { exposure } = darkFlat[0],
-    length = exposure.toLocaleString("fr-FR", { maximumSignificantDigits: 2 });
-  const why = exposure > DARK_FLAT_SECONDS ? "selon ton réglage" : "car une pose aussi courte capte très peu de signal thermique";
-  return `Dark-flats de ${length} s : ${gapText(gap)} avec les flats, ignoré ${why}. La limite de ${limits.darkFlatSeconds.toLocaleString("fr-FR")} s se change dans Réglages, rubrique Empilement.`;
+    length = exposure.toLocaleString(locales[sessionLanguage], { maximumSignificantDigits: 2 });
+  const why = exposure > DARK_FLAT_SECONDS ? st("stack.calibration.asSetInYourPreferences") : st("stack.calibration.becauseAnExposureThisShortCollectsVery");
+  return st("stack.calibration.sDarkFlatsFromTheFlatsIgnored", { exposure: length, gap: gapText(gap), reason: why, limit: limits.darkFlatSeconds.toLocaleString(locales[sessionLanguage]) });
 }
 /** Calibration concernée par une remarque : celle des brutes ou celle des flats. */
 export interface Remark {
@@ -540,13 +557,13 @@ export function cautions(cal: Record<Role, Frame[]>, lights: Frame[]) {
   const notes: Remark[] = [];
   const black = cal.dark.length || cal.bias.length;
   if (cal.flat.length && !cal.flat[0].master && !cal.darkFlat.length && !cal.bias.length)
-    notes.push({ on: "flat", text: "Flat sans dark-flat ni bias : son niveau noir reste inclus et le vignettage sera mal corrigé." });
+    notes.push({ on: "flat", text: st("stack.calibration.flatWithoutADarkFlatOrBias") });
   if (cal.flat.length && !black)
-    notes.push({ on: "flat", text: "Flat sans dark ni bias pour les brutes : la division déforme aussi le niveau noir." });
+    notes.push({ on: "flat", text: st("stack.calibration.flatWithoutADarkOrBiasFor") });
   const dark = temperatureGap(cal.dark, lights);
-  if (dark > 3) notes.push({ on: "dark", text: `Dark et brutes : ${heatNote(dark)}. Le signal thermique sera mal retiré.` });
+  if (dark > 3) notes.push({ on: "dark", text: st("stack.calibration.darkTemperatureWarning", { gap: heatNote(dark) }) });
   const flat = temperatureGap(cal.darkFlat, cal.flat);
-  if (flat > 3 && heatMatters("darkFlat", cal.darkFlat[0].exposure)) notes.push({ on: "flat", text: `Dark-flat et flat : ${heatNote(flat)}.` });
+  if (flat > 3 && heatMatters("darkFlat", cal.darkFlat[0].exposure)) notes.push({ on: "flat", text: st("stack.calibration.darkFlatTemperatureWarning", { gap: heatNote(flat) }) });
   return notes;
 }
 export const sameLength = (a: number, b: number) => a > 0 && b > 0 && Math.abs(a - b) <= 1e-6 * Math.max(a, b, 1);
@@ -560,38 +577,55 @@ export const clashes = (a: Frame, b: Frame) =>
 export const knownBayer = (f: Frame) => ["", "RGGB", "GRBG", "GBRG", "BGGR"].includes(f.bayer);
 /** Même tolérance que le moteur. Une focale absente ne tranche pas. */
 export function flatExclusion(f: Frame, light: Frame) {
-  if (!f.master && (f.metrics?.saturation ?? 0) > 0.1) return "saturé";
+  if (!f.master && (f.metrics?.saturation ?? 0) > 0.1) return "saturated";
   if (f.focal && light.focal && f.focal > 0 && light.focal > 0 && Math.abs(f.focal - light.focal) > light.focal * 0.01)
-    return "hors plage";
+    return "focalRange";
   return "";
 }
 /** Écarts qui interdisent une association, comme les contrôle le moteur. */
+const compatibilityLabels = {
+  missing: st("stack.calibration.fileMissing"),
+  sensor: st("stack.calibration.sensorFormat"),
+  camera: st("stack.calibration.camera"),
+  gain: st("stack.calibration.gain"),
+  offset: st("stack.calibration.offset"),
+  filter: st("stack.calibration.filter"),
+  depth: st("stack.calibration.depth"),
+  scale: st("stack.calibration.scale"),
+  focal: st("stack.calibration.incompatibleFocalLength"),
+  invalidFlat: st("stack.calibration.emptyOrSaturatedFlat"),
+  kind: st("stack.calibration.imageType"),
+  duration: st("stack.calibration.exposureTime"),
+  masters: st("stack.calibration.multipleMasters"),
+};
+export type CompatibilityCode = keyof typeof compatibilityLabels;
+export const compatibilityLabel = (code: CompatibilityCode) => compatibilityLabels[code];
 export function mismatch(role: Role, f: Frame, r: Frame, filter: string) {
   const differs = (a: number | null, b: number | null) => a != null && b != null && a !== b;
-  return [
-    f.missing ? "fichier introuvable" : "",
+  return ([
+    f.missing ? "missing" : "",
     f.width !== r.width ||
     f.height !== r.height ||
     f.channels !== r.channels ||
     String(f.bin) !== String(r.bin) ||
     f.bayer !== r.bayer
-      ? "format du capteur"
+      ? "sensor"
       : "",
-    f.camera && r.camera && f.camera.toLowerCase() !== r.camera.toLowerCase() ? "caméra" : "",
+    f.camera && r.camera && f.camera.toLowerCase() !== r.camera.toLowerCase() ? "camera" : "",
     differs(f.gain, r.gain) ? "gain" : "",
     differs(f.offset, r.offset) ? "offset" : "",
-    role === "flat" && (!f.filter || f.filter.toLowerCase() !== filter.toLowerCase()) ? "filtre" : "",
+    role === "flat" && (!f.filter || f.filter.toLowerCase() !== filter.toLowerCase()) ? "filter" : "",
     // Un master flottant est remis à l’échelle, pas un entier d’une autre profondeur.
-    role !== "flat" && f.bits !== r.bits && (!f.master || (f.bits > 0 && r.bits > 0)) ? "profondeur" : "",
+    role !== "flat" && f.bits !== r.bits && (!f.master || (f.bits > 0 && r.bits > 0)) ? "depth" : "",
     // Des images entre 0 et 1 et un master flottant plus grand : unité inconnue.
     role !== "flat" && f.master && f.bits < 0 && r.bits < 0 && (r.metrics?.background ?? 2) <= 1 && (f.metrics?.background ?? 0) > 1
-      ? "échelle"
+      ? "scale"
       : "",
-    role === "flat" && flatExclusion(f, r) === "hors plage" ? "focale incompatible" : "",
+    role === "flat" && flatExclusion(f, r) === "focalRange" ? "focal" : "",
     role === "flat" && !f.master && f.metrics && (f.metrics.saturation > 0.1 || f.metrics.background <= 0)
-      ? "flat nul ou saturé"
+      ? "invalidFlat"
       : "",
-  ].filter(Boolean);
+  ] as const).filter(code => code !== "");
 }
 type Linked = Record<Role, Frame[]>;
 /** Le dark des brutes contient déjà le niveau que retirerait le bias. */
@@ -600,28 +634,28 @@ export const doubleBias = ({ dark, flat, darkFlat, bias }: Linked) =>
 /** Raison pour laquelle le moteur refuserait ces associations. */
 export function refusal(light: Frame, cal: Linked): Remark | undefined {
   const flat = cal.flat[0];
-  if (doubleBias(cal)) return { on: "dark", text: "Le dark inclut déjà le bias. Retire le bias inutilisé." };
-  if (cal.darkFlat.length && !flat) return { on: "flat", text: "Des dark-flats sont reliés sans flat. Retire-les ou choisis un flat." };
-  if (cal.darkFlat.length && flat.master) return { on: "flat", text: "Un master flat est déjà corrigé. Retire les dark-flats." };
+  if (doubleBias(cal)) return { on: "dark", text: st("stack.calibration.theDarkAlreadyIncludesTheBiasRemove") };
+  if (cal.darkFlat.length && !flat) return { on: "flat", text: st("stack.calibration.darkFlatsAreLinkedWithoutAFlat") };
+  if (cal.darkFlat.length && flat.master) return { on: "flat", text: st("stack.calibration.aMasterFlatIsAlreadyCorrectedRemove") };
   for (const role of roles) {
     const items = cal[role];
     if (!items.length) continue;
     const reference = role === "darkFlat" ? flat : light;
     const timed = role === "dark" || role === "darkFlat" ? reference : cal.darkFlat.length ? items[0] : null;
-    const errors = new Set(
+    const errors = new Set<CompatibilityCode>(
       items.flatMap((f) => [
-        ...(f.kind === role || (role === "darkFlat" && f.kind === "dark") ? [] : ["type d’image"]),
+        ...(f.kind === role || (role === "darkFlat" && f.kind === "dark") ? [] : ["kind" as const]),
         ...mismatch(role, f, reference, light.filter),
-        ...(role !== "bias" && timed && !sameLength(f.exposure, timed.exposure) ? ["durée"] : []),
-        ...(f.gain != null && items[0].gain != null && f.gain !== items[0].gain ? ["gain"] : []),
-        ...(f.offset != null && items[0].offset != null && f.offset !== items[0].offset ? ["offset"] : []),
-        ...(f.master && items.length > 1 ? ["plusieurs masters"] : []),
+        ...(role !== "bias" && timed && !sameLength(f.exposure, timed.exposure) ? ["duration" as const] : []),
+        ...(f.gain != null && items[0].gain != null && f.gain !== items[0].gain ? ["gain" as const] : []),
+        ...(f.offset != null && items[0].offset != null && f.offset !== items[0].offset ? ["offset" as const] : []),
+        ...(f.master && items.length > 1 ? ["masters" as const] : []),
       ]),
     );
     if (errors.size)
       return {
         on: role === "dark" || role === "bias" ? "dark" : "flat",
-        text: `${kinds[role]} à choisir à nouveau : ${[...errors].join(", ")}.`,
+        text: st("stack.calibration.chooseAgain", { calibrations: kinds[role], reasons: [...errors].map(compatibilityLabel).join(", ") }),
       };
   }
 }
@@ -641,8 +675,8 @@ export function candidates(p: StackProject, light: Frame, role: Role) {
   return groups.flatMap(lots)
     .map((frames) => {
       const errors = [...new Set(frames.flatMap((f) => mismatch(role, f, reference, light.filter)))];
-      if (role === "flat" && !errors.includes("focale incompatible") &&
-          refs.some(x => flatExclusion(frames[0],x) === "hors plage")) errors.push("focale incompatible");
+      if (role === "flat" && !errors.includes("focal") &&
+          refs.some(x => flatExclusion(frames[0],x) === "focalRange")) errors.push("focal");
       const gap = heatMatters(role, frames[0].exposure) ? temperatureGap(frames, [reference]) : 0;
       return { frames, errors, warnings: gap > 3 ? [heatNote(gap)] : [] };
     })
@@ -654,7 +688,7 @@ export function calibration(p: StackProject, f: Frame): Calibration {
     (c.links[role] ?? []).map((hash) => {
       const item = p.frames.find((x) => x.hash === hash);
       if (!item || (item.kind !== role && !(role === "darkFlat" && item.kind === "dark")))
-        throw Error(`${kinds[role]} à retrouver ou à sélectionner à nouveau.`);
+        throw Error(st("stack.calibration.findOrSelectAgain", { calibrations: kinds[role] }));
       return { ...item, kind: role };
     });
   return {
@@ -669,20 +703,20 @@ export function plans(p: StackProject, economic: boolean): Plan[] {
   const keep = retained(p),
     r = recipe(p),
     nights = batches(keep, (f) => f.night);
-  if (!keep.length) throw Error("Aucune brute retenue.");
-  if (keep.some((f) => f.missing)) throw Error("Des brutes retenues sont introuvables.");
-  if (!p.folder) throw Error("Choisis un dossier de travail.");
-  if (nights.length > 1 && !r.nights) throw Error("Confirme le filtre ou sépare les nuits.");
+  if (!keep.length) throw Error(st("stack.calibration.noLightsRetained"));
+  if (keep.some((f) => f.missing)) throw Error(st("stack.calibration.someRetainedLightsAreMissing"));
+  if (!p.folder) throw Error(st("stack.calibration.chooseWorkingFolder"));
+  if (nights.length > 1 && !r.nights) throw Error(st("stack.calibration.confirmTheFilterOrSplitTheNights"));
   return (r.nights === "separate" ? nights : [keep]).map((set) => {
-    if (set.length < 2) throw Error("Il faut au moins deux poses par résultat.");
-    if (!knownBayer(set[0])) throw Error("Motif de Bayer inconnu.");
-    if (set.some((f) => !(f.exposure > 0))) throw Error("Durée de pose absente.");
+    if (set.length < 2) throw Error(st("stack.calibration.eachResultNeedsAtLeastTwoExposures"));
+    if (!knownBayer(set[0])) throw Error(st("stack.calibration.unknownBayerPattern"));
+    if (set.some((f) => !(f.exposure > 0))) throw Error(st("stack.calibration.missingExposureTime"));
     const settings = batches(set, (f) => JSON.stringify([f.gain, f.offset])).map((g) => g[0]);
     if (settings.some((a) => settings.some((b) => clashes(a, b))))
-      throw Error("Des poses de gain ou d’offset différents ne se combinent pas. Garde un seul réglage.");
-    if (r.settings.drizzle && set.length < 3) throw Error("Le Drizzle demande au moins trois poses par résultat.");
+      throw Error(st("stack.calibration.exposuresWithDifferentGainOrOffsetCannot"));
+    if (r.settings.drizzle && set.length < 3) throw Error(st("stack.calibration.drizzleNeedsAtLeastThreeExposuresPer"));
     const groups = batches(set, groupKey).map((lights) => {
-      if (!choice(p, lights[0]).confirmed) throw Error("Vérifie les associations de chaque groupe.");
+      if (!choice(p, lights[0]).confirmed) throw Error(st("stack.calibration.checkTheLinksForEachGroup"));
       const linked = calibration(p, lights[0]);
       const error = lights.map(f => refusal(f,linked)).find(Boolean);
       if (error) throw Error(error.text);

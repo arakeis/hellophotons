@@ -10,44 +10,44 @@
     <div class="app">
       <header class="top">
         <span class="logo">HelloPhotons</span>
-        <span class="file" id="file">Aucune image ouverte</span>
+        <span class="file" id="file"><!--i18n:ui.window.noImageOpen-->Aucune image ouverte</span>
         <span class="sp"></span>
-        <button class="tb" id="update-available" type="button" aria-haspopup="dialog" hidden>Mise à jour disponible</button>
-        <button class="tb" id="stack-origin" type="button" aria-haspopup="dialog" hidden>Empilement d’origine</button>
-        <button class="tb" id="wiki" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg>Mini-wiki</button>
-        <button class="tb" id="full" type="button" title="Image en plein écran (F)" aria-label="Image en plein écran" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-expand"/></svg></button>
+        <button class="tb" id="update-available" type="button" aria-haspopup="dialog" hidden><!--i18n:ui.window.updateAvailable-->Mise à jour disponible</button>
+        <button class="tb" id="stack-origin" type="button" aria-haspopup="dialog" hidden><!--i18n:ui.window.originalStack-->Empilement d’origine</button>
+        <button class="tb" id="wiki" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg><!--i18n:ui.window.miniWiki-->Mini-wiki</button>
+        <button class="tb" id="full" type="button" title="Image en plein écran (F)" data-i18n-title="ui.window.fullScreenImageF" aria-label="Image en plein écran" data-i18n-aria-label="ui.window.fullScreenImage" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-expand"/></svg></button>
       </header>
 
       <div class="body">
-        <aside class="side" id="step-sidebar" aria-label="Étapes du parcours">
-          <div class="phase" id="ph1">Phase 1 ·&nbsp;<span>Préparation</span></div>
+        <aside class="side" id="step-sidebar" aria-label="Étapes du parcours" data-i18n-aria-label="ui.window.processingSteps">
+          <div class="phase" id="ph1"><!--i18n:ui.window.phaseOne-->Phase 1 ·&nbsp;<span><!--i18n:ui.window.preparation-->Préparation</span></div>
           <div class="steps" id="p1"></div>
-          <div class="phase" id="ph2">Phase 2 ·&nbsp;<span>Révéler l'objet</span></div>
+          <div class="phase" id="ph2"><!--i18n:ui.window.phaseTwo-->Phase 2 ·&nbsp;<span><!--i18n:ui.window.revealTheObject-->Révéler l'objet</span></div>
           <div class="steps" id="p2"></div>
-          <hp-history class="hist" aria-label="Historique"></hp-history>
+          <hp-history class="hist" aria-label="Historique" data-i18n-aria-label="ui.window.history"></hp-history>
         </aside>
-        <div class="grip" id="grip" role="separator" aria-orientation="vertical" aria-label="Redimensionner le panneau" aria-controls="step-sidebar" aria-valuemin="300" aria-valuemax="560" aria-valuenow="380" aria-valuetext="380 pixels" tabindex="0" title="Glisser pour élargir le panneau (taille mémorisée)"></div>
+        <div class="grip" id="grip" role="separator" aria-orientation="vertical" aria-label="Redimensionner le panneau" data-i18n-aria-label="ui.window.resizeThePanel" aria-controls="step-sidebar" aria-valuemin="300" aria-valuemax="560" aria-valuenow="380" aria-valuetext="380 pixels" data-i18n-aria-valuetext="ui.window.pixels" tabindex="0" title="Glisser pour élargir le panneau (taille mémorisée)" data-i18n-title="ui.window.dragToWidenThePanelSize"></div>
 
         <main class="view">
           <div class="img" id="img">
-            <div id="view-panel"><canvas id="view" tabindex="0" aria-label="Image en cours de traitement" aria-describedby="view-navigation"></canvas></div>
+            <div id="view-panel"><canvas id="view" tabindex="0" aria-label="Image en cours de traitement" data-i18n-aria-label="ui.window.imageBeingProcessed" aria-describedby="view-navigation"></canvas></div>
             <div id="comparison-slot"></div>
             <div class="view-controls" id="view-controls">
               <button type="button" class="preview" id="preview" aria-pressed="true" hidden>
                 <svg class="i" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
-                <span><b id="pvTitle">Prévisualisation</b><small id="pvSub">Ton image n'est pas modifiée. Clique pour voir l'image réelle.</small></span>
+                <span><b id="pvTitle"><!--i18n:ui.window.preview-->Prévisualisation</b><small id="pvSub"><!--i18n:ui.window.yourImageIsUnchangedClickTo-->Ton image n'est pas modifiée. Clique pour voir l'image réelle.</small></span>
               </button>
               <button type="button" class="green-suggestion" id="green-suggestion" hidden>
-                <span>Dominante verte détectée</span><strong>Réduire l’excès de vert</strong>
+                <span><!--i18n:ui.window.greenColourCastDetected-->Dominante verte détectée</span><strong><!--i18n:ui.window.reduceExcessGreen-->Réduire l’excès de vert</strong>
               </button>
               <p class="gradient-legend" id="display-mode" role="status" hidden></p>
             </div>
             <hp-welcome class="welcome" id="welcome"></hp-welcome>
             <p class="note" id="note" hidden></p>
             <div class="zoom">
-              <button type="button" id="fit" title="Double-clic sur l'image">Ajuster</button>
-              <button type="button" id="one">100 %</button>
-              <button type="button" id="compare" aria-pressed="false" title="Touche C" disabled>Avant / après</button>
+              <button type="button" id="fit" title="Double-clic sur l'image" data-i18n-title="ui.window.doubleClickTheImage"><!--i18n:ui.window.fit-->Ajuster</button>
+              <button type="button" id="one"><!--i18n:ui.window.oneToOne-->100 %</button>
+              <span id="compare-control" title="Disponible après l’aperçu" data-i18n-title="ui.window.availableAfterPreviewing"><button type="button" id="compare" aria-pressed="false" aria-describedby="compare-reason" disabled><!--i18n:ui.window.beforeAfter-->Avant / après</button><span id="compare-reason" class="gradient-visually-hidden"><!--i18n:ui.window.availableAfterPreviewing-->Disponible après l’aperçu</span></span>
             </div>
           </div>
           <hp-step-panel class="card" aria-live="polite"></hp-step-panel>
@@ -55,13 +55,13 @@
       </div>
 
       <details class="console">
-        <summary>Console technique</summary>
+        <summary><!--i18n:ui.window.technicalConsole-->Console technique</summary>
         <div class="cons">
           <div id="hud"></div>
           <div class="cbtn">
-            <button type="button" class="tb" id="recipe-sd">Aperçus SD</button>
-            <button type="button" class="tb" id="auto">Test automatique</button>
-            <button type="button" class="tb" id="report">Copier le rapport</button>
+            <button type="button" class="tb" id="recipe-sd"><!--i18n:ui.window.sdPreviews-->Aperçus SD</button>
+            <button type="button" class="tb" id="auto"><!--i18n:ui.window.automaticTest-->Test automatique</button>
+            <button type="button" class="tb" id="report"><!--i18n:ui.window.copyReport-->Copier le rapport</button>
           </div>
           <pre id="external-diagnostic" hidden></pre>
           <pre id="recipe"></pre>
@@ -70,10 +70,10 @@
     </div>
     <dialog id="sd-viewer" class="external-dialog" aria-labelledby="sd-title">
       <header>
-        <h2 id="sd-title">Aperçus SD de la recette</h2>
-        <button class="tb" type="button" id="sd-open">Ouvrir une recette…</button>
+        <h2 id="sd-title"></h2>
+        <button class="tb" type="button" id="sd-open"></button>
         <input hidden type="file" id="sd-file" accept=".json,application/json">
-        <form method="dialog"><button class="tb">Fermer</button></form>
+        <form method="dialog"><button class="tb" id="sd-close"></button></form>
       </header>
       <p id="sd-source"></p>
       <div class="sd-image">
@@ -81,183 +81,193 @@
         <span id="sd-empty" role="status"></span>
       </div>
       <footer>
-        <button type="button" class="tb" id="sd-prev" aria-label="Aperçu précédent">←</button>
-        <select id="sd-list" aria-label="Résultat de l’étape"></select>
-        <button type="button" class="tb" id="sd-next" aria-label="Aperçu suivant">→</button>
+        <button type="button" class="tb" id="sd-prev">←</button>
+        <select id="sd-list"></select>
+        <button type="button" class="tb" id="sd-next">→</button>
       </footer>
       <div id="sd-caption" aria-live="polite"></div>
     </dialog>
-    <dialog id="stacking" aria-label="Empilement des acquisitions"></dialog>
+    <dialog id="stacking" aria-label="Empilement des acquisitions" data-i18n-aria-label="ui.window.exposureStacking"></dialog>
     <dialog id="external-tools" class="external-dialog" aria-labelledby="external-tools-title">
       <header>
-        <h2 id="external-tools-title">Réglages</h2>
-        <form method="dialog"><button class="tb" type="submit" autofocus>Fermer</button></form>
+        <h2 id="external-tools-title"><!--i18n:ui.window.settings-->Réglages</h2>
+        <form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form>
       </header>
+      <fieldset id="language-setting" hidden aria-describedby="language-hint language-notice">
+        <legend></legend>
+        <div class="language-options">
+          <label><input type="radio" name="language" value="auto"><span id="language-system"></span></label>
+          <label><input type="radio" name="language" value="fr"><span lang="fr">Français</span></label>
+          <label><input type="radio" name="language" value="en"><span lang="en">English</span></label>
+        </div>
+        <p id="language-hint"></p>
+        <p id="language-notice" role="status" aria-live="polite" aria-atomic="true"></p>
+      </fieldset>
       <section id="project-naming">
-        <h3><label for="name-pattern">Nom des nouveaux projets</label></h3>
+        <h3><label for="name-pattern"><!--i18n:ui.window.newProjectNames-->Nom des nouveaux projets</label></h3>
         <input id="name-pattern" type="text" spellcheck="false" maxlength="180" aria-describedby="name-preview">
-        <div id="name-fields" aria-label="Champs à insérer"></div>
+        <div id="name-fields" aria-label="Champs à insérer" data-i18n-aria-label="ui.window.fieldsToInsert"></div>
         <output id="name-preview" for="name-pattern"></output>
-        <button class="tb" type="button" id="name-reset">Rétablir le modèle par défaut</button>
+        <button class="tb" type="button" id="name-reset"><!--i18n:ui.window.restoreDefaultPattern-->Rétablir le modèle par défaut</button>
       </section>
-      <section><h3>Empilement</h3>
-        <label><input id="economic" type="checkbox" checked> Mode économique</label>
-        <p>Après vérification du FITS, du bilan et des masters, supprimer les poses alignées temporaires de ce calcul.</p>
-        <label id="dark-flat-label" for="dark-flat-seconds">Ignorer la température des dark-flats jusqu’à</label>
+      <section><h3><!--i18n:ui.window.stacking-->Empilement</h3>
+        <label><input id="economic" type="checkbox" checked> <!--i18n:ui.window.saveDiskSpace-->Mode économique</label>
+        <p><!--i18n:ui.window.afterCheckingTheFitsReportAnd-->Après vérification du FITS, du bilan et des masters, supprimer les poses alignées temporaires de ce calcul.</p>
+        <label id="dark-flat-label" for="dark-flat-seconds"><!--i18n:ui.window.ignoreDarkFlatTemperatureUpTo-->Ignorer la température des dark-flats jusqu’à</label>
         <input id="dark-flat-seconds" type="number" min="0" max="60" step="any" aria-labelledby="dark-flat-label dark-flat-seconds dark-flat-unit" aria-describedby="dark-flat-help">
-        <span id="dark-flat-unit">secondes de pose</span>
+        <span id="dark-flat-unit"><!--i18n:ui.window.secondsOfExposure-->secondes de pose</span>
         <p id="dark-flat-status" role="status"></p>
-        <p id="dark-flat-help">Un flat court reçoit beaucoup de lumière et très peu de signal thermique. Pour des poses plus longues, des dark-flats à plus de 3 °C des flats ne sont pas reliés d’office. De 0 à 60 secondes, 10 au départ. Avec 0, la température compte toujours. Les darks des brutes ne sont pas concernés.</p>
+        <p id="dark-flat-help"><!--i18n:ui.window.aShortFlatReceivesPlentyOf-->Un flat court reçoit beaucoup de lumière et très peu de signal thermique. Pour des poses plus longues, des dark-flats à plus de 3 °C des flats ne sont pas reliés d’office. De 0 à 60 secondes, 10 au départ. Avec 0, la température compte toujours. Les darks des brutes ne sont pas concernés.</p>
       </section>
       <section aria-labelledby="rc-astro-title">
         <h3 id="rc-astro-title">RC Astro</h3>
         <dl class="external-status">
-          <dt data-path-mode>Détection automatique</dt><dd data-path>Recherche en cours…</dd>
-          <dt>Version du CLI</dt><dd data-version>…</dd>
-          <dt>NoiseXTerminator</dt><dd data-noise>Vérification…</dd>
-          <dt>BlurXTerminator</dt><dd data-optics>Vérification…</dd>
-          <dt>StarXTerminator</dt><dd data-sxt>Vérification…</dd>
+          <dt data-path-mode><!--i18n:ui.window.automaticDetection-->Détection automatique</dt><dd data-path><!--i18n:ui.window.automaticDetectionPending-->Recherche en cours…</dd>
+          <dt><!--i18n:ui.window.cliVersion-->Version du CLI</dt><dd data-version>…</dd>
+          <dt>NoiseXTerminator</dt><dd data-noise><!--i18n:ui.window.checking-->Vérification…</dd>
+          <dt>BlurXTerminator</dt><dd data-optics><!--i18n:ui.window.checking-->Vérification…</dd>
+          <dt>StarXTerminator</dt><dd data-sxt><!--i18n:ui.window.checking-->Vérification…</dd>
         </dl>
         <div class="external-actions">
-          <button class="tb" type="button" data-choose>Choisir l’emplacement…</button>
-          <button class="tb" type="button" data-automatic>Utiliser la détection automatique</button>
-          <button class="tb" type="button" data-refresh>Vérifier de nouveau</button>
-          <button class="tb" type="button" data-download>Instructions d’installation</button>
+          <button class="tb" type="button" data-choose><!--i18n:ui.window.chooseLocation-->Choisir l’emplacement…</button>
+          <button class="tb" type="button" data-automatic><!--i18n:ui.window.useAutomaticDetection-->Utiliser la détection automatique</button>
+          <button class="tb" type="button" data-refresh><!--i18n:ui.window.checkAgain-->Vérifier de nouveau</button>
+          <button class="tb" type="button" data-download><!--i18n:ui.window.installationInstructions-->Instructions d’installation</button>
         </div>
         <p data-status role="status"></p>
       </section>
       <section aria-labelledby="graxpert-title">
         <h3 id="graxpert-title">GraXpert</h3>
         <dl class="external-status">
-          <dt>Emplacement</dt><dd data-graxpert-path>Recherche…</dd>
+          <dt><!--i18n:ui.window.location-->Emplacement</dt><dd data-graxpert-path><!--i18n:ui.window.externalToolSearch-->Recherche…</dd>
           <dt>Version</dt><dd data-graxpert-version>…</dd>
-          <dt>Traitements</dt><dd data-graxpert-status>Vérification…</dd>
+          <dt><!--i18n:ui.window.processingTools-->Traitements</dt><dd data-graxpert-status><!--i18n:ui.window.checking-->Vérification…</dd>
         </dl>
         <div class="external-actions">
-          <button class="tb" type="button" data-graxpert-choose>Choisir l’emplacement…</button>
-          <button class="tb" type="button" data-graxpert-auto>Détection automatique</button>
-          <button class="tb" type="button" data-graxpert-install>Instructions d’installation</button>
+          <button class="tb" type="button" data-graxpert-choose><!--i18n:ui.window.chooseLocation-->Choisir l’emplacement…</button>
+          <button class="tb" type="button" data-graxpert-auto><!--i18n:ui.window.automaticDetection-->Détection automatique</button>
+          <button class="tb" type="button" data-graxpert-install><!--i18n:ui.window.installationInstructions-->Instructions d’installation</button>
         </div>
       </section>
       <section aria-labelledby="starnet-title">
         <h3 id="starnet-title">StarNet</h3>
-        <p data-starnet-path>Recherche…</p>
-        <button class="tb" type="button" data-starnet-choose>Choisir l’emplacement…</button>
-        <button class="tb" type="button" data-starnet-auto>Détection automatique</button>
-        <label for="starnet-path">Chemin de l’exécutable StarNet</label>
+        <p data-starnet-path><!--i18n:ui.window.externalToolSearch-->Recherche…</p>
+        <button class="tb" type="button" data-starnet-choose><!--i18n:ui.window.chooseLocation-->Choisir l’emplacement…</button>
+        <button class="tb" type="button" data-starnet-auto><!--i18n:ui.window.automaticDetection-->Détection automatique</button>
+        <label for="starnet-path"><!--i18n:ui.window.pathToTheStarnetExecutable-->Chemin de l’exécutable StarNet</label>
         <input id="starnet-path" data-starnet-manual type="text" spellcheck="false" placeholder="/usr/local/bin/starnet2">
-        <button class="tb" type="button" data-starnet-check>Vérifier cet emplacement</button>
-        <small>Sur macOS : ⌘⇧G dans le sélecteur permet aussi de saisir /usr/local/bin/.</small>
+        <button class="tb" type="button" data-starnet-check><!--i18n:ui.window.checkThisLocation-->Vérifier cet emplacement</button>
+        <small><!--i18n:ui.window.onMacosPressGInThe-->Sur macOS : ⌘⇧G dans le sélecteur permet aussi de saisir /usr/local/bin/.</small>
         <details data-starnet-terms hidden>
-          <summary>Lire la licence StarNet</summary>
+          <summary><!--i18n:ui.window.readTheStarnetLicence-->Lire la licence StarNet</summary>
           <pre data-starnet-license tabindex="0"></pre>
-          <button type="button" class="tb" data-starnet-accept>J’accepte cette licence StarNet</button>
+          <button type="button" class="tb" data-starnet-accept><!--i18n:ui.window.iAcceptThisStarnetLicence-->J’accepte cette licence StarNet</button>
         </details>
       </section>
     </dialog>
     <dialog id="help-dialog" class="external-dialog" aria-labelledby="help-title">
-      <header><h2 id="help-title">Aide et préférences</h2><form method="dialog"><button class="tb" type="submit" autofocus>Fermer</button></form></header>
+      <header><h2 id="help-title"><!--i18n:ui.window.helpAndPreferences-->Aide et préférences</h2><form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form></header>
       <section>
-        <h3>Raccourcis</h3>
+        <h3><!--i18n:ui.window.shortcuts-->Raccourcis</h3>
         <dl class="external-status">
-          <dt><kbd>C</kbd></dt><dd>Avant / après</dd>
-          <dt><kbd>F</kbd></dt><dd>Plein écran de l’image</dd>
-          <dt><kbd>Échap</kbd></dt><dd>Quitter le plein écran ou annuler un geste</dd>
-          <dt><kbd>0</kbd></dt><dd>Ajuster l’image à la fenêtre</dd>
-          <dt><kbd>1</kbd></dt><dd>Afficher à 100 %</dd>
-          <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd id="view-navigation">Déplacer l’image lorsque la vue a le focus</dd>
-          <dt><kbd>Espace</kbd> + glisser</dt><dd>Déplacer l’image depuis la vue, même sur le séparateur ou pendant le marquage du ciel</dd>
-          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd>Revenir à l’instantané précédent. Ajouter Maj pour rétablir.</dd>
-          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd>Enregistrer le projet</dd>
+          <dt><kbd>C</kbd></dt><dd><!--i18n:ui.window.beforeAfter-->Avant / après</dd>
+          <dt><kbd>F</kbd></dt><dd><!--i18n:ui.window.shortcutFullScreen-->Plein écran de l’image</dd>
+          <dt><kbd><!--i18n:ui.window.esc-->Échap</kbd></dt><dd><!--i18n:ui.window.exitFullScreenOrCancelA-->Quitter le plein écran ou annuler un geste</dd>
+          <dt><kbd>0</kbd></dt><dd><!--i18n:ui.window.fitTheImageToTheWindow-->Ajuster l’image à la fenêtre</dd>
+          <dt><kbd>1</kbd></dt><dd><!--i18n:ui.window.showAt-->Afficher à 100 %</dd>
+          <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd id="view-navigation"><!--i18n:ui.window.panTheImageWhenTheView-->Déplacer l’image lorsque la vue a le focus</dd>
+          <dt><kbd><!--i18n:ui.window.space-->Espace</kbd> <!--i18n:ui.window.drag-->+ glisser</dt><dd><!--i18n:ui.window.panTheImageFromTheView-->Déplacer l’image depuis la vue, même sur le séparateur ou pendant le marquage du ciel</dd>
+          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd><!--i18n:ui.window.goBackToThePreviousSnapshot-->Revenir à l’instantané précédent. Ajouter Maj pour rétablir.</dd>
+          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd><!--i18n:ui.window.saveProject-->Enregistrer le projet</dd>
         </dl>
-        <label for="reading-scale">Taille du texte</label>
-        <select id="reading-scale"><option value="1">Standard</option><option value="1.15">Grande</option><option value="1.3">Très grande</option></select>
-        <label for="observer-latitude">Latitude du lieu d’observation</label>
+        <label for="reading-scale"><!--i18n:ui.window.textSize-->Taille du texte</label>
+        <select id="reading-scale"><option value="1"><!--i18n:ui.window.standard-->Standard</option><option value="1.15"><!--i18n:ui.window.large-->Grande</option><option value="1.3"><!--i18n:ui.window.extraLarge-->Très grande</option></select>
+        <label for="observer-latitude"><!--i18n:ui.window.observingSiteLatitude-->Latitude du lieu d’observation</label>
         <input id="observer-latitude" type="number" step="0.1" min="-90" max="90">
-        <label for="default-signature">Signature par défaut</label>
+        <label for="default-signature"><!--i18n:ui.window.defaultSignature-->Signature par défaut</label>
         <input id="default-signature" type="text" maxlength="160" aria-describedby="default-signature-help">
-        <p id="default-signature-help">Utilisée au prochain chargement d’une image.</p>
-        <label for="history-cache">Mémoire consacrée aux instantanés de l’historique</label>
+        <p id="default-signature-help"><!--i18n:ui.window.usedTheNextTimeYouOpen-->Utilisée au prochain chargement d’une image.</p>
+        <label for="history-cache"><!--i18n:ui.window.memoryReservedForHistorySnapshots-->Mémoire consacrée aux instantanés de l’historique</label>
         <select id="history-cache" aria-describedby="history-cache-help">
-          <option value="128">128 Mio</option><option value="512">512 Mio</option>
-          <option value="1024">1 Gio</option><option value="2048">2 Gio</option><option value="4096">4 Gio</option>
+          <option value="128"><!--i18n:ui.window.historyCache128MiB-->128 Mio</option><option value="512"><!--i18n:ui.window.historyCache512MiB-->512 Mio</option>
+          <option value="1024"><!--i18n:ui.window.historyCacheOneGiB-->1 Gio</option><option value="2048"><!--i18n:ui.window.historyCacheTwoGiB-->2 Gio</option><option value="4096"><!--i18n:ui.window.historyCacheFourGiB-->4 Gio</option>
         </select>
-        <p id="history-cache-help">Les instantanés les plus anciens quittent le cache si la limite est atteinte. L’image courante et ses références de travail restent disponibles.</p>
-        <h3>Dossier d’export par défaut</h3>
+        <p id="history-cache-help"><!--i18n:ui.window.theOldestSnapshotsLeaveTheCache-->Les instantanés les plus anciens quittent le cache si la limite est atteinte. L’image courante et ses références de travail restent disponibles.</p>
+        <h3><!--i18n:ui.window.defaultExportFolder-->Dossier d’export par défaut</h3>
         <p id="export-folder" role="status"></p>
         <div class="external-actions">
-          <button type="button" class="tb" id="choose-export-folder">Choisir un dossier…</button>
-          <button type="button" class="tb" id="clear-export-folder">Réinitialiser</button>
+          <button type="button" class="tb" id="choose-export-folder"><!--i18n:ui.window.chooseAFolder-->Choisir un dossier…</button>
+          <button type="button" class="tb" id="clear-export-folder"><!--i18n:ui.window.reset-->Réinitialiser</button>
         </div>
       </section>
     </dialog>
     <dialog id="about-dialog" class="external-dialog about-dialog" aria-labelledby="about-title">
-      <header><h2 id="about-title">À propos de HelloPhotons</h2><form method="dialog"><button class="tb" type="submit" autofocus>Fermer</button></form></header>
-      <section class="about-hero" aria-label="Présentation">
+      <header><h2 id="about-title"><!--i18n:ui.window.aboutHellophotons-->À propos de HelloPhotons</h2><form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form></header>
+      <section class="about-hero" aria-label="Présentation" data-i18n-aria-label="ui.window.overview">
         <img src="about-icon.png" width="88" height="88" alt="" class="about-icon">
         <div>
           <div class="about-brand">HelloPhotons</div>
           <p id="app-version" class="about-version" hidden></p>
-          <p class="about-tagline">Révéler le ciel, comprendre l’image.</p>
+          <p class="about-tagline"><!--i18n:ui.window.revealTheSkyUnderstandTheImage-->Révéler le ciel, comprendre l’image.</p>
         </div>
       </section>
-      <p class="about-intro">Du premier aperçu aux derniers détails, un parcours guidé pour traiter tes images du ciel profond et comprendre chaque étape.</p>
+      <p class="about-intro"><!--i18n:ui.window.aGuidedWorkflowFromFirstPreview-->Du premier aperçu aux derniers détails, un parcours guidé pour traiter tes images du ciel profond et comprendre chaque étape.</p>
       <section class="about-author" aria-labelledby="about-author-title">
-        <h3 id="about-author-title">Conception et développement</h3>
+        <h3 id="about-author-title"><!--i18n:ui.window.designAndDevelopment-->Conception et développement</h3>
         <p>Arnaud de Villèle</p>
       </section>
       <section class="about-tech" aria-labelledby="about-tech-title">
-        <h3 id="about-tech-title">Sous le capot</h3>
-        <p class="about-science">Les traitements natifs HelloPhotons sont entièrement développés à partir de recherches et de documentations scientifiques publiques. Les algorithmes sont implémentés par nos soins à partir de ces sources.</p>
+        <h3 id="about-tech-title"><!--i18n:ui.window.underTheBonnet-->Sous le capot</h3>
+        <p class="about-science"><!--i18n:ui.window.hellophotonsDevelopsItsBuiltInProcessing-->Les traitements natifs HelloPhotons sont entièrement développés à partir de recherches et de documentations scientifiques publiques. Les algorithmes sont implémentés par nos soins à partir de ces sources.</p>
         <dl>
-          <div><dt>Rust</dt><dd>Calculs et traitement des images</dd></div>
-          <div><dt>Tauri</dt><dd>Application de bureau et menus natifs</dd></div>
-          <div><dt>TypeScript · HTML · CSS</dt><dd>Interface et parcours guidé</dd></div>
-          <div><dt>WebGL 2</dt><dd>Affichage accéléré par la carte graphique</dd></div>
-          <div><dt>ASTAP</dt><dd>Résolution astrométrique locale</dd></div>
+          <div><dt>Rust</dt><dd><!--i18n:ui.window.imageProcessingAndComputation-->Calculs et traitement des images</dd></div>
+          <div><dt>Tauri</dt><dd><!--i18n:ui.window.desktopApplicationAndNativeMenus-->Application de bureau et menus natifs</dd></div>
+          <div><dt>TypeScript · HTML · CSS</dt><dd><!--i18n:ui.window.interfaceAndGuidedWorkflow-->Interface et parcours guidé</dd></div>
+          <div><dt>WebGL 2</dt><dd><!--i18n:ui.window.gpuAcceleratedDisplay-->Affichage accéléré par la carte graphique</dd></div>
+          <div><dt>ASTAP</dt><dd><!--i18n:ui.window.localPlateSolving-->Résolution astrométrique locale</dd></div>
         </dl>
         <p>macOS · Windows · Linux</p>
       </section>
-      <a class="about-club" href="https://www.astro-velizy.fr/" data-wiki-external aria-label="Visiter le site du Club Astro Vélizy dans le navigateur">
-        <span><strong>Club Astro Vélizy</strong><small>Partager la passion du ciel</small></span>
-        <span class="about-club-link">Découvrir le club <span aria-hidden="true">↗</span></span>
+      <a class="about-club" href="https://www.astro-velizy.fr/" data-wiki-external aria-label="Visiter le site du Club Astro Vélizy dans le navigateur" data-i18n-aria-label="ui.window.visitTheClubAstroVelizyWebsite">
+        <span><strong>Club Astro Vélizy</strong><small><!--i18n:ui.window.sharingAPassionForTheSkies-->Partager la passion du ciel</small></span>
+        <span class="about-club-link"><!--i18n:ui.window.discoverTheClub-->Découvrir le club <span aria-hidden="true">↗</span></span>
       </a>
-      <section class="about-updates" aria-label="Mises à jour">
-        <button class="tb" type="button" id="check-update" hidden>Rechercher une mise à jour</button>
+      <section class="about-updates" aria-label="Mises à jour" data-i18n-aria-label="ui.window.updates">
+        <button class="tb" type="button" id="check-update" hidden><!--i18n:ui.window.checkForUpdates-->Rechercher une mise à jour</button>
         <p id="update-status" role="status"></p>
       </section>
       <details class="about-credits">
-        <summary>Crédits et licences</summary>
-        <p>Données des objets du ciel profond par OpenNGC, Mattia Verga, sous CC BY-SA 4.0.</p>
-        <p><a href="https://hnsky.org/astap.htm" data-wiki-external>ASTAP</a> de Han Kleijn assure la résolution astrométrique.
-          <a href="https://sourceforge.net/projects/astap-program/" data-wiki-external>Projet et sources</a> ·
-          <a href="https://www.mozilla.org/MPL/2.0/" data-wiki-external>Licence MPL 2.0</a>.
+        <summary><!--i18n:ui.window.creditsAndLicences-->Crédits et licences</summary>
+        <p><!--i18n:ui.window.deepSkyObjectDataFromOpenngc-->Données des objets du ciel profond par OpenNGC, Mattia Verga, sous CC BY-SA 4.0.</p>
+        <p><a href="https://hnsky.org/astap.htm" data-wiki-external>ASTAP</a> <!--i18n:ui.window.byHanKleijnProvidesPlateSolving-->de Han Kleijn assure la résolution astrométrique.
+          <a href="https://sourceforge.net/projects/astap-program/" data-wiki-external><!--i18n:ui.window.projectAndSourceCode-->Projet et sources</a> ·
+          <a href="https://www.mozilla.org/MPL/2.0/" data-wiki-external><!--i18n:ui.window.mplLicence-->Licence MPL 2.0</a><!--i18n:ui.window.theAstapProjectProvidesTheStar-->.
           Les catalogues d’étoiles sont fournis par le projet ASTAP et téléchargés à la demande.</p>
-        <p class="data-credit">L’étalonnage utilise les données de Gaia DR3. Crédit ESA, Gaia DPAC.
-          <a href="https://www.cosmos.esa.int/web/gaia-users/license" data-wiki-external>Licence CC BY-NC 3.0 IGO</a> ·
-          <a href="https://gea.esac.esa.int/archive/documentation/GDR3/Miscellaneous/sec_credit_and_citation_instructions/" data-wiki-external>Citer Gaia DR3</a>.</p>
-        <p>Étoiles brillantes nommées issues du catalogue HYG 4.1, David Nash / Astronexus et ses contributeurs, sous CC BY-SA 4.0.</p>
-        <p>Limites des constellations par Nancy G. Roman (CDS VI/42), via Astropy. Crédits des images NASA, ESA/Hubble et ESA/Webb sur l’écran d’accueil.</p>
+        <p class="data-credit"><!--i18n:ui.window.calibrationUsesGaiaDr3DataCredit-->L’étalonnage utilise les données de Gaia DR3. Crédit ESA, Gaia DPAC.
+          <a href="https://www.cosmos.esa.int/web/gaia-users/license" data-wiki-external><!--i18n:ui.window.ccByNcIgoLicence-->Licence CC BY-NC 3.0 IGO</a> ·
+          <a href="https://gea.esac.esa.int/archive/documentation/GDR3/Miscellaneous/sec_credit_and_citation_instructions/" data-wiki-external><!--i18n:ui.window.citeGaiaDr3-->Citer Gaia DR3</a>.</p>
+        <p><!--i18n:ui.window.namedBrightStarsFromTheHyg-->Étoiles brillantes nommées issues du catalogue HYG 4.1, David Nash / Astronexus et ses contributeurs, sous CC BY-SA 4.0.</p>
+        <p><!--i18n:ui.window.constellationBoundariesByNancyGRoman-->Limites des constellations par Nancy G. Roman (CDS VI/42), via Astropy. Crédits des images NASA, ESA/Hubble et ESA/Webb sur l’écran d’accueil.</p>
         <p lang="en">This software is based in part on the work of the Independent JPEG Group.</p>
         <details id="dependency-credits" class="advanced">
-          <summary>Licences des bibliothèques</summary>
+          <summary><!--i18n:ui.window.libraryLicences-->Licences des bibliothèques</summary>
           <p id="dependency-credits-status" role="status"></p>
-          <ul id="dependency-credits-list" aria-label="Bibliothèques de l’application"></ul>
+          <ul id="dependency-credits-list" aria-label="Bibliothèques de l’application" data-i18n-aria-label="ui.window.applicationLibraries"></ul>
         </details>
       </details>
     </dialog>
     <dialog id="step-transition" class="external-dialog step-transition" aria-labelledby="transition-title" aria-describedby="transition-description">
-      <div class="transition-result" id="transition-result"><svg class="i" aria-hidden="true"><use id="transition-result-icon" href="#i-ok"/></svg><span id="transition-result-label">Identification validée</span></div>
+      <div class="transition-result" id="transition-result"><svg class="i" aria-hidden="true"><use id="transition-result-icon" href="#i-ok"/></svg><span id="transition-result-label"><!--i18n:ui.window.identificationConfirmed-->Identification validée</span></div>
       <h2 id="transition-title"></h2>
-      <p id="transition-description">Passage automatique dans 2 secondes.</p>
+      <p id="transition-description"><!--i18n:ui.window.continuesAutomaticallyInSeconds-->Passage automatique dans 2 secondes.</p>
     </dialog>
     <dialog id="unsaved-dialog" class="external-dialog" aria-labelledby="unsaved-title">
-      <header><h2 id="unsaved-title">Projet modifié</h2></header>
-      <p>Enregistrer les modifications du projet ?</p>
+      <header><h2 id="unsaved-title"><!--i18n:ui.window.unsavedProjectChanges-->Projet modifié</h2></header>
+      <p><!--i18n:ui.window.saveTheChangesToTheProject-->Enregistrer les modifications du projet ?</p>
       <form method="dialog" class="external-actions">
-        <button class="tb" value="cancel" autofocus>Annuler</button>
-        <button class="tb" value="discard">Continuer sans enregistrer</button>
-        <button class="tb" value="save">Enregistrer</button>
+        <button class="tb" value="cancel" autofocus><!--i18n:ui.window.cancel-->Annuler</button>
+        <button class="tb" value="discard"><!--i18n:ui.window.continueWithoutSaving-->Continuer sans enregistrer</button>
+        <button class="tb" value="save"><!--i18n:ui.window.save-->Enregistrer</button>
       </form>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

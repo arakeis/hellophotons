@@ -1,5 +1,7 @@
 # État des lieux des aperçus et du parcours — 18 décembre 2026
 
+Cet audit décrit l’interface du 18 décembre. Les intitulés et le comportement actuels sont dans la [norme des étapes du 23 décembre](PLAN-NORME-ETAPES.md).
+
 Périmètre : code courant de HelloPhotons, incluant les corrections installées pour le prochain lancement. La session existante n’a pas été redémarrée. Il s’agit d’un audit du code et des tests, pas d’une validation visuelle exhaustive de tous les moteurs sur une image réelle. Aucun comportement produit n’a été modifié pendant cet audit.
 
 ## 1. Ce qui est appelé « prévisualisation »

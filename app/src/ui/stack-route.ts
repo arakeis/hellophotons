@@ -1,3 +1,4 @@
+import { st } from "../i18n/stack-messages.ts";
 // Une cible à la fois. Les filtres et formats de capteur restent des recettes
 // indépendantes, y compris quand une seule action lance plusieurs résultats.
 import {
@@ -114,8 +115,8 @@ export function suggestSeries(p: StackProject) {
 }
 export function applyPick(p: StackProject, pick: Pick) {
   const { frames, mixed } = forecast(pick);
-  if (!frames.length) throw Error("Choisis au moins une série.");
-  if (mixed && !pick.confirmed) throw Error("Confirme le filtre commun avant de réunir ces séries.");
+  if (!frames.length) throw Error(st("stack.selection.chooseAtLeastOneSeries"));
+  if (mixed && !pick.confirmed) throw Error(st("stack.selection.confirmThatTheSeriesUseTheSame"));
   // Deux calibrations manuelles distinctes ne peuvent pas devenir le même groupe.
   const manual = new Map<string, Choice["links"]>();
   for (const row of chosen(pick)) {
@@ -125,7 +126,7 @@ export function applyPick(p: StackProject, pick: Pick) {
       const to = groupKey({ ...f, filter: row.filter });
       const value = was.links;
       if (manual.has(to) && !sameLinks(manual.get(to)!, value))
-        throw Error("Ces séries ont des calibrations différentes. Vérifie leurs associations avant de les réunir.");
+        throw Error(st("stack.selection.theseSeriesHaveDifferentCalibrationsCheckTheir"));
       manual.set(to, structuredClone(value));
     }
   }
@@ -164,7 +165,7 @@ export function pendingPlans(p: StackProject, economic: boolean) {
   const all = results(p);
   const stop = all.find((s) => s.summary.blocker);
   if (stop) throw Error(stop.summary.blocker);
-  if (!all.length || all.some((s) => s.first.object !== all[0].first.object)) throw Error("Choisis une seule cible.");
+  if (!all.length || all.some((s) => s.first.object !== all[0].first.object)) throw Error(st("stack.selection.chooseASingleTarget"));
   return all.flatMap(({ series }) => accepted(series, economic));
 }
 
@@ -213,7 +214,7 @@ export function probableDarks(p: StackProject): DarkLot[] {
 }
 export function classify(p: StackProject, frames: Frame[]) {
   const possible = new Set(probableDarks(p).flatMap((lot) => lot.frames));
-  if (!frames.length || frames.some((f) => !possible.has(f))) throw Error("Vérifie la sélection de darks.");
+  if (!frames.length || frames.some((f) => !possible.has(f))) throw Error(st("stack.selection.checkTheSelectedDarks"));
   for (const f of frames) {
     p.originals[f.hash] ??= labels(f);
     f.kind = "dark";
@@ -304,7 +305,7 @@ export function issueGroups(p: StackProject) {
 }
 export function toggleDark(p: StackProject, i: number) {
   const lot = darkOptions(p)[i];
-  if (!lot) throw Error("Vérifie les associations.");
+  if (!lot) throw Error(st("stack.selection.checkTheCalibrationLinks"));
   for (const [f] of lot.linked.length ? lot.linked : lot.free) {
     const c = choice(p, f);
     c.links.dark = lot.linked.length ? [] : lot.frames.map((x) => x.hash);

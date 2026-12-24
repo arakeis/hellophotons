@@ -1,3 +1,4 @@
+import { displayPercent } from "../i18n/session.ts";
 export interface StarFinish { brightness: number; saturation: number }
 export interface StarSettings {
   starsV2?: StarFinish | null;
@@ -13,7 +14,7 @@ export function bindStarControls(root: HTMLElement, settings: StarSettings, prev
       if (!Number.isFinite(value)) return;
       settings[key] = Math.max(0, Math.min(100, value));
       const output = root.querySelector(`output[for=${id}]`);
-      if (output) output.textContent = `${settings[key]} %`;
+      if (output) output.textContent = displayPercent(settings[key]);
       preview();
     });
   }
@@ -27,7 +28,7 @@ export function bindStarControls(root: HTMLElement, settings: StarSettings, prev
       next[key] = Math.max(0, Math.min(200, value));
       settings.starsV2 = next;
       const output = root.querySelector("output[for=" + id + "]");
-      if (output) output.textContent = next[key] + " %";
+      if (output) output.textContent = displayPercent(next[key]);
       preview();
     });
   }

@@ -103,7 +103,7 @@ interface Process {
 }
 ```
 
-La boucle de calcul, dans `crates/hp-process/src/provisional_stretch.rs` :
+Exemple de boucle d’étirement :
 
 ```rust
 // par_chunks_mut : découpe l'image en bandes de 64 lignes, traitées en parallèle sur tous les cœurs.

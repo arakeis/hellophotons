@@ -22,7 +22,7 @@ Un gradient varie lentement sur l’image. Une nébulosité ou un halo étendu p
 ## Ce que tu verras à la démo
 
 1. À l'étape 3, le diagnostic est déjà là : « Gradient fort détecté · plus clair en bas à gauche · écart de 18 % ».
-2. Un modèle fiable est recommandé au-delà de 3 % d’écart. En dessous, l’étape est disponible et on peut la passer. En automatique, « Retirer le gradient » applique le modèle calculé. Si la courbure évoque un vignettage et qu’une pente se distingue, « Corriger la pente » applique cette seule composante. En l’absence de modèle fiable, « Continuer sans corriger » passe à l’étape suivante en conservant l’image. « Choisir où mesurer » ouvre les références manuelles.
+2. Un modèle fiable est recommandé au-delà de 3 % d’écart. En dessous, l’étape est disponible et on peut la passer. En automatique, « Retirer le gradient » applique le modèle calculé. Si la courbure évoque un vignettage et qu’une pente se distingue, « Corriger la pente » applique cette seule composante. En l’absence de modèle fiable, « Passer » passe à l’étape suivante en conservant l’image. « Choisir où mesurer » ouvre les références manuelles.
 3. **Trois vues par onglet** au-dessus de l'image (mockup 3) :
    - **Image** : le résultat ;
    - **Gradient retiré** : le modèle de fond, éclairci pour bien le voir ;

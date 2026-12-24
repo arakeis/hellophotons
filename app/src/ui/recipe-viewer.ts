@@ -1,14 +1,22 @@
-import { invoke } from "@tauri-apps/api/core";
-import { stepNumber } from "./step-navigation";
+import { invoke } from "../i18n/ipc.ts";
+import { translator } from "../i18n/index.ts";
+import type { Language } from "../i18n/language.ts";
+import { nativeTranslator } from "../i18n/native.ts";
+import { stepNumber } from "./step-navigation.ts";
 
 interface Frame {
   step: number;
   label: string;
+  action?: string;
+  process?: string;
+  params?: unknown;
   previewSd: { dataUrl: string; screenStretch: boolean };
 }
 
 /** Lecture seule. Aucun chemin, réglage ou programme de la recette n'est utilisé. */
-export function installRecipeViewer(hasProject: () => boolean) {
+export function installRecipeViewer(hasProject: () => boolean, language: Language = "fr") {
+  const { t } = translator(language);
+  const native = nativeTranslator(language);
   const dialog = document.querySelector<HTMLDialogElement>("#sd-viewer")!;
   const file = dialog.querySelector<HTMLInputElement>("#sd-file")!;
   const image = dialog.querySelector<HTMLImageElement>("#sd-image")!;
@@ -18,8 +26,20 @@ export function installRecipeViewer(hasProject: () => boolean) {
   const empty = dialog.querySelector<HTMLElement>("#sd-empty")!;
   const prev = dialog.querySelector<HTMLButtonElement>("#sd-prev")!;
   const next = dialog.querySelector<HTMLButtonElement>("#sd-next")!;
+  dialog.lang = language;
+  dialog.querySelector("#sd-title")!.textContent = t("recipe.title");
+  dialog.querySelector("#sd-open")!.textContent = t("recipe.open");
+  dialog.querySelector("#sd-close")!.textContent = t("common.close");
+  prev.setAttribute("aria-label", t("recipe.previous"));
+  list.setAttribute("aria-label", t("recipe.stepResult"));
+  next.setAttribute("aria-label", t("recipe.next"));
   let frames: Frame[] = [];
   let generation = 0;
+
+  function frameLabel(frame: Frame): string {
+    return frame.action === "applied" || frame.action === "skipped"
+      ? native.history({ ...frame, action: frame.action }).text : frame.label;
+  }
 
   function show(index: number, message = "") {
     list.selectedIndex = index;
@@ -33,15 +53,15 @@ export function installRecipeViewer(hasProject: () => boolean) {
     caption.textContent = "";
     if (!frame) {
       image.removeAttribute("src");
+      image.removeAttribute("title");
       return;
     }
-    image.alt = frame.label;
+    image.alt = frameLabel(frame);
+    if (frame.label === image.alt) image.removeAttribute("title");
+    else image.setAttribute("title", frame.label);
     image.src = frame.previewSd.dataUrl;
-    caption.textContent = [
-      (index + 1) + " / " + frames.length,
-      frame.previewSd.screenStretch ? "Affichage éclairci" : "Rendu du traitement",
-      "Touches ← et →",
-    ].join(" · ");
+    caption.textContent = t(frame.previewSd.screenStretch ? "recipe.displayCaption" : "recipe.resultCaption",
+      { index: index + 1, total: frames.length });
   }
 
   async function load(text: Promise<string>, name: string) {
@@ -49,7 +69,7 @@ export function installRecipeViewer(hasProject: () => boolean) {
     frames = [];
     list.replaceChildren();
     source.textContent = name;
-    show(-1, "Lecture des aperçus…");
+    show(-1, t("recipe.loading"));
     try {
       const json = JSON.parse(await text);
       if (request !== generation) return;
@@ -60,17 +80,17 @@ export function installRecipeViewer(hasProject: () => boolean) {
         typeof entry?.step === "number" && typeof entry.label === "string" &&
         typeof entry.previewSd?.dataUrl === "string" && entry.previewSd.dataUrl.startsWith("data:image/jpeg;base64,")
       );
-      for (const frame of frames) list.add(new Option(stepNumber(frame.step) + " · " + frame.label));
-      show(frames.length ? 0 : -1, "Cette recette ne contient aucun aperçu SD.");
+      for (const frame of frames) list.add(new Option(t("recipe.option", { step: stepNumber(frame.step), label: frameLabel(frame) })));
+      show(frames.length ? 0 : -1, t("recipe.empty"));
     } catch {
-      if (request === generation) show(-1, "Impossible de lire la recette. Choisis un fichier .recette.json.");
+      if (request === generation) show(-1, t("recipe.readError"));
     }
   }
 
   document.querySelector("#recipe-sd")!.addEventListener("click", () => {
     dialog.showModal();
-    if (hasProject()) void load(invoke<string>("recipe_json"), "Projet en cours");
-    else show(-1, "Ouvre une recette pour voir les résultats de ses étapes.");
+    if (hasProject()) void load(invoke<string>("recipe_json"), t("recipe.currentProject"));
+    else show(-1, t("recipe.prompt"));
   });
   dialog.querySelector("#sd-open")!.addEventListener("click", () => file.click());
   file.addEventListener("change", () => {
@@ -82,7 +102,7 @@ export function installRecipeViewer(hasProject: () => boolean) {
     if (!image.hasAttribute("src")) return;
     image.hidden = true;
     empty.hidden = false;
-    empty.textContent = "Cet aperçu est illisible.";
+    empty.textContent = t("recipe.previewError");
   });
   list.addEventListener("change", () => show(list.selectedIndex));
   prev.addEventListener("click", () => show(list.selectedIndex - 1));

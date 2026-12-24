@@ -23,7 +23,8 @@ export interface StepView {
   advice: Advice;
   /** Étape faite en dernier : ses réglages peuvent encore être ajustés. */
   adjustable: boolean;
-  frame?: { width: number; height: number; stretched: boolean; canCompare: boolean } | null;
+  availableAfterPrevious?: boolean;
+  frame?: { width: number; height: number; stretched: boolean; canCompare: boolean; stretchResultCustom?: boolean | null } | null;
 }
 
 export interface HistoryLine {

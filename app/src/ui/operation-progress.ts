@@ -4,14 +4,19 @@ export class OperationProgress {
   kind: "preview" | "apply" | null = null;
   value: number | null = null;
 
-  start(kind: "preview" | "apply", determinate: boolean): number {
+  start(kind: "preview" | "apply"): number {
     this.kind = kind;
-    this.value = determinate ? 0 : null;
+    this.value = null;
     return ++this.generation;
   }
 
-  report(value: number, generation = this.generation): void {
-    if (!this.kind || generation !== this.generation || !Number.isFinite(value)) return;
+  report(value: number | null, generation = this.generation): void {
+    if (!this.kind || generation !== this.generation) return;
+    if (value === null) {
+      this.value = null;
+      return;
+    }
+    if (!Number.isFinite(value)) return;
     this.value = Math.max(this.value ?? 0, Math.min(1, Math.max(0, value)));
   }
 
