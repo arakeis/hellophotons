@@ -1,0 +1,16 @@
+{
+  "recipe.title": "SD previews of the recipe",
+  "recipe.open": "Open a recipe…",
+  "recipe.previous": "Previous preview",
+  "recipe.stepResult": "Step result",
+  "recipe.next": "Next preview",
+  "recipe.currentProject": "Current project",
+  "recipe.prompt": "Open a recipe to see the result of each step.",
+  "recipe.loading": "Loading previews…",
+  "recipe.empty": "This recipe contains no SD previews.",
+  "recipe.readError": "Could not read the recipe. Choose a .recette.json file.",
+  "recipe.previewError": "Could not display this preview.",
+  "recipe.option": "{step} · {label}",
+  "recipe.displayCaption": "{index} / {total} · Display stretch · ← and → keys",
+  "recipe.resultCaption": "{index} / {total} · Processing result · ← and → keys"
+}

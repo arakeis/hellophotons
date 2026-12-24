@@ -1,0 +1,11 @@
+{
+  "constellations.summary": "Constellation {name} ({abbreviation}). Declination from {minimum}° to {maximum}°.",
+  "constellations.horizon": "At latitude {latitude}°, the highest part of the constellation reaches about **{altitude}°** above the geometric horizon at culmination. A negative value means that the field stays below the horizon.",
+  "constellations.latitudePrompt": "Enter your latitude in **Help and preferences** to estimate the altitude from your observing location.",
+  "constellations.meridian": "The constellation crosses the meridian around the middle of the night approximately in **{month}**.",
+  "constellations.stars": "### Main stars",
+  "constellations.objects": "### Notable objects",
+  "constellations.messier": "Messier catalogue · {objects}.",
+  "constellations.selection": "OpenNGC selection by visual magnitude.",
+  "constellations.entry": "- {name} · magnitude {magnitude}"
+}

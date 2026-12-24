@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
 import { catalogArticles, catalogKey, parseArticle, searchArticles, stepArticles, termId, termPattern } from "../src/wiki/content.ts";
-import { constellations, constellationSection } from "../src/wiki/constellations.ts";
+import { constellationArticles, constellationSection } from "../src/wiki/constellations.ts";
 
 const markdownFiles = root => readdirSync(root, { recursive: true })
   .filter(file => file.endsWith(".md"))
@@ -23,9 +23,11 @@ test("les fiches ont des identifiants uniques, un résumé court et les rubrique
   assert.equal(articles.filter(article => article.category === "Traitements").length, 10);
   assert.equal(articles.filter(article => article.category === "Objets").length, 11);
   assert.deepEqual(Object.keys(get("02-reconnaitre-le-type-d-image").sections), ["idea", "maths", "exercise"]);
-  assert.match(get("02-reconnaitre-le-type-d-image").sections.maths, /\x60{3}math\n.*\\frac/s);
-  for (const id of stepArticles) assert.ok(get(id), id);
-  assert.equal(stepArticles.length, 10);
+  assert.match(get("02-reconnaitre-le-type-d-image").sections.maths, /\x60{3}math\r?\n.*\\frac/s);
+  assert.deepEqual(Object.keys(stepArticles).map(Number), Array.from({ length: 12 }, (_, i) => i + 1));
+  for (const id of Object.values(stepArticles)) assert.ok(get(id), id);
+  assert.equal(get(stepArticles[12]).title, "Retirer les poussières");
+  assert.equal(get(stepArticles[11]).title, "Corriger les aberrations");
   for (const { image } of articles.filter(article => article.image)) {
     assert.ok(readFileSync(new URL(`../public/welcome/${image.file}`, import.meta.url)).length);
     assert.match(image.source, /^https:\/\//);
@@ -72,6 +74,7 @@ test("la recherche utilise le titre, le résumé, les mots-clés et l’abrévia
 
 test("les 88 constellations présentent leurs étoiles et objets et couvrent le catalogue Messier", () => {
   const data = JSON.parse(readFileSync(new URL("../wiki/constellations.json", import.meta.url), "utf8"));
+  const constellations = constellationArticles("fr");
   assert.equal(constellations.length, 88);
   assert.equal(new Set(constellations.map(item => item.id)).size, 88);
   assert.deepEqual(data.flatMap(item => item.objects.map(name => Number(name.slice(2)))).sort((a, b) => a - b),

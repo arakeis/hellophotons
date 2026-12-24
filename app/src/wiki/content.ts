@@ -5,11 +5,20 @@ export type Category = typeof categories[number];
 export const sectionNames = { idea: "L’idée", maths: "Les maths", exercise: "Exercice" };
 export type Section = keyof typeof sectionNames;
 
-export const stepArticles = [
-  "02-reconnaitre-le-type-d-image", "05-recadrer-bords-abimes", "06-retirer-le-gradient",
-  "07-equilibrer-couleurs", "nettete", "10-reduire-le-bruit", "03-etirement-ghs",
-  "separer-les-etoiles", "08-sublimer-objet", "04-de-32-bits-a-8-bits",
-] as const;
+export const stepArticles: Readonly<Partial<Record<number, string>>> = {
+  1: "02-reconnaitre-le-type-d-image",
+  2: "05-recadrer-bords-abimes",
+  3: "06-retirer-le-gradient",
+  4: "07-equilibrer-couleurs",
+  5: "nettete",
+  6: "10-reduire-le-bruit",
+  7: "03-etirement-ghs",
+  8: "separer-les-etoiles",
+  9: "08-sublimer-objet",
+  10: "04-de-32-bits-a-8-bits",
+  11: "corriger-les-aberrations",
+  12: "retirer-les-poussieres",
+};
 
 export interface ObjectImage {
   file: string;
@@ -63,7 +72,9 @@ export function catalogArticles(articles: readonly Article[]): Map<string, Artic
     const designations = article.catalog ?? article.image?.catalog;
     for (const name of designations?.split("·") ?? []) {
       const key = catalogKey(name);
-      if (key) index.set(key, article);
+      if (!key) continue;
+      if (index.has(key) && index.get(key) !== article) throw new Error(`Duplicate catalogue designation: ${name}`);
+      index.set(key, article);
     }
   }
   return index;
@@ -89,9 +100,9 @@ export function parseArticle(path: string, raw: string): Article {
     const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
     if (marker && !fence) fence = marker;
     else if (marker && marker.startsWith(fence) && line.trim() === marker) fence = "";
-    const heading = !fence && line.match(/^## (L['’]idée|Les maths|Exercice)\s*$/);
+    const heading = !fence && line.match(/^## (L['’]idée|Les maths|Exercice|The idea|The maths|Exercise)\s*$/);
     if (heading) {
-      section = heading[1] === "Les maths" ? "maths" : heading[1] === "Exercice" ? "exercise" : "idea";
+      section = ["Les maths", "The maths"].includes(heading[1]) ? "maths" : ["Exercice", "Exercise"].includes(heading[1]) ? "exercise" : "idea";
       sections[section] ??= "";
     } else {
       const content = /^## /.test(line) && !fence ? "#" + line : line;
@@ -103,9 +114,11 @@ export function parseArticle(path: string, raw: string): Article {
 
 export function searchArticles(articles: readonly Article[], query: string, category?: Category): Article[] {
   const words = normalize(query).trim().split(/\s+/).filter(Boolean);
+  const designation = catalogKey(query);
   return articles.filter(article => {
     if (category && article.category !== category) return false;
-    const text = normalize(plainText([article.title, article.summary, article.abbreviation, ...article.related].join(" ")));
-    return words.every(word => text.includes(word));
+    const text = normalize(plainText([article.title, article.summary, article.abbreviation, article.catalog, article.image?.catalog, ...article.related].join(" ")));
+    return words.every(word => text.includes(word)) || (!!designation && (article.catalog ?? article.image?.catalog ?? "")
+      .split("·").some(name => catalogKey(name) === designation));
   });
 }

@@ -1,38 +1,52 @@
+import { constellationLabel } from "./sky-names.ts";
 import data from "../../wiki/constellations.json" with { type: "json" };
 import type { Article } from "./content";
+import { locales, type Language } from "../i18n/language.ts";
+import { constellationTranslator } from "./constellation-text.ts";
 
-const months = ["mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre", "janvier", "février"];
-const sign = (value: number) => value > 0 ? "+" + value.toFixed(1) : value.toFixed(1);
-const magnitude = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
-const catalogList = (items: { name: string; mag: number }[]) =>
-  items.map(({ name, mag }) => `- ${name} · magnitude ${magnitude.format(mag)}`).join("\n");
+const sign = (value: number, language: Language) => value.toLocaleString(locales[language], {
+  minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false, signDisplay: "exceptZero",
+});
 
-export const constellations: Article[] = data.map(item => ({
-  id: `constellation-${item.key.toLowerCase()}`,
-  category: "Objets",
-  title: item.name,
-  summary: `Constellation ${item.name} (${item.key}). Déclinaison de ${sign(item.min)}° à ${sign(item.max)}°.`,
-  abbreviation: item.key,
-  related: ["constellation", ...item.objects, ...item.stars.map(star => star.name), ...item.deepSky.map(object => object.name)],
-  sections: { idea: "" },
-}));
+export function constellationArticles(language: Language = "fr"): Article[] {
+  const { t } = constellationTranslator(language);
+  return data.map(item => {
+    const name = language === "en" ? constellationLabel(item.key, language) : item.name;
+    return {
+      id: `constellation-${item.key.toLowerCase()}`,
+      category: "Objets",
+      title: name,
+      summary: t("constellations.summary", {
+        name, abbreviation: item.key, minimum: sign(item.min, language), maximum: sign(item.max, language),
+      }),
+      abbreviation: item.key,
+      related: ["constellation", ...item.objects, ...item.stars.map(star => star.name), ...item.deepSky.map(object => object.name)],
+      sections: { idea: "" },
+    };
+  });
+}
 
-export function constellationSection(id: string, rawLatitude: string | null): string | undefined {
+export function constellationSection(id: string, rawLatitude: string | null, language: Language = "fr"): string | undefined {
   const item = data.find(item => id === `constellation-${item.key.toLowerCase()}`);
   if (!item) return;
+  const { t } = constellationTranslator(language);
+  const magnitude = new Intl.NumberFormat(locales[language], { maximumFractionDigits: 2 });
+  const catalogList = (items: { name: string; mag: number }[]) => items
+    .map(({ name, mag }) => t("constellations.entry", { name, magnitude: magnitude.format(mag) })).join("\n");
   const latitude = rawLatitude?.trim() ? Number(rawLatitude) : NaN;
   const horizon = Number.isFinite(latitude) && Math.abs(latitude) <= 90
-    ? `À ${sign(latitude)}° de latitude, la partie la plus haute de la constellation culmine vers **${(90 - Math.abs(latitude - Math.max(item.min, Math.min(item.max, latitude)))).toFixed(0)}°** au-dessus de l’horizon géométrique. Une valeur négative indique que le champ reste sous l’horizon.`
-    : "Renseigne ta latitude dans **Aide et crédits** pour estimer la hauteur depuis ton lieu d’observation.";
-  const month = months[Math.round(((item.ra + 12) % 24) / 2) % 12];
+    ? t("constellations.horizon", { latitude: sign(latitude, language), altitude: (90 - Math.abs(latitude - Math.max(item.min, Math.min(item.max, latitude)))).toFixed(0) })
+    : t("constellations.latitudePrompt");
+  const monthIndex = Math.round(((item.ra + 12) % 24) / 2) % 12;
+  const month = new Date(Date.UTC(2026, monthIndex + 2, 1)).toLocaleDateString(locales[language], { month: "long", timeZone: "UTC" });
   return [
-    `Le passage au méridien vers le milieu de la nuit se situe approximativement en **${month}**.`,
+    t("constellations.meridian", { month }),
     horizon,
-    "### Étoiles principales",
+    t("constellations.stars"),
     catalogList(item.stars),
-    "### Objets remarquables",
-    ...(item.objects.length ? [`Catalogue de Messier · ${item.objects.join(", ")}.`] : []),
-    "Sélection OpenNGC par magnitude visuelle.",
+    t("constellations.objects"),
+    ...(item.objects.length ? [t("constellations.messier", { objects: item.objects.join(", ") })] : []),
+    t("constellations.selection"),
     catalogList(item.deepSky),
   ].join("\n\n");
 }

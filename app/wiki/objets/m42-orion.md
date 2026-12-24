@@ -1,7 +1,7 @@
 ---
 rubrique: Objets
 titre: Nébuleuse d'Orion
-resume: La [[région de formation d'étoiles|formation-etoiles]] la plus proche de nous, visible à l'œil nu.
+resume: La plus proche des grandes [[régions de formation d’étoiles|formation-etoiles]], visible à l'œil nu.
 mots:
   - M42
   - nébuleuse
@@ -24,7 +24,7 @@ image:
 
 Sous la ceinture d'Orion, une petite tache floue se voit à l'œil nu. C'est M42, une [[nébuleuse en émission|nebuleuse-emission]] à environ 1 350 [[années-lumière|annee-lumiere]].
 
-C'est la [[région de formation d'étoiles|formation-etoiles]] la plus proche de nous. Au cœur, quatre étoiles très chaudes, le Trapèze, chauffent le gaz et le font briller.
+C'est la plus proche des grandes [[régions de formation d’étoiles|formation-etoiles]]. Au cœur, quatre étoiles très chaudes, le Trapèze, chauffent le gaz et le font briller.
 
 Hubble y a repéré des disques de poussière autour de jeunes étoiles. Ce sont peut-être de futurs systèmes planétaires.
 

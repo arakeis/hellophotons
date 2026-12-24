@@ -17,7 +17,7 @@ Si le dossier contient plusieurs cibles, choisis celle que tu reconnais sur les 
 - **Choisir une seule nuit** conserve les autres dans le projet pour plus tard.
 - **Traiter chaque nuit séparément** lance tous les empilements en une fois. Deux filtres présents chaque nuit pendant deux nuits donnent quatre images.
 
-Dans **Quels filtres as-tu utilisés ?**, compare le nom lu dans les FITS et celui du projet. Donne un nom commun aux séries prises avec le même filtre physique. Décoche une série pour l’écarter de ce calcul. En cas de doute, sépare les nuits.
+Dans **Quels filtres as-tu utilisés ?**, compare le nom du filtre dans l’en-tête FITS avec le nom du filtre dans le projet. Donne un nom commun aux séries prises avec le même filtre physique. Décoche une série pour l’écarter de ce calcul. En cas de doute, sépare les nuits.
 
 ### Vérifier les fichiers
 
@@ -37,7 +37,7 @@ Sélectionne une série pour voir ses poses, ses darks et ses flats. Les poses �
 
 ### Pendant le calcul
 
-Le calcul suit quatre étapes : [[calibration]], [[alignement]], empilement et vérification. La pile montre les poses déjà alignées. À côté, l’**aperçu provisoire** est la moyenne de ces poses, au centre du champ. L’éclaircissement ne change pas, seul le grain baisse. Cet aperçu ne sert pas au résultat : les traînées de satellites sont retirées ensuite, pendant l’empilement.
+Le calcul suit quatre étapes : [[calibration]], [[alignement]], empilement et vérification. La pile montre les poses déjà alignées. À côté, l’**aperçu provisoire** est la moyenne de ces poses, au centre du champ. L’éclaircissement reste fixe pour que tu puisses comparer le grain à celui d’une seule pose. Cet aperçu est indépendant du résultat final. Pendant l’empilement, si le rejet est activé, il peut atténuer les traînées de satellites là où au moins cinq poses se recouvrent.
 
 Avec une caméra couleur, chaque pose passe d’abord par le [[debayering]], puis elle est alignée. Les deux opérations se suivent pose après pose et le journal les nomme séparément. Avec une caméra [[mono]], il n’y a pas de debayering.
 
@@ -80,7 +80,7 @@ Le bilan affiche ton image empilée. L’aperçu est éclairci pour l’écran. 
 - **Traînée** apparaît quand une trace a été détectée sur une pose. Regarde si elle reste visible dans le résultat. Tu peux aussi voir les rejets de cette pose.
 - **Détails du calcul** donne accès aux réglages, aux mesures et à l’emplacement du FITS.
 
-Si plusieurs images ont été produites, utilise le sélecteur de bilans pour choisir la nuit ou le filtre. **Enregistrer le FITS** crée une copie du résultat affiché. **Poursuivre le traitement** vérifie le FITS et lance l’analyse à l’étape **Charger et identifier**.
+Si plusieurs images ont été produites, utilise le sélecteur de bilans pour choisir la nuit ou le filtre. **Enregistrer le FITS…** crée une copie du résultat affiché. **Poursuivre le traitement** vérifie le FITS et lance l’analyse à l’étape **Charger et identifier**.
 
 Enregistre le projet d’empilement pour retrouver tes images, tes choix et les bilans. Enregistre le traitement séparément pour conserver ses pixels même si le disque des images est absent. Le bouton **Empilement d’origine** permet de revoir le bilan. Si le FITS a changé de dossier, utilise **Retrouver le FITS…**. HelloPhotons vérifie qu’il s’agit du même résultat avant de l’utiliser.
 

@@ -1,0 +1,16 @@
+{
+  "recipe.title": "Aperçus SD de la recette",
+  "recipe.open": "Ouvrir une recette…",
+  "recipe.previous": "Aperçu précédent",
+  "recipe.stepResult": "Résultat de l’étape",
+  "recipe.next": "Aperçu suivant",
+  "recipe.currentProject": "Projet en cours",
+  "recipe.prompt": "Ouvre une recette pour voir les résultats de ses étapes.",
+  "recipe.loading": "Lecture des aperçus…",
+  "recipe.empty": "Cette recette ne contient aucun aperçu SD.",
+  "recipe.readError": "Impossible de lire la recette. Choisis un fichier .recette.json.",
+  "recipe.previewError": "Cet aperçu est illisible.",
+  "recipe.option": "{step} · {label}",
+  "recipe.displayCaption": "{index} / {total} · Affichage éclairci · Touches ← et →",
+  "recipe.resultCaption": "{index} / {total} · Rendu du traitement · Touches ← et →"
+}

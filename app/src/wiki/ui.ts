@@ -1,13 +1,16 @@
+import { sessionLanguage } from "../i18n/session";
+import { categoryLabel, kindLabel, sectionLabel, wt } from "./labels";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ViewTabs } from "../ui/view-tabs";
 import { skyLabel } from "../welcome/gallery";
 import { articles, articlesById } from "./catalogue";
 import { constellationSection } from "./constellations";
 import { categories, plainText, searchArticles, sectionNames, type Article, type Category, type ObjectImage, type Section } from "./content";
+import { articleSources } from "./sources";
 import { renderMarkdown } from "./markdown";
-import { escapeHtml, rich } from "./terms";
+import { escapeHtml, rich, termButton } from "./terms";
 
-type Page = { article: string; section: Section } | { category?: Category; query: string };
+type Page = { source: string } | { article: string; section: Section } | { category?: Category; query: string };
 const focusable = 'button:not([disabled]), a[href], input, summary, [tabindex="0"]';
 let history: Page[] = [];
 let reader: HTMLElement | null = null;
@@ -20,7 +23,7 @@ popover.id = "wiki-popover";
 popover.className = "wiki-popover";
 popover.hidden = true;
 popover.setAttribute("role", "dialog");
-popover.setAttribute("aria-label", "Définition");
+popover.setAttribute("aria-label", wt("wiki.definition"));
 let term: HTMLButtonElement | null = null;
 let pinned = false;
 let hideTimer = 0;
@@ -71,8 +74,8 @@ function renderPage(focus: string): void {
   const page = history.at(-1)!;
   box.innerHTML = `
     <div class="wiki-nav">
-      ${history.length > 1 ? '<button type="button" class="btn ghost" data-wiki-back>← Retour</button>' : ""}
-      <button type="button" class="fclose" aria-label="Fermer le mini-wiki">✕</button>
+      ${history.length > 1 ? `<button type="button" class="btn ghost" data-wiki-back>${wt("wiki.back")}</button>` : ""}
+      <button type="button" class="fclose" aria-label="${wt("wiki.close")}">✕</button>
     </div>
     <div class="wiki-page"></div>`;
   box.querySelector(".fclose")!.addEventListener("click", closeFiche);
@@ -80,12 +83,16 @@ function renderPage(focus: string): void {
     hidePopover();
     history.pop();
     const previous = history.at(-1)!;
-    renderPage("article" in previous ? ".wiki-title" : "#wiki-search");
+    renderPage("query" in previous ? "#wiki-search" : ".wiki-title");
   });
   const content = box.querySelector<HTMLElement>(".wiki-page")!;
-  if ("article" in page) {
+  if ("source" in page) {
+    content.innerHTML = '<h2 class="wiki-title" id="wiki-title" tabindex="-1"></h2><pre tabindex="0"><code></code></pre>';
+    content.querySelector("h2")!.textContent = page.source.split("/").at(-1)!;
+    content.querySelector("code")!.textContent = articleSources.get(page.source)!;
+  } else if ("article" in page) {
     const article = articlesById.get(page.article)!;
-    const visibility = constellationSection(article.id, localStorage.getItem("hp.observerLatitude"));
+    const visibility = constellationSection(article.id, localStorage.getItem("hp.observerLatitude"), sessionLanguage);
     renderArticle(content, visibility ? {...article, sections: {idea: visibility}} : article, page);
   }
   else renderIndex(content, page);
@@ -97,11 +104,11 @@ function renderIndex(container: HTMLElement, page: { category?: Category; query:
   container.innerHTML = `
     <h2 class="wiki-title" id="wiki-title">Mini-wiki</h2>
     <div class="wiki-search">
-      <label for="wiki-search">Rechercher une fiche</label>
-      <input id="wiki-search" type="search" placeholder="Nom, terme ou mot-clé" autocomplete="off">
+      <label for="wiki-search">${wt("wiki.search")}</label>
+      <input id="wiki-search" type="search" placeholder="${wt("wiki.placeholder")}" autocomplete="off">
     </div>
-    <div class="view-tabs wiki-tabs wiki-categories" role="group" aria-label="Rubriques">
-      ${["Toutes", ...categories].map((category, i) => `<button type="button" data-category="${i}">${category}</button>`).join("")}
+    <div class="view-tabs wiki-tabs wiki-categories" role="group" aria-label="${wt("wiki.categories")}">
+      ${[wt("wiki.all"), ...categories.map(categoryLabel)].map((category, i) => `<button type="button" data-category="${i}">${category}</button>`).join("")}
     </div>
     <p class="wiki-count" role="status"></p>
     <ul class="wiki-results"></ul>`;
@@ -112,9 +119,9 @@ function renderIndex(container: HTMLElement, page: { category?: Category; query:
   field.value = page.query;
   function refresh(): void {
     const results = searchArticles(articles, page.query, page.category);
-    count.textContent = results.length ? `${results.length} fiche${results.length === 1 ? "" : "s"}` : "Aucune fiche trouvée";
+    count.textContent = wt("wiki.count", { count: results.length });
     list.innerHTML = results.map(article => `<li><button type="button" data-wiki-article="${article.id}">
-      <span class="frub">${article.category}</span><strong>${escapeHtml(article.title)}</strong>
+      <span class="frub">${categoryLabel(article.category)}</span><strong>${escapeHtml(article.title)}</strong>
       <span>${escapeHtml(plainText(article.summary))}</span>
     </button></li>`).join("");
     buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(categories[index - 1] === page.category)));
@@ -132,14 +139,14 @@ function renderIndex(container: HTMLElement, page: { category?: Category; query:
 
 function renderArticle(container: HTMLElement, article: Article, page: { section: Section }): void {
   container.innerHTML = `
-    <small class="frub">Mini-wiki · ${article.category}</small>
+    <small class="frub">Mini-wiki · ${categoryLabel(article.category)}</small>
     <h2 class="wiki-title" id="wiki-title" tabindex="-1">${escapeHtml(article.title)}
       ${article.image ? `<span>${escapeHtml(article.image.catalog)}</span>` : ""}</h2>
     <p class="big">${rich(article.summary)}</p>
     <div id="wiki-article-content" class="wiki-markdown" tabindex="0"></div>`;
   const content = container.querySelector<HTMLElement>("#wiki-article-content")!;
   const sections = (Object.keys(sectionNames) as Section[]).filter(section => section === "idea" || article.sections[section]?.trim());
-  const tabs = new ViewTabs(sections.map(section => [section, sectionNames[section]] as const), content, "Sections de la fiche");
+  const tabs = new ViewTabs(sections.map(section => [section, sectionLabel(section)] as const), content, wt("wiki.sections"));
   tabs.element.classList.add("wiki-tabs");
   content.before(tabs.element);
   const show = (section: Section) => {
@@ -155,7 +162,7 @@ function renderArticle(container: HTMLElement, article: Article, page: { section
 export function imageCredit(image: ObjectImage): string {
   return `${escapeHtml(image.credit)} ·
     <a href="${escapeHtml(image.licenseUrl)}" data-wiki-external>${escapeHtml(image.license)}</a> ·
-    <a href="${escapeHtml(image.source)}" data-wiki-external>Source ${image.agency}</a>`;
+    <a href="${escapeHtml(image.source)}" data-wiki-external>${escapeHtml(wt("wiki.source", { agency: image.agency }))}</a>`;
 }
 
 function imageHtml({ title, image }: Article): string {
@@ -165,11 +172,11 @@ function imageHtml({ title, image }: Article): string {
     <figcaption class="wcredit">${imageCredit(image)}</figcaption>
   </figure>
   <dl>
-    <dt>Type</dt><dd>${escapeHtml(image.kind.charAt(0).toUpperCase() + image.kind.slice(1))}</dd>
-    <dt>Constellation</dt><dd>${escapeHtml(image.constellation)}</dd>
-    <dt>Distance</dt><dd>${escapeHtml(image.distance)}</dd>
-    <dt>Où la voir</dt><dd>${rich("[[Déclinaison|declinaison]]")} ${escapeHtml(image.dec)} · ${escapeHtml(skyLabel(image.sky))}</dd>
-    <dt>Télescope</dt><dd>${escapeHtml(image.telescope)}</dd>
+    <dt>${wt("wiki.type")}</dt><dd>${escapeHtml(kindLabel(image.kind))}</dd>
+    <dt>${wt("wiki.constellation")}</dt><dd>${escapeHtml(image.constellation)}</dd>
+    <dt>${wt("wiki.distance")}</dt><dd>${escapeHtml(image.distance)}</dd>
+    <dt>${wt("wiki.where")}</dt><dd>${termButton(wt("wiki.declination"), "declinaison")} ${escapeHtml(image.dec)} · ${escapeHtml(skyLabel(image.sky))}</dd>
+    <dt>${wt("wiki.telescope")}</dt><dd>${escapeHtml(image.telescope)}</dd>
   </dl>`;
 }
 
@@ -221,7 +228,7 @@ function showPopover(button: HTMLButtonElement): void {
   (modal ?? document.body).append(popover);
   popover.innerHTML = `<strong>${escapeHtml(article.title)}</strong>
     <p>${escapeHtml(plainText(article.summary))}</p>
-    ${modal ? "" : `<button class="btn ghost" type="button" data-wiki-article="${article.id}">Lire la fiche complète</button>`}`;
+    ${modal ? "" : `<button class="btn ghost" type="button" data-wiki-article="${article.id}">${wt("wiki.fullArticle")}</button>`}`;
   popover.hidden = false;
   placePopover();
 }
@@ -275,6 +282,14 @@ export function initWiki(button: HTMLButtonElement): void {
     const link = e.target.closest<HTMLButtonElement>("[data-wiki-article]");
     if (link) {
       openWiki(link.dataset.wikiArticle!, inPopover(link) ? term ?? undefined : link);
+      return;
+    }
+    const source = e.target.closest<HTMLAnchorElement>("a[data-wiki-source]")?.dataset.wikiSource;
+    if (source && reader && articleSources.has(source)) {
+      e.preventDefault();
+      hidePopover();
+      history.push({ source });
+      renderPage(".wiki-title");
       return;
     }
     const external = e.target.closest<HTMLAnchorElement>("a[data-wiki-external]");
