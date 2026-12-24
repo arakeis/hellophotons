@@ -7,6 +7,9 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
+from dust_messages import Message
+from qt_language import percent, t
+
 import geometry
 
 
@@ -16,7 +19,7 @@ class Marker:
     x: float
     y: float
     radius: float
-    reason: str = ""
+    reason: str | Message = ""
 
 
 def screen_image(a):
@@ -39,13 +42,13 @@ class Canvas(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.setAccessibleName("Image. Flèches pour déplacer la croix, Entrée pour vérifier.")
+        self.setAccessibleName(t("dust.canvas.accessible"))
         self.setFocusPolicy(Qt.StrongFocus)
         self.setMouseTracking(True)
         self.setMinimumSize(320, 270)
         self.setCursor(Qt.CrossCursor)
         self.session = None
-        self.empty_text = "Dépose ici une image linéaire FITS ou XISF"
+        self.empty_text = t("dust.canvas.empty")
         self.view = "color"
         self.brightness = 100
         self.compare = False
@@ -83,7 +86,7 @@ class Canvas(QWidget):
         self.refresh()
 
     def refresh(self):
-        self.zoomed.emit(f"{self.scale * 100:.0f} %")
+        self.zoomed.emit(percent(self.scale * 100))
         self.update()
 
     def resizeEvent(self, event):
@@ -478,7 +481,7 @@ class Canvas(QWidget):
                 p.setFont(QFont("Helvetica Neue", 15, QFont.Bold))
                 p.drawText(QRectF(split - 15, center.y() - 15, 30, 30), Qt.AlignCenter, "⇔")
                 p.setFont(QFont("Helvetica Neue", 12, QFont.Medium))
-                for x, label in [(12, "Avant"), (self.width() - 80, "Après")]:
+                for x, label in [(12, t("dust.view.before")), (self.width() - 80, t("dust.view.after"))]:
                     zone = QRectF(x, 12, 68, 27)
                     p.setPen(Qt.NoPen)
                     p.setBrush(QColor(12, 21, 32, 214))

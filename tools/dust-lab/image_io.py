@@ -9,6 +9,7 @@ from astropy.io import fits
 import bayer
 from branding import CREATOR
 from xisf_io import Document, read_xisf, write_xisf
+from dust_messages import DustIOError, DustValueError
 
 FITS_SUFFIXES = (".fit", ".fits", ".fts")
 IMAGE_SUFFIXES = (*FITS_SUFFIXES, ".xisf")
@@ -19,15 +20,13 @@ def _read_fits(path):
     # Détacher les pixels du fichier. Garder la précision et la géométrie d'origine.
     with fits.open(path, mode="readonly", memmap=False) as hd:
         if len(hd) != 1 or hd[0].data is None:
-            raise ValueError("Choisis un FITS contenant une seule image.")
+            raise DustValueError("dust.error.fitsSingle")
         image = hd[0].data
         header = hd[0].header.copy()
         if image.ndim != 2 and not (image.ndim == 3 and image.shape[0] in (1, 3)):
-            raise ValueError("Une image mono, RVB ou Bayer est nécessaire.")
+            raise DustValueError("dust.error.imageChannels")
         if image.dtype.kind != "f" and image.dtype.itemsize not in (2, 4):
-            raise ValueError(
-                "Choisis un FITS linéaire en 16 ou 32 bits entiers, ou en virgule flottante."
-            )
+            raise DustValueError("dust.error.fitsPrecision")
         if image.dtype.kind != "f":
             # 32 bits entiers ont besoin de 64 bits flottants pour conserver leurs valeurs.
             image = image.astype("f" if image.dtype.itemsize == 2 else "d")
@@ -50,9 +49,9 @@ def read_image(path, *, source=None):
     elif suffix in FITS_SUFFIXES:
         image, header = _read_fits(path if source is None else source)
     else:
-        raise ValueError("Choisis une image FITS ou XISF.")
+        raise DustValueError("dust.error.imageFormat")
     if min(image.shape[-2:]) < 180:
-        raise ValueError("L’image doit mesurer au moins 180 pixels de côté.")
+        raise DustValueError("dust.error.sourceSize", minPixels=180)
     pattern = bayer_pattern(image, header)
     if pattern:
         # Contrôler chaque phase séparément, sans masquer un canal vide.
@@ -62,9 +61,7 @@ def read_image(path, *, source=None):
     for channel in planes:
         med = np.nanmedian(channel)
         if not np.isfinite(med) or med <= 0:
-            raise ValueError(
-                "Le fond doit être positif. Utilise l’image linéaire avant retrait du gradient."
-            )
+            raise DustValueError("dust.error.positiveSky")
     image.flags.writeable = False
     return image, header
 
@@ -74,9 +71,9 @@ def save_image(target, header, data, selected, mode, diffuse, model="v4"):
     target = Path(target)
     suffix = target.suffix.lower()
     if suffix not in IMAGE_SUFFIXES:
-        raise ValueError("Utilise l’extension .fits ou .xisf pour la copie.")
+        raise DustValueError("dust.error.copySuffix")
     if not selected:
-        raise ValueError("Sélectionne au moins une correction.")
+        raise DustValueError("dust.error.emptySelection")
     pattern = bayer_pattern(data, header)
     history = [f"hp-dust {model} mode={mode} diffuse={diffuse} n={len(selected)}"]
     if pattern:
@@ -106,12 +103,12 @@ def save_image(target, header, data, selected, mode, diffuse, model="v4"):
                 # La relecture contrôle aussi le SHA-256 du bloc de pixels.
                 pixels, doc = read_xisf(target)
                 if doc.pattern != pattern:
-                    raise OSError("La matrice de Bayer de la copie XISF a changé.")
+                    raise DustIOError("dust.error.xisfBayerChanged")
                 if (
                     pixels.shape != data.squeeze().shape
                     or pixels.dtype.itemsize != data.dtype.itemsize
                 ):
-                    raise OSError("Dimensions ou précision de la copie XISF incorrectes.")
+                    raise DustIOError("dust.error.xisfCopyShape")
             else:
                 h = header.fits_header() if isinstance(header, Document) else header.copy()
                 if pattern and (not h.get("BAYERPAT") or bayer.pattern_for(h) != pattern):
@@ -123,9 +120,9 @@ def save_image(target, header, data, selected, mode, diffuse, model="v4"):
                 stream.flush()
                 with fits.open(target, mode="readonly") as check:
                     if bayer_pattern(data, check[0].header) != pattern:
-                        raise OSError("La matrice de Bayer de la copie FITS a changé.")
+                        raise DustIOError("dust.error.fitsBayerChanged")
                     if check[0].verify_checksum() != 1 or check[0].verify_datasum() != 1:
-                        raise OSError("La relecture de la copie a échoué.")
+                        raise DustIOError("dust.error.copyVerification")
         except Exception:
             stream.close()
             if target.exists() and os.path.samestat(identity, target.stat()):

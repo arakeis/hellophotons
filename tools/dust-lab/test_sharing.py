@@ -12,7 +12,8 @@ import numpy as np
 from astropy.io import fits
 
 from desktop import Application, Window
-from feedback import Destination
+from feedback import Destination, UploadReplayMismatch
+from dust_messages import message
 from feedback_dialog import ShareDialog
 from feedback_format import ROUTE, ReplayMismatch
 from session import Session, Source
@@ -137,7 +138,7 @@ class SharingTests(unittest.TestCase):
         np.testing.assert_array_equal(fits.getdata(target), self.session.result)
         self.assertEqual(self.events.count(), 1)
         self.assertTrue(w.isVisible())
-        with patch("desktop.QMessageBox.warning") as warning:
+        with patch("desktop.notice") as warning:
             w.write(target)
             self.wait(w)
             warning.assert_called_once()
@@ -197,7 +198,9 @@ class SharingTests(unittest.TestCase):
 
     def test_explicit_upload_with_failure_and_manual_retry(self):
         w = self.window(self.root)
-        self.sent.side_effect = [ReplayMismatch("Recette refusée."), "Sélection reçue."]
+        self.sent.side_effect = [
+            UploadReplayMismatch("dust.error.shareRecipeRefused"), message("dust.share.received"),
+        ]
 
         def retry(dialog):
             dialog.show()

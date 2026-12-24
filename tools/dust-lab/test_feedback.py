@@ -266,8 +266,8 @@ class FeedbackTests(unittest.TestCase):
                 dest = Destination(
                     f"http://127.0.0.1:{server.server_port}{ROUTE}", TOKEN
                 )
-                self.assertIn("Merci", dest.send(s, integrated=False, consent=True))
-                self.assertIn("déjà", dest.send(s, integrated=False, consent=True))
+                self.assertEqual(dest.send(s, integrated=False, consent=True).code, "dust.share.received")
+                self.assertEqual(dest.send(s, integrated=False, consent=True).code, "dust.share.alreadyReceived")
                 s.select(set())
                 dest.send(s, integrated=False, consent=True)
             finally:

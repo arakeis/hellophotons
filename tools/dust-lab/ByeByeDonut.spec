@@ -3,6 +3,7 @@ from pathlib import Path
 from runpy import run_path
 import sys
 import subprocess
+from PySide6.QtCore import QLibraryInfo
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
@@ -32,9 +33,20 @@ if sys.platform == "darwin":
             image.save(str(icons / f"icon_{n}x{n}{suffix}.png"))
     icns = str(cache / f"{name}.icns")
     subprocess.run(["iconutil","-c","icns",str(icons),"-o",icns],check=True)
+catalog_root = root.parents[1] / "app" / "src" / "i18n"
+translations = Path(QLibraryInfo.path(QLibraryInfo.TranslationsPath))
+resources = [
+    (str(catalog_root / lang / f"{domain}.json"), f"i18n/{lang}")
+    for lang in ("fr", "en")
+    for domain in ("common", "settings", "dust")
+]
+# Qt Widgets fournit les textes anglais à la source. Embarquer la traduction française.
+resources.append((str(translations / "qtbase_fr.qm"), "i18n/qt"))
+if not editor:
+    resources.append((str(root / "LIRE-MOI.txt"), "."))
 inputs = Analysis([str(root/("editor.py" if editor else "desktop.py"))], pathex=[str(root)],
     binaries=[(str(native), ".")],
-    datas=[(str(root / model), ".") for model in ("dust-v0.npz","context-v2.npz")],
+    datas=[(str(root / model), ".") for model in ("dust-v0.npz","context-v2.npz")] + resources,
     excludes=["matplotlib","IPython","pytest","tkinter","PySide6.QtQml","PySide6.QtQuick"])
 pyz = PYZ(inputs.pure)
 engine = EXE(pyz, inputs.scripts, [], exclude_binaries=True, name=name, console=False,
@@ -47,7 +59,7 @@ if sys.platform == "darwin":
             "CFBundleVersion":version + ".0",
             "CFBundleShortVersionString":version,
             "CFBundleDevelopmentRegion":"fr",
-            "CFBundleLocalizations":["fr"],
+            "CFBundleLocalizations":["fr","en"],
             "NSHighResolutionCapable":True,
             "CFBundleDocumentTypes":[] if editor else [{
                 "CFBundleTypeName":"FITS", "CFBundleTypeRole":"Viewer",

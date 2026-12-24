@@ -30,6 +30,11 @@ from feedback_format import (
     pack,
     pixel_size,
 )
+from dust_messages import DustValueError, MessageError, message
+
+
+class UploadReplayMismatch(MessageError, ReplayMismatch):
+    pass
 
 
 @lru_cache
@@ -104,9 +109,9 @@ def tile(session, zone):
     right, bottom = min(w, cx + r), min(h, cy + r)
     width, height = right - left, bottom - top
     if max(width, height) > MAX_SIDE or width * height * 4 > w * h:
-        raise ValueError("Cette zone couvrirait trop de l’image pour être partagée.")
+        raise DustValueError("dust.error.shareArea")
     if not (left <= x < right and top <= y < bottom):
-        raise ValueError("La croix doit être dans le champ.")
+        raise DustValueError("dust.error.pointOutside")
     if point is not None:
         point = [point[0] - left, point[1] - top]
     metadata = {
@@ -125,14 +130,14 @@ def tile(session, zone):
 def selection(session):
     """Toute la liste finale, dans son ordre. Aucune hypothèse sur une case intermédiaire."""
     if not 1 <= len(session.candidates) <= MAX_ZONES:
-        raise ValueError(f"Le partage nécessite entre 1 et {MAX_ZONES} zones.")
+        raise DustValueError("dust.error.shareCount", maximum=MAX_ZONES)
     tiles = [tile(session, c) for c in session.candidates]
     area = sum(t.metadata["width"] * t.metadata["height"] for t in tiles)
     h, w = session.source.data.shape[-2:]
     if area * 2 > h * w:
-        raise ValueError("Le cumul des extraits couvrirait trop de l’image.")
+        raise DustValueError("dust.error.shareCombinedArea")
     if selection_size(session, tiles) > MAX_BODY:
-        raise ValueError("Sélection trop volumineuse pour le partage.")
+        raise DustValueError("dust.error.shareTooLarge")
     return tiles
 
 
@@ -198,7 +203,7 @@ def estimated_transfer(session, tiles):
 
 def packet(session, *, integrated, consent):
     if consent is not True:
-        raise ValueError("Partage non autorisé.")
+        raise DustValueError("dust.error.shareConsent")
     tiles = selection(session)
     meta = {
         "schema": 1,
@@ -250,7 +255,7 @@ class Destination:
             and addr.port != 0
             and re.fullmatch(r"[a-zA-Z0-9_-]{32,128}", self.token)
         ):
-            raise ValueError("Configuration du serveur de contributions invalide.")
+            raise DustValueError("dust.error.shareConfig")
 
     @classmethod
     def configured(cls):
@@ -260,15 +265,18 @@ class Destination:
         except FileNotFoundError:
             return None
         except (ValueError, KeyError, TypeError, AttributeError, OSError):
-            raise ValueError(
-                "Configuration du serveur de contributions invalide."
-            ) from None
+            raise DustValueError("dust.error.shareConfig") from None
 
     def send(self, session, *, consent, integrated, recipe=True):
-        media, payload = pack(
-            packet(session, consent=consent, integrated=integrated),
-            replay=can_replay if recipe else None,
-        )
+        try:
+            media, payload = pack(
+                packet(session, consent=consent, integrated=integrated),
+                replay=can_replay if recipe else None,
+            )
+        except DustValueError:
+            raise
+        except ValueError:
+            raise DustValueError("dust.error.sharePayload") from None
         addr = urlsplit(self.url)
         connection = (
             http.client.HTTPSConnection
@@ -291,24 +299,16 @@ class Destination:
             )
             response = conn.getresponse()
             if media == RECIPE and response.status in (415, 422):
-                raise ReplayMismatch(
-                    "Recette refusée. Réessayer enverra les deux extraits compressés."
-                )
+                raise UploadReplayMismatch("dust.error.shareRecipeRefused")
             if response.status not in (200, 201):
-                raise ValueError(
-                    f"Partage refusé par le serveur (HTTP {response.status})."
-                )
+                raise DustValueError("dust.error.shareHttpStatus", status=response.status)
             receipt = json.loads(response.read(1024))
             if not isinstance(receipt, dict) or receipt.get("received") is not True:
-                raise ValueError("Réception de la sélection non confirmée.")
+                raise DustValueError("dust.error.shareUnconfirmed")
             return (
-                "Sélection reçue. Merci !"
-                if response.status == 201
-                else "Cette sélection a déjà été reçue."
+                message("dust.share.received" if response.status == 201 else "dust.share.alreadyReceived")
             )
         except (http.client.HTTPException, OSError, json.JSONDecodeError, UnicodeError):
-            raise ValueError(
-                "Réception non confirmée. Tu peux réessayer manuellement."
-            ) from None
+            raise DustValueError("dust.error.shareRetry") from None
         finally:
             conn.close()

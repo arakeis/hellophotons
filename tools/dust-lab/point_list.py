@@ -4,6 +4,8 @@ from PySide6.QtCore import QEvent, QPointF, QRectF, QSize, Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QListWidget, QListWidgetItem, QStyle, QStyledItemDelegate
 
+from qt_language import t
+
 # L'identifiant de la recette reste indépendant du numéro de ligne.
 MARKER = Qt.UserRole + 1
 DETAIL = Qt.UserRole + 2
@@ -11,10 +13,10 @@ DETAIL = Qt.UserRole + 2
 
 def status(checked):
     if checked is None:
-        return "À vérifier", "#ffcf80"
+        return t("dust.point.needsReview"), "#ffcf80"
     if checked:
-        return "À corriger", "#80e6d5"
-    return "Exclu", "#a9bbcf"
+        return t("dust.point.toCorrect"), "#80e6d5"
+    return t("dust.point.excluded"), "#a9bbcf"
 
 
 def origin_icon(p, manual):
@@ -90,10 +92,12 @@ class PointDelegate(QStyledItemDelegate):
         p.scale(0.85, 0.85)
         origin_icon(p, manual)
         p.restore()
-        origin = "Manuel · " if manual else "Auto · "
+        origin = (t("dust.point.manual") if manual else t("dust.point.automatic")) + " · "
         p.drawText(81, 41, origin)
         p.setPen(QColor(color))
-        p.drawText(81 + p.fontMetrics().horizontalAdvance(origin), 41, state)
+        start = 81 + p.fontMetrics().horizontalAdvance(origin)
+        state_text = p.fontMetrics().elidedText(state, Qt.ElideRight, max(0, w - start - 8))
+        p.drawText(start, 41, state_text)
         p.restore()
 
     def editorEvent(self, event, model, option, index):
@@ -109,7 +113,7 @@ class PointList(QListWidget):
         self.setItemDelegate(PointDelegate(self))
         self.setMouseTracking(True)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setAccessibleName("Points. Espace pour cocher, Entrée pour mesurer ou agrandir.")
+        self.setAccessibleName(t("dust.point.listAccessible"))
 
     def mousePressEvent(self, event):
         item = self.itemAt(event.position().toPoint())
@@ -133,9 +137,9 @@ class PointList(QListWidget):
 
     def describe(self, item, label, kind, radius, manual):
         item.setData(DETAIL, (label, kind, radius, manual))
-        origin = "Manuel" if manual else "Auto"
+        origin = t("dust.point.manual") if manual else t("dust.point.automatic")
         state, _ = status(None if item.data(MARKER) else item.checkState() == Qt.Checked)
-        item.setText(f"{label} · {kind} · {radius} · {origin} · {state}")
+        item.setText(t("dust.point.description", point=label, kind=kind, radius=radius, origin=origin, state=state))
 
     def find_point(self, zone=None, marker=None):
         for i in range(self.count()):

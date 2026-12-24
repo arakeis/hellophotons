@@ -20,11 +20,12 @@ from PySide6.QtWidgets import (
 from branding import CREATOR
 from canvas import screen_image
 from feedback import estimated_transfer
+from qt_language import error_text, number, render, t
 
 STATUS = {
-    "validated": ("Validé", "#85e6d5"),
-    "created": ("Créé", "#8acbff"),
-    "invalidated": ("Invalidé", "#ffda90"),
+    "validated": ("dust.share.validated", "#85e6d5"),
+    "created": ("dust.share.created", "#8acbff"),
+    "invalidated": ("dust.share.invalidated", "#ffda90"),
 }
 
 
@@ -39,7 +40,7 @@ def caption(text, style="quiet"):
 class ShareDialog(QDialog):
     def __init__(self, parent, session, tiles, destination, upload):
         super().__init__(parent)
-        self.setWindowTitle("Partage facultatif · ByeByeDonut")
+        self.setWindowTitle(t("dust.share.title"))
         self.setFixedWidth(526)
         self.setStyleSheet("""
             QLabel#question {font-weight:600;font-size:18px}
@@ -59,15 +60,14 @@ class ShareDialog(QDialog):
         layout.setContentsMargins(20, 17, 20, 18)
         layout.setSpacing(10)
         n = len(tiles)
-        what = "ce point" if n == 1 else f"ces {n} points"
         layout.addWidget(
-            caption(f"Partager {what} pour entraîner ByeByeDonut ?", "question")
+            caption(t("dust.share.question", count=n), "question")
         )
-        layout.addWidget(caption(f"Modèle {session.model.upper()} · {CREATOR}"))
+        layout.addWidget(caption(t("dust.share.model", version=session.model.upper(), creator=CREATOR)))
 
         self.points = QTreeWidget()
         self.points.setAccessibleName(
-            "Statut final des points. Choisis une ligne pour voir ses extraits."
+            t("dust.share.pointsAccessible")
         )
         self.points.setColumnCount(3)
         self.points.setHeaderHidden(True)
@@ -76,15 +76,15 @@ class ShareDialog(QDialog):
         header.setStretchLastSection(False)
         header.setSectionResizeMode(QHeaderView.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.Stretch)
-        for i, t in enumerate(tiles, 1):
-            m = t.metadata
+        for i, tile in enumerate(tiles, 1):
+            m = tile.metadata
             zone = m["zone"]
-            kind = "Ombre" if zone["sign"] == "dark" else "Halo clair"
+            kind = t("dust.kind.dark") if zone["sign"] == "dark" else t("dust.kind.bright")
             if "halo_offset" in zone:
-                kind = "Ombre et halo"
+                kind = t("dust.kind.pair")
             status, color = STATUS[m["decision"]]
             name = session.candidates[i - 1].get("label", str(i))
-            item = QTreeWidgetItem(self.points, [name, kind, status])
+            item = QTreeWidgetItem(self.points, [name, kind, t(status)])
             item.setForeground(0, QColor("#a7b6c8"))
             item.setForeground(2, QColor(color))
             item.setTextAlignment(2, Qt.AlignRight | Qt.AlignVCenter)
@@ -93,13 +93,12 @@ class ShareDialog(QDialog):
         self.points.setFixedHeight(2 + min(n, 5) * self.points.sizeHintForRow(0))
         layout.addWidget(
             caption(
-                "Le partage inclut les extraits avant et après de chaque point, son statut et les réglages du modèle. "
-                "Le fichier complet, son nom et ses en-têtes restent sur ton ordinateur."
+                t("dust.share.scope")
             )
         )
-        size = f"{estimated_transfer(session, tiles) / 1e6:.1f}".replace(".", ",")
+        size = number(estimated_transfer(session, tiles) / 1e6, 1)
         layout.addWidget(
-            caption(f"Environ {size} Mo vers {urlsplit(destination.url).netloc}")
+            caption(t("dust.share.transfer", size=size, host=urlsplit(destination.url).netloc))
         )
         self.toggle = QPushButton()
         self.toggle.setObjectName("link")
@@ -109,7 +108,7 @@ class ShareDialog(QDialog):
         pair = QHBoxLayout(self.preview)
         pair.setContentsMargins(0, 0, 0, 0)
         self.images = []
-        for name in ("Avant", "Après"):
+        for name in (t("dust.view.before"), t("dust.view.after")):
             column = QVBoxLayout()
             image = QLabel()
             image.setAlignment(Qt.AlignCenter)
@@ -127,12 +126,12 @@ class ShareDialog(QDialog):
         layout.addWidget(self.note)
         buttons = QHBoxLayout()
         buttons.addStretch()
-        self.decline = QPushButton("Non merci")
+        self.decline = QPushButton(t("dust.share.decline"))
         self.decline.clicked.connect(self.reject)
         self.decline.setDefault(True)
         self.decline.setFocus()
         self.share = QPushButton(
-            "Partager ce point" if n == 1 else f"Partager les {n} points"
+            t("dust.share.button", count=n)
         )
         self.share.setObjectName("primary")
         self.share.clicked.connect(self.start_upload)
@@ -149,7 +148,7 @@ class ShareDialog(QDialog):
             return
         show = self.toggle.isChecked()
         self.toggle.setText(
-            ("Masquer" if show else "Voir") + f" les extraits · point {index + 1}"
+            t("dust.share.hideCutouts" if show else "dust.share.showCutouts", point=index + 1)
         )
         self.preview.setVisible(show)
         if show:
@@ -181,7 +180,7 @@ class ShareDialog(QDialog):
         self.busy = True
         self.share.setEnabled(False)
         self.decline.setEnabled(False)
-        self.note.setText("Envoi en cours…")
+        self.note.setText(t("dust.share.sending"))
         self.note.show()
         self.fit_contents()
         self.upload.start()
@@ -189,13 +188,13 @@ class ShareDialog(QDialog):
     def finished_upload(self):
         self.busy = False
         self.decline.setEnabled(True)
-        self.decline.setText("Fermer")
+        self.decline.setText(t("common.close"))
         if self.upload.error:
-            self.note.setText(self.upload.error + " Le traitement est conservé.")
-            self.share.setText("Réessayer")
+            self.note.setText(t("dust.share.failed", reason=error_text(self.upload.error, "dust.error.share")))
+            self.share.setText(t("dust.share.retry"))
             self.share.setEnabled(True)
         else:
-            self.note.setText(self.upload.result)
+            self.note.setText(render(self.upload.result))
             self.share.hide()
             QTimer.singleShot(1300, self, self.accept)
         self.fit_contents()

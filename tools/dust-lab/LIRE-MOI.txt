@@ -1,9 +1,16 @@
 ByeByeDonut · 4.2 expérimentale pour Mac Apple Silicon
 23 décembre 2026
 
+English below.
+
 Ouvre ByeByeDonut.app. Le calcul se fait entièrement sur le Mac. Les deux
 modèles sont fournis. Cette version de travail a une signature locale et
 n’est pas notariée par Apple. macOS peut en bloquer le premier lancement.
+
+Dans l’application autonome, ouvre Réglages, puis « Langue de
+l’application… ». Choisis « Suivre la langue du système », « Français »
+ou « English ». Le choix s’applique au prochain démarrage. La fenêtre
+intégrée suit la langue de HelloPhotons.
 
 1. Dépose une image linéaire FITS ou XISF dans la fenêtre. Utilise une
    image mono, RVB ou Bayer avec un fond de ciel positif, avant retrait
@@ -105,3 +112,114 @@ Le format FITS conserve l’image et les mots-clés FITS compatibles.
 Sources/README.md décrit les modèles, les essais et l’origine des données.
 Sources/INTEGRATION.md présente les pistes pour HelloPhotons.
 Les bibliothèques et leurs licences sont décrites dans Notices.
+
+ByeByeDonut · 4.2 experimental release for Apple Silicon Macs
+23 December 2026
+
+Open ByeByeDonut.app. Processing runs entirely on your Mac. Both
+models are included. This development build is locally signed and
+has yet to be notarised by Apple. macOS may block the first launch.
+
+In the standalone app, open Settings and choose ‘App language…’.
+Select ‘Use system language’, ‘Français’ or ‘English’. The change takes
+effect the next time you open the app. The integrated window follows
+the language of HelloPhotons.
+
+1. Drop a linear FITS or XISF image into the window. Use a mono, RGB
+   or Bayer image with a positive sky background, before gradient
+   removal and stretching.
+
+   If the header shows ‘Bayer RGGB’ or another pattern, you can mark
+   rings on the colour preview. The copy keeps the mosaic for
+   debayering later. Noise in a single exposure can hide rings.
+   Try pressing B and clicking near their centres.
+
+2. When you open an image, ByeByeDonut looks for dust shadows and
+   bright haloes. The summary counts all suggested areas. ‘Points’
+   lists automatic detections and points you add by hand. The target
+   icon marks an automatic point, the hand a manual one. A question
+   mark means a marker needs review. Only selected points are
+   corrected. Deselected points stay in the list.
+
+   A large dust shadow and its offset halo can form one area. Its
+   circle follows the shadow. Check the sky around the circle with C
+   and then H. Deselecting the area removes both corrections together.
+
+   Select ‘Include diffuse spots’ to examine mostly filled marks.
+   If a cross was left in place after an unsuccessful measurement,
+   the app checks it again. Inspect suggestions over nebulosity.
+
+3. Suggested points start out selected. Click a row to inspect the
+   area. Deselect areas to preserve. To mark a missed ring, click near
+   its centre. The cross shows where you clicked, and the circle shows
+   the area found. If the measurement is uncertain, check the suggested
+   correction on screen. Drag the white handle to adjust the circle.
+   Use ‘Strength’ to adjust the correction, then click ‘Keep correction’.
+   At 100% you get the suggested strength. Press Command-Z to undo
+   the last change. The copy includes corrections you keep and select.
+
+   Under ‘Fine adjustments’, you can choose ‘Dust shadow’ or ‘Bright
+   halo’ and set both radii and the edge softness. ‘Reset’ restores the
+   suggestion for the current circle. A shadow and halo pair has a
+   shared strength. Overlapping corrections are blocked.
+
+   For several donuts, select ‘＋ Mark a dust donut’ and click each
+   centre. Press Esc to finish marking and keep the pending crosses.
+   Select a letter in ‘Points’. Drag the cross and the white handle
+   to adjust the centre and radius. Press Enter to measure that marker.
+   Its letter stays the same. If measurement fails, the reason appears
+   below the list and the cross remains editable. Pending markers are
+   kept in the window and excluded from the copy and sharing.
+
+   Select an area to zoom in. R gives the outer radius along the major
+   axis. In fine adjustments, the inner dashed outline shows the inner
+   radius. R ≈ indicates an estimated size.
+
+   For a single area, drag the white handle to choose a radius from
+   21 to 336 px. If a donut extends beyond the frame, the app needs
+   enough sky around its visible part. Check the area label after a
+   large change in size, as a small halo may be the hollow centre of
+   a large shadow. Click in the area to move the cross, and use the
+   arrow keys to refine its position. Enter recalculates the correction
+   on the original. Esc cancels the adjustment. Once confirmed,
+   Command-Z restores the previous measurement. If the new profile is
+   uncertain, the previous correction is kept.
+
+   For a pronounced, isolated ring, ByeByeDonut adapts the correction
+   to the brightness on each side. The gain falls off over nearly two
+   radii. Check the stars in the area and the sky around the circle.
+   Start from the original file whenever you try a different setting.
+
+4. Press N to switch between Colour and B&W. B activates the ‘Sky
+   background’ view to bring out rings. Press B again to return to the
+   previous view. Adjust brightness from 40% to 160%. Click the
+   percentage to reset it to 100%.
+
+   Press C to compare, drag the divider and press H to hide guides.
+   Both sides share the same display settings. Scroll to zoom and
+   drag to pan. Press 0 to fit the image and 1 to view at 100%.
+
+5. Choose ‘Save copy’ and keep the suggested format or select FITS
+   or XISF. Only selected areas are corrected. The original file stays
+   intact. The app reads back and verifies the copy. Preview contrast,
+   circles and crosses are excluded from the export.
+
+6. If a server is configured, a window then invites you to share
+   points to train the model. Check their status and select a row
+   to see its before and after cutouts. The share button sends the
+   whole batch. ‘No thanks’ or Esc closes the window without sending
+   anything. Your copy has already been saved.
+
+Use a true flat if one is available. The correction is a local
+estimate. Check filaments and star haloes before keeping it.
+This version leaves global vignetting unchanged.
+
+For PixInsight, keep the XISF format. The -corrige.xisf file keeps
+image properties and recognised rejection and crop maps. Keep the
+original accessible until export is complete. The copy uses
+uncompressed floating-point pixels and may take up more space.
+FITS preserves the image and compatible FITS keywords.
+
+Sources/README.md describes the models, tests and data sources.
+Sources/INTEGRATION.md explains the HelloPhotons integration.
+Notices lists the libraries and their licences.

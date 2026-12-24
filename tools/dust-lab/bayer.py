@@ -1,6 +1,7 @@
 """Mosaïques de Bayer. Le dématriçage sert à la mesure et à l’affichage."""
 
 import numpy as np
+from dust_messages import DustValueError
 
 PATTERNS = ("RGGB", "GRBG", "GBRG", "BGGR")
 KEYS = ("BAYERPAT", "COLORTYP", "XBAYROFF", "YBAYROFF")
@@ -16,7 +17,7 @@ def shifted(pattern, keywords):
     for key, bit in (("XBAYROFF", 1), ("YBAYROFF", 2)):
         offset = float(_text(keywords.get(key)) or 0)
         if not offset.is_integer():
-            raise ValueError(f"Décalage Bayer {key} non entier.")
+            raise DustValueError("dust.error.bayerOffset", keyword=key)
         phase |= (int(offset) & 1) * bit
     return "".join(pattern[i ^ phase] for i in range(4))
 
@@ -30,18 +31,14 @@ def pattern_for(keywords, cfa=None):
         pattern = ""
     if pattern:
         if pattern not in PATTERNS:
-            raise ValueError(
-                f"Matrice de Bayer inconnue ({pattern}). Motifs acceptés : RGGB, GRBG, GBRG et BGGR."
-            )
+            raise DustValueError("dust.error.bayerPattern", pattern=pattern)
         pattern = shifted(pattern, keywords)
     if cfa is not None:
         native = _text(cfa.get("pattern"))
         if native not in PATTERNS or any(cfa.get(k, "2") != "2" for k in ("width", "height")):
-            raise ValueError(
-                "Seules les matrices de Bayer RVB de 2 × 2 pixels sont prises en charge."
-            )
+            raise DustValueError("dust.error.bayerSize")
         if pattern and pattern != native:
-            raise ValueError("Le motif de Bayer du XISF contredit ses mots-clés FITS.")
+            raise DustValueError("dust.error.bayerConflict")
         pattern = native
     return pattern or None
 

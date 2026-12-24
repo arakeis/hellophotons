@@ -11,6 +11,7 @@ import dust
 import dust_native
 import tuning
 from image_io import Header, bayer_pattern, read_image, save_image
+from dust_messages import DustValueError, message
 
 
 @dataclass
@@ -27,9 +28,9 @@ class Source:
 
     @classmethod
     def load(cls, path, progress):
-        progress("Lecture de l’image…")
+        progress(message("dust.progress.read"))
         im, header = read_image(path)
-        progress("Mesure du fond de ciel…")
+        progress(message("dust.progress.sky"))
         pattern = bayer_pattern(im, header)
         return cls(Path(path), im, header, dust.prepare(im, pattern), pattern)
 
@@ -37,14 +38,14 @@ class Source:
 class Session:
     def __init__(self, source, mode="auto", diffuse=False, progress=lambda _s: None, *, model="v4", paired_flats=True):
         if mode not in dust.MODES:
-            raise ValueError("Mode inconnu.")
+            raise DustValueError("dust.error.modeUnknown")
         dust_native.engine()  # Vérifier la bibliothèque avant la recherche et les éventuels clics.
         self.model = model
         self.paired_flats = paired_flats and model == "v4"
         self.source = source
         self.mode = mode
         self.diffuse = diffuse
-        progress("Recherche des poussières…")
+        progress(message("dust.progress.search"))
         self.candidates = dust.detect(
             source.maps, mode, model, diffuse=diffuse, original=source.original, paired_flats=self.paired_flats
         )
@@ -53,7 +54,7 @@ class Session:
         self.marks = []
         self._preview_bounds = None
         self.enabled = {c["id"] for c in self.candidates}
-        progress("Calcul de l’aperçu…")
+        progress(message("dust.progress.preview"))
         self.result = dust_native.working_copy(source.data)
         for c in self.candidates:
             dust.apply(self.result, c)
@@ -62,7 +63,7 @@ class Session:
     def point(self, x, y):
         h, w = self.source.data.shape[-2:]
         if not (0 <= x < w and 0 <= y < h):
-            raise ValueError("La croix doit être dans le champ.")
+            raise DustValueError("dust.error.pointOutside")
         hit = dust.assist(
             *self.source.maps,
             *self.weights,
@@ -114,7 +115,7 @@ class Session:
                 )
         if base is None:
             if method == "measured" or (current and "halo_offset" in current):
-                raise ValueError("Mesure impossible. Ajuste le centre ou le rayon.")
+                raise DustValueError("dust.error.measurement")
             base = tuning.manual(self, number, x, y, radius)
             method = "manual"
         else:
@@ -185,7 +186,7 @@ class Session:
 
     def recenter(self, index, x, y, *, radius=None):
         if not 1 <= index <= len(self.candidates):
-            raise ValueError("Zone inconnue.")
+            raise DustValueError("dust.error.zoneUnknown")
         old = self.candidates[index - 1]
         item = dust.refit(
             self.source.maps,
@@ -227,7 +228,7 @@ class Session:
                 if name is not None and not (
                     isinstance(name, str) and 1 <= len(name) <= 6 and all("A" <= c <= "Z" for c in name)
                 ):
-                    raise ValueError("Identifiant de point invalide.")
+                    raise DustValueError("dust.error.pointId")
                 if "controls" in mark:
                     base, method = self.proposal(
                         None, mark["x"], mark["y"], mark["radius"], method=mark["method"],
@@ -277,7 +278,7 @@ class Session:
         self.preview()
         ids = set(ids)
         if not ids.issubset({c["id"] for c in self.candidates}):
-            raise ValueError("Zone inconnue.")
+            raise DustValueError("dust.error.zoneUnknown")
         for c in self.candidates:
             if c["id"] not in ids ^ self.enabled:
                 continue

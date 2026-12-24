@@ -17,6 +17,7 @@ from astropy.io import fits
 
 import bayer
 from branding import CREATOR
+from dust_messages import DustValueError
 
 NS = "http://www.pixinsight.com/xisf"
 ET.register_namespace("", NS)
@@ -48,10 +49,10 @@ def _fingerprint(stream):
 def _attachment(location, first, end):
     parts = location.split(":")
     if len(parts) != 3 or parts[0] != "attachment":
-        raise ValueError("Bloc XISF externe ou emplacement non pris en charge.")
+        raise DustValueError("dust.error.xisfExternal")
     offset, size = map(int, parts[1:])
     if offset < first or size <= 0 or offset + size > end:
-        raise ValueError("Bloc XISF hors du fichier.")
+        raise DustValueError("dust.error.xisfBlockOutside")
     return offset, size
 
 
@@ -60,9 +61,9 @@ def _check(node, data):
         algorithm, _, expected = attr.partition(":")
         algorithm = algorithm.lower().replace("-", "")
         if algorithm not in ("sha1", "sha256", "sha512"):
-            raise ValueError("Somme de contrôle XISF non prise en charge.")
+            raise DustValueError("dust.error.xisfChecksumUnsupported")
         if hashlib.new(algorithm, data).hexdigest() != expected.strip().lower():
-            raise ValueError("Somme de contrôle XISF incorrecte.")
+            raise DustValueError("dust.error.xisfChecksum")
 
 
 def _inflate(codec, block, size):
@@ -74,13 +75,13 @@ def _inflate(codec, block, size):
             decoder = zlib.decompressobj()
             raw = decoder.decompress(block, size + 1)
             if not decoder.eof or decoder.unused_data:
-                raise ValueError("Données zlib incomplètes.")
+                raise DustValueError("dust.error.zlibIncomplete")
         elif codec in ("lz4", "lz4hc"):
             raw = lz4.block.decompress(block, uncompressed_size=size)
         else:
             declared = zstd.frame_content_size(block)
             if declared not in (-1, size):
-                raise ValueError("Taille Zstandard incohérente.")
+                raise DustValueError("dust.error.zstdSize")
             raw = zstd.ZstdDecompressor().decompress(block, max_output_size=size)
         if len(raw) == size:
             return raw
@@ -89,7 +90,7 @@ def _inflate(codec, block, size):
     # XISF autorise un sous-bloc laissé brut si la compression ne réduit pas sa taille.
     if len(block) == size:
         return block
-    raise ValueError("Impossible de décompresser un bloc XISF.")
+    raise DustValueError("dust.error.xisfDecompression")
 
 
 def _unpack(data, node, size):
@@ -97,24 +98,24 @@ def _unpack(data, node, size):
     name = fields[0]
     codec = name.removesuffix("+sh")
     if codec not in ("zlib", "lz4", "lz4hc", "zstd"):
-        raise ValueError(f"Compression XISF non prise en charge : {name}")
+        raise DustValueError("dust.error.xisfCompression", codec=name)
     if len(fields) != (3 if codec != name else 2) or int(fields[1]) != size:
-        raise ValueError("Taille décompressée XISF incohérente.")
+        raise DustValueError("dust.error.xisfDecompressedSize")
     pieces = node.get("subblocks", "").strip(":")
     raw = bytearray()
     pos = 0
     for part in pieces.split(":") if pieces else [f"{len(data)},{size}"]:
         stored, count = map(int, part.split(","))
         if min(stored, count) < 1 or pos + stored > len(data) or len(raw) + count > size:
-            raise ValueError("Sous-bloc XISF incohérent.")
+            raise DustValueError("dust.error.xisfSubblock")
         raw.extend(_inflate(codec, memoryview(data)[pos : pos + stored], count))
         pos += stored
     if len(raw) != size or pos != len(data):
-        raise ValueError("Taille des sous-blocs XISF incohérente.")
+        raise DustValueError("dust.error.xisfSubblockSize")
     if name != codec:
         stride = int(fields[2])
         if not 1 <= stride <= 16:
-            raise ValueError("Taille de brassage XISF invalide.")
+            raise DustValueError("dust.error.xisfShuffle")
         n = size - size % stride
         view = np.frombuffer(raw, dtype=np.uint8, count=n)
         view[:] = view.reshape(stride, -1).T.copy().ravel()
@@ -126,28 +127,28 @@ def _pixels(stream, node, first, end, size):
     if location.startswith("attachment:"):
         offset, count = _attachment(location, first, end)
         if count > 2**31 - 1 or (count != size and not node.get("compression")):
-            raise ValueError("Taille du bloc XISF incohérente.")
+            raise DustValueError("dust.error.xisfBlockSize")
         stream.seek(offset)
         data = stream.read(count)
     else:
         if location == "embedded":
             node = node.find("{*}Data")
             if node is None:
-                raise ValueError("Bloc de pixels XISF absent.")
+                raise DustValueError("dust.error.xisfNoPixels")
             encoding = node.get("encoding", "base64")
         elif location.startswith("inline:"):
             encoding = location.split(":")[1]
         else:
-            raise ValueError("Utilise un XISF monolithique.")
+            raise DustValueError("dust.error.xisfMonolithic")
         text = "".join((node.text or "").split())
         if encoding not in ("hex", "base64"):
-            raise ValueError("Encodage XISF inconnu.")
+            raise DustValueError("dust.error.xisfEncoding")
         data = bytes.fromhex(text) if encoding == "hex" else base64.b64decode(text, validate=True)
     _check(node, data)
     if node.get("compression"):
         data = _unpack(data, node, size)
     if len(data) != size:
-        raise ValueError("Taille de l’image XISF incohérente.")
+        raise DustValueError("dust.error.xisfImageSize")
     return data
 
 
@@ -202,48 +203,46 @@ def read_xisf(path, *, source=None):
         identity = _fingerprint(stream)
         prefix = stream.read(16)
         if len(prefix) != 16 or prefix[:8] != SIGNATURE:
-            raise ValueError("Signature XISF 1.0 absente.")
+            raise DustValueError("dust.error.xisfSignature")
         length = int.from_bytes(prefix[8:12], "little")
         if not 0 < length <= min(64 << 20, identity[2] - 16):
-            raise ValueError("Taille d’en-tête XISF invalide.")
+            raise DustValueError("dust.error.xisfHeader")
         xml = stream.read(length).rstrip(b"\0")
         if b"<!DOCTYPE" in xml:
-            raise ValueError("Déclaration de document XISF non prise en charge.")
+            raise DustValueError("dust.error.xisfDeclaration")
         try:
             root = ET.fromstring(xml.decode("utf-8"))
         except ET.ParseError as exc:
-            raise ValueError("En-tête XML XISF illisible.") from exc
+            raise DustValueError("dust.error.xisfXml") from exc
         doc = Document(Path(path).absolute(), identity, root, length + 16)
         images = root.findall("{*}Image")
         if root.tag.split("}")[-1] != "xisf" or not images:
-            raise ValueError("Ce fichier ne contient aucune image XISF.")
+            raise DustValueError("dust.error.xisfNoImage")
         node = images[0]
         # Les cartes d’ImageIntegration accompagnent l’empilement mais ne se corrigent pas.
         auxiliary = ("rejection_", "slope_map", "crop_mask")
         if node.get("id", "").lower().startswith(auxiliary) or any(
             not im.get("id", "").lower().startswith(auxiliary) for im in images[1:]
         ):
-            raise ValueError(
-                "Enregistre l’empilement à traiter en premier, suivi uniquement de ses cartes annexes."
-            )
+            raise DustValueError("dust.error.xisfStackFirst")
         w, h, c = map(int, node.get("geometry", "").split(":"))
         fmt = node.get("sampleFormat")
         if fmt not in FORMATS or min(w, h) <= 0:
-            raise ValueError("Échantillons XISF non pris en charge.")
+            raise DustValueError("dust.error.xisfSampleFormat")
         space = "Gray" if c == 1 else "RGB"
         if c not in (1, 3) or node.get("colorSpace", space) != space:
-            raise ValueError("Choisis un XISF mono ou RVB sans couche alpha.")
+            raise DustValueError("dust.error.xisfChannels")
         if c == 1:
             keys = {k: v for k, v, _ in doc.keywords() if k in bayer.KEYS}
             doc.pattern = bayer.pattern_for(keys, node.find("{*}ColorFilterArray"))
         order = node.get("byteOrder", "little")
         layout = node.get("pixelStorage", "Planar")
         if order not in ("big", "little") or layout not in ("Planar", "Normal"):
-            raise ValueError("Organisation des pixels XISF inconnue.")
+            raise DustValueError("dust.error.xisfLayout")
         dtype = np.dtype((">" if order == "big" else "<") + FORMATS[fmt])
         size = w * h * c * dtype.itemsize
         if size > 2**31 - 1:
-            raise ValueError("Image XISF trop grande pour cette version.")
+            raise DustValueError("dust.error.xisfTooLarge")
         raw = _pixels(stream, node, doc.first, identity[2], size)
         pixels = np.frombuffer(raw, dtype=dtype)
         if layout == "Normal":
@@ -255,7 +254,7 @@ def read_xisf(path, *, source=None):
         if dtype.kind == "u":
             pixels = pixels.astype("d" if dtype.itemsize == 4 else "f") / float(np.iinfo(dtype).max)
         if float(node.get("offset", "0")) != 0:
-            raise ValueError("XISF avec piédestal. Enregistre une image sans décalage de niveau.")
+            raise DustValueError("dust.error.xisfPedestal")
         return pixels, doc
 
 
@@ -374,15 +373,15 @@ def write_xisf(stream, header, pixels, history):
     if len(blocks) > 1:
         with doc.path.open("rb") as source:
             if _fingerprint(source) != doc.fingerprint:
-                raise ValueError("Le fichier XISF d’origine a changé. Rouvre-le avant d’exporter.")
+                raise DustValueError("dust.error.xisfChanged")
             for node, pos, count in blocks[1:]:
                 stream.seek(_align(stream.tell()))
                 source.seek(pos)
                 while count:
                     chunk = source.read(min(1 << 20, count))
                     if not chunk:
-                        raise ValueError("Bloc annexe XISF tronqué.")
+                        raise DustValueError("dust.error.xisfAuxTruncated")
                     stream.write(chunk)
                     count -= len(chunk)
             if _fingerprint(source) != doc.fingerprint:
-                raise ValueError("Le fichier XISF d’origine a changé pendant l’export.")
+                raise DustValueError("dust.error.xisfChangedDuringExport")

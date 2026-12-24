@@ -15,6 +15,7 @@ import paired
 from context_cnn import WEIGHTS, context, predict
 from dust_native import apply, working_copy
 from image_io import IMAGE_SUFFIXES, bayer_pattern, read_image, save_image
+from dust_messages import DustValueError, message
 
 STEP = 6
 GUIDE_SCALE = 1.17
@@ -24,7 +25,7 @@ MODES = ("auto", "missing", "residual")
 def _include_halos(mode):
     """Le signe est local à chaque zone. « residual » est le nom historique du mode mixte."""
     if mode not in MODES:
-        raise ValueError("Mode inconnu.")
+        raise DustValueError("dust.error.modeUnknown")
     return mode != "missing"
 
 
@@ -260,9 +261,9 @@ def continuous_ring(z, candidates):
 
 def filter_candidates(z, v, rgb, w, allow_bright=True, cnn=None, refine=False, diffuse=False):
     if diffuse and not refine:
-        raise ValueError("Les taches diffuses nécessitent la V3 ou la V4.")
+        raise DustValueError("dust.error.detectorDiffuse")
     if refine and cnn is None:
-        raise ValueError("La sélection V3 requiert le réseau de contexte.")
+        raise DustValueError("dust.error.contextMissing")
     c = proposals(z, v, 0.0012 if refine else 0.002)
     pr, m = evaluate(z, c, w)
     p = pr[:, 1:].max(1)
@@ -484,7 +485,7 @@ def _adjust(original, zone, candidates, *, locked=False, report=None):
         single_edge = item.get("manual") and sum(m >= item["radius"] for m in margins) >= 3
         if not rescale or (margin <= 0.5 * item["radius"] and not single_edge):
             if report is not None:
-                report.append("Deux bords coupent la couronne. Il manque du ciel pour la mesurer.")
+                report.append(message("dust.reason.twoEdges"))
             return None
         item["clipped"] = True
         if item.get("edge_gain") and item["sign"] == "dark":
@@ -503,7 +504,7 @@ def _adjust(original, zone, candidates, *, locked=False, report=None):
 def weights(model):
     """Retourner les poids flottants, sans charger PyTorch ni désérialiser de code."""
     if model not in ("v1", "v2", "v3", "v4"):
-        raise ValueError(f"Modèle inconnu {model}")
+        raise DustValueError("dust.error.modelUnknown", version=str(model))
     with np.load(Path(__file__).with_name("dust-v0.npz")) as data:
         radial = dict(data)
     if model == "v1":
@@ -752,7 +753,7 @@ def measure_marker(original, candidates, mode, x, y, radius, *, edge_gain=True, 
     for other in candidates:
         if _overlaps(zone, [other]):
             if report is not None:
-                report.append(f"Chevauchement avec le point {other.get('label', other['id'])}.")
+                report.append(message("dust.reason.overlap", point=str(other.get("label", other["id"]))))
             return None
     item = _adjust(original, zone, candidates, locked=True, report=report)
     if item and item["sign"] == "bright" and not _include_halos(mode):
@@ -856,10 +857,10 @@ def inspect_pixels(image, mode="auto", model="v4", diffuse=False, points=(), pat
     points = list(points)
     if points:
         if model not in ("v3", "v4"):
-            raise ValueError("Le pointage nécessite la V3 ou la V4.")
+            raise DustValueError("dust.error.detectorMarks")
         h, w = image.shape[-2:]
         if any(not (0 <= x < w and 0 <= y < h) for x, y in points):
-            raise ValueError("Chaque croix doit être à l’intérieur de l’image.")
+            raise DustValueError("dust.error.crossOutside")
     maps = prepare(image, pattern)
     original = (image, pattern)
     candidates = detect(maps, mode, model, diffuse, original=original)
@@ -925,43 +926,67 @@ def footprint(c):
 
 
 if __name__ == "__main__":
-    from branding import CREATOR
+    import sys
 
-    p = argparse.ArgumentParser(
-        description=f"{CREATOR} · Étude de poussières sur image astronomique linéaire FITS ou XISF."
-    )
-    p.add_argument("file", type=Path)
-    p.add_argument(
+    from branding import CREATOR
+    from dust_messages import MessageError, command_language
+
+    language = command_language()
+
+    def cli(key, **args):
+        return message("dust.cli." + key, **args).render(language)
+
+    class Parser(argparse.ArgumentParser):
+        def format_usage(self):
+            invocation = (
+                f"{self.prog} [-h] [--mode {{auto,missing,residual}}] [--model {{v1,v2,v3,v4}}] "
+                "[--diffuse] [--point X Y] [--accept ID ... --output FILE] FILE"
+            )
+            return cli("usage", invocation=invocation) + "\n"
+
+        def format_help(self):
+            return self.format_usage() + "\n" + super().format_help()
+
+        def error(self, reason):
+            self.print_usage(sys.stderr)
+            self.exit(2, cli("error", program=self.prog, reason=reason) + "\n")
+
+    p = Parser(description=cli("description", creator=CREATOR), usage=argparse.SUPPRESS, add_help=False)
+    inputs = p.add_argument_group(cli("positionals"))
+    inputs.add_argument("file", type=Path, metavar="FILE", help=cli("input"))
+    options = p.add_argument_group(cli("options"))
+    options.add_argument("-h", "--help", action="help", help=cli("help"))
+    options.add_argument(
         "--mode",
         choices=MODES,
         default="auto",
-        help="Recherche automatique des ombres et halos clairs. « missing » limite aux ombres, « residual » est un alias de « auto ».",
+        help=cli("mode"),
     )
-    p.add_argument("--model", choices=["v1", "v2", "v3", "v4"], default="v4")
-    p.add_argument(
+    options.add_argument("--model", choices=["v1", "v2", "v3", "v4"], default="v4", help=cli("model"))
+    options.add_argument(
         "--diffuse",
         action="store_true",
-        help="Inclure les taches diffuses en V3 et V4 (expérimental).",
+        help=cli("diffuse"),
     )
-    p.add_argument(
+    options.add_argument(
         "--point",
         action="append",
         nargs=2,
         type=float,
         metavar=("X", "Y"),
-        help="Croix en pixels sur l’image, origine zéro. Option répétable en V3 et V4.",
+        help=cli("point"),
     )
-    p.add_argument("--accept", type=int, nargs="+")
-    p.add_argument("--output", type=Path)
+    options.add_argument("--accept", type=int, nargs="+", metavar="ID", help=cli("accept"))
+    options.add_argument("--output", type=Path, metavar="FILE", help=cli("output"))
     args = p.parse_args()
     if args.diffuse and args.model not in ("v3", "v4"):
-        p.error("--diffuse nécessite --model v3 ou v4.")
+        p.error(cli("diffuseModel"))
     if bool(args.accept) != bool(args.output):
-        p.error("Préciser les identifiants des zones et la nouvelle sortie ensemble.")
+        p.error(cli("exportPair"))
     if args.output and args.output.suffix.lower() not in IMAGE_SUFFIXES:
-        p.error("La sortie doit être un fichier FITS ou XISF.")
+        p.error(cli("exportFormat"))
     if args.output and (args.output.exists() or args.output.resolve() == args.file.resolve()):
-        p.error("La sortie doit être un nouveau fichier.")
+        p.error(cli("exportExists"))
     try:
         image, header = read_image(args.file)
         report = inspect_pixels(
@@ -976,11 +1001,11 @@ if __name__ == "__main__":
         print(json.dumps(report if args.point else cs, indent=2, allow_nan=False))
         if args.accept:
             if not set(args.accept) <= {item["id"] for item in cs}:
-                p.error("Identifiant inconnu.")
+                p.error(cli("unknownId"))
             selected = [c for c in cs if c["id"] in args.accept]
             result = working_copy(image)
             for c in selected:
                 apply(result, c)
             save_image(args.output, header, result, selected, args.mode, args.diffuse, args.model)
     except (OSError, ValueError) as exc:
-        p.error(str(exc))
+        p.error(exc.message.render(language) if isinstance(exc, MessageError) else str(exc))

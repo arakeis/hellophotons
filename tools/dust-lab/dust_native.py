@@ -8,6 +8,7 @@ from functools import cache
 from pathlib import Path
 
 import numpy as np
+from dust_messages import DustIOError, DustValueError
 
 
 def library_path():
@@ -24,10 +25,11 @@ def engine():
     try:
         native = ctypes.CDLL(str(library_path())).hp_dust_apply_v1
     except (OSError, AttributeError) as exc:
-        message = "Le moteur de correction ByeByeDonut est absent ou incompatible."
-        if not getattr(sys, "frozen", False):
-            message += " Exécute cargo build --locked --release -p hp-dust."
-        raise OSError(message) from exc
+        code = (
+            "dust.error.engineUnavailable" if getattr(sys, "frozen", False)
+            else "dust.error.engineDevelopment"
+        )
+        raise DustIOError(code) from exc
     native.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, *([ctypes.c_size_t] * 4)]
     native.restype = ctypes.c_bool
     return native
@@ -47,13 +49,13 @@ def apply(data, zone):
         or data.itemsize not in (4, 8)
         or not data.flags.writeable
     ):
-        raise ValueError("La correction nécessite des plans mono ou RVB en flottants 32 ou 64 bits modifiables.")
+        raise DustValueError("dust.error.enginePlanes")
     recipe = json.dumps(zone, allow_nan=False, separators=(",", ":")).encode()
     # La session fournit déjà un tampon natif contigu. Les vues des scripts du
     # laboratoire peuvent être inversées, non alignées ou d'un autre boutisme.
     pixels = np.require(data, dtype=data.dtype.newbyteorder("="), requirements=["C", "A", "W"])
     h, w = pixels.shape[-2:]
     if not engine()(recipe, len(recipe), pixels.ctypes.data, pixels.nbytes, w, h, pixels.itemsize):
-        raise ValueError("Profil de correction invalide ou trop proche du bord.")
+        raise DustValueError("dust.error.engineProfile")
     if pixels is not data:
         np.copyto(data, pixels)

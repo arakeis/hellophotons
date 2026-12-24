@@ -8,6 +8,7 @@ from scipy.optimize import least_squares
 from scipy.special import ndtr
 
 import bayer
+from dust_messages import message
 
 
 MANUAL_RADII = (21.0, 336.0)
@@ -81,7 +82,7 @@ def _manual_samples(sample, zone, report=None):
     complete = valid.all(axis=0)
     if complete.sum() < 12:
         if report is not None:
-            report.append(f"Ciel visible dans {complete.sum()} secteurs sur 24. Il en faut au moins 12.")
+            report.append(message("dust.reason.skySectors", visible=int(complete.sum())))
         return None
     grid = np.full(valid.shape, np.nan)
     grid[valid] = np.nanmedian(cells[valid], axis=1)
@@ -93,7 +94,7 @@ def _manual_samples(sample, zone, report=None):
     agreement = float(np.mean(contrast * np.sign(level) > 0.25 * abs(level)))
     if abs(level) < 1e-4 or agreement < 0.75:
         if report is not None:
-            report.append("Contraste trop faible ou irrégulier autour de la croix.")
+            report.append(message("dust.reason.lowContrast"))
         return None
     return x[2::5, 2::5], y[2::5, 2::5], grid, level, agreement
 
@@ -112,7 +113,7 @@ def measure(original, zone, *, locked=False, rescale=False, report=None):
     sample = _patch(original, x, y, 1.8 * base + 4 * smooth, smooth=smooth)
     if sample is None:
         if report is not None:
-            report.append("Trop de pixels sans signal exploitable autour de la croix.")
+            report.append(message("dust.reason.signal"))
         return None
     if rescale:
         samples = _manual_samples(sample, zone, report)

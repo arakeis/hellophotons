@@ -3,6 +3,7 @@
 import json
 import sys
 import time
+from html import escape
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,12 @@ from PySide6.QtWidgets import (
 )
 
 from branding import NAME
+from dust_messages import DustIOError, MessageError, message, resolve_language
+from language_dialog import LanguageDialog
+from qt_language import (
+    configure_language, display_locale, error_detail, error_text, language_preference,
+    number, percent, pixels, preferences, render, system_language, t,
+)
 from canvas import Canvas, Marker
 from feedback import Destination, selection
 from feedback_dialog import ShareDialog
@@ -38,9 +45,9 @@ from image_io import FITS_SUFFIXES
 from session import Session, Source
 from point_list import DETAIL, MARKER, PointList
 
-FITS = "Images FITS (*.fits *.fit *.fts *.FITS *.FIT *.FTS)"
-XISF = "Images PixInsight (*.xisf *.XISF)"
-IMAGES = "Images FITS et XISF (*.fits *.fit *.fts *.xisf *.FITS *.FIT *.FTS *.XISF)"
+FITS_PATTERN = "(*.fits *.fit *.fts *.FITS *.FIT *.FTS)"
+XISF_PATTERN = "(*.xisf *.XISF)"
+IMAGE_PATTERN = "(*.fits *.fit *.fts *.xisf *.FITS *.FIT *.FTS *.XISF)"
 STYLE = """
 QWidget{background:#121923;color:#e5edf5;font-size:13px;font-family:"Helvetica Neue","Segoe UI",sans-serif}
 QFrame#top{border-bottom:1px solid #293442}
@@ -86,7 +93,7 @@ QToolTip{color:#eef6fa;background:#273545;border:1px solid #566878;padding:5px}
 
 
 class Job(QThread):
-    progress = Signal(str)
+    progress = Signal(object)
 
     def __init__(self, fn, parent):
         super().__init__(parent)
@@ -99,9 +106,20 @@ class Job(QThread):
         try:
             self.result = self.fn(self.progress.emit)
         except FileExistsError:
-            self.error = "Ce fichier existe déjà. Choisis un nouveau nom."
+            self.error = DustIOError("dust.error.fileExists")
         except Exception as exc:  # noqa: BLE001 — transmettre toute erreur du calcul à la fenêtre.
-            self.error = str(exc) or type(exc).__name__
+            self.error = exc.with_traceback(None)
+
+
+def notice(parent, text, detail=None, *, icon=QMessageBox.Warning):
+    dialog = QMessageBox(parent)
+    dialog.setIcon(icon)
+    dialog.setWindowTitle(NAME)
+    dialog.setTextFormat(Qt.PlainText)
+    dialog.setText(text)
+    if detail:
+        dialog.setDetailedText(t("dust.error.originalDetail") + "\n" + detail)
+    dialog.exec()
 
 
 def label(text, name="quiet", wrap=False):
@@ -112,16 +130,32 @@ def label(text, name="quiet", wrap=False):
     return item
 
 
+def image_dialog(parent, title, path, filters, *, saving=False):
+    dialog = QFileDialog(parent, title)
+    dialog.setOption(QFileDialog.DontUseNativeDialog)
+    dialog.setLocale(display_locale())
+    dialog.setNameFilters(filters)
+    if saving:
+        dialog.setAcceptMode(QFileDialog.AcceptSave)
+        dialog.setOption(QFileDialog.DontConfirmOverwrite)
+        dialog.selectFile(str(path))
+    else:
+        dialog.setFileMode(QFileDialog.ExistingFile)
+    if dialog.exec():
+        return dialog.selectedFiles()[0], dialog.selectedNameFilter()
+    return "", ""
+
+
 def findings_text(candidates):
     """Compter toutes les zones proposées, indépendamment des cases d'export."""
     shadows = sum(c["sign"] == "dark" for c in candidates)
     halos = len(candidates) - shadows
     parts = []
     if shadows:
-        parts.append("1 ombre" if shadows == 1 else f"{shadows} ombres")
+        parts.append(t("dust.findings.shadows", count=shadows))
     if halos:
-        parts.append("1 halo clair" if halos == 1 else f"{halos} halos clairs")
-    return " · ".join(parts) or "Aucune zone confirmée"
+        parts.append(t("dust.findings.halos", count=halos))
+    return " · ".join(parts) or t("dust.findings.none")
 
 
 def button(text, slot, name="", toggle=False):
@@ -183,10 +217,6 @@ class ViewBar(QWidget):
             self.updateGeometry()
 
 
-def pixels(value):
-    return f"{value:.1f} px".replace(".", ",")
-
-
 class CorrectionPanel(QWidget):
     """Une seule proposition active, indépendante des points déjà validés."""
 
@@ -221,32 +251,32 @@ class CorrectionPanel(QWidget):
             parent.addLayout(row(label(title, "title" if key == "power" else "quiet"), None, value))
             parent.addWidget(control)
 
-        slider(layout, "power", "Intensité", 1, 150)
-        self.fine = button("▸ Réglages fins", self.expand, "link", toggle=True)
-        self.reset = button("↺ Rétablir", self.restore, "link")
-        self.reset.setToolTip("Rétablir la proposition du moteur")
+        slider(layout, "power", t("dust.correction.strength"), 1, 150)
+        self.fine = button(t("dust.correction.fineClosed"), self.expand, "link", toggle=True)
+        self.reset = button(t("dust.correction.reset"), self.restore, "link")
+        self.reset.setToolTip(t("dust.correction.resetTip"))
         layout.addLayout(row(self.fine, None, self.reset))
         self.details = QWidget()
         self.details.setObjectName("fine")
         options = QVBoxLayout(self.details)
         options.setContentsMargins(0, 0, 0, 4)
         options.setSpacing(3)
-        self.dark = button("Ombre", lambda on: on and self.change("sign", "dark"), toggle=True)
-        self.bright = button("Halo clair", lambda on: on and self.change("sign", "bright"), toggle=True)
+        self.dark = button(t("dust.kind.dark"), lambda on: on and self.change("sign", "dark"), toggle=True)
+        self.bright = button(t("dust.kind.bright"), lambda on: on and self.change("sign", "bright"), toggle=True)
         self.group = QButtonGroup(self)
         self.group.addButton(self.dark)
         self.group.addButton(self.bright)
         options.addLayout(row(self.dark, self.bright))
-        slider(options, "radius", "Rayon extérieur", 210, 3360)
-        slider(options, "inner", "Rayon intérieur", 0, 3359)
-        slider(options, "soft", "Douceur des bords", 0, 75)
+        slider(options, "radius", t("dust.correction.outerRadius"), 210, 3360)
+        slider(options, "inner", t("dust.correction.innerRadius"), 0, 3359)
+        slider(options, "soft", t("dust.correction.softness"), 0, 75)
         self.details.hide()
         layout.addWidget(self.details)
-        self.keep = button("Garder la correction", self.commit, "primary")
+        self.keep = button(t("dust.correction.keep"), self.commit, "primary")
         layout.addWidget(self.keep)
 
     def expand(self, on):
-        self.fine.setText("▾ Réglages fins" if on else "▸ Réglages fins")
+        self.fine.setText(t("dust.correction.fineOpen") if on else t("dust.correction.fineClosed"))
         self.details.setVisible(on)
         self.win.canvas.fine = on
         self.win.canvas.update()
@@ -319,7 +349,7 @@ class CorrectionPanel(QWidget):
             self.hide()
             self.dirty = False
             w.sync()
-            w.message(str(exc), True)
+            w.message(error_text(exc), True)
             return
         self.controls = tuning.settings(self.base)
         self.controls.update(self.overrides)
@@ -328,12 +358,12 @@ class CorrectionPanel(QWidget):
         self.initial = None
         self.render()
         if self.method == "manual":
-            reason = report[0] if report else "Mesure incertaine."
-            w.message(reason + " Ajuste l’intensité avant de garder la correction.", True)
+            reason = report[0] if report else t("dust.reason.uncertainMeasurement")
+            w.message(t("dust.correction.manualStrength", reason=render(reason)), True)
         elif self.base.get("clipped"):
-            w.message("Le bord coupe le donut. Vérifie la partie visible.")
+            w.message(t("dust.reason.edgeCheck"))
         else:
-            w.message("Ajuste l’intensité si nécessaire, puis garde la correction.")
+            w.message(t("dust.correction.adjustStrength"))
         self.preview()
 
     def render(self):
@@ -355,11 +385,11 @@ class CorrectionPanel(QWidget):
             with QSignalBlocker(slider):
                 if key == "power":
                     slider.setMaximum(maximum)
-                    slider.setToolTip(f"100 % correspond à la proposition. Limite de ce profil {maximum} %.")
+                    slider.setToolTip(t("dust.correction.strengthTip", default=percent(100), maximum=percent(maximum)))
                 if key == "inner":
                     slider.setMaximum(round(base["radius"] * 9))
                 slider.setValue(round(n * 10) if length else n)
-            self.values[key].setText(pixels(n) if length else f"{n} %")
+            self.values[key].setText(pixels(n) if length else percent(n))
         self.reset.setVisible(opts != tuning.settings(base))
         self.dirty = opts != self.initial
         self.keep.setEnabled(self.dirty)
@@ -400,7 +430,7 @@ class CorrectionPanel(QWidget):
             item = tuning.adjust(self.base, **self.controls)
             w.session.preview(item if self.dirty else None)
         except ValueError as exc:
-            w.message(str(exc), True)
+            w.message(error_text(exc), True)
             self.keep.setEnabled(False)
             return
         w.canvas.preview_inner = item.get("inner_radius")
@@ -419,7 +449,7 @@ class CorrectionPanel(QWidget):
                 name=marker.name if marker else self.base.get("label"),
             )
         except ValueError as exc:
-            w.message(str(exc), True)
+            w.message(error_text(exc), True)
             return
         if marker:
             c.markers.remove(marker)
@@ -429,18 +459,22 @@ class CorrectionPanel(QWidget):
         w.mark_button.setChecked(False)
         w.populate(index)
         c.setFocus()
-        w.message(f"Point {w.point_label(index)} · Correction gardée. Compare avec C.")
+        w.message(t("dust.correction.kept", point=w.point_label(index)))
 
 
 class Window(QMainWindow):
     validated = Signal(object, object)
 
-    def __init__(self, project=None):
+    def __init__(self, project=None, settings=None):
         super().__init__()
         self.project = project
         self.notify_applied = False
         self.validated.connect(self.offer_share)
         self.setWindowTitle(NAME)
+        if settings is not None and project is None:
+            menu = self.menuBar().addMenu(t("dust.settings.menu"))
+            language = menu.addAction(t("dust.settings.languageAction"))
+            language.triggered.connect(lambda: LanguageDialog(self, settings).exec())
         self.setMinimumSize(876, 590)
         screen = self.screen().availableGeometry()
         self.resize(int(screen.width() * 0.80), int(screen.height() * 0.80))
@@ -458,7 +492,7 @@ class Window(QMainWindow):
         self.canvas.remove_requested.connect(self.remove_marker)
         self.canvas.marking_finished.connect(self.finish_marking)
         if project:
-            self.canvas.empty_text = "Image du projet HelloPhotons"
+            self.canvas.empty_text = t("dust.canvas.project")
         self.canvas.clicked.connect(self.point)
         self.canvas.picked.connect(self.focus_zone)
         self.canvas.adjustment_changed.connect(self.adjustment_changed)
@@ -470,9 +504,9 @@ class Window(QMainWindow):
         layout.setSpacing(0)
         head = QFrame()
         head.setObjectName("top")
-        self.open_file = button("Ouvrir une image…", self.choose)
+        self.open_file = button(t("dust.file.open"), self.choose)
         self.open_file.setVisible(project is None)
-        self.name = label("Image linéaire")
+        self.name = label(t("dust.file.linearImage"))
         self.name.setTextFormat(Qt.PlainText)
         self.name.setMinimumWidth(40)
         self.name.setSizePolicy(
@@ -493,16 +527,16 @@ class Window(QMainWindow):
         image.setContentsMargins(0, 0, 0, 0)
         image.setSpacing(0)
         image.addWidget(self.canvas, 1)
-        self.zoom = label("100 %")
+        self.zoom = label(percent(100))
         self.zoom.setMinimumWidth(46)
         self.canvas.zoomed.connect(self.zoom.setText)
-        self.fit = button("Ajuster", self.canvas.fit)
-        self.actual = button("100 %", lambda: self.canvas.zoom(1))
-        self.compare = button("Avant / après", lambda on: self.layer("compare", on), toggle=True)
+        self.fit = button(t("dust.view.fit"), self.canvas.fit)
+        self.actual = button(percent(100), lambda: self.canvas.zoom(1))
+        self.compare = button(t("dust.view.compare"), lambda on: self.layer("compare", on), toggle=True)
         self.views = QButtonGroup(self)
-        self.color = QPushButton("Couleur")
-        self.mono = QPushButton("N&&B")
-        self.background = QPushButton("Fond de ciel")
+        self.color = QPushButton(t("dust.view.colour"))
+        self.mono = QPushButton(t("dust.view.mono"))
+        self.background = QPushButton(t("dust.view.sky"))
         self.photo_view = self.color
         for view, key in [
             (self.color, "color"),
@@ -514,31 +548,31 @@ class Window(QMainWindow):
             self.views.addButton(view)
         self.views.buttonToggled.connect(self.select_view)
         self.color.setChecked(True)
-        self.mono.setAccessibleName("Noir et blanc")
-        self.mono.setToolTip("N · Affiche la luminance sans modifier les couleurs de la copie.")
-        self.color.setToolTip("N · Retrouve l’image en couleur.")
+        self.mono.setAccessibleName(t("dust.view.monoAccessible"))
+        self.mono.setToolTip(t("dust.view.monoTip"))
+        self.color.setToolTip(t("dust.view.colourTip"))
         self.brightness = QSlider(Qt.Horizontal)
         self.brightness.setRange(40, 160)
         self.brightness.setValue(100)
         self.brightness.setFixedSize(111, 32)
-        self.brightness.setAccessibleName("Luminosité de l’aperçu en pourcentage")
+        self.brightness.setAccessibleName(t("dust.view.brightnessAccessible"))
         self.brightness.setToolTip(
-            "Agit sur les deux côtés de la comparaison. La copie reste inchangée."
+            t("dust.view.brightnessTip")
         )
         self.brightness.valueChanged.connect(self.set_brightness)
-        self.level = button("100 %", lambda: self.brightness.setValue(100), "level")
+        self.level = button(percent(100), lambda: self.brightness.setValue(100), "level")
         self.level.setFixedWidth(55)
-        self.level.setAccessibleName("Rétablir la luminosité à 100 %")
-        self.level.setToolTip("Rétablir la luminosité à 100 %")
-        self.guides = button("Repères", lambda on: self.layer("guides", on), toggle=True)
+        self.level.setAccessibleName(t("dust.view.resetBrightness", value=percent(100)))
+        self.level.setToolTip(t("dust.view.resetBrightness", value=percent(100)))
+        self.guides = button(t("dust.view.guides"), lambda on: self.layer("guides", on), toggle=True)
         self.guides.setChecked(True)
         self.compare.setToolTip(
-            "C · Déplace la séparation pour comparer. Alt + flèches pour la régler au clavier."
+            t("dust.view.compareTip")
         )
         self.background.setToolTip(
-            "B · Renforce le contraste local du canal vert ou de l’image mono pour repérer les poussières."
+            t("dust.view.skyTip")
         )
-        self.guides.setToolTip("H · Affiche ou masque les cercles et les croix.")
+        self.guides.setToolTip(t("dust.view.guidesTip"))
         modes = row(self.color, self.mono, self.background)
         modes.setSpacing(0)
         controls = QHBoxLayout()
@@ -546,7 +580,7 @@ class Window(QMainWindow):
         controls.addStretch()
         controls.addLayout(modes)
         controls.addStretch(2)
-        controls.addWidget(label("Luminosité"))
+        controls.addWidget(label(t("dust.view.brightness")))
         controls.addWidget(self.brightness)
         controls.addWidget(self.level)
         controls.addStretch()
@@ -572,21 +606,21 @@ class Window(QMainWindow):
         side = QVBoxLayout(inner)
         side.setContentsMargins(16, 15, 16, 15)
         side.setSpacing(7)
-        self.count = label("Points · 0", "title")
-        self.summary = label("0 à corriger")
+        self.count = label(t("dust.point.total", count=0), "title")
+        self.summary = label(t("dust.point.selected", count=0))
         side.addLayout(row(self.count, None, self.summary))
         self.findings = label("", "quiet", True)
         self.findings.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        self.all = button("Tout cocher", self.toggle_all, "link")
+        self.all = button(t("dust.point.selectAll"), self.toggle_all, "link")
         side.addLayout(row(self.findings, self.all))
-        self.diffuse = QCheckBox("Inclure les taches diffuses")
+        self.diffuse = QCheckBox(t("dust.point.diffuse"))
         self.diffuse.setToolTip(
-            "Recherche aussi les taches presque pleines, automatiquement et au pointage. Vérifie les nébuleuses et les halos d’étoiles."
+            t("dust.point.diffuseTip")
         )
         self.diffuse.toggled.connect(self.reanalyze)
         side.addWidget(self.diffuse)
-        self.mark_button = button("＋ Marquer un donut", self.toggle_marking, toggle=True)
-        self.mark_button.setToolTip("Place plusieurs croix, puis vérifie chaque repère avec Entrée.")
+        self.mark_button = button(t("dust.point.mark"), self.toggle_marking, toggle=True)
+        self.mark_button.setToolTip(t("dust.point.markTip"))
         side.addWidget(self.mark_button)
         self.zones = PointList()
         self.zones.setMinimumHeight(61)
@@ -605,7 +639,7 @@ class Window(QMainWindow):
         self.guides.toggled.connect(self.sync)
         side.addWidget(self.guide_label)
         self.info = label(
-            "FITS ou XISF mono, RVB ou Bayer, avant retrait du gradient et étirement.",
+            t("dust.file.sourceHint"),
             "quiet",
             True,
         )
@@ -613,18 +647,18 @@ class Window(QMainWindow):
         side.addWidget(self.info)
         self.correction = CorrectionPanel(self)
         self.correction.details.layout().addWidget(self.dimensions)
-        self.correction.setToolTip("Glisse la croix pour déplacer le centre et le point blanc pour régler le rayon.")
+        self.correction.setToolTip(t("dust.correction.handlesTip"))
         self.canvas.cancel_requested.connect(self.cancel_tuning)
         side.addWidget(self.correction)
-        self.remove_button = button("Retirer", self.remove_marker, "link")
-        self.remove_button.setAccessibleName("Retirer le repère sélectionné")
-        self.measure_button = button("Mesurer · Entrée", self.measure_marker, "link")
-        self.measure_button.setToolTip("Flèches pour déplacer la croix, [ et ] pour régler le rayon.")
-        self.undo = button("Retirer la dernière croix", self.undo_point, "link")
+        self.remove_button = button(t("dust.point.remove"), self.remove_marker, "link")
+        self.remove_button.setAccessibleName(t("dust.point.removeAccessible"))
+        self.measure_button = button(t("dust.point.measure"), self.measure_marker, "link")
+        self.measure_button.setToolTip(t("dust.point.measureTip"))
+        self.undo = button(t("dust.point.undoMarker"), self.undo_point, "link")
         self.undo.setStyleSheet("text-align: left")
         side.addLayout(row(self.remove_button, self.undo, None, self.measure_button))
         self.export = button(
-            "Appliquer à HelloPhotons" if project else "Enregistrer une copie…",
+            t("dust.file.apply") if project else t("dust.file.saveCopy"),
             self.choose_output,
             "primary",
         )
@@ -633,7 +667,7 @@ class Window(QMainWindow):
         bottom.addWidget(self.export)
         shell.addLayout(bottom)
         if project:
-            bottom.addWidget(button("Annuler", self.close))
+            bottom.addWidget(button(t("dust.action.cancel"), self.close))
         split.addWidget(panel)
         split.setStretchFactor(0, 1)
         split.setSizes([max(580, self.width() - 305), 305])
@@ -682,12 +716,12 @@ class Window(QMainWindow):
             self.layer("view", view.objectName())
 
     def set_brightness(self, value):
-        self.level.setText(f"{value} %")
+        self.level.setText(percent(value))
         self.layer("brightness", value)
 
     def message(self, txt, warning=False):
         self.info.setObjectName("error" if warning else "quiet")
-        self.info.setText(txt)
+        self.info.setText(render(txt))
         self.info.style().unpolish(self.info)
         self.info.style().polish(self.info)
 
@@ -698,28 +732,28 @@ class Window(QMainWindow):
             c = self.session.candidates[active - 1]
             inner = c.get("inner_radius")
             if self.canvas.pending_radius is not None:
-                detail = f"Rayon extérieur proposé  {pixels(self.canvas.pending_radius)}"
+                detail = t("dust.correction.suggestedRadius", radius=pixels(self.canvas.pending_radius))
             elif "axis_ratio" not in c:
-                detail = "Rayon estimé par le détecteur. Les bords restent incertains."
+                detail = t("dust.correction.estimatedRadiusTip")
             else:
                 detail = (
-                    f"Rayon intérieur  {pixels(inner)}\nÉpaisseur  {pixels(c['radius'] - inner)}"
+                    t("dust.correction.innerAndThickness", radius=pixels(inner), thickness=pixels(c["radius"] - inner))
                     if inner
-                    else "Bord intérieur indéterminé"
+                    else t("dust.correction.innerUnknown")
                 )
-                detail += f"\nAplatissement  {(1 - c['axis_ratio']) * 100:.0f} %"
+                detail += t("dust.correction.flattening", value=percent((1 - c["axis_ratio"]) * 100))
             self.dimensions.setText(detail)
             self.correction.fine.setToolTip(detail)
         if not self.canvas.guides:
-            text = "Appuie sur H pour retrouver les contours et les croix."
+            text = t("dust.guide.guidesOff")
         elif self.canvas.marker:
-            text = "Glisse la croix ou le point blanc pour régler le centre ou le rayon."
+            text = t("dust.guide.moveMarker")
         elif self.canvas.marking:
-            text = "Clique au centre de chaque donut manqué. Échap pour terminer."
+            text = t("dust.guide.marking")
         elif self.canvas.active:
-            text = "Glisse le point blanc pour régler le rayon. Clique dans la zone pour déplacer la croix."
+            text = t("dust.guide.moveZone")
         else:
-            text = "Clique au centre d’un anneau manqué pour placer une croix."
+            text = t("dust.guide.initial")
         if not active:
             self.correction.fine.setToolTip("")
         self.guide_label.setText(text)
@@ -761,22 +795,22 @@ class Window(QMainWindow):
         self.all.setVisible(bool(ready and self.session.candidates))
         self.update_guide()
         if pending:
-            self.undo.setText("Annuler le réglage")
+            self.undo.setText(t("dust.correction.undoTuning"))
         elif self.session and self.session.marks and "previous" in self.session.marks[-1]:
-            self.undo.setText("Rétablir la mesure précédente")
+            self.undo.setText(t("dust.correction.undoMeasurement"))
         else:
-            self.undo.setText("Retirer la dernière croix")
+            self.undo.setText(t("dust.point.undoMarker"))
         if self.session:
             total = len(self.session.candidates)
             n = len(self.session.enabled)
-            self.count.setText(f"Points · {total + len(self.canvas.markers)}")
-            self.summary.setText(f"{n} à corriger")
-            self.all.setText("Tout décocher" if total and n == total else "Tout cocher")
+            self.count.setText(t("dust.point.total", count=total + len(self.canvas.markers)))
+            self.summary.setText(t("dust.point.selected", count=n))
+            self.all.setText(t("dust.point.deselectAll") if total and n == total else t("dust.point.selectAll"))
             if self.project:
-                self.export.setText(f"Appliquer à HelloPhotons ({n})")
+                self.export.setText(t("dust.file.applyCount", count=n))
             else:
                 self.export.setText(
-                    f"Enregistrer la copie ({n})…" if n else "Enregistrer une copie…"
+                    t("dust.file.saveCount", count=n) if n else t("dust.file.saveCopy")
                 )
         self.canvas.update()
 
@@ -797,8 +831,11 @@ class Window(QMainWindow):
         done, self.finish = self.finish, None
         if worker.error is not None:
             self.restore_options()
-            self.message("Opération interrompue. " + worker.error[:125], True)
-            QMessageBox.warning(self, NAME, worker.error)
+            error = worker.error
+            reason = error_text(error)
+            summary = t("dust.error.operationReason", reason=reason) if isinstance(error, MessageError) else reason
+            self.message(summary, True)
+            notice(self, reason, error_detail(error))
         else:
             done(worker.result)
         self.sync()
@@ -810,7 +847,9 @@ class Window(QMainWindow):
             self.diffuse.blockSignals(False)
 
     def choose(self):
-        name, _ = QFileDialog.getOpenFileName(self, "Choisir une image linéaire", "", IMAGES)
+        name, _ = image_dialog(
+            self, t("dust.file.choose"), None, [t("dust.file.imageFilter", pattern=IMAGE_PATTERN)],
+        )
         if name:
             self.open_path(Path(name))
 
@@ -869,22 +908,23 @@ class Window(QMainWindow):
                 self.canvas.marker = None
         self.unconfirmed_cross = None
         title = session.source.path.name
-        self.name.setText(f"{title} · Projet HelloPhotons" if self.project else title)
-        self.name.setToolTip(title if self.project else str(session.source.path))
+        self.name.setText(t("dust.file.projectName", name=title) if self.project else title)
+        tooltip = title if self.project else str(session.source.path)
+        self.name.setToolTip(f"<p>{escape(tooltip)}</p>")
         self.restore_options()
         self.setWindowTitle(session.source.path.name + " — " + NAME)
         d = session.display
-        kind = "RVB" if len(d.curves) == 3 else "Mono"
+        kind = t("dust.file.colourRgb" if len(d.curves) == 3 else "dust.file.colourMono")
         if session.source.pattern:
-            kind = f"Bayer {session.source.pattern}"
-        self.image_size.setText(f"{d.w} × {d.h} · {kind}")
+            kind = t("dust.file.bayer", pattern=session.source.pattern)
+        self.image_size.setText(t("dust.file.dimensions", width=d.w, height=d.h, kind=kind))
         self.image_size.setToolTip(
-            "Aperçu dématricé. La copie garde la matrice de Bayer."
+            t("dust.file.bayerPreview")
             if session.source.pattern
             else ""
         )
         self.export.setToolTip(
-            "La copie conserve la matrice de Bayer et ses dimensions."
+            t("dust.file.bayerCopy")
             if session.source.pattern
             else ""
         )
@@ -910,12 +950,12 @@ class Window(QMainWindow):
         self.populate()
         self.message(
             (
-                "Seules les zones cochées seront corrigées dans HelloPhotons."
+                t("dust.file.applySelection")
                 if self.project
-                else "Décoche les zones à préserver. Seules les zones cochées seront corrigées dans la copie."
+                else t("dust.file.exportSelection")
             )
             if session.candidates
-            else "Tu peux pointer un anneau sur l’image."
+            else t("dust.guide.noDetection")
         )
         if self.canvas.marker:
             self.show_marker()
@@ -934,26 +974,26 @@ class Window(QMainWindow):
             for name, point in sorted(points, key=lambda p: (not p[0].isdigit(), len(p[0]), p[0])):
                 if isinstance(point, Marker):
                     self.zones.add_point(
-                        name, "Repère", "R " + pixels(point.radius), manual=True, marker=point
+                        name, t("dust.point.marker"), t("dust.point.radius", radius=pixels(point.radius)), manual=True, marker=point
                     )
                     continue
                 i = point["id"]
-                kind = "Ombre" if point["sign"] == "dark" else "Halo clair"
+                kind = t("dust.kind.dark") if point["sign"] == "dark" else t("dust.kind.bright")
                 if "halo_offset" in point:
-                    kind = "Ombre et halo"
+                    kind = t("dust.kind.pair")
                 if "axis_ratio" in point:
-                    radius = "R " + pixels(point["radius"])
+                    radius = t("dust.point.radius", radius=pixels(point["radius"]))
                 else:
-                    radius = f"R ≈ {point['radius']:.0f} px"
+                    radius = t("dust.point.estimatedRadius", radius=pixels(point["radius"], 0))
                 item = self.zones.add_point(
                     name, kind, radius, manual=i > self.session.automatic,
                     zone=i, checked=i in self.session.enabled,
                 )
-                detail = f"Centre ({point['x']:.1f}, {point['y']:.1f}) · rayon {pixels(point['radius'])}"
+                detail = t("dust.point.coordinates", x=number(point["x"], 1), y=number(point["y"], 1), radius=pixels(point["radius"]))
                 if point.get("guided") == "diffuse":
-                    detail += " · Tache diffuse"
+                    detail += t("dust.point.diffuseDetail")
                 if point.get("guided") in ("recentered", "resized"):
-                    detail += " · Mesure ajustée"
+                    detail += t("dust.point.adjustedDetail")
                 item.setToolTip(detail)
             current = self.zones.find_point(selected, self.canvas.marker)
             if current:
@@ -987,7 +1027,7 @@ class Window(QMainWindow):
         elif index:
             self.unconfirmed_cross = self.canvas.cross = None
             self.mark_button.setChecked(False)
-            self.message(f"Point {self.point_label(index)} · Compare avec C et masque les repères avec H.")
+            self.message(t("dust.guide.pointCompare", point=self.point_label(index)))
         self.sync()
 
     def activate_point(self, item):
@@ -1011,7 +1051,7 @@ class Window(QMainWindow):
         self.canvas.detail(c)
         self.canvas.setFocus()
         self.sync()
-        self.message(f"Point {self.point_label(index)} · Compare avec C et masque les repères avec H.")
+        self.message(t("dust.guide.pointCompare", point=self.point_label(index)))
 
     def toggle_all(self):
         s = self.session
@@ -1029,7 +1069,7 @@ class Window(QMainWindow):
             self.zones.setCurrentRow(-1)
             self.canvas.active = self.canvas.cross = self.unconfirmed_cross = None
             self.guides.setChecked(True)
-            self.message("Les repères à vérifier restent hors de la copie et du partage.")
+            self.message(t("dust.guide.pendingMarkers"))
             if retry is not None:
                 marker = next((m for m in self.canvas.markers if (m.x, m.y) == retry), None)
                 if marker:
@@ -1038,7 +1078,7 @@ class Window(QMainWindow):
                     self.add_marker(*retry)
         elif not self.canvas.active:
             self.zones.setCurrentRow(-1)
-            self.message("Sélectionne une croix pour la mesurer." if self.canvas.markers else "Pointage terminé.")
+            self.message(t("dust.guide.chooseMarker") if self.canvas.markers else t("dust.guide.markingDone"))
         self.canvas.setFocus()
         self.sync()
 
@@ -1047,7 +1087,7 @@ class Window(QMainWindow):
             self.mark_button.setChecked(False)
         elif self.canvas.marker:
             self.zones.setCurrentRow(-1)
-            self.message("Sélectionne une croix pour la mesurer.")
+            self.message(t("dust.guide.chooseMarker"))
         self.sync()
 
     def next_label(self):
@@ -1063,7 +1103,7 @@ class Window(QMainWindow):
         marker = Marker(self.next_label(), min(x, d.w - 1), min(y, d.h - 1), self.marker_radius)
         self.canvas.markers.append(marker)
         item = self.zones.add_point(
-            marker.name, "Repère", "R " + pixels(marker.radius), manual=True, marker=marker
+            marker.name, t("dust.point.marker"), t("dust.point.radius", radius=pixels(marker.radius)), manual=True, marker=marker
         )
         self.zones.setCurrentItem(item)
         self.canvas.setFocus()
@@ -1080,22 +1120,22 @@ class Window(QMainWindow):
             self.canvas.center += (pos - self.canvas.origin()) / self.canvas.scale
             self.canvas.fitted = False
         if m.reason:
-            self.message(f"{m.name} conservé. {m.reason}", True)
+            self.message(t("dust.point.unconfirmed", point=m.name, reason=render(m.reason)), True)
             return
         d = self.session.display
         if min(m.x, m.y, d.w - m.x, d.h - m.y) < m.radius:
-            self.message("Le bord coupe l’anneau. Seule la partie visible sera mesurée.")
+            self.message(t("dust.reason.edgeVisible"))
         elif self.canvas.marking:
-            self.message("Clique pour ajouter un repère. Échap termine le pointage.")
+            self.message(t("dust.guide.addMarker"))
         else:
-            self.message(f"Repère {m.name} · Entrée pour mesurer, Suppr pour retirer.")
+            self.message(t("dust.point.markerKeys", point=m.name))
 
     def update_marker(self):
         self.canvas.cross = self.unconfirmed_cross = None
         m = self.canvas.marker
         m.reason = ""
         with QSignalBlocker(self.zones):
-            self.zones.describe(self.zones.currentItem(), m.name, "Repère", "R " + pixels(m.radius), True)
+            self.zones.describe(self.zones.currentItem(), m.name, t("dust.point.marker"), t("dust.point.radius", radius=pixels(m.radius)), True)
         self.show_marker()
         self.sync()
 
@@ -1107,7 +1147,7 @@ class Window(QMainWindow):
         self.canvas.marker = self.canvas.cross = None
         self.populate()
         self.canvas.setFocus()
-        self.message("Repère retiré.")
+        self.message(t("dust.point.removed"))
 
     def measure_marker(self):
         m = self.canvas.marker
@@ -1122,7 +1162,7 @@ class Window(QMainWindow):
         report = []
         index = self.session.measure_marker(m.x, m.y, m.radius, name=m.name, report=report)
         if index is None:
-            m.reason = report[0] if report else "Profil incertain. Ajuste le centre ou le rayon."
+            m.reason = report[0] if report else t("dust.reason.uncertainProfile")
             self.show_marker()
             return
         self.canvas.cross = self.unconfirmed_cross = None
@@ -1130,7 +1170,7 @@ class Window(QMainWindow):
         self.canvas.marker = None
         self.canvas.active = None if self.canvas.marking else index
         self.populate(self.canvas.active)
-        self.message(f"Point {m.name} confirmé. Compare avec C.")
+        self.message(t("dust.point.confirmed", point=m.name))
 
     def point(self, x, y):
         if self.worker or not self.session:
@@ -1159,24 +1199,24 @@ class Window(QMainWindow):
             self.populate(hit["id"])
             if self.session.candidates[hit["id"] - 1].get("guided") == "diffuse":
                 self.message(
-                    f"Tache diffuse proposée. Clique sur le point {self.point_label(hit['id'])}, puis appuie sur C pour comparer."
+                    t("dust.point.diffuseSuggested", point=self.point_label(hit["id"]))
                 )
             else:
-                self.message(f"Point {name} ajouté. La croix indique le centre retenu.")
+                self.message(t("dust.point.added", point=name))
         elif status == "matched":
             self.focus_zone(hit["id"])
-            self.message(f"Déjà repéré dans le point {self.point_label(hit['id'])}.")
+            self.message(t("dust.point.matched", point=self.point_label(hit["id"])))
         else:
             if status == "unconfirmed":
                 self.add_marker(x, y)
                 self.unconfirmed_cross = (x, y)
             self.canvas.cross = (x, y)
             if status == "overlap":
-                message = "La zone recoupe une autre correction."
+                message = t("dust.reason.areaOverlap")
             elif not self.session.diffuse:
-                message = "Anneau non confirmé. Coche « Inclure les taches diffuses » pour réexaminer cette croix."
+                message = t("dust.reason.retryDiffuse")
             else:
-                message = "Aucune zone ajoutée. Déplace la croix avec les flèches, puis appuie sur Entrée pour réessayer."
+                message = t("dust.reason.nothingAdded")
             self.message(message, True)
         self.canvas.update()
 
@@ -1184,25 +1224,25 @@ class Window(QMainWindow):
         self.unconfirmed_cross = None
         if self.canvas.adjusting:
             self.message(
-                f"Point {self.point_label(self.canvas.adjusting)} · Entrée pour recalculer, Échap pour annuler."
+                t("dust.correction.adjustKeys", point=self.point_label(self.canvas.adjusting))
             )
         else:
-            self.message("Réglage annulé. La zone reste inchangée.")
+            self.message(t("dust.correction.adjustmentCancelled"))
         self.sync()
 
     def recenter(self, index, x, y):
         if not self.session.recenter(index, x, y, radius=self.canvas.pending_radius):
             self.message(
-                "Profil non confirmé. Ajuste le rayon ou le centre puis appuie sur Entrée, ou annule avec Échap.",
+                t("dust.reason.adjustmentUnconfirmed"),
                 True,
             )
             return
         self.canvas.cross = self.canvas.adjusting = self.canvas.pending_radius = None
         self.populate(index)
         if index in self.session.enabled:
-            self.message(f"Point {self.point_label(index)} recalculé. Compare avec C et masque les repères avec H.")
+            self.message(t("dust.correction.recalculated", point=self.point_label(index)))
         else:
-            self.message(f"Point {self.point_label(index)} recalculé. Coche-le pour voir la correction.")
+            self.message(t("dust.correction.recalculatedExcluded", point=self.point_label(index)))
 
     def cancel_tuning(self):
         if self.correction.dirty:
@@ -1212,7 +1252,7 @@ class Window(QMainWindow):
         if self.correction.dirty and not self.canvas.adjusting:
             self.correction.key = None
             self.sync()
-            self.message("Réglage annulé.")
+            self.message(t("dust.correction.tuningCancelled"))
             return
         if self.canvas.adjusting:
             self.canvas.cancel_adjustment()
@@ -1224,11 +1264,11 @@ class Window(QMainWindow):
             if "previous" in mark:
                 self.canvas.active = mark["id"]
                 self.populate(mark["id"])
-                self.message(f"Point {self.point_label(mark['id'])} · Mesure précédente rétablie.")
+                self.message(t("dust.correction.previous", point=self.point_label(mark["id"])))
             else:
                 self.canvas.active = None
                 self.populate()
-                self.message("Dernière croix retirée.")
+                self.message(t("dust.point.lastCrossRemoved"))
 
     def choose_output(self):
         if self.correction.dirty:
@@ -1261,7 +1301,7 @@ class Window(QMainWindow):
                     marker.unlink(missing_ok=True)
                 temp.replace(self.project / "selection.json")
             except (OSError, ValueError) as error:
-                QMessageBox.warning(self, NAME, str(error))
+                notice(self, error_text(error), error_detail(error))
                 return
             if destination:
                 self.start(
@@ -1271,36 +1311,38 @@ class Window(QMainWindow):
             else:
                 self.close()
             return
+        if self.worker or not self.session or not self.session.enabled:
+            return
         path = self.session.source.path
         xisf = path.suffix.lower() == ".xisf"
         suffix = ".xisf" if xisf else ".fits"
-        filters = [XISF, FITS] if xisf else [FITS, XISF]
+        fits_filter = t("dust.file.fitsFilter", pattern=FITS_PATTERN)
+        xisf_filter = t("dust.file.xisfFilter", pattern=XISF_PATTERN)
+        filters = [xisf_filter, fits_filter] if xisf else [fits_filter, xisf_filter]
         proposed = path.with_name(path.stem + "-corrige" + suffix)
         i = 2
         while proposed.exists():
             proposed = path.with_name(f"{path.stem}-corrige-{i}{suffix}")
             i += 1
-        name, picked = QFileDialog.getSaveFileName(
+        name, picked = image_dialog(
             self,
-            "Enregistrer une nouvelle image",
-            str(proposed),
-            ";;".join(filters),
-            options=QFileDialog.DontConfirmOverwrite,
+            t("dust.file.saveTitle"),
+            proposed,
+            filters,
+            saving=True,
         )
         if not name:
             return
         target = Path(name)
         # macOS peut laisser l’extension proposée après un changement de filtre.
-        chosen = ".xisf" if (picked or filters[0]) == XISF else ".fits"
+        chosen = ".xisf" if (picked or filters[0]).endswith(XISF_PATTERN) else ".fits"
         if not target.suffix or (target.suffix.lower() == suffix and chosen != suffix):
             target = target.with_suffix(chosen)
         if xisf and target.suffix.lower() in FITS_SUFFIXES:
             answer = QMessageBox.question(
                 self,
-                "Exporter en FITS ?",
-                "La copie FITS contiendra l’image corrigée et ses mots-clés FITS. "
-                "Pour conserver les propriétés PixInsight et les cartes annexes, choisis XISF. "
-                "Continuer en FITS ?",
+                t("dust.file.confirmFits"),
+                t("dust.file.confirmFitsDetail"),
                 QMessageBox.Yes | QMessageBox.No,
                 QMessageBox.No,
             )
@@ -1310,12 +1352,12 @@ class Window(QMainWindow):
 
     def write(self, path):
         def run(progress):
-            progress("Écriture et vérification de la copie…")
+            progress(message("dust.progress.save"))
             self.session.save(path)
             return path
 
         def saved(f):
-            self.message("Copie vérifiée et enregistrée. " + f.name)
+            self.message(t("dust.file.copySaved", name=f.name))
             destination = self.destination()
             if destination:
                 self.validated.emit(self.session, destination)
@@ -1326,11 +1368,11 @@ class Window(QMainWindow):
         try:
             return Destination.configured()
         except ValueError as exc:
-            self.message(str(exc), True)
+            self.message(error_text(exc), True)
             return None
 
     def wait_for_application(self, progress, regions):
-        progress("Application de la sélection dans HelloPhotons…")
+        progress(message("dust.progress.apply"))
         deadline = time.monotonic() + 90
         while time.monotonic() < deadline and self.project.is_dir():
             receipt = self.project / "applied"
@@ -1365,7 +1407,8 @@ class Window(QMainWindow):
         try:
             tiles = selection(session)
         except ValueError as exc:
-            QMessageBox.information(self, NAME, f"Traitement validé. Partage indisponible. {exc}")
+            notice(self, t("dust.share.unavailable", reason=error_text(exc)), error_detail(exc),
+                   icon=QMessageBox.Information)
             return
 
         options = {}
@@ -1397,7 +1440,7 @@ class Window(QMainWindow):
     def closeEvent(self, event):
         if self.worker:
             event.ignore()
-            self.message("Le calcul est en cours. Ferme la fenêtre après la fin de l’opération.")
+            self.message(t("dust.guide.busyClose"))
         else:
             event.accept()
 
@@ -1418,10 +1461,17 @@ class Application(QApplication):
 
 
 def main():
+    settings = preferences()
+    if any(arg in ("-h", "--help") for arg in sys.argv[1:]):
+        language = resolve_language(language_preference(settings), system_language())
+        print(message("dust.cli.usage", invocation="desktop.py [IMAGE]").render(language))
+        print(message("dust.cli.openHelp").render(language))
+        return 0
     app = Application(sys.argv)
     app.setApplicationName(NAME)
     app.setStyle("Fusion")
-    win = Window()
+    configure_language(app, settings=settings)
+    win = Window(settings=settings)
     app.window = win
     win.show()
 

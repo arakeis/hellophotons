@@ -5,6 +5,7 @@ from scipy.special import ndtr
 
 import dust
 import geometry
+from dust_messages import DustValueError
 
 
 def check(session, zone):
@@ -13,12 +14,12 @@ def check(session, zone):
     x, y, r = zone["x"], zone["y"], zone["radius"]
     lo, hi = geometry.MANUAL_RADII
     if not (0 <= x < w and 0 <= y < h and lo <= r <= hi):
-        raise ValueError("Place la croix dans l’image et règle le rayon entre 21 et 336 px.")
+        raise DustValueError("dust.error.tuningPosition")
     for other in session.candidates:
         if dust._overlaps(zone, [other]):
-            raise ValueError(f"Chevauchement avec le point {other.get('label', other['id'])}.")
+            raise DustValueError("dust.reason.overlap", point=str(other.get("label", other["id"])))
     if zone["id"] > len(session.candidates) and len(session.candidates) >= h * w // 6400:
-        raise ValueError("Trop de points pour cette image.")
+        raise DustValueError("dust.error.tooManyPoints")
 
 
 def ring(inner, softness):
@@ -41,7 +42,7 @@ def manual(session, index, x, y, radius):
     margins = (x, y, d.w - x, d.h - y)
     if min(margins) <= 1.45 * radius:
         if min(margins) <= 0.5 * radius and sum(m >= radius for m in margins) < 3:
-            raise ValueError("Deux bords coupent le donut. Réduis le cercle ou déplace la croix.")
+            raise DustValueError("dust.error.twoEdgesManual")
         z["clipped"] = True
 
     # Utiliser les médianes de couronnes concentriques pour limiter l'effet des étoiles.
@@ -57,7 +58,7 @@ def manual(session, index, x, y, radius):
 
     center, band, outer = median(0, .35), median(.5, .95), median(1.25, 1.65)
     if band is None:
-        raise ValueError("Trop peu de pixels exploitables dans le cercle.")
+        raise DustValueError("dust.error.insufficientPixels")
     reference = outer if outer is not None else center
     delta = float(band - reference) if reference is not None else 0.
     z["sign"] = "bright" if delta > .001 else "dark"
@@ -88,20 +89,20 @@ def adjust(base, power, soft, inner, sign):
     """Redoser à partir de la proposition, jamais du dernier passage du curseur."""
     if not (1 <= power <= 150 and 0 <= soft <= 75 and 0 <= inner < base["radius"]
             and sign in ("dark", "bright")):
-        raise ValueError("Réglage de correction invalide.")
+        raise DustValueError("dust.error.tuningInvalid")
     item = dict(base, sign=sign)
     level = np.abs(base["log_profile"])
     reshape = inner != (base.get("inner_radius") or 0.) or soft != 25
     if reshape:
         if "halo_offset" in base:
-            raise ValueError("Une ombre et son halo se règlent ensemble.")
+            raise DustValueError("dust.error.pairTogether")
         item.setdefault("axis_ratio", 1.)
         item.setdefault("angle", 0.)
         item["inner_radius"] = inner or None
         item.pop("log_harmonics", None)
         level = level.max() * ring(inner / base["radius"], soft)
     if "halo_offset" in base and sign != "dark":
-        raise ValueError("Le sens de la paire est fixe.")
+        raise DustValueError("dust.error.pairSign")
     limit = limit_for(item, sign)
     factor = min(power / 100, limit / max(float(level.max()), 1e-12))
     profile = np.minimum(level * factor, limit)
