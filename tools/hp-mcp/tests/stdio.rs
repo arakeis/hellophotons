@@ -188,7 +188,7 @@ fn active_recipe_excludes_redo_previews_and_private_fields() {
     for path in ["M51.hellophotons", "M51.recette.json"] {
         let result = client.call("read_recipe", json!({"path":path}), false);
         assert!(!result.to_string().contains("secret"));
-        assert_eq!(result["entries"][0]["stepName"], "ByeByeDonut");
+        assert_eq!(result["entries"][0]["stepName"], "Retirer les poussières");
         assert_eq!(result["entries"][0]["settings"]["zones"][0]["outerRadiusPx"], 31.5);
     }
     for cursor in [0, 3] {

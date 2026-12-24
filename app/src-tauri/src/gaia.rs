@@ -1,8 +1,9 @@
 //! Étalonnage photométrique large bande sur les magnitudes synthétiques B/V/R de Gaia DR3.
+use hp_core::UiMessage;
 use std::{sync::Arc, time::Duration};
 
 use hp_analyze::{ImageType, stars::Star, wcs::Wcs};
-use hp_core::{Image, Job, ProcessError, stats::median_in_place};
+use hp_core::{Image, Job, stats::median_in_place};
 use hp_process::color::{self, ColorAnalysis, GaiaColor};
 use hp_process::color_profile::{ResponseProfile, SpectralWeights};
 use serde::Serialize;
@@ -31,7 +32,25 @@ struct Reference {
 #[derive(Serialize)]
 pub struct Preview {
     pub project: ProjectView,
+    #[serde(serialize_with = "crate::native_message::serialize_color")]
     pub report: ColorAnalysis,
+}
+
+/// Attend une réponse du réseau, sauf si l’utilisateur annule entre-temps. La requête est alors
+/// abandonnée sans attendre son délai maximal.
+async fn unless_cancelled<T>(job: &Job, work: impl Future<Output = Result<T, UiMessage>>) -> Result<T, UiMessage> {
+    let mut work = std::pin::pin!(work);
+    let mut check = tokio::time::interval(Duration::from_millis(100));
+    loop {
+        tokio::select! {
+            done = &mut work => return done,
+            _ = check.tick() => {
+                if job.is_cancelled() {
+                    return Err(UiMessage::cancelled());
+                }
+            }
+        }
+    }
 }
 
 struct Fit {
@@ -95,7 +114,7 @@ fn tally(stars: &[Star], refs: &[Reference], spectral: bool) -> Option<Fit> {
     })
 }
 
-async fn references(wcs: Wcs, img: &Image, spectral: bool) -> Result<Vec<Reference>, String> {
+async fn references(wcs: Wcs, img: &Image, spectral: bool) -> Result<Vec<Reference>, UiMessage> {
     let [ra, dec] = wcs.pixel_to_sky(img.width() as f64 / 2.0, img.height() as f64 / 2.0);
     let radius = (wcs.scale() * (img.width() as f64).hypot(img.height() as f64) / 7200.0 * 1.05).clamp(0.01, 4.0);
     const DEPTH: u8 = 8;
@@ -126,7 +145,7 @@ async fn references(wcs: Wcs, img: &Image, spectral: bool) -> Result<Vec<Referen
         .collect::<Vec<_>>()
         .join(" OR ");
     if ranges.is_empty() {
-        return Err("Le champ résolu est vide.".into());
+        return Err(UiMessage::new("error.gaia.emptyField", "Le champ résolu est vide."));
     }
     let (columns, catalog, criterion, expected) = if spectral {
         (
@@ -160,16 +179,23 @@ async fn references(wcs: Wcs, img: &Image, spectral: bool) -> Result<Vec<Referen
         ])
         .send()
         .await
-        .map_err(|_| "Le catalogue Gaia est inaccessible.")?
+        .map_err(|_| UiMessage::new("error.gaia.catalogueUnavailable", "Le catalogue Gaia est inaccessible."))?
         .error_for_status()
-        .map_err(|_| "Le catalogue Gaia a refusé la requête.")?;
-    let csv = response.text().await.map_err(|_| "Réponse Gaia illisible.")?;
+        .map_err(|_| UiMessage::new("error.gaia.requestRejected", "Le catalogue Gaia a refusé la requête."))?;
+    let csv = response
+        .text()
+        .await
+        .map_err(|_| UiMessage::new("error.gaia.invalidResponse", "Réponse Gaia illisible."))?;
+
     if !csv
         .lines()
         .next()
         .is_some_and(|line| line.to_ascii_lowercase().contains(expected))
     {
-        return Err("La réponse Gaia ne contient pas les références attendues.".into());
+        return Err(UiMessage::new(
+            "error.gaia.missingReferences",
+            "La réponse Gaia ne contient pas les références attendues.",
+        ));
     }
     Ok(csv
         .lines()
@@ -206,7 +232,7 @@ async fn fill_sampled_magnitudes(
     stars: &[Star],
     weights: SpectralWeights,
     job: Arc<Job>,
-) -> Result<(), String> {
+) -> Result<(), UiMessage> {
     let ids = stars
         .iter()
         .filter_map(|star| {
@@ -246,42 +272,73 @@ fn update_report(report: &mut ColorAnalysis, fit: Fit, profile: Option<&Response
         slope,
     });
     report.can_apply = true;
-    report.advice = hp_core::Advice::new(
+    report.advice = hp_core::Advice::localized(
         hp_core::Level::Available,
-        "Étoiles Gaia appariées",
-        format!("{} références Gaia DR3.", report.stars.len()),
+        UiMessage::new("advice.gaia.matched.title", "Étoiles Gaia appariées"),
+        UiMessage::new(
+            "advice.gaia.matched.sentence",
+            format!("{} références Gaia DR3.", report.stars.len()),
+        )
+        .arg("count", report.stars.len()),
     );
 }
 
-#[tauri::command]
-pub fn import_color_profile(name: &str, csv: &str) -> Result<ResponseProfile, String> {
+#[tauri::command(rename = "import_color_profile")]
+pub fn import_color_profile_ipc(
+    name: &str,
+    csv: &str,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<ResponseProfile, tauri::ipc::InvokeError> {
+    native_messages.reply(import_color_profile(name, csv))
+}
+
+fn import_color_profile(name: &str, csv: &str) -> Result<ResponseProfile, UiMessage> {
     ResponseProfile::from_csv(name, csv)
 }
 
-#[tauri::command]
-pub async fn calibrate_gaia(
+#[tauri::command(rename = "calibrate_gaia")]
+pub async fn calibrate_gaia_ipc(
     apply: bool,
     params: serde_json::Value,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
-) -> Result<Preview, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Preview, tauri::ipc::InvokeError> {
+    native_messages.reply(calibrate_gaia(apply, params, on_progress, state).await)
+}
+
+async fn calibrate_gaia(
+    apply: bool,
+    params: serde_json::Value,
+    on_progress: Channel<f32>,
+    state: State<'_, AppState>,
+) -> Result<Preview, UiMessage> {
     let (source, wcs, settings, recipe, saved) = with_project(&state, |p| {
         if p.ctx.stretched
             || p.source(4).image().channels() != 3
             || p.identity.as_ref().is_some_and(|i| i.image_type != ImageType::Osc)
         {
-            return Err("Gaia utilise une image couleur linéaire en large bande.".into());
+            return Err(UiMessage::new(
+                "error.gaia.linearBroadband",
+                "Gaia utilise une image couleur linéaire en large bande.",
+            ));
         }
-        let settings = p.color_settings(&params).map_err(|e| e.to_string())?;
+        let settings = p.color_settings(&params).map_err(UiMessage::from)?;
         if matches!(
             settings.filter,
             color::Filter::DualBand | color::Filter::Sho | color::Filter::Hoo
         ) {
-            return Err("Choisis un filtre large bande pour utiliser Gaia.".into());
+            return Err(UiMessage::new(
+                "error.gaia.broadbandFilter",
+                "Choisis un filtre large bande pour utiliser Gaia.",
+            ));
         }
         Ok((
             p.source(4),
-            p.wcs.ok_or("Résous le champ à l’étape 1 avant d’utiliser Gaia.")?,
+            p.wcs.ok_or(UiMessage::new(
+                "error.gaia.solveFirst",
+                "Résous le champ à l’étape 1 avant d’utiliser Gaia.",
+            ))?,
             settings,
             p.recipe.clone(),
             p.color.clone().filter(|r| {
@@ -297,7 +354,7 @@ pub async fn calibrate_gaia(
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -319,22 +376,31 @@ pub async fn calibrate_gaia(
             pair
         } else {
             let spectral = weights.is_some();
-            let mut refs = references(wcs, source.image(), spectral).await?;
+            let mut refs = unless_cancelled(&job, references(wcs, source.image(), spectral)).await?;
             let work = job.segment(0.10, 0.42);
             let input = source.clone();
             let color_settings = settings.clone();
             let report = tauri::async_runtime::spawn_blocking(move || {
-                color::analyze(input.image(), &color_settings, &work).map_err(|e| e.to_string())
+                color::analyze(input.image(), &color_settings, &work).map_err(UiMessage::from)
             })
             .await
             .map_err(|e| e.to_string())??;
             if let Some(weights) = weights {
-                fill_sampled_magnitudes(&mut refs, &report.stars, weights, Arc::new(job.segment(0.42, 0.82))).await?;
+                let work = Arc::new(job.segment(0.42, 0.82));
+                unless_cancelled(&job, fill_sampled_magnitudes(&mut refs, &report.stars, weights, work)).await?;
             }
-            let fit = tally(&report.stars, &refs, spectral).ok_or(if spectral {
-                "Moins de cinq étoiles concordantes avec la photométrie Gaia."
-            } else {
-                "Les étoiles appariées ne permettent pas d’estimer un blanc solaire fiable."
+            let fit = tally(&report.stars, &refs, spectral).ok_or_else(|| {
+                if spectral {
+                    UiMessage::new(
+                        "error.gaia.tooFewPhotometricStars",
+                        "Moins de cinq étoiles concordantes avec la photométrie Gaia.",
+                    )
+                } else {
+                    UiMessage::new(
+                        "error.gaia.noSolarWhite",
+                        "Les étoiles appariées ne permettent pas d’estimer un blanc solaire fiable.",
+                    )
+                }
             })?;
             (report, fit)
         };
@@ -344,14 +410,8 @@ pub async fn calibrate_gaia(
         let color_settings = settings.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let img = input.image();
-            let corrected = color::apply(img, &color_settings, &report, &work).map_err(|error| {
-                if matches!(error, ProcessError::Cancelled) {
-                    "annulé".into()
-                } else {
-                    error.to_string()
-                }
-            })?;
-            Ok::<_, String>((report, Arc::new(Shown::new(corrected, false))))
+            let corrected = color::apply(img, &color_settings, &report, &work).map_err(UiMessage::from)?;
+            Ok::<_, UiMessage>((report, Arc::new(Shown::new(corrected, false))))
         })
         .await
         .map_err(|e| e.to_string())?
@@ -359,13 +419,18 @@ pub async fn calibrate_gaia(
     .await;
     let committed = (|| {
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         let (report, result) = calculation?;
         let mut guard = state.project.write().expect("verrou");
-        let p = guard.as_mut().ok_or("Aucune image ouverte.")?;
+        let p = guard
+            .as_mut()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         if p.recipe != recipe || !Arc::ptr_eq(&p.source(4), &source) || p.wcs != Some(wcs) {
-            return Err("L’image a changé pendant l’étalonnage.".into());
+            return Err(UiMessage::new(
+                "error.gaia.sourceChanged",
+                "L’image a changé pendant l’étalonnage.",
+            ));
         }
         if !apply {
             source.remember_preview(&result.pyramid, started);
@@ -406,7 +471,7 @@ pub async fn render_preview(
     after: bool,
     raw: bool,
     region: hp_preview::Region,
-) -> Result<tauri::ipc::Response, String> {
+) -> Result<tauri::ipc::Response, UiMessage> {
     let (source, result) = with_project(state, |p| {
         let source = p.source(4);
         let result = if after {
@@ -431,12 +496,32 @@ pub async fn render_preview(
         ))
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(UiMessage::unknown)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_wait_stops_as_soon_as_cancelled() {
+        tauri::async_runtime::block_on(async {
+            let job = Job::new();
+            let stop = job.clone();
+            tauri::async_runtime::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                stop.cancel();
+            });
+            let started = std::time::Instant::now();
+            let slow = async {
+                tokio::time::sleep(Duration::from_secs(40)).await;
+                Ok(())
+            };
+            assert_eq!(unless_cancelled(&job, slow).await, Err(UiMessage::cancelled()));
+            assert!(started.elapsed() < Duration::from_secs(2));
+            assert_eq!(unless_cancelled(&Job::new(), async { Ok(3) }).await, Ok(3));
+        });
+    }
 
     #[test]
     fn solar_white_recovers_camera_response_with_outlier() {

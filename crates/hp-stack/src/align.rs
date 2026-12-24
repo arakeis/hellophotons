@@ -133,9 +133,14 @@ fn dist(t: Transform, p: Star, q: Star) -> f64 {
     (p.x - x).hypot(p.y - y)
 }
 pub(crate) fn register(first: &[Star], second: &[Star], w: usize, h: usize) -> Result<Registration> {
-    let err = "Pas assez de correspondances stellaires fiables. Vérifie la cible ou change de référence.";
+    let err = || {
+        UiMessage::new(
+            "error.stack.align.insufficientMatches",
+            "Pas assez de correspondances stellaires fiables. Vérifie la cible ou change de référence.",
+        )
+    };
     if first.len().min(second.len()) < 4 {
-        return Err(err.into());
+        return Err(err().into());
     }
     let mut grid: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
     for (i, p) in first.iter().enumerate() {
@@ -187,16 +192,16 @@ pub(crate) fn register(first: &[Star], second: &[Star], w: usize, h: usize) -> R
     for lim in [7., 4., 2.8, 2., 1.6] {
         pairs = matches(t, &train, lim);
         if pairs.len() < min {
-            return Err(err.into());
+            return Err(err().into());
         }
         t = fit(&pairs);
     }
     if !(0.96..=1.04).contains(&t.a.hypot(t.b)) {
-        return Err(err.into());
+        return Err(err().into());
     }
     let control = matches(t, &test, 4.);
     if !test.is_empty() && control.len() < 3.max(test.len().min(first.len()) / 25) {
-        return Err(err.into());
+        return Err(err().into());
     }
     let mut initial: [Vec<f32>; 5] = Default::default();
     let mut original = vec![];
@@ -218,11 +223,17 @@ pub(crate) fn register(first: &[Star], second: &[Star], w: usize, h: usize) -> R
     }
     let residual = median(&mut errors);
     if residual > 1.8 {
-        return Err("Alignement imprécis sur les étoiles de contrôle.".into());
+        return Err(hp_core::UiMessage::new(
+            "error.stack.align.imprecise",
+            "Alignement imprécis sur les étoiles de contrôle.",
+        )
+        .into());
     }
     let gain = median(&mut pairs.iter().map(|(p, q)| p.flux / q.flux).collect::<Vec<_>>());
     if !gain.is_finite() || !(0.05..=20.).contains(&gain) {
-        return Err("Échelle de signal incertaine.".into());
+        return Err(
+            hp_core::UiMessage::new("error.stack.align.uncertainScale", "Échelle de signal incertaine.").into(),
+        );
     }
     let mut covered = 0;
     for j in 0..20 {

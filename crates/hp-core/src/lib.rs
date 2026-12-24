@@ -10,11 +10,13 @@
 
 mod image;
 mod job;
+mod message;
 mod process;
 pub mod recipe;
 pub mod stats;
 
 pub use image::{Image, ImageError};
 pub use job::Job;
+pub use message::UiMessage;
 pub use process::{Advice, CURVE_SAMPLES, Context, Level, ObjectKind, Params, Process, ProcessError};
 pub use recipe::{Action, Entry, Recipe};

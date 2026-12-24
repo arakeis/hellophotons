@@ -47,11 +47,11 @@ pub fn opened(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
     let _ = app.emit("projects-ready", ());
 }
 
-fn available(base: &Path, formats: &[ExportFormat], recipe: bool, clean: bool) -> Result<PathBuf, String> {
+fn available(base: &Path, formats: &[ExportFormat], recipe: bool, clean: bool) -> Result<PathBuf, hp_core::UiMessage> {
     let name = base
         .file_name()
         .and_then(|s| s.to_str())
-        .ok_or("Nom de projet invalide")?;
+        .ok_or_else(|| hp_core::UiMessage::new("error.project.invalidName", "Nom de projet invalide"))?;
     let mut suffixes = vec![];
     if formats.is_empty() {
         suffixes.push(".hellophotons".to_owned());
@@ -80,24 +80,44 @@ fn available(base: &Path, formats: &[ExportFormat], recipe: bool, clean: bool) -
                     break;
                 }
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("Impossible de vérifier le nom du fichier — {e}")),
+                Err(e) => {
+                    return Err(hp_core::UiMessage::new(
+                        "error.project.checkName",
+                        format!("Impossible de vérifier le nom du fichier — {e}"),
+                    )
+                    .detail(e));
+                }
             }
         }
         if !occupied {
             return Ok(base.with_file_name(stem));
         }
     }
-    Err("Choisis un autre nom de fichier.".into())
+    Err(hp_core::UiMessage::new(
+        "error.project.anotherName",
+        "Choisis un autre nom de fichier.",
+    ))
 }
 
-#[tauri::command]
-pub fn available_name(
+#[tauri::command(rename = "available_name")]
+pub fn available_name_ipc(
     app: tauri::AppHandle,
     base: PathBuf,
     formats: Vec<ExportFormat>,
     recipe: bool,
     clean: bool,
-) -> Result<PathBuf, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<PathBuf, tauri::ipc::InvokeError> {
+    native_messages.reply(available_name(app, base, formats, recipe, clean))
+}
+
+fn available_name(
+    app: tauri::AppHandle,
+    base: PathBuf,
+    formats: Vec<ExportFormat>,
+    recipe: bool,
+    clean: bool,
+) -> Result<PathBuf, hp_core::UiMessage> {
     let base = if base.is_absolute() {
         base
     } else {
@@ -110,7 +130,10 @@ pub fn available_name(
             .join(base)
     };
     if !base.parent().is_some_and(Path::is_dir) {
-        return Err("Dossier d’enregistrement indisponible.".into());
+        return Err(hp_core::UiMessage::new(
+            "error.project.saveFolderUnavailable",
+            "Dossier d’enregistrement indisponible.",
+        ));
     }
     available(&base, &formats, recipe, clean)
 }

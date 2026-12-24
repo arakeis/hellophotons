@@ -60,7 +60,7 @@ fn center(f: &Frame) -> Window {
 fn shrink(im: &Image, bayer: &str, r: Window) -> Result<Image> {
     let mosaic = bayer.as_bytes();
     if !mosaic.is_empty() && (mosaic.len() != 4 || im.channels() != 1) {
-        return Err("Motif de Bayer invalide.".into());
+        return Err(hp_core::UiMessage::new("error.stack.project.invalidBayer", "Motif de Bayer invalide.").into());
     }
     let channels = if mosaic.is_empty() { im.channels() } else { 3 };
     let (width, height) = (im.width(), im.height());

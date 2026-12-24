@@ -1,4 +1,5 @@
 //! ASTAP indépendant, via le format de sortie WCS documenté par son auteur.
+use hp_core::UiMessage;
 use std::{
     fs::File,
     path::PathBuf,
@@ -36,9 +37,12 @@ pub struct Plan {
     database: Option<(PathBuf, Catalog)>,
 }
 
-fn plan(p: &Project, state: &AppState, height: Option<f64>, managed: bool) -> Result<Plan, String> {
+fn plan(p: &Project, state: &AppState, height: Option<f64>, managed: bool) -> Result<Plan, UiMessage> {
     if height.is_some_and(|h| !(0.01..=180.).contains(&h)) {
-        return Err("Hauteur du champ incorrecte.".into());
+        return Err(UiMessage::new(
+            "error.astrometry.invalidFieldHeight",
+            "Hauteur du champ incorrecte.",
+        ));
     }
     let field = height.or_else(|| {
         let scale = p.analysis.as_ref()?.scale_arcsec?;
@@ -60,7 +64,10 @@ fn plan(p: &Project, state: &AppState, height: Option<f64>, managed: bool) -> Re
             });
         }
     }
-    let solver = local.ok_or("ASTAP ou le dossier des catalogues est indisponible.")?;
+    let solver = local.ok_or(UiMessage::new(
+        "error.astrometry.astapUnavailable",
+        "ASTAP ou le dossier des catalogues est indisponible.",
+    ))?;
     Ok(Plan {
         field,
         download: None,
@@ -69,8 +76,17 @@ fn plan(p: &Project, state: &AppState, height: Option<f64>, managed: bool) -> Re
     })
 }
 
-#[tauri::command]
-pub fn sky_plan(state: State<'_, AppState>, height: Option<f64>, managed: bool) -> Result<Plan, String> {
+#[tauri::command(rename = "sky_plan")]
+pub fn sky_plan_ipc(
+    state: State<'_, AppState>,
+    height: Option<f64>,
+    managed: bool,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Plan, tauri::ipc::InvokeError> {
+    native_messages.reply(sky_plan(state, height, managed))
+}
+
+fn sky_plan(state: State<'_, AppState>, height: Option<f64>, managed: bool) -> Result<Plan, UiMessage> {
     with_project(&state, |p| plan(p, &state, height, managed))
 }
 
@@ -159,20 +175,20 @@ fn solve(
     ]);
     hp_io::write_fits(&mut output, img, &[]).map_err(|e| fail(Error::Image(e.to_string())))?;
     drop(output);
-    job.step(0.15)?;
+    // ASTAP ne donne pas d’avancement : aucun pourcentage n’est envoyé.
     let output = work
         .execute(command, job, Duration::from_secs(120), |_| {})
         .map_err(fail)?;
-    job.step(0.9)?;
     let solution =
         std::fs::read_to_string(input.with_extension("wcs")).map_err(|e| fail(Error::Image(e.to_string())))?;
     let wcs = read_solution(&solution)
         .ok_or_else(|| fail(Error::Image("solution TAN absente ou non prise en charge".into())))?;
-    runner.record_diagnostic("ASTAP", solution_diagnostic(wcs, started.elapsed(), &output.stdout));
+    let diagnostic = solution_diagnostic(wcs, started.elapsed(), &output.stdout);
+    runner.record_diagnostic(format!("ASTAP · {diagnostic}"), diagnostic);
     Ok(wcs)
 }
 
-fn solution_diagnostic(wcs: Wcs, elapsed: Duration, stdout: &[u8]) -> String {
+fn solution_diagnostic(wcs: Wcs, elapsed: Duration, stdout: &[u8]) -> UiMessage {
     let log = String::from_utf8_lossy(stdout);
     let stars = log.lines().find_map(|line| {
         let (count, _) = line.trim_start().split_once(" stars, ")?;
@@ -193,32 +209,63 @@ fn solution_diagnostic(wcs: Wcs, elapsed: Duration, stdout: &[u8]) -> String {
     if let Some((matched, total)) = quads {
         fields.push(format!("{matched}/{total} motifs concordants"));
     }
-    fields.join(" · ")
+    let code = match (stars, quads) {
+        (Some(_), Some(_)) => "external.astap.solvedWithMatches",
+        (Some(_), None) => "external.astap.solvedWithStars",
+        (None, Some(_)) => "external.astap.solvedWithQuads",
+        (None, None) => "external.astap.solved",
+    };
+    let mut message = UiMessage::new(code, fields.join(" · "))
+        .arg("seconds", (elapsed.as_secs_f64() * 100.0).round() / 100.0)
+        .arg("scale", (wcs.scale() * 1000.0).round() / 1000.0);
+    if let Some(count) = stars {
+        message = message.arg("stars", count);
+    }
+    if let Some((matched, total)) = quads {
+        message = message.arg("matched", matched).arg("total", total);
+    }
+    message
 }
 
-#[tauri::command]
-pub async fn solve_sky(
-    on_progress: Channel<f32>,
+/// `on_progress` donne la part téléchargée du catalogue, puis `null` pendant la résolution.
+#[tauri::command(rename = "solve_sky")]
+pub async fn solve_sky_ipc(
+    on_progress: Channel<Option<f32>>,
     state: State<'_, AppState>,
     height: Option<f64>,
     managed: bool,
     approved: Option<String>,
-) -> Result<ProjectView, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<ProjectView, tauri::ipc::InvokeError> {
+    native_messages.reply(solve_sky(on_progress, state, height, managed, approved).await)
+}
+
+async fn solve_sky(
+    on_progress: Channel<Option<f32>>,
+    state: State<'_, AppState>,
+    height: Option<f64>,
+    managed: bool,
+    approved: Option<String>,
+) -> Result<ProjectView, UiMessage> {
     let (source, header, plan) = with_project(&state, |p| {
         Ok((p.current.clone(), p.header.clone(), plan(p, &state, height, managed)?))
     })?;
     if let Some(cat) = plan.download
         && approved.as_deref() != Some(cat.id)
     {
-        return Err("Téléchargement du catalogue à confirmer.".into());
+        return Err(UiMessage::new(
+            "error.astrometry.confirmCatalogue",
+            "Téléchargement du catalogue à confirmer.",
+        ));
     }
+    let unmeasured = on_progress.clone();
     let job = Arc::new(Job::with_progress(move |progress| {
-        let _ = on_progress.send(progress);
+        let _ = on_progress.send(Some(progress));
     }));
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -226,40 +273,51 @@ pub async fn solve_sky(
     let runner = state.external_runner.clone();
     let work = job.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let progress = if let Some(cat) = plan.download {
-            let (root, _) = plan.database.as_ref().ok_or("Catalogue absent")?;
-            cat.download(root, &work.segment(0., 0.9))?;
-            work.segment(0.9, 1.)
-        } else {
-            work.segment(0., 1.)
-        };
-        progress.step(0.).map_err(|_| "annulé")?;
+        if let Some(cat) = plan.download {
+            let (root, _) = plan
+                .database
+                .as_ref()
+                .ok_or(UiMessage::new("error.astrometry.catalogueMissing", "Catalogue absent"))?;
+            cat.download(root, &work)?;
+            let _ = unmeasured.send(None);
+        }
+        if work.is_cancelled() {
+            return Err(UiMessage::cancelled());
+        }
         solve(
             input.image(),
             &header,
             plan.field,
             (plan.solver, plan.database),
             &runner,
-            &progress,
+            &work,
         )
         .map_err(|e| {
             if matches!(e, ProcessError::Cancelled) {
-                "annulé".into()
+                UiMessage::cancelled()
             } else {
-                e.to_string()
+                UiMessage::from(e)
             }
         })
     })
     .await;
     let committed = (|| {
+        if job.is_cancelled() {
+            return Err(UiMessage::cancelled());
+        }
         let wcs = result.map_err(|e| e.to_string())??;
         let mut guard = state.project.write().expect("verrou");
-        let p = guard.as_mut().ok_or("Aucune image ouverte.")?;
+        let p = guard
+            .as_mut()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         if !Arc::ptr_eq(&p.current, &source) {
-            return Err("L’image a changé pendant la résolution.".into());
+            return Err(UiMessage::new(
+                "error.astrometry.sourceChanged",
+                "L’image a changé pendant la résolution.",
+            ));
         }
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         p.set_wcs(wcs);
         Ok(state.record(p))
@@ -347,11 +405,11 @@ mod tests {
         };
         let log = b"/private/work.fits\n518 stars, 400 quads selected\n21 of 23 quads selected matching within 0.007.";
         assert_eq!(
-            solution_diagnostic(wcs, Duration::from_millis(310), log),
+            solution_diagnostic(wcs, Duration::from_millis(310), log).to_string(),
             "champ résolu en 0,31 s · 1,800″/px · 518 étoiles détectées · 21/23 motifs concordants"
         );
         assert_eq!(
-            solution_diagnostic(wcs, Duration::from_secs(1), b"Solution found"),
+            solution_diagnostic(wcs, Duration::from_secs(1), b"Solution found").to_string(),
             "champ résolu en 1,00 s · 1,800″/px"
         );
     }

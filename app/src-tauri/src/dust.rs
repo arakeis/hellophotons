@@ -1,6 +1,7 @@
 //! La fenêtre privée examine une copie linéaire et renvoie uniquement les mesures.
 //! Le projet ne fournit jamais le chemin d'un programme, d'une entrée ou d'une sortie.
 use crate::{AppState, ProjectView, Shown, compute_step, with_project};
+use hp_core::UiMessage;
 use hp_core::{Image, Job, Params, Process};
 use hp_process::{dust::Dust, steps::DUST};
 use std::fs;
@@ -118,7 +119,7 @@ fn exchange(
     image: &Image,
     input: &Params,
     job: &Job,
-) -> Result<(Params, Option<PendingEditor>), String> {
+) -> Result<(Params, Option<PendingEditor>), UiMessage> {
     let io = |e: std::io::Error| e.to_string();
     let mut builder = tempfile::Builder::new();
     builder.prefix("hp-dust-");
@@ -129,27 +130,33 @@ fn exchange(
     }
     let dir = builder.tempdir().map_err(io)?;
     let mut file = fs::File::create_new(dir.path().join("image.fits")).map_err(io)?;
-    hp_io::write_fits(&mut file, image, &[]).map_err(|e| e.to_string())?;
+    hp_io::write_fits(&mut file, image, &[]).map_err(UiMessage::from)?;
     drop(file);
     fs::write(dir.path().join("input.json"), input.to_string()).map_err(io)?;
     if job.is_cancelled() {
-        return Err("annulé".into());
+        return Err(UiMessage::cancelled());
     }
-    let mut child = Command::new(program)
-        .arg(dir.path())
-        .spawn()
-        .map_err(|e| format!("Ouverture de ByeByeDonut impossible. {e}"))?;
+    let mut child = Command::new(program).arg(dir.path()).spawn().map_err(|e| {
+        UiMessage::new(
+            "error.dust.openEditor",
+            format!("Ouverture de ByeByeDonut impossible. {e}"),
+        )
+        .detail(e)
+    })?;
     let path = dir.path().join("selection.json");
     let waiting = dir.path().join("wait-for-apply");
     let pending = loop {
         if job.is_cancelled() {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         if let Some(status) = child.try_wait().map_err(io)? {
             if !status.success() {
-                return Err("La fenêtre ByeByeDonut s’est interrompue. L’image reste intacte.".into());
+                return Err(UiMessage::new(
+                    "error.dust.editorStopped",
+                    "La fenêtre ByeByeDonut s’est interrompue. L’image reste intacte.",
+                ));
             }
             break None;
         }
@@ -161,29 +168,53 @@ fn exchange(
         std::thread::sleep(Duration::from_millis(120));
     };
     if !path.exists() {
-        return Err("annulé".into());
+        return Err(UiMessage::cancelled());
     }
     let meta = fs::symlink_metadata(&path).map_err(io)?;
     if !meta.is_file() || meta.len() > 8 * 1024 * 1024 {
-        return Err("Sélection de poussières invalide.".into());
+        return Err(UiMessage::new(
+            "error.dust.selectionInvalid",
+            "Sélection de poussières invalide.",
+        ));
     }
     let params = serde_json::from_slice(&fs::read(path).map_err(io)?).map_err(|e| e.to_string())?;
     Ok((params, pending))
 }
 
-pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectView, String> {
-    let program = editor().ok_or("Éditeur ByeByeDonut absent de cette installation.")?;
+fn editor_request(name: &str, previous: Params, ui_language: Option<&str>) -> Params {
+    let mut request = serde_json::json!({"name": name, "previous": previous, "notifyApplied": true});
+    if let Some(language @ ("fr" | "en")) = ui_language {
+        request["uiLanguage"] = language.into();
+    }
+    request
+}
+
+pub async fn review(
+    state: &AppState,
+    progress: Channel<f32>,
+    ui_language: Option<&str>,
+) -> Result<ProjectView, UiMessage> {
+    let program = editor().ok_or(UiMessage::new(
+        "error.dust.editorMissing",
+        "Éditeur ByeByeDonut absent de cette installation.",
+    ))?;
     let step = DUST.number;
     let (source, ctx, request, current, generation) = with_project(state, |p| {
         if !p.dust_available() {
-            return Err("Reviens au recadrage pour examiner les poussières.".into());
+            return Err(UiMessage::new(
+                "error.dust.reviewAfterCrop",
+                "Reviens au recadrage pour examiner les poussières.",
+            ));
         }
         let source = p.source(step);
         if source.image().width().min(source.image().height()) < 180 {
-            return Err("ByeByeDonut nécessite une image d’au moins 180 pixels de côté.".into());
+            return Err(UiMessage::new(
+                "error.dust.minimumSize",
+                "ByeByeDonut nécessite une image d’au moins 180 pixels de côté.",
+            ));
         }
         let previous = p.default_params(step, None, &state.registry)?;
-        let request = serde_json::json!({"name": p.name, "previous": previous, "notifyApplied": true});
+        let request = editor_request(&p.name, previous, ui_language);
         Ok((
             source,
             p.ctx.clone(),
@@ -198,7 +229,7 @@ pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectV
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -207,22 +238,27 @@ pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectV
         let (params, pending) = exchange(&program, source.image(), &request, &worker)?;
         let began = Instant::now();
         let label = Dust.history_label(source.image(), &params);
-        let shown = compute_step(&Dust, step, source.image(), &ctx, &params, &worker).map_err(|e| e.to_string())?;
-        Ok::<_, String>((params, label, shown, began.elapsed().as_millis() as u64, pending))
+        let shown = compute_step(&Dust, step, source.image(), &ctx, &params, &worker).map_err(UiMessage::from)?;
+        Ok::<_, UiMessage>((params, label, shown, began.elapsed().as_millis() as u64, pending))
     })
     .await;
     *state.running.lock().expect("verrou") = None;
     if job.is_cancelled() {
-        return Err("annulé".into());
+        return Err(UiMessage::cancelled());
     }
     let (params, label, shown, duration, pending) = result.map_err(|e| e.to_string())??;
     let mut guard = state.project.write().expect("verrou");
-    let p = guard.as_mut().ok_or("Aucune image ouverte.")?;
+    let p = guard
+        .as_mut()
+        .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
     if *state.generation.lock().expect("verrou") != generation
         || !Arc::ptr_eq(&p.current, &current)
         || !p.dust_available()
     {
-        return Err("L’image a changé pendant l’examen des poussières.".into());
+        return Err(UiMessage::new(
+            "error.dust.sourceChanged",
+            "L’image a changé pendant l’examen des poussières.",
+        ));
     }
     p.apply(step, Dust.id(), &label, params, shown, duration);
     let applied = p.current.clone();
@@ -238,6 +274,19 @@ pub async fn review(state: &AppState, progress: Channel<f32>) -> Result<ProjectV
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn editor_language_is_optional_and_outside_treatment_parameters() {
+        let previous = serde_json::json!({"version": 2, "zones": []});
+        let legacy = serde_json::json!({"name": "M51", "previous": previous, "notifyApplied": true});
+        assert_eq!(editor_request("M51", previous.clone(), None), legacy);
+        assert_eq!(editor_request("M51", previous.clone(), Some("en-GB")), legacy);
+        for language in ["fr", "en"] {
+            let mut request = editor_request("M51", previous.clone(), Some(language));
+            assert_eq!(request.as_object_mut().unwrap().remove("uiLanguage").unwrap(), language);
+            assert_eq!(request, legacy);
+        }
+    }
 
     #[test]
     fn only_requested_pixels_are_returned_in_planar_order() {
@@ -266,6 +315,7 @@ mod tests {
             &program,
             r#"#!/bin/sh
 set -eu
+cp "$1/image.fits" "$0.input.fits"
 echo '[[2,3,7,8]]' > "$1/wait-for-apply"
 echo '{"version":2}' > "$1/selection.tmp"
 mv "$1/selection.tmp" "$1/selection.json"
@@ -282,19 +332,26 @@ exit 1
         .unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         let image = Image::from_planes(180, 180, 1, vec![0.1; 180 * 180]).unwrap();
-        let start = || {
-            let (params, pending) = exchange(&program, &image, &Params::Null, &Job::new()).unwrap();
+        let input_fits = temp.path().join("editor.input.fits");
+        let start = |language| {
+            let request = editor_request("M51", Params::Null, Some(language));
+            let (params, pending) = exchange(&program, &image, &request, &Job::new()).unwrap();
             assert_eq!(params["version"], 2);
             let pending = pending.unwrap();
+            let received: Params =
+                serde_json::from_slice(&fs::read(pending.dir.path().join("input.json")).unwrap()).unwrap();
+            assert_eq!(received, request);
             assert!(!pending.dir.path().join("image.fits").exists());
             assert!(!pending.dir.path().join("applied").exists());
             pending
         };
-        let cancelled = start();
+        let cancelled = start("fr");
+        let french_fits = fs::read(&input_fits).unwrap();
         let private = cancelled.dir.path().to_owned();
         drop(cancelled);
         assert!(!private.exists());
-        let committed = start();
+        let committed = start("en");
+        assert_eq!(fs::read(input_fits).unwrap(), french_fits);
         let private = committed.dir.path().to_owned();
         assert!(!received.exists());
         committed.applied(Arc::new(Shown::new(image, true)));

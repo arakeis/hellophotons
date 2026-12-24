@@ -9,6 +9,7 @@ mod inventory;
 mod live;
 mod measure;
 mod preview;
+mod progress;
 mod recent;
 pub use align::{Registration, Transform};
 pub use calibration::{Calibrations, Master};
@@ -21,14 +22,31 @@ pub use preview::{
 };
 pub use recent::{Card, card};
 
-use hp_core::Image;
+use hp_core::{Image, UiMessage};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::path::{Path, PathBuf};
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
-pub type Progress<'a> = dyn Fn(&str, usize, usize, &str) -> Result<()> + Sync + 'a;
+pub use progress::{Channel, Progress, ProgressData, ProgressEvent, Stage};
+
+/// Préserve la cause avant conversion en texte aux frontières de la vue.
+pub fn ui_error(error: &(dyn std::error::Error + 'static)) -> UiMessage {
+    if let Some(message) = error.downcast_ref::<UiMessage>() {
+        return message.clone();
+    }
+    if let Some(error) = error.downcast_ref::<hp_io::ReadError>() {
+        let code = match error {
+            hp_io::ReadError::Io(_) => "error.file.read",
+            hp_io::ReadError::NotFits(_) => "error.fits.invalid",
+            hp_io::ReadError::NoImage => "error.fits.noImage",
+            hp_io::ReadError::BadShape(_) => "error.fits.shape",
+        };
+        return UiMessage::new(code, error.to_string()).detail(error);
+    }
+    UiMessage::unknown(error)
+}
 
 fn digest(b: &[u8]) -> String {
     format!("{:x}", Sha256::digest(b))
@@ -47,7 +65,17 @@ pub fn plain(e: std::io::Error) -> String {
 /// Lecture d'un projet ou d'un bilan choisi par l'utilisateur.
 pub fn read_document(path: &Path) -> Result<Vec<u8>> {
     let name = path.file_name().unwrap_or_default().to_string_lossy();
-    Ok(fs::read(path).map_err(|e| format!("« {name} » · {}", plain(e)))?)
+    Ok(fs::read(path).map_err(|error| {
+        let code = match error.kind() {
+            std::io::ErrorKind::NotFound => "error.stack.file.documentMissing",
+            std::io::ErrorKind::PermissionDenied => "error.stack.file.documentDenied",
+            _ => "error.stack.file.documentRead",
+        };
+        let detail = error.to_string();
+        UiMessage::new(code, format!("« {name} » · {}", plain(error)))
+            .arg("name", name.as_ref())
+            .detail(detail)
+    })?)
 }
 pub fn file_hash(path: &Path) -> Result<String> {
     let mut f = fs::File::open(path)?;
@@ -87,7 +115,10 @@ pub fn publish_new(tmp: tempfile::NamedTempFile, path: &Path) -> Result<()> {
 }
 pub fn atomic_write(path: &Path, data: &[u8], replace: bool) -> Result<()> {
     use std::io::Write;
-    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or("Chemin sans dossier")?)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(hp_core::UiMessage::new(
+        "error.stack.file.pathWithoutFolder",
+        "Chemin sans dossier",
+    ))?)?;
     tmp.write_all(data)?;
     tmp.as_file().sync_all()?;
     if replace {
@@ -131,7 +162,10 @@ fn quoted(s: &str) -> String {
     format!("'{value}'")
 }
 fn save_fits(path: &Path, img: &Image, cards: &[(&str, String)]) -> Result<()> {
-    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or("Dossier absent")?)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(hp_core::UiMessage::new(
+        "error.stack.file.folderMissing",
+        "Dossier absent",
+    ))?)?;
     hp_io::write_fits(
         &mut tmp,
         img,
@@ -153,7 +187,11 @@ fn verify_pixels(path: &Path, image: &Image) -> Result<()> {
             .zip(image.data())
             .all(|(a, b)| a == b || (a.is_nan() && b.is_nan()))
     {
-        return Err("La relecture du FITS ne retrouve pas les pixels écrits.".into());
+        return Err(hp_core::UiMessage::new(
+            "error.stack.verify.pixelMismatch",
+            "La relecture du FITS ne retrouve pas les pixels écrits.",
+        )
+        .into());
     }
     Ok(())
 }

@@ -23,18 +23,22 @@ impl Selection {
             || self.zones.is_empty()
             || self.zones.len() > image.plane_len() / (80 * 80)
         {
-            return Err(ProcessError::BadParams(
-                "Sélection de poussières incompatible avec cette image.".into(),
-            ));
+            return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                "error.dust.selectionImageMismatch",
+                "Sélection de poussières incompatible avec cette image.",
+            )));
         }
         for (i, z) in self.zones.iter().enumerate() {
             if !z.valid_for(self.width, self.height, self.version)
                 || self.zones[..i].iter().any(|other| z.overlaps(other))
             {
-                return Err(ProcessError::BadParams(format!(
-                    "Zone de poussière {} invalide ou superposée.",
-                    i + 1
-                )));
+                return Err(ProcessError::BadParams(
+                    hp_core::UiMessage::new(
+                        "error.dust.zone",
+                        format!("Zone de poussière {} invalide ou superposée.", i + 1),
+                    )
+                    .arg("index", i + 1),
+                ));
             }
         }
         Ok(())
@@ -60,16 +64,19 @@ impl Process for Dust {
 
     fn advise(&self, _: &Image, ctx: &Context) -> Advice {
         if ctx.stretched {
-            Advice::new(
+            Advice::localized(
                 Level::Unavailable,
-                "Image déjà étirée",
-                "Reviens au recadrage dans l’historique.",
+                hp_core::UiMessage::new("advice.dust.linear.title", "Image déjà étirée"),
+                hp_core::UiMessage::new("advice.dust.linear.sentence", "Reviens au recadrage dans l’historique."),
             )
         } else {
-            Advice::new(
+            Advice::localized(
                 Level::Available,
-                "Recherche automatique",
-                "Vérifie chaque zone dans la fenêtre ByeByeDonut avant de l’appliquer au projet.",
+                hp_core::UiMessage::new("advice.dust.detect.title", "Recherche automatique"),
+                hp_core::UiMessage::new(
+                    "advice.dust.detect.sentence",
+                    "Vérifie chaque zone dans la fenêtre ByeByeDonut avant de l’appliquer au projet.",
+                ),
             )
         }
     }
@@ -80,12 +87,15 @@ impl Process for Dust {
 
     fn run(&self, img: &Image, params: &Params, job: &Job) -> Result<Image, ProcessError> {
         job.step(0.0)?;
-        let selection = Selection::deserialize(params).map_err(|e| ProcessError::BadParams(e.to_string()))?;
+        let selection = Selection::deserialize(params).map_err(|e| ProcessError::BadParams(e.to_string().into()))?;
         selection.validate(img)?;
         let mut result = img.clone();
         for (i, zone) in selection.zones.iter().enumerate() {
             if !zone.apply_f32(result.data_mut(), selection.width, selection.height) {
-                return Err(ProcessError::BadParams("Plans de poussière incompatibles.".into()));
+                return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                    "error.dust.planesMismatch",
+                    "Plans de poussière incompatibles.",
+                )));
             }
             job.step((i + 1) as f32 / selection.zones.len() as f32)?;
         }

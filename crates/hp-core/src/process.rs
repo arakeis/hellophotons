@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use crate::{Image, Job};
+use crate::{Image, Job, UiMessage};
 
 /// Réglages d'un traitement, en JSON : simples à afficher, à enregistrer dans la recette et à relire.
 pub type Params = serde_json::Value;
@@ -31,6 +31,10 @@ pub struct Advice {
     pub title: String,
     /// Une phrase simple. Exemple : « Le fond de ciel est presque noir : il faut l'étirer. »
     pub sentence: String,
+    #[serde(skip)]
+    pub title_message: Option<UiMessage>,
+    #[serde(skip)]
+    pub sentence_message: Option<UiMessage>,
 }
 
 impl Advice {
@@ -39,6 +43,18 @@ impl Advice {
             level,
             title: title.into(),
             sentence: sentence.into(),
+            title_message: None,
+            sentence_message: None,
+        }
+    }
+
+    pub fn localized(level: Level, title: UiMessage, sentence: UiMessage) -> Self {
+        Self {
+            level,
+            title: title.to_string(),
+            sentence: sentence.to_string(),
+            title_message: Some(title),
+            sentence_message: Some(sentence),
         }
     }
 }
@@ -73,9 +89,28 @@ pub enum ProcessError {
     #[error("calcul annulé")]
     Cancelled,
     #[error("réglage incorrect : {0}")]
-    BadParams(String),
+    BadParams(UiMessage),
     #[error("{0}")]
-    Failed(String),
+    Failed(UiMessage),
+}
+
+impl From<ProcessError> for UiMessage {
+    fn from(error: ProcessError) -> Self {
+        match error {
+            ProcessError::Cancelled => Self::cancelled(),
+            ProcessError::BadParams(message) => {
+                let fallback = format!("réglage incorrect : {message}");
+                let mut message = if message.code == "operation.failed" {
+                    Self::new("operation.invalidParameters", &fallback).detail(message)
+                } else {
+                    message
+                };
+                message.fallback = fallback;
+                message
+            }
+            ProcessError::Failed(message) => message,
+        }
+    }
 }
 
 /// Un traitement du parcours.

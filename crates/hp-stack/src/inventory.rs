@@ -1,4 +1,6 @@
 use super::*;
+use crate::ProgressData;
+use crate::{ProgressEvent, Stage};
 use chrono::{Duration, NaiveDateTime};
 use std::collections::HashSet;
 use std::io::Read;
@@ -47,6 +49,18 @@ pub struct Frame {
 pub struct Problem {
     pub path: PathBuf,
     pub reason: String,
+    #[serde(rename = "reasonMessage", default, skip_serializing_if = "Option::is_none")]
+    pub reason_message: Option<UiMessage>,
+}
+
+impl Problem {
+    fn new(path: PathBuf, message: UiMessage) -> Self {
+        Self {
+            path,
+            reason: message.to_string(),
+            reason_message: Some(message),
+        }
+    }
 }
 #[derive(Default, Serialize, Deserialize)]
 pub struct Inventory {
@@ -87,9 +101,21 @@ impl Frame {
         }
     }
     pub fn load(&self) -> Result<Image> {
-        let b = fs::read(&self.path).map_err(|e| format!("{} · {e}", self.path.display()))?;
+        let b = fs::read(&self.path).map_err(|e| {
+            UiMessage::new(
+                "error.stack.inventory.unreadablePath",
+                format!("{} · {e}", self.path.display()),
+            )
+            .arg("path", self.path.to_string_lossy().as_ref())
+            .detail(e)
+        })?;
         if digest(&b) != self.hash {
-            return Err(format!("{} a changé. Relance l’inventaire.", self.name()).into());
+            return Err(UiMessage::new(
+                "error.stack.inventory.changed",
+                format!("{} a changé. Relance l’inventaire.", self.name()),
+            )
+            .arg("frame", self.name())
+            .into());
         }
         let f = hp_io::read_sensor_fits(&b)?;
         let raw = describe(self.path.clone(), &f);
@@ -116,7 +142,12 @@ impl Frame {
             self.offset,
             self.exposure,
         ) {
-            return Err(format!("{} · Métadonnées du capteur incohérentes.", self.name()).into());
+            return Err(UiMessage::new(
+                "error.stack.inventory.sensorMetadata",
+                format!("{} · Métadonnées du capteur incohérentes.", self.name()),
+            )
+            .arg("frame", self.name())
+            .into());
         }
         Ok(f.image)
     }
@@ -237,10 +268,7 @@ fn visit(
                 continue;
             }
             if let Err(e) = visit(&entry.path(), library, files, seen, issues) {
-                issues.push(Problem {
-                    path: entry.path(),
-                    reason: e.to_string(),
-                });
+                issues.push(Problem::new(entry.path(), UiMessage::unknown(e)));
             }
         }
     } else if path.is_file() && hp_io::Format::from_path(path).is_some() {
@@ -253,13 +281,17 @@ pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Resu
     let mut seen = HashSet::new();
     let mut files = vec![];
     for (input, lib) in [(paths, false), (library, true)] {
-        for path in input {
-            progress("Dossiers", 0, 0, &path.display().to_string())?;
-            if let Err(e) = visit(path, lib, &mut files, &mut seen, &mut output.issues) {
-                output.issues.push(Problem {
-                    path: path.clone(),
-                    reason: e.to_string(),
-                });
+        for path_ref in input {
+            let path = path_ref.to_string_lossy();
+            progress(ProgressEvent::new(
+                Stage::Folders,
+                0,
+                0,
+                path.to_string(),
+                ProgressData::Folder { path: &path },
+            ))?;
+            if let Err(e) = visit(path_ref, lib, &mut files, &mut seen, &mut output.issues) {
+                output.issues.push(Problem::new(path_ref.clone(), ui_error(e.as_ref())));
             }
         }
     }
@@ -276,25 +308,21 @@ pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Resu
             Kind::Unknown,
             Kind::Result,
         ]
-        .iter()
         .map(|k| {
             frames
                 .iter()
-                .filter(|f| f.kind == *k && (!f.library || paths.is_empty()))
+                .filter(|f| f.kind == k && (!f.library || paths.is_empty()))
                 .count()
         })
-        .map(|n| n.to_string())
-        .collect::<Vec<_>>()
-        .join(",")
     };
     for (i, (path, lib)) in files.iter().enumerate() {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        progress(
-            "Inventaire",
+        progress(ProgressEvent::inventory(
             i,
             files.len(),
-            &format!("{name}\t{}", tally(&output.frames)),
-        )?;
+            Some(&name),
+            tally(&output.frames),
+        ))?;
         if hp_io::Format::from_path(path) != Some(hp_io::Format::Fits) {
             if !lib {
                 let mut buffer = vec![0; 65536];
@@ -302,35 +330,37 @@ pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Resu
                     .and_then(|mut f| f.read(&mut buffer))
                     .unwrap_or_default();
                 let data = String::from_utf8_lossy(&buffer[..len]);
-                let author = ["PixInsight", "HelloPhotons", "Siril"]
-                    .into_iter()
-                    .find(|s| {
-                        data.split("Creation:Application")
-                            .nth(1)
-                            .is_some_and(|v| v.chars().take(220).collect::<String>().contains(s))
-                    })
-                    .unwrap_or("à identifier");
-                output.issues.push(Problem {
-                    path: path.clone(),
-                    reason: format!("Hors inventaire FITS · {author}"),
+                let author = ["PixInsight", "HelloPhotons", "Siril"].into_iter().find(|s| {
+                    data.split("Creation:Application")
+                        .nth(1)
+                        .is_some_and(|v| v.chars().take(220).collect::<String>().contains(s))
                 });
+                let message = match author {
+                    Some(author) => {
+                        UiMessage::new("stack.inventory.nonFits", format!("Hors inventaire FITS · {author}"))
+                            .arg("author", author)
+                    }
+                    None => UiMessage::new("stack.inventory.nonFitsUnknown", "Hors inventaire FITS · à identifier"),
+                };
+                output.issues.push(Problem::new(path.clone(), message));
             }
             continue;
         }
         match inspect(path, *lib) {
             Ok(f) if *lib && matches!(f.kind, Kind::Light | Kind::Result | Kind::Unknown) => continue,
             Ok(f) if hashes.insert(f.hash.clone()) => output.frames.push(f),
-            Ok(_) => output.issues.push(Problem {
-                path: path.clone(),
-                reason: "Doublon identique".into(),
-            }),
-            Err(e) => output.issues.push(Problem {
-                path: path.clone(),
-                reason: e.to_string(),
-            }),
+            Ok(_) => output.issues.push(Problem::new(
+                path.clone(),
+                UiMessage::new("stack.inventory.duplicate", "Doublon identique"),
+            )),
+            Err(e) => output.issues.push(Problem::new(path.clone(), ui_error(e.as_ref()))),
         }
     }
-    let end = format!("Analyse terminée\t{}", tally(&output.frames));
-    progress("Inventaire", files.len(), files.len(), &end)?;
+    progress(ProgressEvent::inventory(
+        files.len(),
+        files.len(),
+        None,
+        tally(&output.frames),
+    ))?;
     Ok(output)
 }

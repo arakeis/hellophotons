@@ -101,7 +101,11 @@ impl Layout {
                 return Ok((self, first, second));
             }
             if self.pixels <= PAGE {
-                return Err("Mémoire insuffisante pour lire les poses.".into());
+                return Err(hp_core::UiMessage::new(
+                    "error.stack.read.allocation",
+                    "Mémoire insuffisante pour lire les poses.",
+                )
+                .into());
             }
             self.pixels = (self.pixels / 2).max(PAGE);
             self.ahead = false;
@@ -193,7 +197,13 @@ pub(super) fn visit(
                                 let _ = recycle.send(data);
                             }
                             Err(RecvTimeoutError::Timeout) => waiting(done)?,
-                            Err(RecvTimeoutError::Disconnected) => return Err("Lecture incomplète.".into()),
+                            Err(RecvTimeoutError::Disconnected) => {
+                                return Err(hp_core::UiMessage::new(
+                                    "error.stack.read.incomplete",
+                                    "Lecture incomplète.",
+                                )
+                                .into());
+                            }
                         }
                     }
                     Ok(())

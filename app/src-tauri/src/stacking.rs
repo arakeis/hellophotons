@@ -1,4 +1,5 @@
 //! Les calculs d'empilement n'empruntent ni le verrou ni l'historique du traitement.
+use hp_core::UiMessage;
 use hp_stack::{self as stack, Calibrations, Frame, Plan, Preparation, headers};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -29,14 +30,23 @@ pub struct StackInput {
 }
 
 impl StackInput {
-    pub fn read(&self, path: &std::path::Path) -> Result<hp_io::ImageFile, String> {
+    pub fn read(&self, path: &std::path::Path) -> Result<hp_io::ImageFile, UiMessage> {
         use sha2::{Digest, Sha256};
-        let bytes = fs::read(path).map_err(|e| format!("FITS inaccessible · {e}. Utilise « Retrouver le FITS… »."))?;
+        let bytes = fs::read(path).map_err(|e| {
+            UiMessage::new(
+                "error.stack.handoff.fitsUnreadable",
+                format!("FITS inaccessible · {e}. Utilise « Retrouver le FITS… »."),
+            )
+            .detail(e)
+        })?;
         // Analyser les octets contrôlés, sans rouvrir le chemin entre les deux.
         if format!("{:x}", Sha256::digest(&bytes)) != self.hash {
-            return Err("Ce FITS ne correspond pas à la version du bilan. Utilise « Retrouver le FITS… ».".into());
+            return Err(UiMessage::new(
+                "error.stack.handoff.fitsVersion",
+                "Ce FITS ne correspond pas à la version du bilan. Utilise « Retrouver le FITS… ».",
+            ));
         }
-        let file = hp_io::read_fits_bytes(&bytes).map_err(|e| e.to_string())?;
+        let file = hp_io::read_fits_bytes(&bytes).map_err(UiMessage::from)?;
         let h = hp_analyze::HeaderInfo::read(&file.header, &file.properties);
         let im = &file.image;
         if !file.header.iter().any(|(k, v)| k == "HPSTACK" && v == "T")
@@ -46,7 +56,10 @@ impl StackInput {
             || !self.seconds.is_finite()
             || h.total_s.is_none_or(|t| (t - self.seconds).abs() > 1e-8 * t.max(1.0))
         {
-            return Err("Les dimensions, les poses ou la durée du FITS linéaire ne correspondent pas au bilan.".into());
+            return Err(UiMessage::new(
+                "error.stack.handoff.fitsMetadata",
+                "Les dimensions, les poses ou la durée du FITS linéaire ne correspondent pas au bilan.",
+            ));
         }
         Ok(file)
     }
@@ -111,12 +124,31 @@ pub enum Request {
 }
 
 fn load(path: &std::path::Path) -> stack::Result<Value> {
-    let doc: Value = serde_json::from_slice(&stack::read_document(path)?)
-        .map_err(|_| "Ce fichier n’est pas un projet d’empilement HelloPhotons.")?;
+    let doc: Value = serde_json::from_slice(&stack::read_document(path)?).map_err(|_| {
+        UiMessage::new(
+            "error.stack.project.invalid",
+            "Ce fichier n’est pas un projet d’empilement HelloPhotons.",
+        )
+    })?;
     if doc["format"] != "HelloPhotons.Stack/1" || !doc["project"]["frames"].is_array() {
-        return Err("Projet d’empilement inconnu ou incompatible.".into());
+        return Err(UiMessage::new(
+            "error.stack.project.incompatible",
+            "Projet d’empilement inconnu ou incompatible.",
+        )
+        .into());
     }
     Ok(doc["project"].clone())
+}
+
+fn decorate_asides(value: &mut Value, preparation: &stack::Preparation) -> stack::Result<()> {
+    if let Some(asides) = value["asides"].as_array_mut() {
+        for (value, aside) in asides.iter_mut().zip(&preparation.asides) {
+            if let Some(message) = &aside.reason_message {
+                value["reasonMessage"] = serde_json::to_value(message)?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -> stack::Result<Value> {
@@ -126,17 +158,23 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
         _ => None,
     };
     let last = Mutex::new(None::<(Instant, Option<u64>)>);
-    let progress = |stage: &str, n: usize, total: usize, message: &str| -> stack::Result<()> {
+    let progress = |event: stack::ProgressEvent<'_>| -> stack::Result<()> {
         if cancel.load(Ordering::Relaxed) {
-            return Err(
-                "Opération interrompue. Au prochain lancement les fichiers conservés seront revérifiés.".into(),
-            );
+            return Err(UiMessage::new(
+                "error.stack.operation.interrupted",
+                "Opération interrompue. Au prochain lancement les fichiers conservés seront revérifiés.",
+            )
+            .into());
         }
         let mut disk = last.lock().unwrap();
         if disk.as_ref().is_none_or(|(t, _)| t.elapsed().as_secs() >= 4) {
             *disk = Some((Instant::now(), folder.as_deref().and_then(stack::free_space)));
         }
-        channel.send(json!({"stage":stage,"n":n,"total":total,"message":message,"free":disk.as_ref().unwrap().1}))?;
+        let mut payload = serde_json::to_value(&event)?;
+        payload["stage"] = event.stage_code.legacy().into();
+        payload["message"] = event.legacy.into();
+        payload["free"] = json!(disk.as_ref().unwrap().1);
+        channel.send(payload)?;
         Ok(())
     };
     // Une vue perdue n'interrompt pas le calcul.
@@ -151,7 +189,11 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
         Request::Apply { frames, changes } => {
             let verified = headers::preview(&frames)?;
             if serde_json::to_value(&verified)? != serde_json::to_value(changes)? {
-                return Err("L’aperçu a changé. Vérifie les corrections à nouveau.".into());
+                return Err(UiMessage::new(
+                    "error.stack.headers.previewChanged",
+                    "L’aperçu a changé. Vérifie les corrections à nouveau.",
+                )
+                .into());
             }
             serde_json::to_value(headers::apply(&verified))?
         }
@@ -160,19 +202,29 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
             calibration,
             ref folder,
         } => serde_json::to_value(stack::calibration_preview(&frame, &calibration, folder, &progress)?)?,
-        Request::Prepare { ref plan } => serde_json::to_value(plan.prepare_with(&progress, Some(&show))?)?,
+        Request::Prepare { ref plan } => {
+            let preparation = plan.prepare_with(&progress, Some(&show))?;
+            let mut view = serde_json::to_value(&preparation)?;
+            decorate_asides(&mut view, &preparation)?;
+            view
+        }
         Request::Alignment {
             plan,
             prep,
             index,
             zone,
         } => serde_json::to_value(stack::alignment_preview(&plan, &prep, index, zone, &progress)?)?,
-        Request::Run { ref plan } => serde_json::to_value(plan.run_with(&progress, Some(&show))?)?,
+        Request::Run { ref plan } => {
+            let report = plan.run_with(&progress, Some(&show))?;
+            let mut view = serde_json::to_value(&report)?;
+            decorate_asides(&mut view["preparation"], &report.preparation)?;
+            view
+        }
         Request::Report { path } => serde_json::to_value(stack::load_report(&path)?)?,
         Request::Load { path } => load(&path)?,
         Request::Save { path, project } => {
             if path.extension().is_none_or(|e| e != "hpstack") {
-                return Err("Utilise l’extension .hpstack.".into());
+                return Err(UiMessage::new("error.stack.project.extension", "Utilise l’extension .hpstack.").into());
             }
             let replace = path.exists();
             if replace {
@@ -184,44 +236,76 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
         }
         Request::Verify { path, hash } => {
             if stack::file_hash(&path)? != hash {
-                return Err("Ce FITS ne correspond pas au bilan.".into());
+                return Err(UiMessage::new(
+                    "error.stack.handoff.fitsMismatch",
+                    "Ce FITS ne correspond pas au bilan.",
+                )
+                .into());
             }
             Value::Null
         }
         Request::Export { path, source, hash } => {
             if hp_io::Format::from_path(&path) != Some(hp_io::Format::Fits) {
-                return Err("Choisis un nouveau fichier .fits.".into());
+                return Err(
+                    UiMessage::new("error.stack.export.fitsExtension", "Choisis un nouveau fichier .fits.").into(),
+                );
             }
-            let mut out = tempfile::NamedTempFile::new_in(path.parent().ok_or("Destination invalide")?)?;
+            let mut out = tempfile::NamedTempFile::new_in(path.parent().ok_or(UiMessage::new(
+                "error.stack.export.invalidDestination",
+                "Destination invalide",
+            ))?)?;
             std::io::copy(&mut fs::File::open(source)?, &mut out)?;
             out.as_file().sync_all()?;
             if stack::file_hash(out.path())? != hash {
-                return Err("Le résultat a changé ou la copie est incomplète.".into());
+                return Err(UiMessage::new(
+                    "error.stack.export.copyMismatch",
+                    "Le résultat a changé ou la copie est incomplète.",
+                )
+                .into());
             }
-            stack::publish_new(out, &path).map_err(|e| format!("Copie impossible. Choisis un nouveau nom. {e}"))?;
+            stack::publish_new(out, &path).map_err(|e| {
+                UiMessage::new(
+                    "error.stack.export.copyFailed",
+                    format!("Copie impossible. Choisis un nouveau nom. {e}"),
+                )
+                .detail(e)
+            })?;
             Value::Null
         }
     };
     Ok(value)
 }
 
-#[tauri::command]
-pub async fn stack_task(
+fn stack_error(error: Box<dyn std::error::Error + Send + Sync>) -> UiMessage {
+    stack::ui_error(error.as_ref())
+}
+
+#[tauri::command(rename = "stack_task")]
+pub async fn stack_task_ipc(
     request: Request,
     progress: Channel<Value>,
     state: State<'_, StackState>,
-) -> Result<Value, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Value, tauri::ipc::InvokeError> {
+    native_messages.reply(stack_task(request, progress, state).await)
+}
+
+async fn stack_task(
+    request: Request,
+    progress: Channel<Value>,
+    state: State<'_, StackState>,
+) -> Result<Value, UiMessage> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
         let mut current = state.0.lock().unwrap();
         if current.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *current = Some(cancel.clone());
     }
     let result = tauri::async_runtime::spawn_blocking(move || execute(request, progress, cancel)).await;
     *state.0.lock().unwrap() = None;
-    result.map_err(|e| e.to_string())?.map_err(|e| e.to_string())
+    result.map_err(UiMessage::unknown)?.map_err(stack_error)
 }
 
 #[tauri::command]

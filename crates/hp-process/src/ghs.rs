@@ -19,6 +19,7 @@
 //! - **LP** (protection des ombres) : sous LP, la courbe devient une droite ;
 //! - **HP** (protection des zones claires) : au-dessus de HP, la courbe devient une droite.
 
+use hp_core::UiMessage;
 use hp_core::stats::{ChannelStats, median_in_place};
 use hp_core::{Advice, CURVE_SAMPLES, Context, Image, Job, Level, ObjectKind, Params, Process, ProcessError};
 use rayon::prelude::*;
@@ -231,12 +232,19 @@ impl GhsParams {
     }
 
     fn from_params(p: &Params, channels: usize) -> Result<Self, ProcessError> {
-        let g: Self = serde_json::from_value(p.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))?;
+        let g: Self = serde_json::from_value(p.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))?;
         if g.channels.is_empty() || (g.channels.len() != channels && g.channels.len() != 1) {
-            return Err(ProcessError::BadParams(format!(
-                "{} réglage(s) de canal pour une image à {channels} canal(aux)",
-                g.channels.len()
-            )));
+            return Err(ProcessError::BadParams(
+                UiMessage::new(
+                    "error.stretch.channelCount",
+                    format!(
+                        "Réglages de canal reçus {} · canaux de l’image {channels}",
+                        g.channels.len()
+                    ),
+                )
+                .arg("settings", g.channels.len())
+                .arg("channels", channels),
+            ));
         }
         let ok = |v: f64, lo: f64, hi: f64| v.is_finite() && (lo..=hi).contains(&v);
         let channels_ok = g
@@ -250,7 +258,10 @@ impl GhsParams {
             && g.sky
                 .is_none_or(|s| ok(s.reference, 0.005, 0.4) && ok(s.level, 0.005, 0.30)))
         {
-            return Err(ProcessError::BadParams("réglage GHS hors limites".into()));
+            return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                "error.stretch.invalidGhs",
+                "réglage GHS hors limites",
+            )));
         }
         Ok(g)
     }
@@ -477,34 +488,49 @@ impl Process for Ghs {
 
     fn advise(&self, img: &Image, ctx: &Context) -> Advice {
         if ctx.stretched {
-            return Advice::new(
+            return Advice::localized(
                 Level::Available,
-                "Étirement appliqué",
-                "L’image est étirée et prête pour les étapes de finition.",
+                hp_core::UiMessage::new("advice.stretch.applied.title", "Étirement appliqué"),
+                hp_core::UiMessage::new(
+                    "advice.stretch.applied.sentence",
+                    "L’image est étirée et prête pour les étapes de finition.",
+                ),
             );
         }
         let stats = ChannelStats::measure(img, 16);
         let bg = stats.iter().map(|s| s.median).fold(0.0, f32::max);
         if bg > STRETCHED_BACKGROUND {
-            Advice::new(
+            Advice::localized(
                 Level::Available,
-                "Image déjà éclaircie",
-                "Le fond est déjà visible. Tu peux appliquer l’étirement proposé ou passer l’étape.",
+                hp_core::UiMessage::new("advice.stretch.alreadyBright.title", "Image déjà éclaircie"),
+                hp_core::UiMessage::new(
+                    "advice.stretch.alreadyBright.sentence",
+                    "Le fond est déjà visible. Tu peux appliquer l’étirement proposé ou passer l’étape.",
+                ),
             )
         } else {
-            let watch = match ctx.object {
-                ObjectKind::Galaxy => " Sur une galaxie, surveille le cœur : il ne doit pas devenir tout blanc.",
-                ObjectKind::Nebula => " Sur une nébuleuse, cherche les zones faibles autour des parties brillantes.",
-                ObjectKind::Cluster => " Sur un amas, les étoiles doivent rester fines et colorées.",
-                ObjectKind::Unknown => "",
-            };
-            Advice::new(
-                Level::Recommended,
-                "Image encore linéaire",
-                format!(
-                    "En réalité, ton image est presque noire : jusqu'ici, tu voyais une prévisualisation éclaircie. \
-                     L'étirement va vraiment l'éclaircir.{watch}"
+            let sentence = match ctx.object {
+                ObjectKind::Galaxy => UiMessage::new(
+                    "advice.stretch.linear.galaxy",
+                    "En réalité, ton image est presque noire : jusqu'ici, tu voyais une prévisualisation éclaircie. L'étirement va vraiment l'éclaircir. Sur une galaxie, surveille le cœur : il ne doit pas devenir tout blanc.",
                 ),
+                ObjectKind::Nebula => UiMessage::new(
+                    "advice.stretch.linear.nebula",
+                    "En réalité, ton image est presque noire : jusqu'ici, tu voyais une prévisualisation éclaircie. L'étirement va vraiment l'éclaircir. Sur une nébuleuse, cherche les zones faibles autour des parties brillantes.",
+                ),
+                ObjectKind::Cluster => UiMessage::new(
+                    "advice.stretch.linear.cluster",
+                    "En réalité, ton image est presque noire : jusqu'ici, tu voyais une prévisualisation éclaircie. L'étirement va vraiment l'éclaircir. Sur un amas, les étoiles doivent rester fines et colorées.",
+                ),
+                ObjectKind::Unknown => UiMessage::new(
+                    "advice.stretch.linear.generic",
+                    "En réalité, ton image est presque noire : jusqu'ici, tu voyais une prévisualisation éclaircie. L'étirement va vraiment l'éclaircir.",
+                ),
+            };
+            Advice::localized(
+                Level::Recommended,
+                UiMessage::new("advice.stretch.linear.title", "Image encore linéaire"),
+                sentence,
             )
         }
     }

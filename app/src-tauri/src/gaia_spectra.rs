@@ -1,4 +1,5 @@
 //! Photométrie synthétique à partir de la distribution publique Gaia DR3 (échantillons XP).
+use hp_core::UiMessage;
 use std::{
     collections::{HashMap, HashSet},
     io::{BufRead, BufReader, Write},
@@ -25,7 +26,7 @@ struct Chunk {
     cells: std::ops::RangeInclusive<u64>,
 }
 
-fn archive_index(xml: &str) -> Result<(Vec<Chunk>, Option<String>), String> {
+fn archive_index(xml: &str) -> Result<(Vec<Chunk>, Option<String>), UiMessage> {
     let mut reader = Reader::from_str(xml);
     let mut chunks = Vec::new();
     let mut marker: Option<String> = None;
@@ -87,41 +88,58 @@ async fn get_chunk(
     ids: HashSet<u64>,
     weights: Arc<SpectralWeights>,
     job: Arc<Job>,
-) -> Result<HashMap<u64, [f32; 3]>, String> {
+) -> Result<HashMap<u64, [f32; 3]>, UiMessage> {
     let mut response = client
         .get(format!("{ARCHIVE}{}", chunk.key))
         .send()
         .await
-        .map_err(|_| "Un fichier spectral Gaia est inaccessible.")?
+        .map_err(|_| {
+            UiMessage::new(
+                "error.gaia.spectrumUnavailable",
+                "Un fichier spectral Gaia est inaccessible.",
+            )
+        })?
         .error_for_status()
-        .map_err(|_| "L’archive a refusé la demande de spectres Gaia.")?;
+        .map_err(|_| {
+            UiMessage::new(
+                "error.gaia.spectraRejected",
+                "L’archive a refusé la demande de spectres Gaia.",
+            )
+        })?;
     let mut bytes = 0_u64;
     let mut file = tempfile::tempfile().map_err(|e| e.to_string())?;
-    while let Some(data) = response
-        .chunk()
-        .await
-        .map_err(|_| "Le téléchargement des spectres Gaia a été interrompu.")?
-    {
+    while let Some(data) = response.chunk().await.map_err(|_| {
+        UiMessage::new(
+            "error.gaia.spectraInterrupted",
+            "Le téléchargement des spectres Gaia a été interrompu.",
+        )
+    })? {
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         bytes += data.len() as u64;
         if bytes > chunk.size {
-            return Err("La taille du fichier spectral Gaia diffère de l’index.".into());
+            return Err(UiMessage::new(
+                "error.gaia.spectrumSizeMismatch",
+                "La taille du fichier spectral Gaia diffère de l’index.",
+            ));
         }
         file.write_all(&data).map_err(|e| e.to_string())?;
     }
     use std::io::Seek;
     file.rewind().map_err(|e| e.to_string())?;
     if bytes != chunk.size {
-        return Err("Le fichier spectral Gaia est incomplet.".into());
+        return Err(UiMessage::new(
+            "error.gaia.spectrumIncomplete",
+            "Le fichier spectral Gaia est incomplet.",
+        ));
     }
     tauri::async_runtime::spawn_blocking(move || {
         let mut values = HashMap::new();
         let gzip = GzDecoder::new(BufReader::new(file));
         for line in BufReader::new(gzip).lines() {
             if job.is_cancelled() {
-                return Err("annulé".into());
+                return Err(UiMessage::cancelled());
             }
             if let Some((id, magnitude)) = flux_entry(&line.map_err(|e| e.to_string())?, &ids, &weights) {
                 values.insert(id, magnitude);
@@ -140,9 +158,12 @@ pub async fn magnitudes(
     ids: HashSet<u64>,
     weights: SpectralWeights,
     job: &Arc<Job>,
-) -> Result<HashMap<u64, [f32; 3]>, String> {
+) -> Result<HashMap<u64, [f32; 3]>, UiMessage> {
     if ids.len() < 5 {
-        return Err("Moins de cinq étoiles concordantes disposent d’un spectre Gaia.".into());
+        return Err(UiMessage::new(
+            "error.gaia.tooFewSpectra",
+            "Moins de cinq étoiles concordantes disposent d’un spectre Gaia.",
+        ));
     }
     let client = reqwest::Client::builder()
         .timeout(Duration::from_secs(30))
@@ -154,7 +175,7 @@ pub async fn magnitudes(
     // Le répertoire public contient quelques milliers de fichiers, avec 1 000 entrées par page.
     for _ in 0..10 {
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         let mut url = reqwest::Url::parse(ARCHIVE).map_err(|e| e.to_string())?;
         url.query_pairs_mut()
@@ -166,9 +187,19 @@ pub async fn magnitudes(
             .get(url)
             .send()
             .await
-            .map_err(|_| "L’index des spectres Gaia est inaccessible.")?
+            .map_err(|_| {
+                UiMessage::new(
+                    "error.gaia.spectraIndexUnreachable",
+                    "L’index des spectres Gaia est inaccessible.",
+                )
+            })?
             .error_for_status()
-            .map_err(|_| "L’index des spectres Gaia est indisponible.")?;
+            .map_err(|_| {
+                UiMessage::new(
+                    "error.gaia.spectraIndexUnavailable",
+                    "L’index des spectres Gaia est indisponible.",
+                )
+            })?;
         let (chunks, next) = archive_index(&response.text().await.map_err(|e| e.to_string())?)?;
         indexed.extend(
             chunks
@@ -185,7 +216,10 @@ pub async fn magnitudes(
         marker = next;
     }
     if indexed.is_empty() {
-        return Err("Aucun fichier spectral Gaia ne couvre les étoiles appariées.".into());
+        return Err(UiMessage::new(
+            "error.gaia.uncoveredStars",
+            "Aucun fichier spectral Gaia ne couvre les étoiles appariées.",
+        ));
     }
     let mut choices: Vec<_> = indexed
         .into_iter()
@@ -204,7 +238,8 @@ pub async fn magnitudes(
     let mut values = HashMap::new();
     let mut failure = None;
     for (chunk, selected) in choices {
-        job.step(total as f32 / DOWNLOAD_LIMIT as f32).map_err(|_| "annulé")?;
+        job.step(total as f32 / DOWNLOAD_LIMIT as f32)
+            .map_err(|_| UiMessage::cancelled())?;
         if total + chunk.size > DOWNLOAD_LIMIT {
             continue;
         }
@@ -217,10 +252,14 @@ pub async fn magnitudes(
             break;
         }
     }
-    job.step(1.0).map_err(|_| "annulé")?;
+    job.step(1.0).map_err(|_| UiMessage::cancelled())?;
     if values.len() < 5 {
-        return Err(failure
-            .unwrap_or_else(|| "L’archive n’a fourni que quelques spectres Gaia exploitables pour ce champ.".into()));
+        return Err(failure.unwrap_or_else(|| {
+            UiMessage::new(
+                "error.gaia.insufficientSpectra",
+                "L’archive n’a fourni que quelques spectres Gaia exploitables pour ce champ.",
+            )
+        }));
     }
     Ok(values)
 }

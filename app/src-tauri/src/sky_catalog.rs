@@ -1,5 +1,6 @@
 //! Catalogues ASTAP officiels. Aucun chemin ou lien de téléchargement ne vient de la vue.
 use hp_core::Job;
+use hp_core::UiMessage;
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, File},
@@ -63,7 +64,7 @@ impl Catalog {
         self.path(root).join("complete").is_file()
     }
 
-    pub fn download(self, root: &Path, job: &Job) -> Result<(), String> {
+    pub fn download(self, root: &Path, job: &Job) -> Result<(), UiMessage> {
         let name = if self.id == "w08" {
             "w08_star_database_mag08_astap".into()
         } else {
@@ -81,9 +82,17 @@ impl Catalog {
             Ok(())
         })();
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
-        result.map_err(|err| format!("Catalogue ASTAP {} indisponible. {err}", self.id.to_uppercase()))
+        result.map_err(|err| {
+            let catalogue = self.id.to_uppercase();
+            UiMessage::new(
+                "error.astrometry.catalogueDownload",
+                format!("Catalogue ASTAP {catalogue} indisponible. {err}"),
+            )
+            .arg("catalogue", catalogue)
+            .detail(err)
+        })
     }
 
     fn install(self, root: &Path, mut source: impl Read, job: &Job) -> io::Result<()> {

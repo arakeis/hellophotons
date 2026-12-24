@@ -80,13 +80,16 @@ impl Projections {
                 self.checkpoint()?;
                 self.storage.on_disk = self.paths.len();
                 for (j, path) in self.paths.iter().enumerate().skip(i) {
-                    let image = make(j, false, path)?.ok_or("Pose alignée manquante.")?;
+                    let image = make(j, false, path)?.ok_or_else(|| {
+                        hp_core::UiMessage::new("error.stack.align.missingProjection", "Pose alignée manquante.")
+                    })?;
                     aligned_cache(path, &image)?;
                 }
                 return Ok(());
             }
-            self.images
-                .push(make(i, false, &self.paths[i])?.ok_or("Pose alignée manquante.")?);
+            self.images.push(make(i, false, &self.paths[i])?.ok_or_else(|| {
+                hp_core::UiMessage::new("error.stack.align.missingProjection", "Pose alignée manquante.")
+            })?);
         }
         Ok(())
     }

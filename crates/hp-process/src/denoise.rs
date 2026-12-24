@@ -39,7 +39,7 @@ impl Settings {
         let mut settings: Self = if params.is_null() {
             Self::default()
         } else {
-            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))?
+            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))?
         };
         settings.intensity = settings.intensity.min(100);
         settings.protection = settings.protection.min(100);
@@ -60,23 +60,32 @@ impl Settings {
 
 pub fn advice(references: &References) -> Advice {
     if !references.reliable {
-        return Advice::new(
+        return Advice::localized(
             Level::Available,
-            "Bruit du ciel incertain",
-            "La loupe permet de vérifier un réglage prudent sur le fond et les détails de l’objet.",
+            hp_core::UiMessage::new("advice.noise.uncertain.title", "Bruit du ciel incertain"),
+            hp_core::UiMessage::new(
+                "advice.noise.uncertain.sentence",
+                "La loupe permet de vérifier un réglage prudent sur le fond et les détails de l’objet.",
+            ),
         );
     }
     if references.snr.is_some_and(|snr| snr < 22.0) {
-        Advice::new(
+        Advice::localized(
             Level::Recommended,
-            "Grain visible dans le fond",
-            "Compare le fond à 100 % et vérifie aussi un détail faible avant d’appliquer.",
+            hp_core::UiMessage::new("advice.noise.visible.title", "Grain visible dans le fond"),
+            hp_core::UiMessage::new(
+                "advice.noise.visible.sentence",
+                "Compare le fond à 100 % et vérifie aussi un détail faible avant d’appliquer.",
+            ),
         )
     } else {
-        Advice::new(
+        Advice::localized(
             Level::Available,
-            "Bruit du fond mesuré",
-            "Compare les deux côtés de la loupe pour voir si la correction apporte quelque chose.",
+            hp_core::UiMessage::new("advice.noise.measured.title", "Bruit du fond mesuré"),
+            hp_core::UiMessage::new(
+                "advice.noise.measured.sentence",
+                "Compare les deux côtés de la loupe pour voir si la correction apporte quelque chose.",
+            ),
         )
     }
 }
@@ -96,18 +105,21 @@ impl Process for Denoise {
 
     fn advise(&self, img: &Image, ctx: &Context) -> Advice {
         if ctx.stretched {
-            return Advice::new(
+            return Advice::localized(
                 Level::Unavailable,
-                "Image déjà étirée",
-                "Cette étape se fait sur l’image linéaire.",
+                hp_core::UiMessage::new("advice.noise.linear.title", "Image déjà étirée"),
+                hp_core::UiMessage::new(
+                    "advice.noise.linear.sentence",
+                    "Cette étape se fait sur l’image linéaire.",
+                ),
             );
         }
         match noise::references(img, &Job::new()) {
             Ok(references) => advice(&references),
-            Err(_) => Advice::new(
+            Err(_) => Advice::localized(
                 Level::Available,
-                "Bruit du ciel incertain",
-                "Vérifie le grain dans la loupe.",
+                hp_core::UiMessage::new("advice.noise.checkGrain.title", "Bruit du ciel incertain"),
+                hp_core::UiMessage::new("advice.noise.checkGrain.sentence", "Vérifie le grain dans la loupe."),
             ),
         }
     }

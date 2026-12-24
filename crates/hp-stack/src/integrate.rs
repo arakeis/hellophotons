@@ -1,3 +1,5 @@
+use crate::{Channel, ProgressData};
+use crate::{ProgressEvent, Stage};
 mod bands;
 mod projections;
 use super::*;
@@ -124,6 +126,8 @@ pub struct Aside {
     pub hash: String,
     pub name: String,
     pub reason: String,
+    #[serde(skip)]
+    pub reason_message: Option<UiMessage>,
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -164,20 +168,31 @@ impl Plan {
         self.groups.iter().flat_map(|g| g.lights.iter())
     }
     fn validate(&self) -> Result<()> {
-        let first = self.frames().next().ok_or("Choisis des brutes à empiler.")?;
+        let first = self.frames().next().ok_or(UiMessage::new(
+            "error.stack.plan.noLights",
+            "Choisis des brutes à empiler.",
+        ))?;
         if !self.folder.is_absolute() || !self.folder.is_dir() {
-            return Err("Choisis un dossier de travail accessible.".into());
+            return Err(UiMessage::new(
+                "error.stack.plan.workspaceUnavailable",
+                "Choisis un dossier de travail accessible.",
+            )
+            .into());
         }
         if self.frames().count() < 2 {
-            return Err("Il faut au moins deux brutes pour empiler.".into());
+            return Err(UiMessage::new(
+                "error.stack.plan.tooFewLights",
+                "Il faut au moins deux brutes pour empiler.",
+            )
+            .into());
         }
         if !matches!(first.bayer.as_str(), "" | "RGGB" | "GRBG" | "GBRG" | "BGGR") {
-            return Err("Motif de Bayer inconnu.".into());
+            return Err(UiMessage::new("error.stack.plan.unknownBayer", "Motif de Bayer inconnu.").into());
         }
         let mut seen = HashSet::new();
         for group in &self.groups {
             if group.lights.is_empty() {
-                return Err("Groupe vide.".into());
+                return Err(UiMessage::new("error.stack.plan.emptyGroup", "Groupe vide.").into());
             }
             for f in &group.lights {
                 if f.kind != Kind::Light
@@ -189,23 +204,35 @@ impl Plan {
                     || f.filter != first.filter
                     || f.bits != first.bits
                 {
-                    return Err(format!(
-                        "{} · vérifie la cible, le filtre, les réglages, la durée et les doublons.",
-                        f.name()
+                    return Err(UiMessage::new(
+                        "error.stack.plan.incompatibleLight",
+                        format!(
+                            "{} · vérifie la cible, le filtre, les réglages, la durée et les doublons.",
+                            f.name()
+                        ),
                     )
+                    .arg("frame", f.name())
                     .into());
                 }
                 if f.night != first.night && !self.confirmed_filter {
-                    return Err("Confirme le filtre commun avant de réunir les nuits.".into());
+                    return Err(UiMessage::new(
+                        "error.stack.plan.confirmFilter",
+                        "Confirme le filtre commun avant de réunir les nuits.",
+                    )
+                    .into());
                 }
                 group.calibration.validate(f)?;
             }
         }
         if self.settings.drizzle && seen.len() < 3 {
-            return Err("Drizzle indisponible avec moins de trois poses.".into());
+            return Err(UiMessage::new(
+                "error.stack.plan.tooFewForDrizzle",
+                "Drizzle indisponible avec moins de trois poses.",
+            )
+            .into());
         }
         if !(1.5..=10.).contains(&self.settings.low) || !(1.5..=10.).contains(&self.settings.high) {
-            return Err("Seuil de rejet hors limites.".into());
+            return Err(UiMessage::new("error.stack.plan.rejectionRange", "Seuil de rejet hors limites.").into());
         }
         Ok(())
     }
@@ -233,20 +260,39 @@ impl Plan {
             let correction = group.calibration.build(&group.lights[0], &root, &mut pool, progress)?;
             let batch = signature(&group.calibration)?;
             for f in &group.lights {
-                progress("Mesures", catalogs.len(), count, &f.name())?;
+                progress(ProgressEvent::frame(Stage::Measure, catalogs.len(), count, f))?;
                 let id = signature(&("v1", &batch, f))?;
                 let path = cache.join(format!("{id}.json"));
                 let c = if let Some(c) = fs::read(&path)
                     .ok()
                     .and_then(|b| serde_json::from_slice::<Catalog>(&b).ok())
                 {
-                    let hash = file_hash(&f.path).map_err(|e| format!("{} · fichier illisible. {e}", f.name()))?;
+                    let hash = file_hash(&f.path).map_err(|e| {
+                        UiMessage::new(
+                            "error.stack.inventory.unreadableFrame",
+                            format!("{} · fichier illisible. {e}", f.name()),
+                        )
+                        .arg("frame", f.name())
+                        .detail(e)
+                    })?;
                     if hash != f.hash {
-                        return Err(format!("{} a changé depuis l’inventaire.", f.name()).into());
+                        return Err(UiMessage::new(
+                            "error.stack.inventory.changedSinceScan",
+                            format!("{} a changé depuis l’inventaire.", f.name()),
+                        )
+                        .arg("frame", f.name())
+                        .into());
                     }
                     c
                 } else {
-                    let mut im = f.load().map_err(|e| format!("{} · fichier illisible. {e}", f.name()))?;
+                    let mut im = f.load().map_err(|e| {
+                        UiMessage::new(
+                            "error.stack.inventory.unreadableFrame",
+                            format!("{} · fichier illisible. {e}", f.name()),
+                        )
+                        .arg("frame", f.name())
+                        .detail(e)
+                    })?;
                     correction.apply(&mut im)?;
                     let (metrics, stars) = measure::analyse(&im, f, true);
                     if let Some(live) = live {
@@ -263,12 +309,17 @@ impl Plan {
         let frames: Vec<_> = self.frames().collect();
         let first = frames[0];
         let candidates = if let Some(id) = &self.reference {
-            let i = frames
-                .iter()
-                .position(|f| &f.hash == id)
-                .ok_or("Référence absente du groupe.")?;
+            let i = frames.iter().position(|f| &f.hash == id).ok_or(UiMessage::new(
+                "error.stack.align.referenceNotInGroup",
+                "Référence absente du groupe.",
+            ))?;
             if catalogs[i].stars.len() < MIN_STARS {
-                return Err(format!("{} · trop peu d’étoiles pour servir de référence.", frames[i].name()).into());
+                return Err(UiMessage::new(
+                    "error.stack.align.referenceTooFewStars",
+                    format!("{} · trop peu d’étoiles pour servir de référence.", frames[i].name()),
+                )
+                .arg("frame", frames[i].name())
+                .into());
             }
             vec![i]
         } else {
@@ -287,11 +338,20 @@ impl Plan {
             let target = &catalogs[reference].stars;
             let mut results = vec![];
             for (i, c) in catalogs.iter().enumerate() {
-                progress("Alignement", i, count, &frames[i].name())?;
+                progress(ProgressEvent::frame(Stage::Align, i, count, &frames[i]))?;
                 results.push(if i == reference {
                     Ok(Registration::reference(target.len()))
                 } else if c.stars.len() < MIN_STARS {
-                    Err(format!("Seulement {} étoile(s) fiable(s).", c.stars.len()).into())
+                    Err(UiMessage::new(
+                        "error.stack.align.tooFewFrameStars",
+                        match c.stars.len() {
+                            0 => "Aucune étoile fiable.".into(),
+                            1 => "Seulement 1 étoile fiable.".into(),
+                            n => format!("Seulement {n} étoiles fiables."),
+                        },
+                    )
+                    .arg("count", c.stars.len())
+                    .into())
                 } else {
                     align::register(target, &c.stars, first.width, first.height)
                 });
@@ -304,12 +364,23 @@ impl Plan {
                 break;
             }
         }
-        let (reference, results, ok) = best.ok_or("Trop peu d’étoiles sur toutes les poses pour les aligner.")?;
+        let (reference, results, ok) = best.ok_or(UiMessage::new(
+            "error.stack.align.tooFewStars",
+            "Trop peu d’étoiles sur toutes les poses pour les aligner.",
+        ))?;
         if ok < 2 {
-            return Err("Aucune pose ne s’aligne sur la référence. Vérifie la cible ou change de référence.".into());
+            return Err(UiMessage::new(
+                "error.stack.align.noneAligned",
+                "Aucune pose ne s’aligne sur la référence. Vérifie la cible ou change de référence.",
+            )
+            .into());
         }
         if self.settings.drizzle && ok < 3 {
-            return Err("Drizzle indisponible avec moins de trois poses alignées.".into());
+            return Err(UiMessage::new(
+                "error.stack.align.tooFewForDrizzle",
+                "Drizzle indisponible avec moins de trois poses alignées.",
+            )
+            .into());
         }
         // Un fichier entier n'est pas moins bruité que son arrondi. Le bruit est
         // mesuré sur des moyennes 2 × 2 pour un capteur couleur.
@@ -335,6 +406,7 @@ impl Plan {
                         hash: frames[i].hash.clone(),
                         name: frames[i].name(),
                         reason: e.to_string(),
+                        reason_message: Some(ui_error(e.as_ref())),
                     });
                     continue;
                 }
@@ -371,7 +443,7 @@ impl Plan {
         }
         let mean = aligned.iter().map(|a| a.weight).sum::<f32>() / ok as f32;
         if !mean.is_finite() || mean <= 0. {
-            return Err("Pondération indéterminée.".into());
+            return Err(UiMessage::new("error.stack.align.invalidWeights", "Pondération indéterminée.").into());
         }
         aligned.iter_mut().for_each(|a| a.weight /= mean);
         let bounds = extent(&aligned, first, self.settings.drizzle)?;
@@ -379,7 +451,10 @@ impl Plan {
         let info = Preparation {
             frames: aligned,
             bounds,
-            reference: kept.iter().position(|&i| i == reference).ok_or("Référence absente.")?,
+            reference: kept.iter().position(|&i| i == reference).ok_or(UiMessage::new(
+                "error.stack.align.referenceMissing",
+                "Référence absente.",
+            ))?,
             masters: pool.into_values().map(|p| p.0).collect(),
             key,
             workspace,
@@ -387,12 +462,17 @@ impl Plan {
             seconds: kept.iter().map(|&i| frames[i].exposure).sum(),
             asides,
         };
-        let text = match info.asides.len() {
+        let text: String = match info.asides.len() {
             0 => "Références contrôlées".into(),
             1 => "1 pose impossible à aligner, mise de côté".into(),
             n => format!("{n} poses impossibles à aligner, mises de côté"),
         };
-        progress("Alignement", count, count, &text)?;
+        progress(ProgressEvent::notice(
+            Stage::Align,
+            count,
+            count,
+            UiMessage::new("stack.progress.aligned", text).arg("excluded", info.asides.len()),
+        ))?;
         let corrections = kept.iter().map(|&i| corrections[i].clone()).collect();
         let plan = self.without(&info.asides);
         Ok(Prepared {
@@ -430,7 +510,11 @@ fn extent(frames: &[Aligned], first: &Frame, drizzle: bool) -> Result<Bounds> {
     let height = ((d - 1e-7).ceil() - (u + 1e-7).floor()) as usize * scale;
     let channels = if first.bayer.is_empty() { first.channels } else { 3 };
     if width.saturating_mul(height).saturating_mul(channels) > 600_000_000 {
-        return Err("Champ projeté trop grand. Vérifie les correspondances.".into());
+        return Err(UiMessage::new(
+            "error.stack.align.extentTooLarge",
+            "Champ projeté trop grand. Vérifie les correspondances.",
+        )
+        .into());
     }
     Ok(Bounds {
         x: (l + 1e-7).floor() as i32,
@@ -448,7 +532,7 @@ pub(crate) fn develop(im: Image, bayer: &str) -> Result<Image> {
     let (w, h) = (im.width(), im.height());
     let pattern = bayer.as_bytes();
     if !matches!(bayer, "RGGB" | "BGGR" | "GRBG" | "GBRG") || im.channels() != 1 {
-        return Err("Motif de Bayer invalide.".into());
+        return Err(UiMessage::new("error.stack.project.invalidBayer", "Motif de Bayer invalide.").into());
     }
     let mut out = Image::black(w, h, 3)?;
     let pixels = im.data();
@@ -1152,10 +1236,16 @@ fn integrate(
     let announce = |done: usize| {
         let part = done % plane * 100 / plane;
         let channel = match b.channels {
-            3 => ["Canal rouge", "Canal vert", "Canal bleu"][done / plane],
-            _ => "Champ",
+            3 => [Channel::Red, Channel::Green, Channel::Blue][done / plane],
+            _ => Channel::Field,
         };
-        progress("Intégration", done, len, &format!("{channel} · {part} %"))
+        progress(ProgressEvent::new(
+            Stage::Integrate,
+            done,
+            len,
+            format!("{} · {part} %", channel.legacy()),
+            ProgressData::Channel { channel, percent: part },
+        ))
     };
     announce(0)?;
     projections.visit(len, announce, |start, size, bytes| {
@@ -1200,9 +1290,14 @@ fn integrate(
         Ok(())
     })?;
     if available == 0 {
-        return Err("Aucune contribution valide.".into());
+        return Err(UiMessage::new("error.stack.integrate.noContribution", "Aucune contribution valide.").into());
     }
-    progress("Intégration", len, len, "Champ maximal calculé")?;
+    progress(ProgressEvent::notice(
+        Stage::Integrate,
+        len,
+        len,
+        UiMessage::new("stack.progress.fullField", "Champ maximal calculé"),
+    ))?;
     Ok(Combined {
         image,
         mask,
@@ -1228,23 +1323,40 @@ impl Plan {
             .truncate(false)
             .write(true)
             .open(cache.join("calcul.lock"))?;
-        lock.try_lock().map_err(|_| "Cet empilement est déjà en cours.")?;
+        lock.try_lock().map_err(|_| {
+            UiMessage::new(
+                "error.stack.integrate.alreadyRunning",
+                "Cet empilement est déjà en cours.",
+            )
+        })?;
         let count = prepared.info.frames.len();
         let bytes = b.width * b.height * b.channels * 4;
         let paths: Vec<_> = (0..count).map(|i| cache.join(format!("{i}.raw"))).collect();
         let mut valid = vec![];
         for (i, p) in paths.iter().enumerate() {
-            progress("Reprise", i, count, "Vérification des fichiers de travail")?;
+            progress(ProgressEvent::notice(
+                Stage::Resume,
+                i,
+                count,
+                UiMessage::new(
+                    "stack.progress.checkingWorkspace",
+                    "Vérification des fichiers de travail",
+                ),
+            ))?;
             valid.push(cache_valid(p, bytes));
         }
         let needed = (valid.iter().filter(|v| !**v).count() as u64 + 1) * bytes as u64;
         if let Some(free) = free_space(&self.folder)
             && free < needed
         {
-            return Err(format!(
-                "Espace insuffisant. Il faut encore {:.2} Go pour le calcul.",
-                needed as f64 / 1e9
+            return Err(UiMessage::new(
+                "error.stack.integrate.space",
+                format!(
+                    "Espace insuffisant. Il faut encore {:.2} Go pour le calcul.",
+                    needed as f64 / 1e9
+                ),
             )
+            .arg("gb", (needed as f64 / 1e7).round() / 100.0)
             .into());
         }
         let mut projections = Projections::new(paths, valid, bytes, self.economic);
@@ -1252,7 +1364,12 @@ impl Plan {
         if let Err(error) = &result
             && let Err(save) = projections.checkpoint()
         {
-            return Err(format!("{error} Sauvegarde des poses incomplète : {save}").into());
+            return Err(UiMessage::new(
+                "error.stack.integrate.checkpointFailed",
+                format!("{error} Sauvegarde des poses incomplète : {save}"),
+            )
+            .detail(format!("{error} · {save}"))
+            .into());
         }
         result
     }
@@ -1289,7 +1406,7 @@ impl Plan {
             let size = (frames[0].width, frames[0].height);
             cosmetic::defects(&transforms[range.clone()], bayer, quantum(frames[0]), star, size, |k| {
                 let f = frames[range.start + k];
-                progress("Pixels défectueux", done, total, &f.name())?;
+                progress(ProgressEvent::frame(Stage::Cosmetic, done, total, f))?;
                 done += 1;
                 let mut im = f.load()?;
                 corrections[range.start + k].apply(&mut im)?;
@@ -1337,14 +1454,14 @@ impl Plan {
             // fois les trois couleurs complètes.
             let mosaic = !valid && !f.bayer.is_empty();
             if !mosaic {
-                progress("Projection", i, count, &f.name())?;
+                progress(ProgressEvent::frame(Stage::Project, i, count, f))?;
             }
             if !valid {
                 let mut im = load(i)?;
                 if mosaic {
-                    progress("Debayering", i, count, &f.name())?;
+                    progress(ProgressEvent::frame(Stage::Debayer, i, count, f))?;
                     im = develop(im, &f.bayer)?;
-                    progress("Projection", i, count, &f.name())?;
+                    progress(ProgressEvent::frame(Stage::Project, i, count, f))?;
                 }
                 let out = project(&im, &reference, &info.frames[i], b, self.settings.normalize)?;
                 rows.push(sample_rows(path, b, Some(&out))?);
@@ -1361,7 +1478,12 @@ impl Plan {
             }
         })?;
         drop(reference);
-        progress("Projection", count, count, &format!("{count} poses alignées"))?;
+        progress(ProgressEvent::notice(
+            Stage::Project,
+            count,
+            count,
+            UiMessage::new("stack.progress.projected", if count == 1 { "1 pose alignée".into() } else { format!("{count} poses alignées") }).arg("count", count),
+        ))?;
         // Un fichier entier ne peut pas être moins bruité que son arrondi.
         let steps: Vec<_> = frames
             .iter()
@@ -1395,9 +1517,18 @@ impl Plan {
         };
         let mut combined = integrate(projections, &info, &grain, &self.settings, watch, progress)?;
         if combined.image.data().iter().all(|v| !v.is_finite()) {
-            return Err("Aucune contribution valide après l’empilement.".into());
+            return Err(UiMessage::new(
+                "error.stack.integrate.emptyResult",
+                "Aucune contribution valide après l’empilement.",
+            )
+            .into());
         }
-        progress("Bilan", 0, 1, "Préparation des comparaisons")?;
+        progress(ProgressEvent::notice(
+            Stage::Report,
+            0,
+            1,
+            UiMessage::new("stack.progress.buildingComparisons", "Préparation des comparaisons"),
+        ))?;
         if let Some(live) = &mut live {
             live.result(&combined.image, b);
         }
@@ -1465,7 +1596,11 @@ impl Plan {
         // de la brute dont les coordonnées changent avec le champ maximal.
         let source = fs::read(&f.path)?;
         if digest(&source) != f.hash {
-            return Err("La référence a changé pendant le calcul.".into());
+            return Err(UiMessage::new(
+                "error.stack.align.referenceChanged",
+                "La référence a changé pendant le calcul.",
+            )
+            .into());
         }
         let meta = hp_io::read_sensor_fits(&source)?.header;
         let get = |key: &str| meta.iter().find(|(k, _)| k == key).map(|(_, v)| v.trim());
@@ -1482,10 +1617,20 @@ impl Plan {
                 cards.push((key, value.to_string()))
             }
         }
-        progress("Écriture", 0, 2, "Image linéaire FITS 32 bits")?;
+        progress(ProgressEvent::notice(
+            Stage::Write,
+            0,
+            2,
+            UiMessage::new("stack.progress.writingFits", "Image linéaire FITS 32 bits"),
+        ))?;
         save_fits(&fits, &combined.image, &cards)?;
         let hash = file_hash(&fits)?;
-        progress("Écriture", 1, 2, "Rapport et extraits autonomes")?;
+        progress(ProgressEvent::notice(
+            Stage::Write,
+            1,
+            2,
+            UiMessage::new("stack.progress.writingReport", "Rapport et extraits autonomes"),
+        ))?;
         let mut report = Report {
             version: 1,
             plan: plan.clone(),
@@ -1511,20 +1656,48 @@ impl Plan {
             elapsed_ms: start.elapsed().as_millis() as u64,
         };
         atomic_write(&path, &serde_json::to_vec(&report)?, false)?;
-        progress("Vérification", 0, 3, "Relecture du FITS")?;
+        progress(ProgressEvent::notice(
+            Stage::Verify,
+            0,
+            3,
+            UiMessage::new("stack.progress.checkingFits", "Relecture du FITS"),
+        ))?;
         verify_pixels(&report.fits, &combined.image)?;
-        progress("Vérification", 1, 3, "Réouverture du bilan")?;
+        progress(ProgressEvent::notice(
+            Stage::Verify,
+            1,
+            3,
+            UiMessage::new("stack.progress.checkingReport", "Réouverture du bilan"),
+        ))?;
         let reopened = load_report(&path)?;
         if serde_json::to_vec(&reopened)? != serde_json::to_vec(&report)? || file_hash(&report.fits)? != report.hash {
-            return Err("Contrôle de sortie impossible. Fichiers de travail conservés.".into());
+            return Err(UiMessage::new(
+                "error.stack.verify.outputFailed",
+                "Contrôle de sortie impossible. Fichiers de travail conservés.",
+            )
+            .into());
         }
-        progress("Vérification", 2, 3, "Contrôle des masters")?;
+        progress(ProgressEvent::notice(
+            Stage::Verify,
+            2,
+            3,
+            UiMessage::new("stack.progress.checkingMasters", "Contrôle des masters"),
+        ))?;
         for m in &report.preparation.masters {
             if file_hash(&m.frame.path)? != m.frame.hash {
-                return Err("Master absent ou modifié. Temporaires conservés.".into());
+                return Err(UiMessage::new(
+                    "error.stack.verify.masterChanged",
+                    "Master absent ou modifié. Temporaires conservés.",
+                )
+                .into());
             }
         }
-        progress("Vérification", 3, 3, "Fichiers contrôlés")?;
+        progress(ProgressEvent::notice(
+            Stage::Verify,
+            3,
+            3,
+            UiMessage::new("stack.progress.outputsChecked", "Fichiers contrôlés"),
+        ))?;
         if self.economic {
             report.released = projections.release();
             report.elapsed_ms = start.elapsed().as_millis() as u64;
@@ -1534,8 +1707,12 @@ impl Plan {
     }
 }
 pub fn load_report(path: &Path) -> Result<Report> {
-    let mut report: Report = serde_json::from_slice(&read_document(path)?)
-        .map_err(|_| "Ce fichier n’est pas un bilan d’empilement HelloPhotons.")?;
+    let mut report: Report = serde_json::from_slice(&read_document(path)?).map_err(|_| {
+        UiMessage::new(
+            "error.stack.report.invalid",
+            "Ce fichier n’est pas un bilan d’empilement HelloPhotons.",
+        )
+    })?;
     let n = report.preparation.frames.len();
     if report.version != 1
         || n < 2
@@ -1552,9 +1729,12 @@ pub fn load_report(path: &Path) -> Result<Report> {
             .zip(&report.preparation.frames)
             .any(|(f, a)| f.hash != a.hash)
     {
-        return Err("Bilan incompatible.".into());
+        return Err(UiMessage::new("error.stack.report.incompatible", "Bilan incompatible.").into());
     }
-    let file = report.fits.file_name().ok_or("FITS sans nom")?;
+    let file = report
+        .fits
+        .file_name()
+        .ok_or(UiMessage::new("error.stack.report.unnamedFits", "FITS sans nom"))?;
     report.fits = path.with_file_name(file);
     report.path = path.to_owned();
     Ok(report)

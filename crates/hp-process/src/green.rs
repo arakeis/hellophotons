@@ -30,16 +30,22 @@ impl Process for Green {
 
     fn advise(&self, img: &Image, ctx: &Context) -> Advice {
         if img.channels() != 3 || !ctx.stretched {
-            return Advice::new(
+            return Advice::localized(
                 Level::Unavailable,
-                "Réduction du vert indisponible",
-                "Ce réglage s’applique aux images couleur étirées.",
+                hp_core::UiMessage::new("advice.green.unavailable.title", "Réduction du vert indisponible"),
+                hp_core::UiMessage::new(
+                    "advice.green.unavailable.sentence",
+                    "Ce réglage s’applique aux images couleur étirées.",
+                ),
             );
         }
-        Advice::new(
+        Advice::localized(
             Level::Available,
-            "Réduire l’excès de vert",
-            "Compare la correction avec l’image étirée.",
+            hp_core::UiMessage::new("advice.green.compare.title", "Réduire l’excès de vert"),
+            hp_core::UiMessage::new(
+                "advice.green.compare.sentence",
+                "Compare la correction avec l’image étirée.",
+            ),
         )
     }
 
@@ -49,11 +55,12 @@ impl Process for Green {
 
     fn run(&self, img: &Image, params: &Params, job: &Job) -> Result<Image, ProcessError> {
         let settings: Settings =
-            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))?;
+            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))?;
         if settings.intensity > 100 || img.channels() != 3 {
-            return Err(ProcessError::BadParams(
-                "image couleur et intensité entre 0 et 100 requises".into(),
-            ));
+            return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                "error.green.invalidSettings",
+                "image couleur et intensité entre 0 et 100 requises",
+            )));
         }
         job.step(0.0)?;
         let mut output = img.clone();

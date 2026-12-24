@@ -7,6 +7,7 @@
 //!
 //! Parallèle PHP : `imagecrop()`, puis `imagerotate()` par 90° et `imageflip()` de GD.
 
+use hp_core::UiMessage;
 use std::sync::Mutex;
 
 use hp_analyze::{Edges, Frame, Reason, SideCut, edges};
@@ -36,7 +37,7 @@ pub struct CropParams {
 
 impl CropParams {
     pub fn from_params(p: &Params) -> Result<Self, ProcessError> {
-        serde_json::from_value(p.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))
+        serde_json::from_value(p.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))
     }
 }
 
@@ -86,37 +87,45 @@ impl Crop {
 }
 
 /// « en haut et à gauche » : les côtés où l'on coupe le plus.
-fn sides(e: &Edges) -> String {
+fn sides(e: &Edges) -> Vec<UiMessage> {
     let all = [
-        (e.top, "en haut"),
-        (e.bottom, "en bas"),
-        (e.left, "à gauche"),
-        (e.right, "à droite"),
+        (e.top, UiMessage::new("advice.crop.side.top", "en haut")),
+        (e.bottom, UiMessage::new("advice.crop.side.bottom", "en bas")),
+        (e.left, UiMessage::new("advice.crop.side.left", "à gauche")),
+        (e.right, UiMessage::new("advice.crop.side.right", "à droite")),
     ];
-    let max = all.iter().map(|s| s.0).max().unwrap_or(0);
-    let mut main: Vec<_> = all.iter().filter(|s| s.0 > 0 && 2 * s.0 >= max).collect();
-    main.sort_by_key(|s| std::cmp::Reverse(s.0));
-    let names: Vec<&str> = main.iter().map(|s| s.1).collect();
+    let max = all.iter().map(|(lines, _)| *lines).max().unwrap_or(0);
+    let mut main: Vec<_> = all
+        .into_iter()
+        .filter(|(lines, _)| *lines > 0 && 2 * *lines >= max)
+        .collect();
+    main.sort_by_key(|(lines, _)| std::cmp::Reverse(*lines));
+    main.into_iter().map(|(_, label)| label).collect()
+}
+
+fn sides_fr(sides: &[UiMessage]) -> String {
+    let names = sides.iter().map(ToString::to_string).collect::<Vec<_>>();
     match names.as_slice() {
         [] => String::new(),
-        [one] => (*one).to_string(),
+        [one] => one.clone(),
         [rest @ .., last] => format!("{} et {last}", rest.join(", ")),
     }
 }
 
-/// La raison principale du côté le plus coupé : « bords vides », « bords plus bruités »…
-fn reason(e: &Edges) -> String {
-    let Some(main) = e.sides.iter().max_by_key(|s| s.lines) else {
-        return String::new();
-    };
-    match main.reason {
-        Reason::Empty => "bords vides".into(),
-        Reason::Noisy => format!(
-            "bruit {} fois celui du centre",
-            format!("{:.1}", main.noise_ratio).replace('.', ",")
-        ),
-        Reason::Dark => "marche sombre".into(),
-    }
+fn reason(e: &Edges) -> Option<UiMessage> {
+    let main = e.sides.iter().max_by_key(|s| s.lines)?;
+    Some(match main.reason {
+        Reason::Empty => UiMessage::new("advice.crop.reason.empty", "bords vides"),
+        Reason::Noisy => UiMessage::new(
+            "advice.crop.reason.noisy",
+            format!(
+                "bruit {} fois celui du centre",
+                format!("{:.1}", main.noise_ratio).replace('.', ",")
+            ),
+        )
+        .arg("ratio", (f64::from(main.noise_ratio) * 10.0).round() / 10.0),
+        Reason::Dark => UiMessage::new("advice.crop.reason.dark", "marche sombre"),
+    })
 }
 
 /// « 3 % » ou « 0,4 % », à la française.
@@ -162,32 +171,57 @@ impl Process for Crop {
 
     fn advise(&self, img: &Image, _ctx: &Context) -> Advice {
         let e = self.edges(img);
+        let sides = sides(&e);
+        let legacy_sides = sides_fr(&sides);
+        let percent = if e.cut_pct >= 10.0 || (e.cut_pct - e.cut_pct.round()).abs() < 0.05 {
+            e.cut_pct.round()
+        } else {
+            (e.cut_pct * 10.0).round() / 10.0
+        };
         if e.cut_pct > RECOMMEND_PCT {
-            Advice::new(
+            let reason = reason(&e);
+            Advice::localized(
                 Level::Recommended,
-                "Bords abîmés détectés",
-                format!(
-                    "Surtout {} · {} de l'image · {}.",
-                    sides(&e),
-                    pct(e.cut_pct),
-                    reason(&e)
+                UiMessage::new("advice.crop.detected.title", "Bords abîmés détectés"),
+                UiMessage::new(
+                    "advice.crop.detected.sentence",
+                    format!(
+                        "Surtout {legacy_sides} · {} de l'image · {}.",
+                        pct(e.cut_pct),
+                        reason.as_ref().map(ToString::to_string).unwrap_or_default()
+                    ),
+                )
+                .arg("sides", serde_json::json!(sides))
+                .arg("percent", percent)
+                .arg(
+                    "reason",
+                    reason.map_or(serde_json::Value::String(String::new()), |message| {
+                        serde_json::json!(message)
+                    }),
                 ),
             )
         } else if e.cut_pct > 0.0 {
-            Advice::new(
+            Advice::localized(
                 Level::Available,
-                "Bords presque propres",
-                format!(
-                    "Un liseré {} ({} de l'image). Tu peux le couper ou passer.",
-                    sides(&e),
-                    pct(e.cut_pct)
-                ),
+                UiMessage::new("advice.crop.minor.title", "Bords presque propres"),
+                UiMessage::new(
+                    "advice.crop.minor.sentence",
+                    format!(
+                        "Un liseré {legacy_sides} ({} de l'image). Tu peux le couper ou passer.",
+                        pct(e.cut_pct)
+                    ),
+                )
+                .arg("sides", serde_json::json!(sides))
+                .arg("percent", percent),
             )
         } else {
-            Advice::new(
+            Advice::localized(
                 Level::Available,
-                "Aucun bord abîmé",
-                "Tu peux passer cette étape, ou recadrer à la main dans les options avancées.",
+                hp_core::UiMessage::new("advice.crop.clean.title", "Aucun bord abîmé"),
+                hp_core::UiMessage::new(
+                    "advice.crop.clean.sentence",
+                    "Tu peux passer cette étape, ou recadrer à la main dans les options avancées.",
+                ),
             )
         }
     }
@@ -209,17 +243,24 @@ impl Process for Crop {
         let p = CropParams::from_params(params)?;
         let f = p.frame;
         if f.width == 0 || f.height == 0 || f.x + f.width > img.width() || f.y + f.height > img.height() {
-            return Err(ProcessError::BadParams(format!(
-                "le cadre {f:?} sort de l'image ({} × {})",
-                img.width(),
-                img.height()
-            )));
+            return Err(ProcessError::BadParams(
+                UiMessage::new(
+                    "error.crop.bounds",
+                    format!("le cadre {f:?} sort de l'image ({} × {})", img.width(), img.height()),
+                )
+                .arg("width", img.width())
+                .arg("height", img.height())
+                .detail(format!("{f:?}")),
+            ));
         }
         if !matches!(p.rotate, 0 | 90 | 180 | 270) {
-            return Err(ProcessError::BadParams(format!(
-                "rotation de {}° : 0, 90, 180 ou 270 seulement",
-                p.rotate
-            )));
+            return Err(ProcessError::BadParams(
+                UiMessage::new(
+                    "error.crop.rotation",
+                    format!("rotation de {}° : 0, 90, 180 ou 270 seulement", p.rotate),
+                )
+                .arg("degrees", p.rotate),
+            ));
         }
         job.step(0.0)?;
         let out = transform(img, f, p.rotate, p.mirror);

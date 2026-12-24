@@ -1,4 +1,5 @@
 //! Calques d'export non destructifs. L'aperçu et les fichiers partagent le même rendu.
+use hp_core::UiMessage;
 use std::sync::Arc;
 
 use font8x8::{BASIC_FONTS, LATIN_FONTS, UnicodeFonts};
@@ -40,6 +41,11 @@ pub enum Marker {
 impl Options {
     pub fn overlays(&self) -> bool {
         self.catalog || !self.signature.trim().is_empty()
+    }
+
+    /// Ce qui est dessiné sur l’image principale. « Image propre » retire tout.
+    pub fn drawn(self) -> Self {
+        if self.clean_only { Self::default() } else { self }
     }
 }
 
@@ -265,14 +271,25 @@ fn text(image: &mut Image, value: &str, x: usize, y: usize, scale: usize, alpha:
     }
 }
 
-#[tauri::command]
-pub async fn prepare_finish_preview(
+#[tauri::command(rename = "prepare_finish_preview")]
+pub async fn prepare_finish_preview_ipc(
     options: Options,
     stars_amount: u8,
     stars_size: u8,
     stars_v2: Option<crate::star_layers::StarFinish>,
     state: State<'_, AppState>,
-) -> Result<Vec<LabelArea>, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Vec<LabelArea>, tauri::ipc::InvokeError> {
+    native_messages.reply(prepare_finish_preview(options, stars_amount, stars_size, stars_v2, state).await)
+}
+
+async fn prepare_finish_preview(
+    options: Options,
+    stars_amount: u8,
+    stars_size: u8,
+    stars_v2: Option<crate::star_layers::StarFinish>,
+    state: State<'_, AppState>,
+) -> Result<Vec<LabelArea>, UiMessage> {
     use std::sync::atomic::Ordering;
     let ticket = state.finish_revision.fetch_add(1, Ordering::SeqCst) + 1;
     let source = with_project(&state, |p| {
@@ -285,21 +302,26 @@ pub async fn prepare_finish_preview(
     })?;
     let input = source.clone();
     let (preview, areas) = tauri::async_runtime::spawn_blocking(move || {
-        let (image, areas) = input.render(&options, stars_amount, stars_size);
+        let (image, areas) = input.render(&options.drawn(), stars_amount, stars_size);
         (Arc::new(Pyramid::build(image, 1024)), areas)
     })
     .await
     .map_err(|e| e.to_string())?;
     let mut guard = state.project.write().expect("verrou");
-    let p = guard.as_mut().ok_or("Aucune image ouverte.")?;
+    let p = guard
+        .as_mut()
+        .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
     if ticket != state.finish_revision.load(Ordering::SeqCst) || !Arc::ptr_eq(&p.current, &source.image) {
-        return Err("L’image a changé pendant l’aperçu.".into());
+        return Err(UiMessage::new(
+            "error.preview.sourceChanged",
+            "L’image a changé pendant l’aperçu.",
+        ));
     }
     p.finish_preview = Some(preview);
     Ok(areas)
 }
 
-pub async fn preview(state: &AppState, region: Region) -> Result<Response, String> {
+pub async fn preview(state: &AppState, region: Region) -> Result<Response, UiMessage> {
     let (fresh, source) = with_project(state, |p| Ok((p.finish_preview.clone(), p.current.clone())))?;
     tauri::async_runtime::spawn_blocking(move || {
         Response::new(render(
@@ -309,7 +331,7 @@ pub async fn preview(state: &AppState, region: Region) -> Result<Response, Strin
         ))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(UiMessage::unknown)
 }
 
 #[cfg(test)]
@@ -359,6 +381,21 @@ mod tests {
         assert!(decorated.data().iter().any(|&pixel| pixel > 0.6));
         assert_eq!(source.image.image(), &image);
         assert_eq!(source.rasterize(&Options::default(), 100, 100), image);
+    }
+
+    #[test]
+    fn clean_image_has_no_overlay() {
+        let options = Options {
+            signature: "M8".into(),
+            catalog: true,
+            ..Options::default()
+        };
+        assert_eq!(options.clone().drawn(), options);
+        let clean = Options {
+            clean_only: true,
+            ..options
+        };
+        assert!(!clean.drawn().overlays());
     }
 
     #[test]

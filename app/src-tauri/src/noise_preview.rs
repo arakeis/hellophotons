@@ -1,4 +1,5 @@
 //! Préparation commune à la loupe et au traitement complet de l'étape 6.
+use hp_core::UiMessage;
 use std::sync::Arc;
 
 use hp_analyze::Frame;
@@ -35,15 +36,26 @@ pub struct NoiseParams {
 pub struct Preparation {
     sky: Frame,
     snr: Option<f32>,
+    #[serde(serialize_with = "crate::native_message::serialize_advice")]
     advice: Advice,
     suggested: Settings,
 }
 
-#[tauri::command]
-pub async fn prepare_noise(state: State<'_, AppState>) -> Result<Preparation, String> {
+#[tauri::command(rename = "prepare_noise")]
+pub async fn prepare_noise_ipc(
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Preparation, tauri::ipc::InvokeError> {
+    native_messages.reply(prepare_noise(state).await)
+}
+
+async fn prepare_noise(state: State<'_, AppState>) -> Result<Preparation, UiMessage> {
     let (src, ctx, applied) = with_project(&state, |p| {
         if p.ctx.stretched && !p.noise_replays_later() {
-            return Err("Le débruitage se fait sur l’image linéaire.".into());
+            return Err(UiMessage::new(
+                "error.noise.linearRequired",
+                "Le débruitage se fait sur l’image linéaire.",
+            ));
         }
         Ok((p.source(6), p.ctx.clone(), p.can_adjust(6)))
     })?;
@@ -51,10 +63,13 @@ pub async fn prepare_noise(state: State<'_, AppState>) -> Result<Preparation, St
         let basis = src.noise_basis()?;
         let sky = basis.references.frames[0];
         let advice = if applied {
-            Advice::new(
+            Advice::localized(
                 hp_core::Level::Available,
-                "Bruit réduit",
-                "La loupe compare le résultat à l’image avant cette étape.",
+                hp_core::UiMessage::new("advice.noise.applied.title", "Bruit réduit"),
+                hp_core::UiMessage::new(
+                    "advice.noise.applied.sentence",
+                    "La loupe compare le résultat à l’image avant cette étape.",
+                ),
             )
         } else {
             denoise::advice(&basis.references)
@@ -137,8 +152,16 @@ pub fn integrated_result(src: &Shown, settings: Settings, job: &Job) -> Result<A
     Ok(result)
 }
 
-#[tauri::command]
-pub async fn noise_preview_ready(params: NoiseParams, state: State<'_, AppState>) -> Result<bool, String> {
+#[tauri::command(rename = "noise_preview_ready")]
+pub async fn noise_preview_ready_ipc(
+    params: NoiseParams,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<bool, tauri::ipc::InvokeError> {
+    native_messages.reply(noise_preview_ready(params, state).await)
+}
+
+async fn noise_preview_ready(params: NoiseParams, state: State<'_, AppState>) -> Result<bool, UiMessage> {
     let src = with_project(&state, |p| Ok(p.source(6)))?;
     let cli = if params.engine == Engine::Graxpert {
         state.graxpert_cli(true)
@@ -163,18 +186,30 @@ pub async fn noise_preview_ready(params: NoiseParams, state: State<'_, AppState>
         }
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(UiMessage::unknown)
 }
 
-#[tauri::command]
-pub async fn preview_noise(
+#[tauri::command(rename = "preview_noise")]
+pub async fn preview_noise_ipc(
     params: NoiseParams,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<(), tauri::ipc::InvokeError> {
+    native_messages.reply(preview_noise(params, on_progress, state).await)
+}
+
+async fn preview_noise(
+    params: NoiseParams,
+    on_progress: Channel<f32>,
+    state: State<'_, AppState>,
+) -> Result<(), UiMessage> {
     let src = with_project(&state, |p| {
         if p.ctx.stretched && !p.noise_replays_later() {
-            return Err("Le débruitage se fait sur l’image linéaire.".into());
+            return Err(UiMessage::new(
+                "error.noise.linearRequired",
+                "Le débruitage se fait sur l’image linéaire.",
+            ));
         }
         Ok(p.source(6))
     })?;
@@ -185,7 +220,10 @@ pub async fn preview_noise(
     };
     let path = cli();
     if params.engine != Engine::Integrated && path.is_none() {
-        return Err("Le moteur externe n’est pas disponible.".into());
+        return Err(UiMessage::new(
+            "error.external.unavailable",
+            "Le moteur externe n’est pas disponible.",
+        ));
     }
     let expected_cli = path.clone();
     let expected_source = src.clone();
@@ -196,7 +234,7 @@ pub async fn preview_noise(
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -212,23 +250,29 @@ pub async fn preview_noise(
         Ok(pyramid) => {
             expected_source.remember_preview(&pyramid, started);
             if cli() != expected_cli {
-                return Err("Le logiciel externe a changé pendant le calcul.".into());
+                return Err(UiMessage::new(
+                    "error.external.engineChanged",
+                    "Le logiciel externe a changé pendant le calcul.",
+                ));
             }
             with_project(&state, |p| {
                 if Arc::ptr_eq(&p.source(6), &expected_source) {
                     Ok(())
                 } else {
-                    Err("Le projet a changé pendant le calcul.".into())
+                    Err(UiMessage::new(
+                        "error.operation.projectChanged",
+                        "Le projet a changé pendant le calcul.",
+                    ))
                 }
             })
         }
-        Err(ProcessError::Cancelled) => Err("annulé".into()),
-        Err(e) => Err(e.to_string()),
+        Err(ProcessError::Cancelled) => Err(UiMessage::cancelled()),
+        Err(e) => Err(UiMessage::from(e)),
     }
 }
 
-#[tauri::command]
-pub async fn render_noise(
+#[tauri::command(rename = "render_noise")]
+pub async fn render_noise_ipc(
     frame: Frame,
     params: NoiseParams,
     applied: bool,
@@ -236,10 +280,26 @@ pub async fn render_noise(
     out_width: Option<usize>,
     out_height: Option<usize>,
     state: State<'_, AppState>,
-) -> Result<Response, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Response, tauri::ipc::InvokeError> {
+    native_messages.reply(render_noise(frame, params, applied, raw, out_width, out_height, state).await)
+}
+
+async fn render_noise(
+    frame: Frame,
+    params: NoiseParams,
+    applied: bool,
+    raw: bool,
+    out_width: Option<usize>,
+    out_height: Option<usize>,
+    state: State<'_, AppState>,
+) -> Result<Response, UiMessage> {
     let (src, result) = with_project(&state, |p| {
         if p.ctx.stretched && !p.noise_replays_later() {
-            return Err("Le débruitage se fait sur l’image linéaire.".into());
+            return Err(UiMessage::new(
+                "error.noise.linearRequired",
+                "Le débruitage se fait sur l’image linéaire.",
+            ));
         }
         Ok((p.source(6), applied.then(|| p.noise_result()).flatten()))
     })?;
@@ -257,7 +317,10 @@ pub async fn render_noise(
         || frame.x.saturating_add(frame.width) > img.width()
         || frame.y.saturating_add(frame.height) > img.height()
     {
-        return Err("Zone de loupe invalide.".into());
+        return Err(UiMessage::new(
+            "error.preview.invalidLoupeRegion",
+            "Zone de loupe invalide.",
+        ));
     }
     let path = if params.engine == Engine::Graxpert {
         state.graxpert_cli(true)
@@ -342,7 +405,7 @@ pub async fn render_comparison(
     after: bool,
     raw: bool,
     region: Region,
-) -> Result<Response, String> {
+) -> Result<Response, UiMessage> {
     let (source, applied) = with_project(state, |p| {
         Ok((p.source(6), comparison.applied.then(|| p.noise_result()).flatten()))
     })?;
@@ -355,8 +418,8 @@ pub async fn render_comparison(
             result.pyramid.clone()
         } else if comparison.params.engine == Engine::Integrated {
             let started = std::time::Instant::now();
-            let pyramid = integrated_result(&source, comparison.params.settings, &Job::new())
-                .map_err(|error| error.to_string())?;
+            let pyramid =
+                integrated_result(&source, comparison.params.settings, &Job::new()).map_err(UiMessage::from)?;
             source.remember_preview(&pyramid, started);
             pyramid
         } else {
@@ -377,7 +440,7 @@ pub async fn render_nxt_preview(
     after: bool,
     raw: bool,
     region: Region,
-) -> Result<Response, String> {
+) -> Result<Response, UiMessage> {
     let source = with_project(state, |p| Ok(p.source(6)))?;
     let path = if graxpert {
         state.graxpert_cli(true)
@@ -396,19 +459,28 @@ pub async fn render_nxt_preview(
         Response::new(render(pyramid, stretch, region))
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(UiMessage::unknown)
 }
 
 pub fn defaults(ctx: &Context) -> serde_json::Value {
     serde_json::json!(Settings::suggested(ctx, false))
 }
 
-#[tauri::command]
-pub async fn assess_noise(
+#[tauri::command(rename = "assess_noise")]
+pub async fn assess_noise_ipc(
     params: NoiseParams,
     applied: bool,
     state: State<'_, AppState>,
-) -> Result<Option<hp_process::noise_quality::Warning>, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Option<hp_process::noise_quality::Warning>, tauri::ipc::InvokeError> {
+    native_messages.reply(assess_noise(params, applied, state).await)
+}
+
+async fn assess_noise(
+    params: NoiseParams,
+    applied: bool,
+    state: State<'_, AppState>,
+) -> Result<Option<hp_process::noise_quality::Warning>, UiMessage> {
     let (src, result) = with_project(&state, |p| {
         if p.ctx.stretched && !p.noise_replays_later() {
             return Ok((None, None));

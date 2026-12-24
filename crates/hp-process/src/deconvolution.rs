@@ -1,4 +1,5 @@
 //! Richardson–Lucy régularisée sur la luminance, avec une PSF mesurée sur les étoiles.
+use hp_core::UiMessage;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -48,7 +49,7 @@ impl Settings {
         let mut settings: Self = if params.is_null() {
             Self::default()
         } else {
-            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))?
+            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))?
         };
         settings.strength = settings.strength.min(100);
         Ok(settings)
@@ -57,25 +58,36 @@ impl Settings {
 
 pub fn diagnosis(psf: Option<Psf>, object: ObjectKind) -> Advice {
     let Some(psf) = psf else {
-        return Advice::new(
+        return Advice::localized(
             Level::Available,
-            "Flou difficile à mesurer",
-            "Trop peu d’étoiles isolées donnent une mesure cohérente. Tu peux passer cette étape.",
+            hp_core::UiMessage::new("advice.sharp.uncertain.title", "Flou difficile à mesurer"),
+            hp_core::UiMessage::new(
+                "advice.sharp.uncertain.sentence",
+                "Trop peu d’étoiles isolées donnent une mesure cohérente. Tu peux passer cette étape.",
+            ),
         );
     };
     let recommended = object == ObjectKind::Galaxy && psf.fwhm >= 2.5;
     let width = format!("{:.1}", psf.fwhm).replace('.', ",");
-    Advice::new(
+    Advice::localized(
         if recommended {
             Level::Recommended
         } else {
             Level::Available
         },
-        format!("Largeur des étoiles (FWHM) · {width} px"),
-        format!(
-            "{} étoiles retenues. Compare les détails et le contour des étoiles dans la loupe.",
-            psf.count
-        ),
+        UiMessage::new(
+            "advice.sharp.fwhm.title",
+            format!("Largeur des étoiles (FWHM) · {width} px"),
+        )
+        .arg("width", (f64::from(psf.fwhm) * 10.0).round() / 10.0),
+        UiMessage::new(
+            "advice.sharp.fwhm.sentence",
+            format!(
+                "{} étoiles retenues. Compare les détails et le contour des étoiles dans la loupe.",
+                psf.count
+            ),
+        )
+        .arg("count", psf.count),
     )
 }
 
@@ -92,16 +104,22 @@ impl Process for Deconvolution {
     }
     fn advise(&self, _: &Image, ctx: &Context) -> Advice {
         if ctx.stretched {
-            Advice::new(
+            Advice::localized(
                 Level::Unavailable,
-                "Image déjà étirée",
-                "La déconvolution utilise l’image linéaire.",
+                hp_core::UiMessage::new("advice.sharp.linear.title", "Image déjà étirée"),
+                hp_core::UiMessage::new(
+                    "advice.sharp.linear.sentence",
+                    "La déconvolution utilise l’image linéaire.",
+                ),
             )
         } else {
-            Advice::new(
+            Advice::localized(
                 Level::Available,
-                "Mesurer la netteté",
-                "La largeur des étoiles permet d’estimer le flou.",
+                hp_core::UiMessage::new("advice.sharp.measure.title", "Mesurer la netteté"),
+                hp_core::UiMessage::new(
+                    "advice.sharp.measure.sentence",
+                    "La largeur des étoiles permet d’estimer le flou.",
+                ),
             )
         }
     }
@@ -145,8 +163,12 @@ pub fn apply(img: &Image, area: Frame, psf: Option<Psf>, settings: Settings, job
         job.step(1.0)?;
         return Ok(result);
     }
-    let psf =
-        psf.ok_or_else(|| ProcessError::Failed("Étoiles de référence insuffisantes pour la déconvolution.".into()))?;
+    let psf = psf.ok_or_else(|| {
+        ProcessError::Failed(hp_core::UiMessage::new(
+            "error.sharp.referencesInsufficient",
+            "Étoiles de référence insuffisantes pour la déconvolution.",
+        ))
+    })?;
     let width = img.width();
     let height = img.height();
     let stride = ((width * height) / 16000).max(1);

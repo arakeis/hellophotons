@@ -55,6 +55,8 @@ pub struct TypeGuess {
     /// Faux quand les indices sont faibles : l'appli le dit et demande de vérifier.
     pub sure: bool,
     pub reason: String,
+    #[serde(skip)]
+    pub reason_message: Option<hp_core::UiMessage>,
     /// Absente pour une image à une couche.
     pub similarity: Option<Similarity>,
 }
@@ -70,6 +72,10 @@ pub fn guess(img: &Image, filter: Option<&str>) -> TypeGuess {
             kind: ImageType::Mono,
             sure: true,
             reason: "L'image n'a qu'une couche.".into(),
+            reason_message: Some(hp_core::UiMessage::new(
+                "identify.imageType.mono",
+                "L'image n'a qu'une couche.",
+            )),
             similarity: None,
         };
     }
@@ -81,6 +87,10 @@ pub fn guess(img: &Image, filter: Option<&str>) -> TypeGuess {
             kind: ImageType::Mono,
             sure: true,
             reason: "Les trois canaux sont identiques : c'est une image mono enregistrée en couleur.".into(),
+            reason_message: Some(hp_core::UiMessage::new(
+                "identify.imageType.identical",
+                "Les trois canaux sont identiques : c'est une image mono enregistrée en couleur.",
+            )),
             similarity: Some(Similarity {
                 rg: 1.0,
                 rb: 1.0,
@@ -99,17 +109,22 @@ pub fn guess(img: &Image, filter: Option<&str>) -> TypeGuess {
 
 /// La règle de décision, séparée du calcul pour pouvoir la tester seule.
 pub fn decide(sim: Similarity, filter: Option<&str>) -> TypeGuess {
-    let with = |kind, sure, reason: String| TypeGuess {
+    let with = |kind, sure, reason: hp_core::UiMessage| TypeGuess {
         kind,
         sure,
-        reason,
+        reason: reason.to_string(),
+        reason_message: Some(reason),
         similarity: Some(sim),
     };
     if let Some(f) = filter.filter(|f| is_dual_band(f)) {
         return with(
             ImageType::BiBand,
             true,
-            format!("Le filtre « {f} » est un filtre bi-bande."),
+            hp_core::UiMessage::new(
+                "identify.imageType.dualFilter",
+                format!("Le filtre « {f} » est un filtre bi-bande."),
+            )
+            .arg("filter", f),
         );
     }
     let red = sim.rg.min(sim.rb);
@@ -117,8 +132,10 @@ pub fn decide(sim: Similarity, filter: Option<&str>) -> TypeGuess {
         return with(
             ImageType::BiBand,
             false,
-            "Le vert et le bleu se ressemblent, le rouge montre d'autres formes : cela ressemble à un filtre bi-bande."
-                .into(),
+            hp_core::UiMessage::new(
+                "identify.imageType.dualSignal",
+                "Le vert et le bleu se ressemblent, le rouge montre d'autres formes : cela ressemble à un filtre bi-bande.",
+            ),
         );
     }
     let min = red.min(sim.gb);
@@ -126,13 +143,19 @@ pub fn decide(sim: Similarity, filter: Option<&str>) -> TypeGuess {
         return with(
             ImageType::Osc,
             min >= 0.9,
-            "Les trois canaux montrent les mêmes formes : c'est une image couleur classique.".into(),
+            hp_core::UiMessage::new(
+                "identify.imageType.osc",
+                "Les trois canaux montrent les mêmes formes : c'est une image couleur classique.",
+            ),
         );
     }
     with(
         ImageType::Osc,
         false,
-        "Les canaux se ressemblent peu : je propose une image couleur classique, vérifie ce choix.".into(),
+        hp_core::UiMessage::new(
+            "identify.imageType.uncertain",
+            "Les canaux se ressemblent peu : je propose une image couleur classique, vérifie ce choix.",
+        ),
     )
 }
 

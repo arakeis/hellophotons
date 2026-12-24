@@ -1,4 +1,5 @@
 //! Séparation externe et recomposition non destructive de l'image étirée.
+use hp_core::UiMessage;
 use std::{
     path::PathBuf,
     process::Command,
@@ -226,6 +227,19 @@ pub fn star_engines(path: Option<PathBuf>, accepted_license: Option<String>, sta
     }
 }
 
+fn starnet_progress(line: &[u8]) -> Option<f32> {
+    let event: serde_json::Value = serde_json::from_slice(line).ok()?;
+    if event["schema"].as_str()? != "starnetastro.cli.progress.v1"
+        || event["event"].as_str()? != "progress"
+        || event["stage"].as_str()? != "inference"
+    {
+        return None;
+    }
+    let current = event["current"].as_u64()?;
+    let total = event["total"].as_u64()?;
+    (total > 0 && current <= total).then(|| current as f32 / total as f32)
+}
+
 fn run_starnet(img: &Image, path: &std::path::Path, job: &Job, runner: &Runner) -> Result<Image, ProcessError> {
     let failed = |error| runner.fail("StarNet", error);
     let work = Workspace::new().map_err(failed)?;
@@ -240,23 +254,38 @@ fn run_starnet(img: &Image, path: &std::path::Path, job: &Job, runner: &Runner) 
     if img.width().min(img.height()) < 512 {
         command.arg("--upsample");
     }
-    job.step(0.1)?;
-    work.execute(command, job, Duration::from_secs(30 * 60), |_| {})
+    work.execute(command, job, Duration::from_secs(30 * 60), |line| {
+        if let Some(value) = starnet_progress(line) {
+            let _ = job.step(value);
+        }
+    })
         .map_err(failed)?;
-    job.step(0.9)?;
     exchange.read_result().map_err(failed)
 }
 
-#[tauri::command]
-pub async fn separate_stars(
+#[tauri::command(rename = "separate_stars")]
+pub async fn separate_stars_ipc(
     engine: String,
     apply: Option<bool>,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
-) -> Result<ProjectView, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<ProjectView, tauri::ipc::InvokeError> {
+    native_messages.reply(separate_stars(engine, apply, on_progress, state).await)
+}
+
+async fn separate_stars(
+    engine: String,
+    apply: Option<bool>,
+    on_progress: Channel<f32>,
+    state: State<'_, AppState>,
+) -> Result<ProjectView, UiMessage> {
     let (source, recipe) = with_project(&state, |p| {
         if !p.ctx.stretched || p.recipe.last_action(9) == Some(hp_core::Action::Applied) {
-            return Err("Sépare les étoiles après l’étirement et avant la finition.".into());
+            return Err(UiMessage::new(
+                "error.stars.order",
+                "Sépare les étoiles après l’étirement et avant la finition.",
+            ));
         }
         Ok((p.source(8), p.recipe.clone()))
     })?;
@@ -267,30 +296,40 @@ pub async fn separate_stars(
                 .read()
                 .expect("verrou")
                 .cli(Tool::Stars)
-                .ok_or("StarXTerminator indisponible.")?;
+                .ok_or(UiMessage::new(
+                    "error.stars.sxtUnavailable",
+                    "StarXTerminator indisponible.",
+                ))?;
             (cli.path.clone(), Some(cli))
         }
         "starnet" => {
-            let (path, accepted) = state
-                .starnet
-                .read()
-                .expect("verrou")
-                .clone()
-                .ok_or("Consulte et accepte la licence StarNet dans les réglages.")?;
+            let (path, accepted) = state.starnet.read().expect("verrou").clone().ok_or(UiMessage::new(
+                "error.stars.acceptLicence",
+                "Consulte et accepte la licence StarNet dans les réglages.",
+            ))?;
             if terms(&path).is_none_or(|terms| terms.checksum != accepted) {
-                return Err("La licence de cette installation StarNet a changé. Consulte les réglages.".into());
+                return Err(UiMessage::new(
+                    "error.stars.licenceChanged",
+                    "La licence de cette installation StarNet a changé. Consulte les réglages.",
+                ));
             }
             (path, None)
         }
-        _ => return Err("Moteur de séparation inconnu.".into()),
+        _ => {
+            return Err(UiMessage::new(
+                "error.stars.unknownEngine",
+                "Moteur de séparation inconnu.",
+            ));
+        }
     };
+    let using_sxt = sxt.is_some();
     let job = Arc::new(Job::with_progress(move |progress| {
         let _ = on_progress.send(progress);
     }));
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -306,7 +345,6 @@ pub async fn separate_stars(
     let input = source.clone();
     let work = job.clone();
     let runner = state.external_runner.clone();
-    let using_sxt = sxt.is_some();
     let version = sxt.as_ref().and_then(|cli| cli.version.clone());
     let result = tauri::async_runtime::spawn_blocking(move || {
         let cached = input
@@ -317,7 +355,9 @@ pub async fn separate_stars(
             .find(|(engine, key, _)| engine == &chosen_engine && key == &cache_key)
             .map(|(_, _, shown)| shown.clone());
         if let Some(object) = cached {
-            work.step(1.0)?;
+            if work.is_cancelled() {
+                return Err(ProcessError::Cancelled);
+            }
             return Ok::<_, ProcessError>(Layers::new(input, object));
         }
         let image = if let Some(cli) = sxt {
@@ -326,23 +366,30 @@ pub async fn separate_stars(
             run_starnet(input.image(), &path, &work, &runner)?
         };
         let layers = Layers::new(input, Arc::new(Shown::new(image, true)));
-        work.step(1.0)?;
+        if work.is_cancelled() {
+            return Err(ProcessError::Cancelled);
+        }
         Ok::<_, ProcessError>(layers)
     })
     .await;
     let committed = (|| {
         let layers = match result.map_err(|e| e.to_string())? {
             Ok(layers) => layers,
-            Err(ProcessError::Cancelled) => return Err("annulé".into()),
-            Err(e) => return Err(e.to_string()),
+            Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
+            Err(e) => return Err(UiMessage::from(e)),
         };
         let mut guard = state.project.write().expect("verrou");
-        let project = guard.as_mut().ok_or("Aucune image ouverte.")?;
+        let project = guard
+            .as_mut()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         if project.recipe != recipe || !Arc::ptr_eq(&source, &project.source(8)) {
-            return Err("L’image a changé pendant la séparation.".into());
+            return Err(UiMessage::new(
+                "error.stars.sourceChanged",
+                "L’image a changé pendant la séparation.",
+            ));
         }
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         let (id, label) = if using_sxt {
             ("stars.rc-astro.sxt", "Étoiles séparées (StarXTerminator)")
@@ -386,8 +433,16 @@ fn current_cache_key(state: &AppState, engine: &str) -> Option<String> {
     }
 }
 
-#[tauri::command]
-pub fn star_preview_ready(engine: String, state: State<'_, AppState>) -> Result<bool, String> {
+#[tauri::command(rename = "star_preview_ready")]
+pub fn star_preview_ready_ipc(
+    engine: String,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<bool, tauri::ipc::InvokeError> {
+    native_messages.reply(star_preview_ready(engine, state))
+}
+
+fn star_preview_ready(engine: String, state: State<'_, AppState>) -> Result<bool, UiMessage> {
     let key = current_cache_key(&state, &engine);
     with_project(&state, |p| {
         Ok(p.source(8)
@@ -405,7 +460,7 @@ pub async fn render_preview(
     layer: &str,
     after: bool,
     region: Region,
-) -> Result<Response, String> {
+) -> Result<Response, UiMessage> {
     let key = current_cache_key(state, engine);
     let (source, object) = with_project(state, |p| {
         let source = p.source(8);
@@ -416,7 +471,10 @@ pub async fn render_preview(
             .iter()
             .find(|(saved, saved_key, _)| saved == engine && Some(saved_key) == key.as_ref())
             .map(|(_, _, shown)| shown.clone())
-            .ok_or("Aperçu de séparation indisponible.")?;
+            .ok_or(UiMessage::new(
+                "error.stars.previewUnavailable",
+                "Aperçu de séparation indisponible.",
+            ))?;
         Ok((source, object))
     })?;
     let layer = layer.to_owned();
@@ -431,12 +489,15 @@ pub async fn render_preview(
         Response::new(render(&shown.pyramid, &shown.raw, region))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(UiMessage::unknown)
 }
 
-pub async fn render_stars(state: &AppState, layer: &str, region: Region) -> Result<Response, String> {
+pub async fn render_stars(state: &AppState, layer: &str, region: Region) -> Result<Response, UiMessage> {
     let shown = with_project(state, |p| {
-        let layers = p.star_layers.as_ref().ok_or("Aucune séparation d’étoiles.")?;
+        let layers = p.star_layers.as_ref().ok_or(UiMessage::new(
+            "error.stars.layersUnavailable",
+            "Aucune séparation d’étoiles.",
+        ))?;
         Ok(match layer {
             "stars" => layers.stars.clone(),
             "original" => layers.original.clone(),
@@ -445,7 +506,7 @@ pub async fn render_stars(state: &AppState, layer: &str, region: Region) -> Resu
     })?;
     tauri::async_runtime::spawn_blocking(move || Response::new(render(&shown.pyramid, &shown.raw, region)))
         .await
-        .map_err(|e| e.to_string())
+        .map_err(UiMessage::unknown)
 }
 
 // Le laboratoire n'accepte jamais la licence à la place de l'utilisateur.
@@ -463,6 +524,23 @@ pub(crate) fn laboratory_run(img: &Image, job: &Job, runner: &Runner) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starnet_progress_counts_only_valid_inference_tiles() {
+        let line = |event: &str, current: u64, total: u64| {
+            serde_json::to_vec(&serde_json::json!({
+                "schema": "starnetastro.cli.progress.v1", "event": event, "stage": "inference",
+                "current": current, "total": total,
+            })).unwrap()
+        };
+        assert_eq!(starnet_progress(&line("progress", 3, 12)), Some(0.25));
+        assert_eq!(starnet_progress(&line("progress", 12, 12)), Some(1.0));
+        assert_eq!(starnet_progress(&line("start", 0, 12)), None);
+        assert_eq!(starnet_progress(&line("progress", 1, 0)), None);
+        assert_eq!(starnet_progress(&line("progress", 13, 12)), None);
+        assert_eq!(starnet_progress(b"Processing... 25%"), None);
+    }
+
     #[test]
     #[ignore = "nécessite StarXTerminator activé"]
     fn real_starxterminator_separates_and_recomposes() {

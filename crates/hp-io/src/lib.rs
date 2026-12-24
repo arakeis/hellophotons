@@ -15,6 +15,7 @@ mod any;
 mod export;
 mod fits_read;
 mod fits_write;
+mod message;
 mod tiff_read;
 mod xisf_codec;
 mod xisf_read;

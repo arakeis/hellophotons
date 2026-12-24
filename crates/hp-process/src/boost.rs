@@ -155,7 +155,7 @@ impl BoostParams {
     }
 
     pub fn parse(params: &Params) -> Result<Self, ProcessError> {
-        serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))
+        serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))
     }
 
     pub fn validate(&self) -> Result<(), ProcessError> {
@@ -180,9 +180,10 @@ impl BoostParams {
             || curve.iter().flatten().any(|&v| !(0.0..=1.0).contains(&v))
             || curve.windows(2).any(|p| p[1][0] - p[0][0] < 0.009 || p[1][1] < p[0][1])
         {
-            return Err(ProcessError::BadParams(
-                "curseur, courbe ou palette incompatible".into(),
-            ));
+            return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                "error.finish.settingsMismatch",
+                "curseur, courbe ou palette incompatible",
+            )));
         }
         Ok(())
     }
@@ -437,10 +438,13 @@ impl Process for Boost {
 
     fn advise(&self, img: &Image, ctx: &Context) -> Advice {
         if !ctx.stretched {
-            return Advice::new(
+            return Advice::localized(
                 Level::Unavailable,
-                "Image à étirer",
-                "Étire l’image à l’étape 7 pour régler le contraste et les couleurs.",
+                hp_core::UiMessage::new("advice.finish.needsStretch.title", "Image à étirer"),
+                hp_core::UiMessage::new(
+                    "advice.finish.needsStretch.sentence",
+                    "Étire l’image à l’étape 7 pour régler le contraste et les couleurs.",
+                ),
             );
         }
         let n = img.plane_len();
@@ -454,16 +458,22 @@ impl Process for Boost {
         let pos = levels.len() * 9 / 10;
         let high = *levels.select_nth_unstable_by(pos, f32::total_cmp).1;
         if matches!(ctx.object, ObjectKind::Nebula | ObjectKind::Galaxy) && (0.015..0.25).contains(&(high - median)) {
-            Advice::new(
+            Advice::localized(
                 Level::Recommended,
-                "Relief à renforcer",
-                "Les réglages proposés renforcent les structures de l’objet et protègent le ciel et les étoiles.",
+                hp_core::UiMessage::new("advice.finish.structure.title", "Relief à renforcer"),
+                hp_core::UiMessage::new(
+                    "advice.finish.structure.sentence",
+                    "Les réglages proposés renforcent les structures de l’objet et protègent le ciel et les étoiles.",
+                ),
             )
         } else {
-            Advice::new(
+            Advice::localized(
                 Level::Available,
-                "Finition de l’image",
-                "Ajuste le contraste et les couleurs ou passe directement à l’export.",
+                hp_core::UiMessage::new("advice.finish.ready.title", "Finition de l’image"),
+                hp_core::UiMessage::new(
+                    "advice.finish.ready.sentence",
+                    "Ajuste le contraste et les couleurs ou passe directement à l’export.",
+                ),
             )
         }
     }
@@ -502,7 +512,10 @@ impl BoostBasis {
             || self.height != img.height()
             || self.layers.adaptive.is_some() != settings.finish_v2.is_some()
         {
-            return Err(ProcessError::BadParams("Analyse de finition incompatible".into()));
+            return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                "error.finish.analysisMismatch",
+                "Analyse de finition incompatible",
+            )));
         }
         let edit = BoostEdit::new(settings)?;
         let basis = self;
@@ -537,7 +550,7 @@ impl BoostBasis {
         }
         job.step(1.0)?;
         Image::from_planes(img.width(), img.height(), img.channels(), data)
-            .map_err(|err| ProcessError::Failed(err.to_string()))
+            .map_err(|err| ProcessError::Failed(err.to_string().into()))
     }
 }
 

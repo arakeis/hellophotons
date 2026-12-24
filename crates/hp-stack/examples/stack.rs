@@ -6,9 +6,16 @@ fn main() -> Result<()> {
     let mut args = std::env::args_os().skip(1);
     let folder = PathBuf::from(args.next().ok_or("Dossier de sortie attendu")?);
     let paths: Vec<_> = args.map(PathBuf::from).collect();
-    let progress = |stage: &str, n: usize, total: usize, msg: &str| {
+    let progress = |event: ProgressEvent<'_>| {
+        let ProgressEvent {
+            stage_code,
+            n,
+            total,
+            legacy,
+            ..
+        } = event;
         if n.is_multiple_of(10) || n == total {
-            println!("{stage} {n}/{total} {msg}")
+            println!("{} {n}/{total} {legacy}", stage_code.legacy())
         }
         Ok(())
     };

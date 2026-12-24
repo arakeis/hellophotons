@@ -46,7 +46,9 @@ pub fn card(path: &Path) -> Result<Card> {
     let doc: Value = serde_json::from_slice(&fs::read(path)?)?;
     let project = &doc["project"];
     if !project["frames"].is_array() && !doc["plan"]["groups"].is_array() {
-        return Err("Ni projet ni bilan d’empilement.".into());
+        return Err(
+            hp_core::UiMessage::new("error.stack.recent.unknownDocument", "Ni projet ni bilan d’empilement.").into(),
+        );
     }
     let reports: Vec<_> = if project.is_object() {
         items(&project["reports"]).collect()

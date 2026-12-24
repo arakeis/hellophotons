@@ -15,9 +15,12 @@ pub struct ResponseProfile {
 }
 
 impl ResponseProfile {
-    pub fn from_csv(name: &str, csv: &str) -> Result<Self, String> {
+    pub fn from_csv(name: &str, csv: &str) -> Result<Self, hp_core::UiMessage> {
         if csv.len() > 64 * 1024 {
-            return Err("Le profil doit faire au plus 64 Kio.".into());
+            return Err(hp_core::UiMessage::new(
+                "error.profile.size",
+                "Le profil doit faire au plus 64 Kio.",
+            ));
         }
         let mut lines = csv
             .trim_start_matches('\u{feff}')
@@ -33,11 +36,20 @@ impl ResponseProfile {
             header.as_slice(),
             ["nm", "r", "v", "b"] | ["nm", "r", "v", "b", "transmission"]
         ) {
-            return Err("Colonnes attendues : nm,r,v,b avec transmission en option.".into());
+            return Err(hp_core::UiMessage::new(
+                "error.profile.columns",
+                "Colonnes attendues : nm,r,v,b avec transmission en option.",
+            ));
         }
         let mut rows = Vec::new();
         for (index, line) in lines.enumerate() {
-            let error = || format!("Valeurs invalides à la ligne {} du profil.", index + 2);
+            let error = || {
+                hp_core::UiMessage::new(
+                    "error.profile.row",
+                    format!("Valeurs invalides à la ligne {} du profil.", index + 2),
+                )
+                .arg("line", index + 2)
+            };
             let mut fields = line.split(',');
             let mut row = [1.0; 5];
             for value in row.iter_mut().take(header.len()) {
@@ -59,7 +71,7 @@ impl ResponseProfile {
         Ok(profile)
     }
 
-    pub fn weights(&self) -> Result<SpectralWeights, String> {
+    pub fn weights(&self) -> Result<SpectralWeights, hp_core::UiMessage> {
         if self.rows.len() < 2
             || self.rows.len() > 2048
             || self.rows.windows(2).any(|pair| pair[0][0] >= pair[1][0])
@@ -68,7 +80,10 @@ impl ResponseProfile {
                     || row[1..].iter().any(|value| !(0.0..=1.0).contains(value))
             })
         {
-            return Err("Le profil doit couvrir des longueurs d’onde croissantes entre 336 et 1 020 nm, avec des réponses de 0 à 1.".into());
+            return Err(hp_core::UiMessage::new(
+                "error.profile.range",
+                "Le profil doit couvrir des longueurs d’onde croissantes entre 336 et 1 020 nm, avec des réponses de 0 à 1.",
+            ));
         }
 
         let mut response = Vec::<[f64; 3]>::with_capacity(SAMPLE_COUNT);
@@ -92,7 +107,10 @@ impl ResponseProfile {
 
         let white: [f64; 3] = std::array::from_fn(|c| response.iter().map(|row| row[c]).sum());
         if white.iter().any(|&value| value <= 0.0) {
-            return Err("Chaque canal RVB doit transmettre de la lumière.".into());
+            return Err(hp_core::UiMessage::new(
+                "error.profile.emptyChannel",
+                "Chaque canal RVB doit transmettre de la lumière.",
+            ));
         }
         // Un spectre de densité photonique constante doit donner des canaux égaux.
         for (index, row) in response.iter_mut().enumerate() {

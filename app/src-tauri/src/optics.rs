@@ -1,4 +1,5 @@
 //! Correction optique native et intégration du CLI BlurXTerminator.
+use hp_core::UiMessage;
 use std::{sync::Arc, time::Instant};
 
 use hp_core::{Job, ProcessError};
@@ -24,17 +25,32 @@ pub struct Outcome {
     report: Option<hp_process::optics::Report>,
 }
 
-#[tauri::command]
-pub async fn correct_optics(
+#[tauri::command(rename = "correct_optics")]
+pub async fn correct_optics_ipc(
     apply: bool,
     native: bool,
     sharpen: Option<rc_astro::Sharpen>,
     options: Option<rc_astro::BlurOptions>,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
-) -> Result<Outcome, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Outcome, tauri::ipc::InvokeError> {
+    native_messages.reply(correct_optics(apply, native, sharpen, options, on_progress, state).await)
+}
+
+async fn correct_optics(
+    apply: bool,
+    native: bool,
+    sharpen: Option<rc_astro::Sharpen>,
+    options: Option<rc_astro::BlurOptions>,
+    on_progress: Channel<f32>,
+    state: State<'_, AppState>,
+) -> Result<Outcome, UiMessage> {
     if native && sharpen.is_some() {
-        return Err("La correction optique native est réservée à l’étape 2 ter.".into());
+        return Err(UiMessage::new(
+            "error.optics.nativeStep",
+            "La correction optique native est réservée à l’étape 2 ter.",
+        ));
     }
     let options = options.unwrap_or_default();
     options.validate()?;
@@ -46,15 +62,24 @@ pub async fn correct_optics(
     };
     let (source, path, recipe, generation) = with_project(&state, |p| {
         if sharpen.is_some() && (p.ctx.stretched || (p.recipe.last_action(5).is_some() && !p.can_adjust(5))) {
-            return Err("La netteté nécessite une image linéaire et une étape modifiable.".into());
+            return Err(UiMessage::new(
+                "error.sharp.editableLinearRequired",
+                "La netteté nécessite une image linéaire et une étape modifiable.",
+            ));
         }
         if sharpen.is_none() && !p.optics_available() {
-            return Err("La correction optique se fait après le recadrage et avant le retrait du gradient.".into());
+            return Err(UiMessage::new(
+                "error.optics.order",
+                "La correction optique se fait après le recadrage et avant le retrait du gradient.",
+            ));
         }
         let path = if native {
             None
         } else {
-            Some(p.optics_cli.clone().ok_or("BlurXTerminator indisponible.")?)
+            Some(p.optics_cli.clone().ok_or(UiMessage::new(
+                "error.optics.bxtUnavailable",
+                "BlurXTerminator indisponible.",
+            ))?)
         };
         Ok((
             p.source(step),
@@ -69,7 +94,7 @@ pub async fn correct_optics(
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -94,20 +119,25 @@ pub async fn correct_optics(
     let committed = (|| {
         let (path, result, warning, report) = match result.map_err(|error| error.to_string())? {
             Ok(value) => value,
-            Err(ProcessError::Cancelled) => return Err("annulé".into()),
-            Err(error) => return Err(error.to_string()),
+            Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
+            Err(error) => return Err(UiMessage::from(error)),
         };
         let mut guard = state.project.write().expect("verrou");
-        let project = guard.as_mut().ok_or("Aucune image ouverte.")?;
+        let project = guard
+            .as_mut()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         if *state.generation.lock().expect("verrou") != generation
             || !Arc::ptr_eq(&source, &project.source(step))
             || (path.is_some() && project.optics_cli != path)
             || project.recipe != recipe
         {
-            return Err("L’image de départ a changé pendant le calcul.".into());
+            return Err(UiMessage::new(
+                "error.operation.sourceChanged",
+                "L’image de départ a changé pendant le calcul.",
+            ));
         }
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         if !apply {
             source.remember_preview(&result, started);
@@ -217,13 +247,23 @@ fn optics_result_options(
         .insert(cli.clone(), sharpen, options, p.clone());
     Ok(p)
 }
-#[tauri::command]
-pub async fn optics_preview_ready(
+#[tauri::command(rename = "optics_preview_ready")]
+pub async fn optics_preview_ready_ipc(
     native: bool,
     sharpen: Option<rc_astro::Sharpen>,
     options: rc_astro::BlurOptions,
     state: State<'_, AppState>,
-) -> Result<serde_json::Value, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<serde_json::Value, tauri::ipc::InvokeError> {
+    native_messages.reply(optics_preview_ready(native, sharpen, options, state).await)
+}
+
+async fn optics_preview_ready(
+    native: bool,
+    sharpen: Option<rc_astro::Sharpen>,
+    options: rc_astro::BlurOptions,
+    state: State<'_, AppState>,
+) -> Result<serde_json::Value, UiMessage> {
     if native && sharpen.is_none() {
         return with_project(&state, |p| {
             let source = p.source(OPTICS.number);
@@ -249,7 +289,7 @@ pub async fn optics_preview_ready(
         serde_json::json!({"ready":cached.is_some(),"backgroundWarning":warning})
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(UiMessage::unknown)
 }
 
 pub async fn render_preview(
@@ -260,7 +300,7 @@ pub async fn render_preview(
     after: bool,
     raw: bool,
     region: Region,
-) -> Result<Response, String> {
+) -> Result<Response, UiMessage> {
     let step = if sharpen.is_some() { 5 } else { OPTICS.number };
     let (source, result) = with_project(state, |project| {
         let source = project.source(step);
@@ -280,13 +320,16 @@ pub async fn render_preview(
             .and_then(|cli| source.optics.lock().expect("verrou").get(cli, sharpen, options));
         Ok((source, result))
     })?;
-    let result = result.ok_or("Aperçu optique indisponible pour ces réglages. Relance la prévisualisation.")?;
+    let result = result.ok_or(UiMessage::new(
+        "error.optics.previewUnavailable",
+        "Aperçu optique indisponible pour ces réglages. Relance la prévisualisation.",
+    ))?;
     tauri::async_runtime::spawn_blocking(move || {
         let pyramid = if after { &result } else { &source.pyramid };
         Response::new(render(pyramid, if raw { &source.raw } else { &source.stretch }, region))
     })
     .await
-    .map_err(|error| error.to_string())
+    .map_err(UiMessage::unknown)
 }
 
 #[cfg(test)]

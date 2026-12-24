@@ -1,4 +1,5 @@
 use hp_analyze::Frame;
+use hp_core::UiMessage;
 use hp_core::{Advice, Job};
 use hp_preview::{Pyramid, Region, render};
 use hp_process::{
@@ -13,12 +14,20 @@ use crate::{AppState, with_project};
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Preparation {
+    #[serde(serialize_with = "crate::native_message::serialize_advice")]
     advice: Advice,
     reliable: bool,
 }
 
-#[tauri::command]
-pub async fn prepare_sharp(state: State<'_, AppState>) -> Result<Preparation, String> {
+#[tauri::command(rename = "prepare_sharp")]
+pub async fn prepare_sharp_ipc(
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Preparation, tauri::ipc::InvokeError> {
+    native_messages.reply(prepare_sharp(state).await)
+}
+
+async fn prepare_sharp(state: State<'_, AppState>) -> Result<Preparation, UiMessage> {
     let (source, object) = with_project(&state, |p| Ok((p.source(5), p.ctx.object)))?;
     tauri::async_runtime::spawn_blocking(move || {
         let psf = source.psf(&Job::new()).map_err(|error| error.to_string())?;
@@ -42,7 +51,7 @@ pub async fn render_sharp(
     out_width: usize,
     out_height: usize,
     state: State<'_, AppState>,
-) -> Result<Response, String> {
+) -> Result<Response, UiMessage> {
     let (source, result) = with_project(&state, |p| {
         let source = p.source(5);
         let result = if applied && p.can_adjust(5) {
@@ -55,7 +64,10 @@ pub async fn render_sharp(
                 p.optics_cli
                     .as_ref()
                     .and_then(|cli| source.optics.lock().expect("verrou").get(cli, Some(sharp), options))
-                    .ok_or("Lance l’aperçu BlurXTerminator.")?,
+                    .ok_or(UiMessage::new(
+                        "error.optics.bxtPreviewRequired",
+                        "Lance l’aperçu BlurXTerminator.",
+                    ))?,
             )
         } else {
             None
@@ -74,7 +86,10 @@ pub async fn render_sharp(
         || frame.x.saturating_add(frame.width) > image.width()
         || frame.y.saturating_add(frame.height) > image.height()
     {
-        return Err("Zone de loupe invalide.".into());
+        return Err(UiMessage::new(
+            "error.preview.invalidLoupeRegion",
+            "Zone de loupe invalide.",
+        ));
     }
     tauri::async_runtime::spawn_blocking(move || {
         let stretch = if raw { &source.raw } else { &source.stretch };

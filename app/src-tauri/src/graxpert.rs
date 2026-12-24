@@ -1,4 +1,5 @@
 //! Appel du CLI GraXpert à partir de sa documentation publique.
+use hp_core::UiMessage;
 use std::{
     path::{Path, PathBuf},
     process::Command,
@@ -121,8 +122,16 @@ pub(crate) fn probe_cli(path: Option<PathBuf>) -> Status {
     status
 }
 
-#[tauri::command]
-pub async fn graxpert_status(path: Option<PathBuf>, state: State<'_, AppState>) -> Result<Status, String> {
+#[tauri::command(rename = "graxpert_status")]
+pub async fn graxpert_status_ipc(
+    path: Option<PathBuf>,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Status, tauri::ipc::InvokeError> {
+    native_messages.reply(graxpert_status(path, state).await)
+}
+
+async fn graxpert_status(path: Option<PathBuf>, state: State<'_, AppState>) -> Result<Status, UiMessage> {
     let status = tauri::async_runtime::spawn_blocking(move || probe_cli(path))
         .await
         .map_err(|e| e.to_string())?;
@@ -338,7 +347,11 @@ pub(crate) fn run_cli(
         result.data_mut().par_iter_mut().for_each(|v| *v *= peak);
     }
     if recovered {
-        runner.record_diagnostic("GraXpert", "Core ML indisponible ; calcul repris sur le processeur.");
+        let summary = "Core ML indisponible ; calcul repris sur le processeur.";
+        runner.record_diagnostic(
+            format!("GraXpert · {summary}"),
+            UiMessage::new("external.graxpert.cpuFallback", summary),
+        );
         let mut fallback = CPU_FALLBACK.lock().expect("verrou");
         if !fallback.contains(&key) {
             fallback.push(key);
@@ -410,22 +423,36 @@ fn corner_gap(image: &Image) -> Option<f32> {
     Some(gap)
 }
 
-#[tauri::command]
-pub async fn graxpert_gradient(
+#[tauri::command(rename = "graxpert_gradient")]
+pub async fn graxpert_gradient_ipc(
     params: Params,
     apply: bool,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
-) -> Result<ProjectView, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<ProjectView, tauri::ipc::InvokeError> {
+    native_messages.reply(graxpert_gradient(params, apply, on_progress, state).await)
+}
+
+async fn graxpert_gradient(
+    params: Params,
+    apply: bool,
+    on_progress: Channel<f32>,
+    state: State<'_, AppState>,
+) -> Result<ProjectView, UiMessage> {
     let (source, recipe) = with_project(&state, |p| {
         if p.ctx.stretched {
-            return Err("La correction du gradient utilise l’image linéaire.".into());
+            return Err(UiMessage::new(
+                "error.gradient.correctionLinear",
+                "La correction du gradient utilise l’image linéaire.",
+            ));
         }
         Ok((p.source(3), p.recipe.clone()))
     })?;
-    let cli = state
-        .graxpert_cli(false)
-        .ok_or("GraXpert n’est pas disponible pour le gradient.")?;
+    let cli = state.graxpert_cli(false).ok_or(UiMessage::new(
+        "error.gradient.graxpertUnavailable",
+        "GraXpert n’est pas disponible pour le gradient.",
+    ))?;
     let settings = (
         params["division"].as_bool().unwrap_or(false),
         params["smoothing"].as_u64().unwrap_or(10).min(100) as u8,
@@ -436,7 +463,7 @@ pub async fn graxpert_gradient(
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -481,19 +508,24 @@ pub async fn graxpert_gradient(
     let committed = (|| {
         let (pyramid, corners) = match result.map_err(|e| e.to_string())? {
             Ok(image) => image,
-            Err(ProcessError::Cancelled) => return Err("annulé".into()),
-            Err(e) => return Err(e.to_string()),
+            Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
+            Err(e) => return Err(UiMessage::from(e)),
         };
         let mut guard = state.project.write().expect("verrou");
-        let project = guard.as_mut().ok_or("Aucune image ouverte.")?;
+        let project = guard
+            .as_mut()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         if project.recipe != recipe
             || !Arc::ptr_eq(&project.source(3), &source)
             || state.graxpert_cli(false).as_ref() != Some(&cli)
         {
-            return Err("La source du calcul a changé.".into());
+            return Err(UiMessage::new(
+                "error.operation.inputChanged",
+                "La source du calcul a changé.",
+            ));
         }
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         if !apply {
             source.remember_preview(&pyramid, started);
@@ -516,7 +548,7 @@ pub async fn graxpert_gradient(
     committed
 }
 
-pub async fn render_gradient(state: &AppState, after: bool, raw: bool, region: Region) -> Result<Response, String> {
+pub async fn render_gradient(state: &AppState, after: bool, raw: bool, region: Region) -> Result<Response, UiMessage> {
     let source = with_project(state, |p| Ok(p.source(3)))?;
     let cli = state.graxpert_cli(false);
     let corrected = after
@@ -538,7 +570,7 @@ pub async fn render_gradient(state: &AppState, after: bool, raw: bool, region: R
         Response::new(render(pyramid, if raw { &source.raw } else { display }, region))
     })
     .await
-    .map_err(|e| e.to_string())
+    .map_err(UiMessage::unknown)
 }
 
 #[cfg(test)]

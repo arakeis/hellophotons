@@ -1,4 +1,5 @@
 use super::*;
+use crate::{ProgressEvent, Stage};
 use rayon::prelude::*;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -30,7 +31,9 @@ impl Correction {
         let div = self.divide.as_deref().map(Image::data);
         let n = im.data().len();
         if sub.is_some_and(|s| s.len() != n) || div.is_some_and(|s| s.len() != n) {
-            return Err("Taille de master incompatible".into());
+            return Err(
+                hp_core::UiMessage::new("error.stack.calibration.masterSize", "Taille de master incompatible").into(),
+            );
         }
         if sub.is_none() && div.is_none() {
             return Ok(());
@@ -52,10 +55,14 @@ impl Correction {
 fn match_scale(im: &mut Image, master: &Frame, target: &Frame) -> Result<()> {
     if master.bits > 0 && target.bits > 0 {
         if master.bits != target.bits {
-            return Err(format!(
-                "{} · profondeur différente de celle des images à corriger.",
-                master.name()
+            return Err(UiMessage::new(
+                "error.stack.calibration.bitDepth",
+                format!(
+                    "{} · profondeur différente de celle des images à corriger.",
+                    master.name()
+                ),
             )
+            .arg("frame", master.name())
             .into());
         }
         return Ok(());
@@ -70,7 +77,12 @@ fn match_scale(im: &mut Image, master: &Frame, target: &Frame) -> Result<()> {
         let normalized = target.metrics.as_ref().is_some_and(|m| m.background <= 1.);
         if normalized && !unit && max > 1. {
             if master.bits <= 0 {
-                return Err(format!("{} · échelle inconnue face à des images entre 0 et 1.", master.name()).into());
+                return Err(UiMessage::new(
+                    "error.stack.calibration.unknownScale",
+                    format!("{} · échelle inconnue face à des images entre 0 et 1.", master.name()),
+                )
+                .arg("frame", master.name())
+                .into());
             }
             1. / master.scale()
         } else if !normalized && unit && target.metrics.is_some() {
@@ -100,7 +112,11 @@ fn normalize_flat(im: &mut Image, bayer: bool) -> Result<()> {
             }
             *level = median(&mut s);
             if *level <= 0. {
-                return Err("Flat inutilisable après correction du niveau noir.".into());
+                return Err(hp_core::UiMessage::new(
+                    "error.stack.calibration.flatUnusable",
+                    "Flat inutilisable après correction du niveau noir.",
+                )
+                .into());
             }
         }
         plane
@@ -120,17 +136,33 @@ impl Calibrations {
             && !self.bias.is_empty()
             && (self.flat.first().is_none_or(|f| f.master) || !self.dark_flat.is_empty())
         {
-            return Err("Le dark inclut déjà le bias.".into());
+            return Err(hp_core::UiMessage::new(
+                "error.stack.calibration.darkIncludesBias",
+                "Le dark inclut déjà le bias.",
+            )
+            .into());
         }
         if self.flat.is_empty() && !self.dark_flat.is_empty() {
-            return Err("Un dark-flat doit être relié à un flat.".into());
+            return Err(hp_core::UiMessage::new(
+                "error.stack.calibration.darkFlatNeedsFlat",
+                "Un dark-flat doit être relié à un flat.",
+            )
+            .into());
         }
         if let Some(flat) = self.flat.first() {
             if !self.confirm_setup || flat.filter.is_empty() || !flat.filter.eq_ignore_ascii_case(&light.filter) {
-                return Err("Confirme le filtre et le montage communs aux brutes et aux flats.".into());
+                return Err(hp_core::UiMessage::new(
+                    "error.stack.calibration.confirmFlatSetup",
+                    "Confirme le filtre et le montage communs aux brutes et aux flats.",
+                )
+                .into());
             }
             if flat.master && !self.dark_flat.is_empty() {
-                return Err("Ne pas corriger deux fois un master flat.".into());
+                return Err(hp_core::UiMessage::new(
+                    "error.stack.calibration.masterFlatAlreadyCorrected",
+                    "Ne pas corriger deux fois un master flat.",
+                )
+                .into());
             }
         }
         for (kind, items) in [
@@ -143,6 +175,10 @@ impl Calibrations {
             let reference = if kind == Kind::DarkFlat { &self.flat[0] } else { light };
             let mut seen = std::collections::HashSet::new();
             for x in items {
+                let wrong_flat_focal = kind == Kind::Flat
+                    && x.focal
+                        .zip(light.focal)
+                        .is_some_and(|(a, b)| a > 0. && b > 0. && (a - b).abs() > 0.01 * b);
                 if x.kind != kind
                     || !seen.insert(&x.hash)
                     || x.master && items.len() != 1
@@ -150,15 +186,22 @@ impl Calibrations {
                     || !first.compatible(x)
                     || (matches!(kind, Kind::Dark | Kind::DarkFlat) && !same_exposure(reference.exposure, x.exposure))
                     || (kind == Kind::Flat
-                        && (x
-                            .focal
-                            .zip(light.focal)
-                            .is_some_and(|(a, b)| a > 0. && b > 0. && (a - b).abs() > 0.01 * b)
+                        && (wrong_flat_focal
                             || !x.filter.eq_ignore_ascii_case(&light.filter)
                             || (!self.dark_flat.is_empty() && !same_exposure(first.exposure, x.exposure))))
                     || (kind != Kind::Flat && !x.master && reference.bits != x.bits)
                 {
-                    return Err(format!("{} · association de calibration incompatible ou en double.", x.name()).into());
+                    let code = if wrong_flat_focal {
+                        "error.stack.calibration.flatFocal"
+                    } else {
+                        "error.stack.calibration.association"
+                    };
+                    return Err(UiMessage::new(
+                        code,
+                        format!("{} · association de calibration incompatible ou en double.", x.name()),
+                    )
+                    .arg("frame", x.name())
+                    .into());
                 }
                 if kind == Kind::Flat
                     && !x.master
@@ -166,7 +209,14 @@ impl Calibrations {
                         .as_ref()
                         .is_some_and(|m| m.saturation > 0.1 || m.background <= 0.)
                 {
-                    return Err(format!("{} · flat nul ou saturé.", x.name()).into());
+                    let code = if x.metrics.as_ref().is_some_and(|m| m.saturation > 0.1) {
+                        "error.stack.calibration.flatSaturated"
+                    } else {
+                        "error.stack.calibration.flatNoSignal"
+                    };
+                    return Err(UiMessage::new(code, format!("{} · flat nul ou saturé.", x.name()))
+                        .arg("frame", x.name())
+                        .into());
                 }
             }
         }
@@ -215,7 +265,11 @@ fn master(
         Kind::Flat => "Flat",
         Kind::DarkFlat => "DarkFlat",
         Kind::Bias => "Bias",
-        _ => return Err("Type de master incorrect".into()),
+        _ => {
+            return Err(
+                hp_core::UiMessage::new("error.stack.calibration.masterType", "Type de master incorrect").into(),
+            );
+        }
     };
     let path = root.join(format!("Master-{kind}-{key}.fits"));
     let (frame, mut image) = if f.master {
@@ -224,14 +278,24 @@ fn master(
         // Un master choisi directement reste autonome. Une recette pointant
         // vers un lot de brutes de calibration doit toujours vérifier ce lot.
         for (i, item) in items.iter().enumerate() {
-            progress("Sources du master", i, items.len(), &item.name())?;
+            progress(ProgressEvent::frame(Stage::MasterSources, i, items.len(), item))?;
             if file_hash(&item.path)? != item.hash {
-                return Err(format!("{} a changé. Vérifie le lot de calibration.", item.name()).into());
+                return Err(UiMessage::new(
+                    "error.stack.calibration.sourceChanged",
+                    format!("{} a changé. Vérifie le lot de calibration.", item.name()),
+                )
+                .arg("frame", item.name())
+                .into());
             }
         }
         let check = fs::read_to_string(path.with_extension("sha256"))?;
         if file_hash(&path)? != check {
-            return Err(format!("Master modifié : {}", path.display()).into());
+            return Err(UiMessage::new(
+                "error.stack.calibration.masterChanged",
+                format!("Master modifié : {}", path.display()),
+            )
+            .arg("frame", path.to_string_lossy().as_ref())
+            .into());
         }
         let meta = inspect(&path, true)?;
         let im = meta.load()?;
@@ -270,7 +334,11 @@ fn master(
         (meta, im)
     };
     if !f.compatible(&frame) || frame.kind != f.kind {
-        return Err("Master incompatible après relecture".into());
+        return Err(hp_core::UiMessage::new(
+            "error.stack.calibration.masterMismatch",
+            "Master incompatible après relecture",
+        )
+        .into());
     }
     if f.kind == Kind::Flat {
         if f.master {
@@ -306,7 +374,7 @@ fn combine_masters(root: &Path, items: &[Frame], sub: Option<Arc<Image>>, progre
     let mut resident = vec![];
     let spilled = out.bytes().saturating_mul(items.len()) > 768 * 1024 * 1024;
     for (i, item) in items.iter().enumerate() {
-        progress("Masters", i, items.len(), &item.name())?;
+        progress(ProgressEvent::frame(Stage::Masters, i, items.len(), item))?;
         let mut im = item.load()?;
         if f.kind == Kind::Flat {
             correction.apply(&mut im)?;
@@ -325,7 +393,12 @@ fn combine_masters(root: &Path, items: &[Frame], sub: Option<Arc<Image>>, progre
     }
     let rows = (16_000_000 / items.len()).clamp(4096, 524288);
     for (i, chunk) in out.data_mut().chunks_mut(rows).enumerate() {
-        progress("Médiane", i * rows, f.width * f.height * f.channels, &f.name())?;
+        progress(ProgressEvent::frame(
+            Stage::Median,
+            i * rows,
+            f.width * f.height * f.channels,
+            f,
+        ))?;
         let mut buffers = vec![];
         for file in &mut files {
             let mut b = vec![0u8; chunk.len() * 4];

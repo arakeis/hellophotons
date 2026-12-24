@@ -1,6 +1,6 @@
 use super::*;
 use std::io::Write;
-fn no_progress(_: &str, _: usize, _: usize, _: &str) -> Result<()> {
+fn no_progress(_: ProgressEvent<'_>) -> Result<()> {
     Ok(())
 }
 fn synthetic(folder: &Path, i: usize, dx: isize, flip: bool) -> Frame {
@@ -85,7 +85,7 @@ fn registration_union_reopen_and_resume() {
     assert!(prep.frames[2].registration.transform.a < -0.999);
     assert_eq!(plan.groups[0].lights[0].night, "2026-09-12");
     assert!(
-        plan.run(&|s, i, _, _| if s == "Projection" && i == 1 {
+        plan.run(&|event| if matches!(event.stage_code, Stage::Project) && event.n == 1 {
             Err("annulé".into())
         } else {
             Ok(())
@@ -264,8 +264,11 @@ fn scan_truncation_duplicate_and_project_filter() {
         .write_all(b"SIMPLE")
         .unwrap();
     let seen = std::sync::Mutex::new(vec![]);
-    let track = |_: &str, n: usize, total: usize, text: &str| -> Result<()> {
-        seen.lock().unwrap().push((n, total, text.to_owned()));
+    let track = |event: ProgressEvent<'_>| -> Result<()> {
+        let serialized = serde_json::to_value(&event)?;
+        seen.lock()
+            .unwrap()
+            .push((event.n, event.total, event.legacy, serialized));
         Ok(())
     };
     let inv = scan(&[d.path().to_owned()], &[], &track).unwrap();
@@ -273,6 +276,12 @@ fn scan_truncation_duplicate_and_project_filter() {
     let end = seen.lock().unwrap().pop().unwrap();
     assert_eq!((end.0, end.1), (5, 5));
     let counts = |k| inv.frames.iter().filter(|f| f.kind == k).count();
+    assert_eq!(end.3["stageCode"], "inventory");
+    assert_eq!(end.3["messageKind"], "inventory");
+    assert_eq!(
+        end.3["counts"],
+        serde_json::json!([counts(Kind::Light), counts(Kind::Dark), 0, 0, 0, 0, 0])
+    );
     assert_eq!(
         end.2,
         format!(
@@ -367,8 +376,8 @@ fn truncated_output_preserves_cache_and_prior_results() {
     let dir = tempfile::tempdir().unwrap();
     let p = recipe(dir.path());
     let first = p.run(&no_progress).unwrap();
-    let corrupt = |stage: &str, n: usize, _: usize, _: &str| -> Result<()> {
-        if stage == "Vérification" && n == 0 {
+    let corrupt = |event: ProgressEvent<'_>| -> Result<()> {
+        if matches!(event.stage_code, Stage::Verify) && event.n == 0 {
             for entry in dir.path().read_dir()? {
                 let folder = entry?.path();
                 if folder.join("bilan.hpstack.json").exists() && folder != first.path.parent().unwrap() {
@@ -1060,9 +1069,11 @@ fn debayering_is_announced_before_each_alignment() {
     let seen = |plan: &Plan| {
         let log = std::sync::Mutex::new(vec![]);
         let r = plan
-            .run(&|s, i, n, _| {
-                if i < n && matches!(s, "Debayering" | "Projection") {
-                    log.lock().unwrap().push(format!("{s} {i}"));
+            .run(&|event| {
+                if event.n < event.total && matches!(event.stage_code, Stage::Debayer | Stage::Project) {
+                    log.lock()
+                        .unwrap()
+                        .push(format!("{} {}", event.stage_code.legacy(), event.n));
                 }
                 Ok(())
             })

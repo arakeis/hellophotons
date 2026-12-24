@@ -1,4 +1,5 @@
 //! Réapplique le débruitage depuis l'image linéaire et recalcule la suite de la recette.
+use hp_core::UiMessage;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -17,10 +18,13 @@ use crate::{
     with_project,
 };
 
-pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) -> Result<ProjectView, String> {
+pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) -> Result<ProjectView, UiMessage> {
     let (mut draft, generation) = with_project(state, |p| {
         if p.ctx.stretched && !p.noise_replays_later() {
-            return Err("Le débruitage nécessite l’image linéaire avant cette étape.".into());
+            return Err(UiMessage::new(
+                "error.noise.beforeRequired",
+                "Le débruitage nécessite l’image linéaire avant cette étape.",
+            ));
         }
         Ok((p.clone(), *state.generation.lock().expect("verrou")))
     })?;
@@ -28,8 +32,14 @@ pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) 
     let old_image = draft.current.clone();
     let engine = params["engine"].as_str();
     let cli = match engine {
-        Some("nxt") => Some(state.noise_cli().ok_or("NoiseXTerminator n’est pas disponible.")?),
-        Some("graxpert") => Some(state.graxpert_cli(true).ok_or("GraXpert n’est pas disponible.")?),
+        Some("nxt") => Some(state.noise_cli().ok_or(UiMessage::new(
+            "error.noise.nxtUnavailable",
+            "NoiseXTerminator n’est pas disponible.",
+        ))?),
+        Some("graxpert") => Some(state.graxpert_cli(true).ok_or(UiMessage::new(
+            "error.noise.graxpertUnavailable",
+            "GraXpert n’est pas disponible.",
+        ))?),
         _ => None,
     };
     let graxpert = engine == Some("graxpert");
@@ -41,7 +51,7 @@ pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) 
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
-            return Err("Un calcul est déjà en cours.".into());
+            return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *running = Some(job.clone());
     }
@@ -61,11 +71,13 @@ pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) 
     let committed = (|| {
         let mut draft = match result.map_err(|error| error.to_string())? {
             Ok(draft) => draft,
-            Err(ProcessError::Cancelled) => return Err("annulé".into()),
-            Err(error) => return Err(error.to_string()),
+            Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
+            Err(error) => return Err(UiMessage::from(error)),
         };
         let mut guard = state.project.write().expect("verrou");
-        let p = guard.as_mut().ok_or("Aucune image ouverte.")?;
+        let p = guard
+            .as_mut()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         if *state.generation.lock().expect("verrou") != generation
             || !Arc::ptr_eq(&p.current, &old_image)
             || p.recipe != old_recipe
@@ -79,10 +91,13 @@ pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) 
                     != Some(cli)
             })
         {
-            return Err("Le projet a changé pendant le recalcul.".into());
+            return Err(UiMessage::new(
+                "error.operation.projectChangedDuringReplay",
+                "Le projet a changé pendant le recalcul.",
+            ));
         }
         if job.is_cancelled() {
-            return Err("annulé".into());
+            return Err(UiMessage::cancelled());
         }
         draft.optics_cli = p.optics_cli.clone();
         draft.star_engine_available = p.star_engine_available;
@@ -181,16 +196,25 @@ fn replay_image(project: &mut Project, registry: &Registry, entry: Entry, job: &
     let t = Instant::now();
     if entry.process == "stretch.green" {
         let source = project.green_source().ok_or_else(|| {
-            ProcessError::Failed("Image étirée nécessaire pour recalculer la réduction du vert.".into())
+            ProcessError::Failed(UiMessage::new(
+                "error.green.replayRequiresStretch",
+                "Image étirée nécessaire pour recalculer la réduction du vert.",
+            ))
         })?;
         let image = project::run_step(&Green, 7, source.image(), &project.ctx, &entry.params, job)?;
         project.apply_green(entry.label, entry.params, image, t.elapsed().as_millis() as u64);
         return Ok(());
     }
 
-    let process = registry
-        .for_step(entry.step)
-        .ok_or_else(|| ProcessError::Failed(format!("L’étape {} ne peut pas être recalculée.", entry.step)))?;
+    let process = registry.for_step(entry.step).ok_or_else(|| {
+        ProcessError::Failed(
+            UiMessage::new(
+                "error.step.replayUnavailable",
+                format!("L’étape {} ne peut pas être recalculée.", entry.step),
+            )
+            .arg("step", entry.step),
+        )
+    })?;
     let source = project.source(entry.step);
     let image = if entry.step == 9 && entry.params["finishV2"].is_object() {
         let settings = hp_process::boost::BoostParams::parse(&entry.params)?;

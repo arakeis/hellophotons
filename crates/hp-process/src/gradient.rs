@@ -4,6 +4,7 @@ use hp_analyze::{
     Frame,
     sky::{SkyPolygon, SkySample, sample},
 };
+use hp_core::UiMessage;
 use hp_core::{Advice, Context, Image, Job, Level, Params, Process, ProcessError, stats::median_in_place};
 use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
@@ -60,7 +61,7 @@ impl GradientParams {
         let p: Self = if params.is_null() {
             Self::default()
         } else {
-            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))?
+            serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))?
         };
         if p.intensity > 100
             || p.points.len() + p.boxes.len() + p.protected.len() + p.protected_polygons.len() > 200
@@ -71,10 +72,16 @@ impl GradientParams {
                     || r.y.saturating_add(r.height) > image.height()
             })
         {
-            return Err(ProcessError::BadParams("intensité ou zone de ciel invalide".into()));
+            return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                "error.gradient.invalidMeasurement",
+                "intensité ou zone de ciel invalide",
+            )));
         }
         if p.protected_polygons.iter().any(|polygon| !polygon.is_valid(image)) {
-            return Err(ProcessError::BadParams("contour de protection invalide".into()));
+            return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+                "error.gradient.invalidProtection",
+                "contour de protection invalide",
+            )));
         }
         Ok(p)
     }
@@ -90,7 +97,9 @@ pub struct GradientAnalysis {
     pub possible_vignetting: bool,
     pub mode: SkyMode,
     #[serde(skip)]
-    missing_sky_corner: Option<&'static str>,
+    missing_sky_corner: Option<(&'static str, &'static str)>,
+    #[serde(skip)]
+    direction_code: &'static str,
     #[serde(skip)]
     coefficients: Vec<[f64; TERMS]>,
     #[serde(skip)]
@@ -105,62 +114,96 @@ impl GradientAnalysis {
     pub fn advice(&self) -> Advice {
         if self.mode == SkyMode::Manual {
             return if self.degree.is_some() {
-                Advice::new(
+                Advice::localized(
                     Level::Available,
-                    "Modèle manuel prêt",
-                    "Le modèle utilise tes mesures. Consulte l’onglet « Image » pour voir la correction avant de l’appliquer.",
+                    hp_core::UiMessage::new("advice.gradient.manualReady.title", "Modèle manuel prêt"),
+                    hp_core::UiMessage::new(
+                        "advice.gradient.manualReady.sentence",
+                        "Le modèle utilise tes mesures. Consulte l’onglet « Image » pour voir la correction avant de l’appliquer.",
+                    ),
                 )
             } else {
-                Advice::new(
+                Advice::localized(
                     Level::Available,
-                    "Mesures manuelles insuffisantes",
-                    "Ajoute au moins trois points ou boîtes de ciel répartis sur l’image. Les mesures doivent former une surface.",
+                    hp_core::UiMessage::new(
+                        "advice.gradient.manualInsufficient.title",
+                        "Mesures manuelles insuffisantes",
+                    ),
+                    hp_core::UiMessage::new(
+                        "advice.gradient.manualInsufficient.sentence",
+                        "Ajoute au moins trois points ou boîtes de ciel répartis sur l’image. Les mesures doivent former une surface.",
+                    ),
                 )
             };
         }
         if self.possible_vignetting {
             return if self.degree.is_some() {
-                Advice::new(
+                Advice::localized(
                     Level::Available,
-                    "Pente détectée · vignettage possible",
-                    "L’application peut corriger la pente du fond. Les coins sombres restent à vérifier avec les flats.",
+                    hp_core::UiMessage::new(
+                        "advice.gradient.slopeAndVignetting.title",
+                        "Pente détectée · vignettage possible",
+                    ),
+                    hp_core::UiMessage::new(
+                        "advice.gradient.slopeAndVignetting.sentence",
+                        "L’application peut corriger la pente du fond. Les coins sombres restent à vérifier avec les flats.",
+                    ),
                 )
             } else {
-                Advice::new(
+                Advice::localized(
                     Level::Available,
-                    "Vignettage possible",
-                    "Les coins sont plus sombres. L’application n’a pas trouvé de pente à corriger. Vérifie la correction par flats.",
+                    hp_core::UiMessage::new("advice.gradient.vignetting.title", "Vignettage possible"),
+                    hp_core::UiMessage::new(
+                        "advice.gradient.vignetting.sentence",
+                        "Les coins sont plus sombres. L’application n’a pas trouvé de pente à corriger. Vérifie la correction par flats.",
+                    ),
                 )
             };
         }
         if self.degree.is_none() {
-            return Advice::new(
-                Level::Available,
-                "Fond du ciel incertain",
-                match self.missing_sky_corner {
-                    Some(corner) => format!(
+            let sentence = match self.missing_sky_corner {
+                Some((code, corner)) => UiMessage::new(
+                    "advice.gradient.uncertain.corner",
+                    format!(
                         "Il manque des références fiables {corner}. Tu peux les indiquer avec « Choisir où mesurer »."
                     ),
-                    None => {
-                        "L’image est conservée. Protège la nébulosité ou choisis tes références en mode manuel.".into()
-                    }
-                },
+                )
+                .arg("corner", serde_json::json!(UiMessage::new(code, corner))),
+                None => UiMessage::new(
+                    "advice.gradient.uncertain.manual",
+                    "L’image est conservée. Protège la nébulosité ou choisis tes références en mode manuel.",
+                ),
+            };
+            return Advice::localized(
+                Level::Available,
+                UiMessage::new("advice.gradient.uncertain.title", "Fond du ciel incertain"),
+                sentence,
             );
         }
         let recommended = self.spread > 3.0;
-        let title = if recommended {
-            "Gradient détecté"
+        let (level, title) = if recommended {
+            (
+                Level::Recommended,
+                UiMessage::new("advice.gradient.detected.title", "Gradient détecté"),
+            )
         } else {
-            "Gradient faible"
+            (
+                Level::Available,
+                UiMessage::new("advice.gradient.weak.title", "Gradient faible"),
+            )
         };
-        Advice::new(
-            if recommended {
-                Level::Recommended
-            } else {
-                Level::Available
-            },
+        Advice::localized(
+            level,
             title,
-            format!("Écart estimé de {:.1} % · {}.", self.spread, self.direction),
+            UiMessage::new(
+                "advice.gradient.measured",
+                format!("Écart estimé de {:.1} % · {}.", self.spread, self.direction),
+            )
+            .arg("spread", (f64::from(self.spread) * 10.0).round() / 10.0)
+            .arg(
+                "direction",
+                serde_json::json!(UiMessage::new(self.direction_code, self.direction)),
+            ),
         )
     }
 
@@ -211,16 +254,22 @@ impl Process for Gradient {
 
     fn advise(&self, _img: &Image, ctx: &Context) -> Advice {
         if ctx.stretched {
-            return Advice::new(
+            return Advice::localized(
                 Level::Unavailable,
-                "Image déjà étirée",
-                "Le gradient se retire sur l’image linéaire, avant l’étirement.",
+                hp_core::UiMessage::new("advice.gradient.linear.title", "Image déjà étirée"),
+                hp_core::UiMessage::new(
+                    "advice.gradient.linear.sentence",
+                    "Le gradient se retire sur l’image linéaire, avant l’étirement.",
+                ),
             );
         }
-        Advice::new(
+        Advice::localized(
             Level::Available,
-            "Mesure du ciel",
-            "Ouvre cette étape pour examiner le fond du ciel.",
+            hp_core::UiMessage::new("advice.gradient.measure.title", "Mesure du ciel"),
+            hp_core::UiMessage::new(
+                "advice.gradient.measure.sentence",
+                "Ouvre cette étape pour examiner le fond du ciel.",
+            ),
         )
     }
 
@@ -243,7 +292,10 @@ pub fn run(img: &Image, params: &Params, job: &Job) -> Result<(Image, GradientAn
 
 pub fn correct(img: &Image, analysis: &GradientAnalysis, job: &Job) -> Result<Image, ProcessError> {
     if analysis.degree.is_none() {
-        return Err(ProcessError::Failed(analysis.advice().sentence));
+        let advice = analysis.advice();
+        return Err(ProcessError::Failed(
+            advice.sentence_message.unwrap_or_else(|| advice.sentence.into()),
+        ));
     }
     job.step(0.35)?;
     let w = img.width();
@@ -311,6 +363,7 @@ pub fn analyze(img: &Image, params: &GradientParams, job: &Job) -> Result<Gradie
         degree: None,
         spread: 0.0,
         direction: "fond presque uniforme",
+        direction_code: "advice.gradient.direction.uniform",
         possible_vignetting: false,
         mode: params.mode,
         missing_sky_corner: None,
@@ -339,10 +392,10 @@ pub fn analyze(img: &Image, params: &GradientParams, job: &Job) -> Result<Gradie
         fit_all(&obs, &ids, channels, degree).map(|coef| (degree, coef, ids))
     } else {
         let corners = [
-            "en haut à gauche",
-            "en haut à droite",
-            "en bas à gauche",
-            "en bas à droite",
+            ("advice.gradient.corner.topLeft", "en haut à gauche"),
+            ("advice.gradient.corner.topRight", "en haut à droite"),
+            ("advice.gradient.corner.bottomLeft", "en bas à gauche"),
+            ("advice.gradient.corner.bottomRight", "en bas à droite"),
         ];
         let mut missing = sky_quadrants(&obs, &ids)
             .into_iter()
@@ -382,7 +435,7 @@ pub fn analyze(img: &Image, params: &GradientParams, job: &Job) -> Result<Gradie
             if spread > analysis.spread {
                 analysis.spread = spread;
                 if spread > 3.0 {
-                    analysis.direction = direction(x, y);
+                    (analysis.direction_code, analysis.direction) = direction(x, y);
                 }
             }
             analysis.reference.push(reference);
@@ -663,20 +716,20 @@ fn extrema(coef: &[f64; TERMS]) -> (f64, f64, f64, f64) {
     (min, max, mx / f64::from(count), my / f64::from(count))
 }
 
-fn direction(x: f64, y: f64) -> &'static str {
+fn direction(x: f64, y: f64) -> (&'static str, &'static str) {
     match (
         (x * 1.5).clamp(-1.0, 1.0).round() as i32,
         (y * 1.5).clamp(-1.0, 1.0).round() as i32,
     ) {
-        (-1, -1) => "plus clair en haut à gauche",
-        (0, -1) => "plus clair en haut",
-        (1, -1) => "plus clair en haut à droite",
-        (-1, 0) => "plus clair à gauche",
-        (1, 0) => "plus clair à droite",
-        (-1, 1) => "plus clair en bas à gauche",
-        (0, 1) => "plus clair en bas",
-        (1, 1) => "plus clair en bas à droite",
-        _ => "plus clair au centre",
+        (-1, -1) => ("advice.gradient.direction.topLeft", "plus clair en haut à gauche"),
+        (0, -1) => ("advice.gradient.direction.top", "plus clair en haut"),
+        (1, -1) => ("advice.gradient.direction.topRight", "plus clair en haut à droite"),
+        (-1, 0) => ("advice.gradient.direction.left", "plus clair à gauche"),
+        (1, 0) => ("advice.gradient.direction.right", "plus clair à droite"),
+        (-1, 1) => ("advice.gradient.direction.bottomLeft", "plus clair en bas à gauche"),
+        (0, 1) => ("advice.gradient.direction.bottom", "plus clair en bas"),
+        (1, 1) => ("advice.gradient.direction.bottomRight", "plus clair en bas à droite"),
+        _ => ("advice.gradient.direction.centre", "plus clair au centre"),
     }
 }
 

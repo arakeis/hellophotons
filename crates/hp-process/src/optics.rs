@@ -763,7 +763,12 @@ fn apply_moments(img: &Image, job: &Job) -> Result<(Image, Report), ProcessError
         .max_by_key(|(_, c)| (c.report.refined_stars, c.report.references))
         .map(|(i, _)| i)
     else {
-        return Err(failure.unwrap_or_else(|| ProcessError::Failed("Aucun profil optique mesurable.".into())));
+        return Err(failure.unwrap_or_else(|| {
+            ProcessError::Failed(hp_core::UiMessage::new(
+                "error.optics.noProfile",
+                "Aucun profil optique mesurable.",
+            ))
+        }));
     };
     let primary = candidates.remove(best);
     let mut report = primary.report;
@@ -959,7 +964,7 @@ fn place_profile(source: &Image, output: &mut Image, patch: &ProfilePatch, scale
 
 fn reduce(img: &Image, scale: usize, job: &Job) -> Result<Image, ProcessError> {
     let (w, h) = (img.width().div_ceil(scale), img.height().div_ceil(scale));
-    let mut out = Image::black(w, h, img.channels()).map_err(|e| ProcessError::Failed(e.to_string()))?;
+    let mut out = Image::black(w, h, img.channels()).map_err(|e| ProcessError::Failed(e.to_string().into()))?;
     for c in 0..img.channels() {
         out.plane_mut(c)
             .par_chunks_mut(w)
@@ -1076,19 +1081,21 @@ fn apply_measured(
     capture: bool,
 ) -> Result<(Image, Report, Vec<ProfilePatch>), ProcessError> {
     if stars.iter().filter(|s| s.reference).count() < MIN_STARS {
-        return Err(ProcessError::Failed(
-            "Pas assez d’étoiles isolées et mesurables. Passe cette étape.".into(),
-        ));
+        return Err(ProcessError::Failed(hp_core::UiMessage::new(
+            "error.optics.tooFewStars",
+            "Pas assez d’étoiles isolées et mesurables. Passe cette étape.",
+        )));
     }
     let (grid, mut report) = model(img, stars, job)?;
     if report.active_nodes == 0 {
-        return Err(ProcessError::Failed(
-            "Aucun défaut optique cohérent mesuré. Tu peux passer cette étape.".into(),
-        ));
+        return Err(ProcessError::Failed(hp_core::UiMessage::new(
+            "error.optics.noCoherentDefect",
+            "Aucun défaut optique cohérent mesuré. Tu peux passer cette étape.",
+        )));
     }
     let (w, h) = (img.width(), img.height());
     let nx = (w - 1).div_ceil(GRID) + 1;
-    let mut result = Image::black(w, h, img.channels()).map_err(|e| ProcessError::Failed(e.to_string()))?;
+    let mut result = Image::black(w, h, img.channels()).map_err(|e| ProcessError::Failed(e.to_string().into()))?;
     let done = AtomicUsize::new(0);
     for c in 0..img.channels() {
         let p = img.plane(c);
@@ -1138,9 +1145,10 @@ fn apply_measured(
         if capture { Some(&mut profiles) } else { None },
     )?;
     if report.refined_stars == 0 && !grid.iter().any(|cell| cell.kernels.iter().flatten().any(|&v| v != 0.)) {
-        return Err(ProcessError::Failed(
-            "Aucune étoile isolée à corriger. Tu peux passer cette étape.".into(),
-        ));
+        return Err(ProcessError::Failed(hp_core::UiMessage::new(
+            "error.optics.noIsolatedStars",
+            "Aucune étoile isolée à corriger. Tu peux passer cette étape.",
+        )));
     }
     Ok((result, report, profiles))
 }

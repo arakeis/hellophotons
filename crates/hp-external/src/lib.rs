@@ -9,7 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use hp_core::{Image, Job, ProcessError};
+use hp_core::{Image, Job, ProcessError, UiMessage};
 
 const POLL: Duration = Duration::from_millis(40);
 const LOG_BYTES: u64 = 64 * 1024;
@@ -61,6 +61,18 @@ pub enum Error {
 }
 
 impl Error {
+    fn code(&self) -> &'static str {
+        match self {
+            Self::Workspace(_) => "external.workspace",
+            Self::Launch(_) => "external.launch",
+            Self::Exit(_) => "external.exit",
+            Self::Timeout(_) => "external.timeout",
+            Self::Wait(_) => "external.wait",
+            Self::Cancelled => "operation.cancelled",
+            Self::Image(_) => "external.image",
+        }
+    }
+
     fn message(&self) -> &'static str {
         match self {
             Self::Workspace(_) => "Impossible de préparer les fichiers temporaires.",
@@ -76,17 +88,29 @@ impl Error {
 
 #[derive(Default)]
 pub struct Runner {
-    diagnostic: Mutex<Option<String>>,
+    diagnostic: Mutex<Option<(String, UiMessage)>>,
 }
 
 impl Runner {
     pub fn diagnostic(&self) -> Option<String> {
-        self.diagnostic.lock().expect("verrou").clone()
+        self.diagnostic
+            .lock()
+            .expect("verrou")
+            .as_ref()
+            .map(|(legacy, _)| legacy.clone())
+    }
+
+    pub fn diagnostic_message(&self) -> Option<UiMessage> {
+        self.diagnostic
+            .lock()
+            .expect("verrou")
+            .as_ref()
+            .map(|(_, message)| message.clone())
     }
 
     /// Conserve un diagnostic préparé par l’appelant, sans recopier la sortie brute.
-    pub fn record_diagnostic(&self, tool: &str, detail: impl std::fmt::Display) {
-        *self.diagnostic.lock().expect("verrou") = Some(format!("{tool} · {detail}"));
+    pub fn record_diagnostic(&self, legacy: String, message: UiMessage) {
+        *self.diagnostic.lock().expect("verrou") = Some((legacy, message));
     }
 
     pub fn fail(&self, tool: &str, error: Error) -> ProcessError {
@@ -95,8 +119,12 @@ impl Runner {
         }
         // Le détail local reste limité à la phase d'échec et au code système.
         // La sortie des licences peut contenir des identifiants de compte.
-        self.record_diagnostic(tool, &error);
-        ProcessError::Failed(format!("{tool} · {}", error.message()))
+        let legacy = format!("{tool} · {error}");
+        let message = UiMessage::new(error.code(), format!("{tool} · {}", error.message()))
+            .arg("tool", tool)
+            .detail(error);
+        self.record_diagnostic(legacy, message.clone());
+        ProcessError::Failed(message)
     }
 }
 

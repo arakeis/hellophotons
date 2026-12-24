@@ -1,4 +1,5 @@
 //! Adaptateur du CLI RC Astro installé par l'utilisateur.
+use hp_core::UiMessage;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
@@ -20,7 +21,9 @@ pub struct Cli {
 #[derive(Clone, Serialize)]
 pub struct ToolStatus {
     pub available: bool,
-    pub message: &'static str,
+    pub message: String,
+    #[serde(rename = "messageInfo")]
+    pub message_info: UiMessage,
 }
 
 #[derive(Clone, Serialize)]
@@ -34,15 +37,19 @@ pub struct Status {
 
 impl Default for Status {
     fn default() -> Self {
-        Self::unavailable(None, "Recherche du CLI RC Astro…")
+        Self::unavailable(
+            None,
+            UiMessage::new("external.rcAstro.checking", "Recherche du CLI RC Astro…"),
+        )
     }
 }
 
 impl Status {
-    fn unavailable(path: Option<PathBuf>, message: &'static str) -> Self {
+    fn unavailable(path: Option<PathBuf>, message: UiMessage) -> Self {
         let tool = ToolStatus {
             available: false,
-            message,
+            message: message.to_string(),
+            message_info: message,
         };
         Self {
             path,
@@ -107,9 +114,12 @@ pub struct Sharpen {
 }
 
 impl Sharpen {
-    pub fn validate(self) -> Result<(), String> {
+    pub fn validate(self) -> Result<(), UiMessage> {
         if self.stars > 70 || self.details > 100 {
-            return Err("Netteté hors plage (étoiles 0 à 70 %, objet 0 à 100 %).".into());
+            return Err(UiMessage::new(
+                "error.optics.sharpnessRange",
+                "Netteté hors plage (étoiles 0 à 70 %, objet 0 à 100 %).",
+            ));
         }
         Ok(())
     }
@@ -143,10 +153,19 @@ impl Tool {
 
 pub fn probe(path: Option<PathBuf>) -> Status {
     let Some(path) = path.or_else(locate) else {
-        return Status::unavailable(None, "CLI RC Astro introuvable.");
+        return Status::unavailable(
+            None,
+            UiMessage::new("external.rcAstro.missing", "CLI RC Astro introuvable."),
+        );
     };
     if !CLI.matches(&path) {
-        return Status::unavailable(Some(path), "Exécutable rc-astro introuvable à cet emplacement.");
+        return Status::unavailable(
+            Some(path),
+            UiMessage::new(
+                "external.rcAstro.pathMissing",
+                "Exécutable rc-astro introuvable à cet emplacement.",
+            ),
+        );
     }
     let (noise, noise_version) = probe_tool(&path, Tool::Noise);
     let (optics, optics_version) = probe_tool(&path, Tool::Correct);
@@ -174,14 +193,18 @@ fn probe_tool(path: &Path, tool: Tool) -> (ToolStatus, Option<String>) {
     })();
     let (valid, version) = response.unwrap_or_default();
     let message = match valid {
-        Some(true) => "Disponible · licence active.",
-        Some(false) => "Licence à activer dans RC Astro.",
-        None => "Vérification impossible. Vérifie l’installation ou la version du CLI.",
+        Some(true) => UiMessage::new("external.rcAstro.licenceActive", "Disponible · licence active."),
+        Some(false) => UiMessage::new("external.rcAstro.licenceInactive", "Licence à activer dans RC Astro."),
+        None => UiMessage::new(
+            "external.rcAstro.checkFailed",
+            "Vérification impossible. Vérifie l’installation ou la version du CLI.",
+        ),
     };
     (
         ToolStatus {
             available: valid == Some(true),
-            message,
+            message: message.to_string(),
+            message_info: message,
         },
         version,
     )
@@ -212,9 +235,12 @@ impl Default for BlurOptions {
     }
 }
 impl BlurOptions {
-    pub fn validate(self) -> Result<(), String> {
+    pub fn validate(self) -> Result<(), UiMessage> {
         if self.overlap > 50 || !self.psf_diameter.is_finite() || !(0.1..=8.0).contains(&self.psf_diameter) {
-            Err("Recouvrement entre 0 et 50 %, PSF entre 0,1 et 8 pixels.".into())
+            Err(UiMessage::new(
+                "error.optics.overlapPsfRange",
+                "Recouvrement entre 0 et 50 %, PSF entre 0,1 et 8 pixels.",
+            ))
         } else {
             Ok(())
         }
@@ -237,7 +263,7 @@ fn mirror_margin(img: &Image, pad: usize, job: &Job) -> Result<Image, ProcessErr
             (period - 1 - q) as usize
         }
     };
-    let mut out = Image::black(pw, ph, img.channels()).map_err(|e| ProcessError::Failed(e.to_string()))?;
+    let mut out = Image::black(pw, ph, img.channels()).map_err(|e| ProcessError::Failed(e.to_string().into()))?;
     for c in 0..img.channels() {
         for y in 0..ph {
             job.step(0.0)?;
@@ -251,7 +277,7 @@ fn mirror_margin(img: &Image, pad: usize, job: &Job) -> Result<Image, ProcessErr
 }
 
 fn without_margin(img: &Image, w: usize, h: usize, pad: usize) -> Result<Image, ProcessError> {
-    let mut out = Image::black(w, h, img.channels()).map_err(|e| ProcessError::Failed(e.to_string()))?;
+    let mut out = Image::black(w, h, img.channels()).map_err(|e| ProcessError::Failed(e.to_string().into()))?;
     for c in 0..img.channels() {
         for y in 0..h {
             out.plane_mut(c)[y * w..(y + 1) * w]

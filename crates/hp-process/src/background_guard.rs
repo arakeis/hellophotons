@@ -9,9 +9,10 @@ const CELL: usize = 32;
 
 pub fn preserve(input: &Image, restored: &Image, job: &Job) -> Result<Image, ProcessError> {
     if (input.width(), input.height(), input.channels()) != (restored.width(), restored.height(), restored.channels()) {
-        return Err(ProcessError::BadParams(
-            "Dimensions différentes pour la protection du fond.".into(),
-        ));
+        return Err(ProcessError::BadParams(hp_core::UiMessage::new(
+            "error.optics.guardSizeMismatch",
+            "Dimensions différentes pour la protection du fond.",
+        )));
     }
     job.step(0.0)?;
     let (w, h) = (input.width(), input.height());

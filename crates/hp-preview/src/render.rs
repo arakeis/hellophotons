@@ -45,6 +45,29 @@ pub fn render_rgb_with(
     r: Region,
     transform: impl Fn(f64, f64, [f32; 3]) -> [f32; 3] + Sync,
 ) -> Vec<u8> {
+    render_pixels(pyr, r, |x, y, rgb| {
+        let rgb = transform(x, y, rgb);
+        std::array::from_fn(|c| stretch.apply(c, rgb[c]))
+    })
+}
+
+/// Transforme les couleurs après la courbe, sur les valeurs affichées ramenées entre 0 et 1.
+/// Sert à montrer un traitement qui suit l’étirement alors que celui-ci n’est qu’un aperçu.
+/// Les valeurs sont arrondies à 8 bits, le résultat appliqué reste calculé en flottant.
+pub fn render_stretched_with(
+    pyr: &Pyramid,
+    stretch: &DisplayStretch,
+    r: Region,
+    transform: impl Fn([f32; 3]) -> [f32; 3] + Sync,
+) -> Vec<u8> {
+    render_pixels(pyr, r, |_, _, rgb| {
+        let shown = std::array::from_fn(|c| f32::from(stretch.apply(c, rgb[c])) / 255.0);
+        transform(shown).map(|v| (v * 255.0).round().clamp(0.0, 255.0) as u8)
+    })
+}
+
+/// Échantillonne la zone et demande la couleur affichée de chaque pixel.
+fn render_pixels(pyr: &Pyramid, r: Region, color: impl Fn(f64, f64, [f32; 3]) -> [u8; 3] + Sync) -> Vec<u8> {
     let step = (r.w / r.out_w as f64).max(r.h / r.out_h as f64);
     let lvl = pyr.level_for(step);
     let img = &pyr.levels()[lvl];
@@ -76,13 +99,8 @@ pub fn render_rgb_with(
             } else {
                 [planes[0][i], planes[1][i], planes[2][i]]
             };
-            let rgb = transform((*x as f64 + 0.5) * k, (y.floor() + 0.5) * k, rgb);
-            *px = [
-                stretch.apply(0, rgb[0]),
-                stretch.apply(1, rgb[1]),
-                stretch.apply(2, rgb[2]),
-                255,
-            ];
+            let [red, green, blue] = color((*x as f64 + 0.5) * k, (y.floor() + 0.5) * k, rgb);
+            *px = [red, green, blue, 255];
         }
     });
     out
@@ -119,6 +137,27 @@ mod tests {
         assert!(px.chunks(4).all(|p| p[3] == 255));
         // Plus clair en bas à droite qu'en haut à gauche.
         assert!(px[px.len() - 4] > px[0]);
+    }
+
+    #[test]
+    fn transform_after_curve_sees_displayed_values() {
+        let p = gray_ramp();
+        let s = DisplayStretch::auto(&ChannelStats::measure(p.full(), 1), 0.25);
+        let whole = Region {
+            x: 0.0,
+            y: 0.0,
+            w: 8.0,
+            h: 8.0,
+            out_w: 8,
+            out_h: 8,
+        };
+        let plain = render(&p, &s, whole);
+        assert_eq!(render_stretched_with(&p, &s, whole, |rgb| rgb), plain);
+        let halved = render_stretched_with(&p, &s, whole, |[r, g, b]| [r, g / 2.0, b]);
+        for (before, after) in plain.chunks(4).zip(halved.chunks(4)) {
+            assert_eq!((before[0], before[2], before[3]), (after[0], after[2], after[3]));
+            assert!((f32::from(before[1]) / 2.0 - f32::from(after[1])).abs() <= 0.5);
+        }
     }
 
     #[test]

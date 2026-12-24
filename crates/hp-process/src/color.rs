@@ -6,11 +6,11 @@ use hp_analyze::{
     sky,
     stars::{self, Star},
 };
+use hp_core::UiMessage;
 use hp_core::{Advice, Context, Image, Job, Level, Params, Process, ProcessError, stats::median_in_place};
 use serde::{Deserialize, Serialize};
 
 const MIN_STARS: usize = 6;
-const CHANNELS: [&str; 3] = ["rouge", "verte", "bleue"];
 
 #[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -77,7 +77,7 @@ impl ColorParams {
         if params.is_null() {
             return Ok(Self::default());
         }
-        serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string()))
+        serde_json::from_value(params.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))
     }
 }
 
@@ -188,9 +188,10 @@ fn channel_gains(img: &Image, sky: [f32; 3]) -> [f32; 3] {
 
 pub fn analyze(img: &Image, params: &ColorParams, job: &Job) -> Result<ColorAnalysis, ProcessError> {
     if img.channels() != 3 {
-        return Err(ProcessError::Failed(
-            "L’image est monochrome. Elle n’a pas de couleurs à équilibrer.".into(),
-        ));
+        return Err(ProcessError::Failed(hp_core::UiMessage::new(
+            "error.colour.monochrome",
+            "L’image est monochrome. Elle n’a pas de couleurs à équilibrer.",
+        )));
     }
     let sky = sky_levels(img, job)?;
     let narrowband = params.filter.narrowband();
@@ -214,41 +215,64 @@ pub fn analyze(img: &Image, params: &ColorParams, job: &Job) -> Result<ColorAnal
     let dominant = sky_applied.and_then(|levels| {
         let (c, &max) = levels.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1))?;
         let min = levels.into_iter().fold(f32::INFINITY, f32::min);
-        (max > 1e-6 && (max - min) / max > 0.05).then_some(CHANNELS[c])
+        (max > 1e-6 && (max - min) / max > 0.05).then_some(c)
     });
     let unequal_gains = gains.into_iter().any(|v| (v - 1.0).abs() > 0.05);
-    let (title, mut sentence) = if narrowband {
-        let sentence = if gains == [1.0; 3] {
-            "Aucun écart de signal mesurable à corriger. Les étoiles ne servent pas à fixer le blanc."
-        } else {
-            "Les niveaux du signal sont équilibrés par canal. Les étoiles ne servent pas à fixer le blanc."
-        };
-        ("Équilibrage des canaux".into(), sentence.into())
-    } else if let Some(color) = dominant {
-        (format!("Dominante {color} détectée"), String::new())
+    let title = if narrowband {
+        UiMessage::new("advice.colour.channels.title", "Équilibrage des canaux")
+    } else if let Some(channel) = dominant {
+        match channel {
+            0 => UiMessage::new("advice.colour.cast.red", "Dominante rouge détectée"),
+            1 => UiMessage::new("advice.colour.cast.green", "Dominante verte détectée"),
+            _ => UiMessage::new("advice.colour.cast.blue", "Dominante bleue détectée"),
+        }
     } else if unequal_gains {
-        ("Écart de couleur sur les étoiles".into(), String::new())
+        UiMessage::new("advice.colour.starsUnequal.title", "Écart de couleur sur les étoiles")
     } else if stars.is_empty() {
-        ("Peu d’étoiles de référence".into(), String::new())
+        UiMessage::new("advice.colour.fewStars.title", "Peu d’étoiles de référence")
     } else {
-        ("Couleurs proches de l’équilibre".into(), String::new())
+        UiMessage::new("advice.colour.balanced.title", "Couleurs proches de l’équilibre")
     };
-    if !narrowband {
-        sentence = if let Some(width) = fwhm {
+    let sentence = if narrowband {
+        if gains == [1.0; 3] {
+            UiMessage::new(
+                "advice.colour.channels.equal",
+                "Aucun écart de signal mesurable à corriger. Les étoiles ne servent pas à fixer le blanc.",
+            )
+        } else {
+            UiMessage::new(
+                "advice.colour.channels.adjusted",
+                "Les niveaux du signal sont équilibrés par canal. Les étoiles ne servent pas à fixer le blanc.",
+            )
+        }
+    } else if let Some(width) = fwhm {
+        UiMessage::new(
+            "advice.colour.referenceStats",
             format!(
                 "{} étoiles retenues · largeur médiane {} px.",
                 stars.len(),
                 format!("{width:.1}").replace('.', ",")
-            )
-        } else {
-            "Il faut au moins six étoiles isolées et non saturées pour mesurer les gains.".into()
-        };
-    }
-    if params.neutralize && sky.is_none() {
-        sentence.push_str(" Le fond du ciel n’a pas pu être mesuré.");
-    }
+            ),
+        )
+        .arg("count", stars.len())
+        .arg("width", (f64::from(width) * 10.0).round() / 10.0)
+    } else {
+        UiMessage::new(
+            "advice.colour.referencesInsufficient",
+            "Il faut au moins six étoiles isolées et non saturées pour mesurer les gains.",
+        )
+    };
+    let sentence = if params.neutralize && sky.is_none() {
+        UiMessage::new(
+            "advice.colour.noSky",
+            format!("{sentence} Le fond du ciel n’a pas pu être mesuré."),
+        )
+        .arg("sentence", serde_json::json!(sentence))
+    } else {
+        sentence
+    };
     let can_apply = sky_applied.is_some() || !stars.is_empty() || (narrowband && gains != [1.0; 3]);
-    let advice = Advice::new(
+    let advice = Advice::localized(
         if dominant.is_some() || unequal_gains {
             Level::Recommended
         } else {
@@ -273,9 +297,10 @@ pub fn analyze(img: &Image, params: &ColorParams, job: &Job) -> Result<ColorAnal
 
 pub fn apply(img: &Image, settings: &ColorParams, report: &ColorAnalysis, job: &Job) -> Result<Image, ProcessError> {
     if !report.can_apply {
-        return Err(ProcessError::Failed(
-            "Aucune référence fiable pour équilibrer cette image.".into(),
-        ));
+        return Err(ProcessError::Failed(hp_core::UiMessage::new(
+            "error.colour.referencesInsufficient",
+            "Aucune référence fiable pour équilibrer cette image.",
+        )));
     }
     let sky = report.sky.unwrap_or([0.0; 3]);
     let mut data = Vec::with_capacity(img.plane_len() * 3);
@@ -288,7 +313,7 @@ pub fn apply(img: &Image, settings: &ColorParams, report: &ColorAnalysis, job: &
         }
     }
     job.step(1.0)?;
-    Image::from_planes(img.width(), img.height(), 3, data).map_err(|e| ProcessError::Failed(e.to_string()))
+    Image::from_planes(img.width(), img.height(), 3, data).map_err(|e| ProcessError::Failed(e.to_string().into()))
 }
 
 pub fn run(img: &Image, settings: &ColorParams, job: &Job) -> Result<(Image, ColorAnalysis), ProcessError> {
@@ -308,22 +333,31 @@ impl Process for Color {
 
     fn advise(&self, img: &Image, ctx: &Context) -> Advice {
         if img.channels() != 3 {
-            Advice::new(
+            Advice::localized(
                 Level::Unavailable,
-                "Image monochrome",
-                "Elle n’a pas de couleurs à équilibrer.",
+                hp_core::UiMessage::new("advice.colour.monochrome.title", "Image monochrome"),
+                hp_core::UiMessage::new(
+                    "advice.colour.monochrome.sentence",
+                    "Elle n’a pas de couleurs à équilibrer.",
+                ),
             )
         } else if ctx.stretched {
-            Advice::new(
+            Advice::localized(
                 Level::Unavailable,
-                "Image déjà étirée",
-                "L’équilibrage se fait pendant la préparation de l’image linéaire.",
+                hp_core::UiMessage::new("advice.colour.linear.title", "Image déjà étirée"),
+                hp_core::UiMessage::new(
+                    "advice.colour.linear.sentence",
+                    "L’équilibrage se fait pendant la préparation de l’image linéaire.",
+                ),
             )
         } else {
-            Advice::new(
+            Advice::localized(
                 Level::Available,
-                "Équilibrage des couleurs",
-                "Le fond du ciel et les couleurs sont mesurés à l’ouverture de cette étape.",
+                hp_core::UiMessage::new("advice.colour.measure.title", "Équilibrage des couleurs"),
+                hp_core::UiMessage::new(
+                    "advice.colour.measure.sentence",
+                    "Le fond du ciel et les couleurs sont mesurés à l’ouverture de cette étape.",
+                ),
             )
         }
     }

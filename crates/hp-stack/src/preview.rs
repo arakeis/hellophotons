@@ -168,7 +168,10 @@ pub fn calibration_preview(
 
 /// Extraits natifs sans annotation, le long de la détection dans le repère du capteur.
 pub fn trail_preview(f: &Frame) -> Result<Vec<String>> {
-    let [x, y, u, v] = f.metrics.as_ref().and_then(|m| m.trail).ok_or("Traînée absente")?;
+    let [x, y, u, v] = f.metrics.as_ref().and_then(|m| m.trail).ok_or(hp_core::UiMessage::new(
+        "error.stack.preview.trailMissing",
+        "Traînée absente",
+    ))?;
     let im = develop(f.load()?, &f.bayer)?;
     let levels = stretch(&im);
     [0.2, 0.5, 0.8]
@@ -193,7 +196,10 @@ pub fn alignment_preview(
             .iter()
             .flat_map(|g| g.lights.iter().map(|f| (f, &g.calibration)))
             .nth(i)
-            .ok_or("Brute absente")?;
+            .ok_or(hp_core::UiMessage::new(
+                "error.stack.preview.frameMissing",
+                "Brute absente",
+            ))?;
         let correction = cal.build(f, &plan.folder.join("Masters HelloPhotons"), pool, progress)?;
         calibrated(f, &correction)
     };
@@ -202,7 +208,10 @@ pub fn alignment_preview(
     let t = prep
         .frames
         .get(index)
-        .ok_or("Alignement absent")?
+        .ok_or(hp_core::UiMessage::new(
+            "error.stack.preview.alignmentMissing",
+            "Alignement absent",
+        ))?
         .registration
         .transform
         .inverse();

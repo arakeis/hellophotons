@@ -1,5 +1,6 @@
 //! Aperçu intégré calculé sur la même source et avec les mêmes paramètres que l’application.
 use crate::{AppState, project::Shown, with_project};
+use hp_core::UiMessage;
 use hp_core::{Job, ProcessError};
 use hp_preview::{Pyramid, Region, render};
 use hp_process::color::{self, ColorAnalysis, ColorParams};
@@ -23,7 +24,7 @@ pub async fn preview(
     after: bool,
     raw: bool,
     region: Region,
-) -> Result<Response, String> {
+) -> Result<Response, UiMessage> {
     let (source, settings) = with_project(state, |p| {
         Ok((p.source(4), p.color_settings(&params).map_err(|e| e.to_string())?))
     })?;

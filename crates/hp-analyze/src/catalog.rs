@@ -27,6 +27,22 @@ pub enum Nature {
 }
 
 impl Nature {
+    pub fn message_code(self) -> &'static str {
+        use Nature::*;
+        match self {
+            Galaxy => "identify.nature.galaxy",
+            GlobularCluster => "identify.nature.globularCluster",
+            OpenCluster => "identify.nature.openCluster",
+            StarCloud => "identify.nature.starCloud",
+            EmissionNebula => "identify.nature.emissionNebula",
+            ReflectionNebula => "identify.nature.reflectionNebula",
+            DarkNebula => "identify.nature.darkNebula",
+            PlanetaryNebula => "identify.nature.planetaryNebula",
+            SupernovaRemnant => "identify.nature.supernovaRemnant",
+            DoubleStar => "identify.nature.doubleStar",
+        }
+    }
+
     pub fn kind(self) -> ObjectKind {
         use Nature::*;
         match self {

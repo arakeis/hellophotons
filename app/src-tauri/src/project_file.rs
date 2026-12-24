@@ -1,4 +1,5 @@
 //! Projet autonome : manifeste JSON versionné et images XISF flottantes dans un seul fichier.
+use hp_core::UiMessage;
 use std::{
     cell::RefCell,
     collections::{HashMap, HashSet},
@@ -29,6 +30,7 @@ pub struct FrameView {
     height: usize,
     stretched: bool,
     can_compare: bool,
+    stretch_result_custom: Option<bool>,
 }
 
 pub struct Timeline {
@@ -124,6 +126,7 @@ impl Timeline {
                     height: p.current.image().height(),
                     stretched: p.ctx.stretched,
                     can_compare: step.state == "done" && step.step.number != 1 && p.can_compare(),
+                    stretch_result_custom: p.stretch_result_custom().filter(|_| step.step.number == 7),
                 });
             }
         }
@@ -234,7 +237,7 @@ struct Frames(
 );
 
 impl Frames {
-    fn star_layers(&self, original: FrameRef, object: FrameRef) -> Result<Layers, String> {
+    fn star_layers(&self, original: FrameRef, object: FrameRef) -> Result<Layers, UiMessage> {
         let key = (original.index, object.index);
         let original = self.shown(original)?;
         let object = self.shown(object)?;
@@ -270,17 +273,19 @@ impl Frames {
         }
     }
 
-    fn shown(&self, frame: FrameRef) -> Result<Arc<Shown>, String> {
+    fn shown(&self, frame: FrameRef) -> Result<Arc<Shown>, UiMessage> {
         if let Some(shown) = self.1.borrow().get(&frame) {
             return Ok(shown.clone());
         }
-        let old = self
-            .0
-            .get(frame.index)
-            .ok_or("Référence d’image invalide dans le projet.")?;
+        let old = self.0.get(frame.index).ok_or(UiMessage::new(
+            "error.project.invalidImageReference",
+            "Référence d’image invalide dans le projet.",
+        ))?;
         let stretch = if let Some(curves) = &frame.display {
-            let display =
-                DisplayStretch::from_transitions(curves).ok_or("Courbe d’affichage invalide dans le projet.")?;
+            let display = DisplayStretch::from_transitions(curves).ok_or(UiMessage::new(
+                "error.project.invalidDisplayCurve",
+                "Courbe d’affichage invalide dans le projet.",
+            ))?;
             // Les projets du 21/12 ont aussi enregistré les trois courbes d’avant
             // sur les images linéaires déjà étalonnées. Corriger uniquement leur vue.
             if frame.linked && !frame.stretched && curves.len() == 3 {
@@ -356,7 +361,7 @@ fn context(identity: Option<&Identity>, stretched: bool) -> Context {
     }
 }
 
-fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, String> {
+fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, UiMessage> {
     let image = frames.shown(meta.image)?;
     if meta
         .before_stretch
@@ -367,7 +372,10 @@ fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, String> {
             .as_ref()
             .is_some_and(|(_, _, index, _)| *index >= meta.recipe.entries().len())
     {
-        return Err("Historique des traitements invalide dans le projet.".into());
+        return Err(UiMessage::new(
+            "error.project.invalidProcessingHistory",
+            "Historique des traitements invalide dans le projet.",
+        ));
     }
     let mut p = Project::open_shown(meta.name, image);
     p.ctx = context(meta.identity.as_ref(), meta.stretched);
@@ -397,7 +405,7 @@ fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, String> {
     p.before_stretch = meta
         .before_stretch
         .map(|(frame, recipe_len)| {
-            Ok::<_, String>(BeforeStretch {
+            Ok::<_, UiMessage>(BeforeStretch {
                 image: frames.shown(frame)?,
                 recipe_len,
             })
@@ -406,7 +414,7 @@ fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, String> {
     p.noise_checkpoint = meta
         .noise
         .map(|(before, after, index, identity)| {
-            Ok::<_, String>(NoiseCheckpoint {
+            Ok::<_, UiMessage>(NoiseCheckpoint {
                 before: frames.shown(before)?,
                 after: frames.shown(after)?,
                 index,
@@ -496,7 +504,7 @@ pub(crate) fn save(
     future: &[Project],
     step: u8,
     workspace: Option<Workspace>,
-) -> Result<(), String> {
+) -> Result<(), UiMessage> {
     let mut frames = Frames(Vec::new(), RefCell::default(), RefCell::default());
     // Une même action peut appartenir à tous les états de l'historique.
     // Les JPEG sont stockés une seule fois après les blocs XISF, hors du
@@ -526,9 +534,15 @@ pub(crate) fn save(
     })
     .map_err(err)?;
     if meta.len() as u64 > MAX_MANIFEST {
-        return Err("Historique trop volumineux pour ce projet.".into());
+        return Err(UiMessage::new(
+            "error.project.historyTooLarge",
+            "Historique trop volumineux pour ce projet.",
+        ));
     }
-    let dir = path.parent().ok_or("Dossier du projet introuvable.")?;
+    let dir = path.parent().ok_or(UiMessage::new(
+        "error.project.directoryMissing",
+        "Dossier du projet introuvable.",
+    ))?;
     let mut temporary = tempfile::NamedTempFile::new_in(dir).map_err(err)?;
     {
         let mut out = BufWriter::new(temporary.as_file_mut());
@@ -562,24 +576,30 @@ pub(crate) fn save(
     Ok(())
 }
 
-fn read_size(reader: &mut impl Read, max: u64) -> Result<usize, String> {
+fn read_size(reader: &mut impl Read, max: u64) -> Result<usize, UiMessage> {
     let mut buf = [0; 8];
     reader.read_exact(&mut buf).map_err(err)?;
     let size = u64::from_le_bytes(buf);
     if size == 0 || size > max {
-        return Err("Taille de bloc invalide dans le projet.".into());
+        return Err(UiMessage::new(
+            "error.project.invalidBlockSize",
+            "Taille de bloc invalide dans le projet.",
+        ));
     }
-    usize::try_from(size).map_err(err)
+    usize::try_from(size).map_err(UiMessage::unknown)
 }
 
-pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), String> {
+pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), UiMessage> {
     let file = File::open(path).map_err(err)?;
     let total = file.metadata().map_err(err)?.len();
     let mut input = BufReader::new(file);
     let mut signature = [0; 8];
     input.read_exact(&mut signature).map_err(err)?;
     if &signature != SIGNATURE {
-        return Err("Format ou version de projet incompatible.".into());
+        return Err(UiMessage::new(
+            "error.project.incompatibleFormat",
+            "Format ou version de projet incompatible.",
+        ));
     }
     let json_size = read_size(&mut input, MAX_MANIFEST.min(total.saturating_sub(16)))?;
     let mut meta = vec![0; json_size];
@@ -592,7 +612,10 @@ pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), Str
         || manifest.count > HISTORY_LIMIT * 12
         || manifest.preview_count > manifest.states.iter().map(|s| s.recipe.entries().len()).sum::<usize>()
     {
-        return Err("Historique invalide dans le projet.".into());
+        return Err(UiMessage::new(
+            "error.project.invalidHistory",
+            "Historique invalide dans le projet.",
+        ));
     }
     let mut frames = Frames(
         Vec::with_capacity(manifest.count),
@@ -619,11 +642,19 @@ pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), Str
             continue;
         }
         if state.preview_ids.len() != state.recipe.entries().len() {
-            return Err("Historique des aperçus SD incomplet.".into());
+            return Err(UiMessage::new(
+                "error.project.incompletePreviewHistory",
+                "Historique des aperçus SD incomplet.",
+            ));
         }
         for (slot, id) in state.recipe.previews_mut().zip(&state.preview_ids) {
             if let Some(i) = id {
-                *slot = Some(previews.get(*i).ok_or("Aperçu SD introuvable.")?.clone());
+                *slot = Some(
+                    previews
+                        .get(*i)
+                        .ok_or(UiMessage::new("error.project.previewMissing", "Aperçu SD introuvable."))?
+                        .clone(),
+                );
             }
         }
     }
@@ -644,20 +675,32 @@ pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), Str
     ))
 }
 
-fn err(error: impl std::fmt::Display) -> String {
-    format!("Projet HelloPhotons · {error}")
+fn err(error: impl std::fmt::Display) -> UiMessage {
+    UiMessage::new("error.project.file", format!("Projet HelloPhotons · {error}")).detail(error)
 }
 
-#[tauri::command]
-pub async fn save_project(
+#[tauri::command(rename = "save_project")]
+pub async fn save_project_ipc(
     path: PathBuf,
     step: u8,
     workspace: Option<Workspace>,
     state: State<'_, AppState>,
-) -> Result<(), String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<(), tauri::ipc::InvokeError> {
+    native_messages.reply(save_project(path, step, workspace, state).await)
+}
+
+async fn save_project(
+    path: PathBuf,
+    step: u8,
+    workspace: Option<Workspace>,
+    state: State<'_, AppState>,
+) -> Result<(), UiMessage> {
     let (past, future) = {
         let guard = state.project.read().expect("verrou");
-        let project = guard.as_ref().ok_or("Aucune image ouverte.")?;
+        let project = guard
+            .as_ref()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         let mut history = state.timeline.lock().expect("verrou");
         history.record(project);
         (history.past.clone(), history.future.clone())
@@ -667,15 +710,27 @@ pub async fn save_project(
         .map_err(err)?
 }
 
-#[tauri::command]
-pub async fn open_project(
+#[tauri::command(rename = "open_project")]
+pub async fn open_project_ipc(
     path: PathBuf,
     state: State<'_, AppState>,
-) -> Result<(ProjectView, u8, Option<Workspace>), String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<(ProjectView, u8, Option<Workspace>), tauri::ipc::InvokeError> {
+    native_messages.reply(open_project(path, state).await)
+}
+
+async fn open_project(
+    path: PathBuf,
+    state: State<'_, AppState>,
+) -> Result<(ProjectView, u8, Option<Workspace>), UiMessage> {
     let (mut timeline, step, workspace) = tauri::async_runtime::spawn_blocking(move || load(&path))
         .await
         .map_err(err)??;
-    let mut active = timeline.past.last().cloned().ok_or("Projet vide.")?;
+    let mut active = timeline
+        .past
+        .last()
+        .cloned()
+        .ok_or(UiMessage::new("error.project.empty", "Projet vide."))?;
     configure(&mut active, &state);
     let mut project = state.project.write().expect("verrou");
     let mut history = state.timeline.lock().expect("verrou");
@@ -695,12 +750,21 @@ fn configure(project: &mut Project, state: &AppState) {
     project.star_engine_available = external.stars.available || state.starnet.read().expect("verrou").is_some();
 }
 
-#[tauri::command]
-pub fn restore_history(
+#[tauri::command(rename = "restore_history")]
+pub fn restore_history_ipc(
     index: Option<usize>,
     previous: Option<bool>,
     state: State<'_, AppState>,
-) -> Result<ProjectView, String> {
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<ProjectView, tauri::ipc::InvokeError> {
+    native_messages.reply(restore_history(index, previous, state))
+}
+
+fn restore_history(
+    index: Option<usize>,
+    previous: Option<bool>,
+    state: State<'_, AppState>,
+) -> Result<ProjectView, UiMessage> {
     let mut target = state.project.write().expect("verrou");
     let mut history = state.timeline.lock().expect("verrou");
     let restored = if previous == Some(true) {
@@ -708,7 +772,10 @@ pub fn restore_history(
     } else {
         history.restore(index)
     };
-    let mut project = restored.ok_or("Aucun instantané disponible pour cette action.")?;
+    let mut project = restored.ok_or(UiMessage::new(
+        "error.history.snapshotUnavailable",
+        "Aucun instantané disponible pour cette action.",
+    ))?;
     configure(&mut project, &state);
     let view = history.view(&project, &state.registry);
     *target = Some(project);
@@ -725,8 +792,15 @@ pub fn history_cache(limit_mib: usize, state: State<'_, AppState>) -> Option<Pro
     project.as_ref().map(|p| history.view(p, &state.registry))
 }
 
-#[tauri::command]
-pub fn recovery_path(app: tauri::AppHandle) -> Result<PathBuf, String> {
+#[tauri::command(rename = "recovery_path")]
+pub fn recovery_path_ipc(
+    app: tauri::AppHandle,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<PathBuf, tauri::ipc::InvokeError> {
+    native_messages.reply(recovery_path(app))
+}
+
+fn recovery_path(app: tauri::AppHandle) -> Result<PathBuf, UiMessage> {
     let dir = app.path().app_local_data_dir().map_err(err)?;
     std::fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir.join("recuperation.hellophotons"))
@@ -903,6 +977,23 @@ mod tests {
         assert_eq!(history.restore(None).unwrap().recipe, recipe);
         history.past.drain(..4);
         assert!(history.snapshot(11).is_none());
+    }
+
+    #[test]
+    #[ignore = "écrit le petit projet couleur du scénario HP_UI_CONTRACT dans HP_CONTRACT_PROJECT"]
+    fn write_contract_project() {
+        let path = PathBuf::from(std::env::var_os("HP_CONTRACT_PROJECT").unwrap());
+        let mut p = Project::open("synthetique.fits".into(), genfits::generate(900, 600));
+        let mut timeline = Timeline::default();
+        timeline.record(&p);
+        p.confirm(Identity {
+            object: "Test".into(),
+            object_kind: hp_core::ObjectKind::Galaxy,
+            image_type: hp_analyze::ImageType::Osc,
+        });
+        p.skip(2).unwrap();
+        timeline.record(&p);
+        save(&path, &timeline.past, &[], 3, None).unwrap();
     }
 
     #[test]

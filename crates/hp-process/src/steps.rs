@@ -75,7 +75,7 @@ pub const STEPS: [Step; 10] = [
     step(
         4,
         "color",
-        "Couleurs",
+        "Régler les couleurs",
         false,
         true,
         "Équilibrer les couleurs",
@@ -84,7 +84,7 @@ pub const STEPS: [Step; 10] = [
     step(
         5,
         "sharp",
-        "Netteté",
+        "Améliorer la netteté",
         true,
         true,
         "Améliorer la netteté",
@@ -157,7 +157,7 @@ pub const DUST: Step = Step {
     ..step(
         12,
         "dust",
-        "ByeByeDonut",
+        "Retirer les poussières",
         true,
         true,
         "Examiner les poussières",

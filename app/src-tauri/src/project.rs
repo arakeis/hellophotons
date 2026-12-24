@@ -3,7 +3,9 @@
 //! Ce module ne dépend pas de Tauri : on peut le tester seul.
 //! Parallèle PHP : un objet métier « Projet », que le contrôleur (les commandes) manipule.
 
+use hp_core::UiMessage;
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 use hp_analyze::{Analysis, ImageType};
 use hp_core::recipe::now_secs;
@@ -15,6 +17,7 @@ use hp_process::boost::{Bands, BoostParams, Palette};
 use hp_process::color::{ColorAnalysis, ColorParams, Filter};
 use hp_process::denoise::{Basis, Settings};
 use hp_process::gradient::GradientAnalysis;
+use hp_process::green::{self, Green};
 use hp_process::steps::{DUST, OPTICS, STEPS, Step, by_number};
 use serde::{Deserialize, Serialize};
 
@@ -109,7 +112,7 @@ pub struct Shown {
     /// Affichage de l'image réelle, sans éclaircissement.
     pub raw: DisplayStretch,
     linked: Arc<OnceLock<DisplayStretch>>,
-    noise: Arc<OnceLock<Result<Basis, String>>>,
+    noise: Arc<OnceLock<Result<Basis, UiMessage>>>,
     pub rc_noise: RcNoiseCache,
     pub optics: OpticsCache,
     pub gaia: GaiaCache,
@@ -218,9 +221,9 @@ impl Shown {
         }
     }
 
-    pub fn noise_basis(&self) -> Result<&Basis, String> {
+    pub fn noise_basis(&self) -> Result<&Basis, UiMessage> {
         self.noise
-            .get_or_init(|| Basis::prepare(self.image(), &Job::new()).map_err(|e| e.to_string()))
+            .get_or_init(|| Basis::prepare(self.image(), &Job::new()).map_err(UiMessage::from))
             .as_ref()
             .map_err(Clone::clone)
     }
@@ -346,9 +349,11 @@ pub struct StepView {
     pub step: Step,
     /// `"done"`, `"skipped"` ou `"todo"`.
     pub state: &'static str,
+    #[serde(serialize_with = "crate::native_message::serialize_advice")]
     pub advice: Advice,
     /// Les réglages peuvent encore être ajustés, éventuellement en recalculant la suite.
     pub adjustable: bool,
+    pub available_after_previous: bool,
     pub frame: Option<file::FrameView>,
 }
 
@@ -358,6 +363,7 @@ pub struct StepView {
 pub struct HistoryLine {
     pub step: u8,
     pub action: Action,
+    pub process: String,
     pub label: String,
     pub at: u64,
     pub duration_ms: u64,
@@ -369,6 +375,7 @@ impl From<&Entry> for HistoryLine {
         Self {
             step: entry.step,
             action: entry.action,
+            process: entry.process.clone(),
             label: entry.label.clone(),
             at: entry.at,
             duration_ms: entry.duration_ms,
@@ -396,6 +403,7 @@ pub struct ProjectView {
     pub stretch_result_custom: Option<bool>,
     pub green_intensity: Option<u8>,
     pub green_suggested: bool,
+    #[serde(serialize_with = "crate::native_message::serialize_analysis")]
     pub analysis: Option<Analysis>,
     /// Ce que l'appli propose, d'après la pré-analyse.
     pub proposed: Option<Identity>,
@@ -547,103 +555,157 @@ impl Project {
     /// Le conseil d'une étape sur l'image courante.
     fn advise(&self, step: &Step, registry: &Registry) -> Advice {
         match (step.number, registry.for_step(step.number)) {
-            (1, _) if self.identity.is_none() => Advice::new(
+            (1, _) if self.identity.is_none() => Advice::localized(
                 Level::Recommended,
-                "Identification à vérifier",
-                "Regarde ce que l'appli a trouvé, corrige si besoin, puis valide.",
+                hp_core::UiMessage::new("advice.identify.review.title", "Identification à vérifier"),
+                hp_core::UiMessage::new(
+                    "advice.identify.review.sentence",
+                    "Regarde ce que l'appli a trouvé, corrige si besoin, puis valide.",
+                ),
             ),
-            (1, _) => Advice::new(
+            (1, _) => Advice::localized(
                 Level::Available,
-                "Identification validée",
-                "Tu peux encore la modifier, ou ouvrir une autre image.",
+                hp_core::UiMessage::new("advice.identify.confirmed.title", "Identification validée"),
+                hp_core::UiMessage::new(
+                    "advice.identify.confirmed.sentence",
+                    "Tu peux encore la modifier, ou ouvrir une autre image.",
+                ),
             ),
             // L'export n'est pas un traitement : il ne modifie pas l'image et peut se refaire.
-            (10, _) if self.ctx.stretched => Advice::new(
+            (10, _) if self.ctx.stretched => Advice::localized(
                 Level::Recommended,
-                "Image prête à exporter",
-                "Choisis les formats, puis un dossier et un nom.",
+                hp_core::UiMessage::new("advice.export.ready.title", "Image prête à exporter"),
+                hp_core::UiMessage::new(
+                    "advice.export.ready.sentence",
+                    "Choisis les formats, puis un dossier et un nom.",
+                ),
             ),
-            (10, _) => Advice::new(
+            (10, _) => Advice::localized(
                 Level::Available,
-                "Image encore linéaire",
-                "En PNG ou JPEG, elle paraîtra presque noire. En FITS, XISF ou TIFF, un autre logiciel pourra l'étirer.",
+                hp_core::UiMessage::new("advice.export.linear.title", "Image encore linéaire"),
+                hp_core::UiMessage::new(
+                    "advice.export.linear.sentence",
+                    "En PNG ou JPEG, elle paraîtra presque noire. En FITS, XISF ou TIFF, un autre logiciel pourra l'étirer.",
+                ),
             ),
-            (12, _) if !self.dust_available() => Advice::new(
+            (12, _) if !self.dust_available() => Advice::localized(
                 Level::Unavailable,
-                "Après le recadrage",
-                "Examine les poussières sur l’image linéaire avant la correction optique et le gradient.",
+                hp_core::UiMessage::new("advice.dust.afterCrop.title", "Après le recadrage"),
+                hp_core::UiMessage::new(
+                    "advice.dust.afterCrop.sentence",
+                    "Examine les poussières sur l’image linéaire avant la correction optique et le gradient.",
+                ),
             ),
-            (12, _) if crate::dust::editor().is_none() => Advice::new(
+            (12, _) if crate::dust::editor().is_none() => Advice::localized(
                 Level::Unavailable,
-                "Éditeur ByeByeDonut absent",
-                "Cette version de HelloPhotons ne contient pas l’éditeur. Tu peux poursuivre le traitement.",
+                hp_core::UiMessage::new("advice.dust.editorMissing.title", "Éditeur ByeByeDonut absent"),
+                hp_core::UiMessage::new(
+                    "advice.dust.editorMissing.sentence",
+                    "Cette version de HelloPhotons ne contient pas l’éditeur. Tu peux poursuivre le traitement.",
+                ),
             ),
-            (11, _) if self.optics_available() => Advice::new(
+            (11, _) if self.optics_available() => Advice::localized(
                 Level::Available,
-                "Correction optique",
-                "Compare la forme des étoiles au centre et dans les coins avant d’appliquer.",
+                hp_core::UiMessage::new("advice.optics.compare.title", "Correction optique"),
+                hp_core::UiMessage::new(
+                    "advice.optics.compare.sentence",
+                    "Compare la forme des étoiles au centre et dans les coins avant d’appliquer.",
+                ),
             ),
-            (11, _) => Advice::new(
+            (11, _) => Advice::localized(
                 Level::Unavailable,
-                "Correction à faire après le recadrage",
-                "Cette correction s’applique sur l’image linéaire avant les traitements suivants.",
+                hp_core::UiMessage::new("advice.optics.afterCrop.title", "Correction à faire après le recadrage"),
+                hp_core::UiMessage::new(
+                    "advice.optics.afterCrop.sentence",
+                    "Cette correction s’applique sur l’image linéaire avant les traitements suivants.",
+                ),
             ),
-            (4, _) if self.image_type() == Some(ImageType::Mono) => Advice::new(
+            (4, _) if self.image_type() == Some(ImageType::Mono) => Advice::localized(
                 Level::Unavailable,
-                "Image monochrome",
-                "Elle n’a pas de couleurs à équilibrer.",
+                hp_core::UiMessage::new("advice.colour.monochrome.title", "Image monochrome"),
+                hp_core::UiMessage::new(
+                    "advice.colour.monochrome.sentence",
+                    "Elle n’a pas de couleurs à équilibrer.",
+                ),
             ),
-            (6, _) if self.noise_replays_later() => Advice::new(
+            (6, _) if self.noise_replays_later() => Advice::localized(
                 Level::Available,
-                "Réduction du bruit ajustable",
-                "La loupe montre l’image linéaire. À l’application, les traitements suivants seront recalculés avec leurs réglages.",
+                hp_core::UiMessage::new("advice.noise.adjustable.title", "Réduction du bruit ajustable"),
+                hp_core::UiMessage::new(
+                    "advice.noise.adjustable.sentence",
+                    "La loupe montre l’image linéaire. À l’application, les traitements suivants seront recalculés avec leurs réglages.",
+                ),
             ),
-            (6, _) if self.ctx.stretched => Advice::new(
+            (6, _) if self.ctx.stretched => Advice::localized(
                 Level::Unavailable,
-                "Image déjà étirée",
-                "Cette étape se fait sur l’image linéaire.",
+                hp_core::UiMessage::new("advice.noise.linear.title", "Image déjà étirée"),
+                hp_core::UiMessage::new(
+                    "advice.noise.linear.sentence",
+                    "Cette étape se fait sur l’image linéaire.",
+                ),
             ),
-            (6, Some(_)) if !self.can_adjust(6) => Advice::new(
+            (6, Some(_)) if !self.can_adjust(6) => Advice::localized(
                 Level::Available,
-                "Mesurer le grain",
-                "Compare la zone du ciel avant et après à 100 %.",
+                hp_core::UiMessage::new("advice.noise.measure.title", "Mesurer le grain"),
+                hp_core::UiMessage::new(
+                    "advice.noise.measure.sentence",
+                    "Compare la zone du ciel avant et après à 100 %.",
+                ),
             ),
-            (8, _) if self.star_layers.is_some() => Advice::new(
+            (8, _) if self.star_layers.is_some() => Advice::localized(
                 Level::Available,
-                "Étoiles séparées",
-                "Tu peux examiner chaque calque et doser les étoiles à l’export.",
+                hp_core::UiMessage::new("advice.stars.separated.title", "Étoiles séparées"),
+                hp_core::UiMessage::new(
+                    "advice.stars.separated.sentence",
+                    "Tu peux examiner chaque calque et doser les étoiles à l’export.",
+                ),
             ),
             (8, _)
                 if self.ctx.stretched
                     && self.star_engine_available
                     && self.recipe.last_action(9) != Some(Action::Applied) =>
             {
-                Advice::new(
+                Advice::localized(
                     Level::Available,
-                    "Séparation facultative",
-                    "Choisis le moteur externe installé ou poursuis vers la finition.",
+                    hp_core::UiMessage::new("advice.stars.optional.title", "Séparation facultative"),
+                    hp_core::UiMessage::new(
+                        "advice.stars.optional.sentence",
+                        "Choisis le moteur externe installé ou poursuis vers la finition.",
+                    ),
                 )
             }
-            (8, _) => Advice::new(
+            (8, _) => Advice::localized(
                 Level::Unavailable,
-                "Séparation indisponible",
-                "Cette étape requiert un moteur externe et se fait après l’étirement, avant la finition.",
+                hp_core::UiMessage::new("advice.stars.unavailable.title", "Séparation indisponible"),
+                hp_core::UiMessage::new(
+                    "advice.stars.unavailable.sentence",
+                    "Cette étape requiert un moteur externe et se fait après l’étirement, avant la finition.",
+                ),
             ),
-            (7, _) if self.can_adjust(7) => Advice::new(
+            (7, _) if self.can_adjust(7) => Advice::localized(
                 Level::Available,
-                "Étirement appliqué",
-                "Les options avancées permettent de reprendre le réglage à partir de l’image avant étirement.",
+                hp_core::UiMessage::new("advice.stretch.adjustable.title", "Étirement appliqué"),
+                hp_core::UiMessage::new(
+                    "advice.stretch.adjustable.sentence",
+                    "Les options avancées permettent de reprendre le réglage à partir de l’image avant étirement.",
+                ),
             ),
-            (n, Some(_)) if self.can_adjust(n) => Advice::new(
+            (n, Some(_)) if self.can_adjust(n) => Advice::localized(
                 Level::Available,
-                "Étape faite",
-                "Tu peux encore ajuster les réglages en repartant de l’image d’avant.",
+                hp_core::UiMessage::new("advice.step.done.title", "Étape faite"),
+                hp_core::UiMessage::new(
+                    "advice.step.done.sentence",
+                    "Tu peux encore ajuster les réglages en repartant de l’image d’avant.",
+                ),
             ),
             (_, Some(p)) => p.advise(self.current.image(), &self.ctx),
-            (_, None) => Advice::new(
+            (_, None) => Advice::localized(
                 Level::Unavailable,
-                "Pas encore disponible",
-                "Ce traitement arrive dans une prochaine version de l'appli.",
+                hp_core::UiMessage::new("advice.step.unavailable.title", "Pas encore disponible"),
+                hp_core::UiMessage::new(
+                    "advice.step.unavailable.sentence",
+                    "Ce traitement arrive dans une prochaine version de l'appli.",
+                ),
             ),
         }
     }
@@ -665,6 +727,11 @@ impl Project {
             },
             advice: self.advise(s, registry),
             adjustable: self.can_adjust(s.number),
+            available_after_previous: match s.number {
+                12 => self.identity.is_some() && !self.ctx.stretched && crate::dust::editor().is_some(),
+                8 => self.star_engine_available && self.recipe.last_action(9) != Some(Action::Applied),
+                _ => false,
+            },
             frame: None,
         }
     }
@@ -768,10 +835,12 @@ impl Project {
     }
 
     pub fn rewind_noise_for_replay(&mut self) -> Result<Vec<Entry>, ProcessError> {
-        let checkpoint = self
-            .noise_checkpoint()
-            .cloned()
-            .ok_or_else(|| ProcessError::Failed("Image avant la réduction du bruit indisponible.".into()))?;
+        let checkpoint = self.noise_checkpoint().cloned().ok_or_else(|| {
+            ProcessError::Failed(UiMessage::new(
+                "error.noise.beforeUnavailable",
+                "Image avant la réduction du bruit indisponible.",
+            ))
+        })?;
         let later = self.recipe.entries()[checkpoint.index + 1..].to_vec();
         self.recipe.truncate(checkpoint.index);
         self.current = checkpoint.before;
@@ -786,7 +855,7 @@ impl Project {
 
     pub fn use_saved_identity(&mut self, entry: &Entry) -> Result<(), ProcessError> {
         let identity: Identity =
-            serde_json::from_value(entry.params.clone()).map_err(|error| ProcessError::BadParams(error.to_string()))?;
+            serde_json::from_value(entry.params.clone()).map_err(|error| ProcessError::BadParams(error.to_string().into()))?;
         self.ctx.object = identity.object_kind;
         self.ctx.narrowband = identity.image_type == ImageType::BiBand;
         self.stretch_reference = Arc::new(OnceLock::new());
@@ -837,8 +906,10 @@ impl Project {
     /// Réglages par défaut d'une étape. Si l'étape vient d'être faite : les réglages appliqués.
     /// `linked` (étirement) : force le choix « même courbe pour toutes les couleurs » ou non,
     /// et recalcule les réglages automatiques.
-    pub fn default_params(&self, step: u8, linked: Option<bool>, registry: &Registry) -> Result<Params, String> {
-        let p = registry.for_step(step).ok_or("étape pas encore disponible")?;
+    pub fn default_params(&self, step: u8, linked: Option<bool>, registry: &Registry) -> Result<Params, UiMessage> {
+        let p = registry
+            .for_step(step)
+            .ok_or(UiMessage::new("error.step.unavailable", "étape pas encore disponible"))?;
         if linked.is_none() && self.can_adjust(step) {
             let last = self
                 .recipe
@@ -855,9 +926,12 @@ impl Project {
                                 && matches!(entry.process.as_str(), "gradient.graxpert" | crate::graxpert::GRADIENT))
                             || (step == 4 && entry.process == "color.gaia"))
                 })
-                .ok_or("réglages appliqués introuvables")?;
+                .ok_or(UiMessage::new(
+                    "error.step.appliedSettingsMissing",
+                    "réglages appliqués introuvables",
+                ))?;
             if step == 9 {
-                let mut saved = BoostParams::parse(&last.params).map_err(|e| e.to_string())?;
+                let mut saved = BoostParams::parse(&last.params).map_err(UiMessage::from)?;
                 let palette_reset = !saved.palette.supports(self.boost_bands());
                 if palette_reset {
                     saved.palette = Palette::Natural;
@@ -870,20 +944,27 @@ impl Project {
                 return Ok(params);
             }
             if step == 4 {
-                return serde_json::to_value(self.color_settings(&last.params).map_err(|e| e.to_string())?)
-                    .map_err(|e| e.to_string());
+                return serde_json::to_value(self.color_settings(&last.params).map_err(UiMessage::from)?)
+                    .map_err(UiMessage::unknown);
             }
             return Ok(last.params.clone());
         }
+        self.suggested_params(step, linked, registry)
+    }
+
+    pub fn suggested_params(&self, step: u8, linked: Option<bool>, registry: &Registry) -> Result<Params, UiMessage> {
+        let p = registry
+            .for_step(step)
+            .ok_or(UiMessage::new("error.step.unavailable", "étape pas encore disponible"))?;
         if step == 6 {
             return Ok(crate::noise_preview::defaults(&self.ctx));
         }
         if step == 4 {
-            return serde_json::to_value(self.color_settings(&Params::Null).map_err(|e| e.to_string())?)
-                .map_err(|e| e.to_string());
+            return serde_json::to_value(self.color_settings(&Params::Null).map_err(UiMessage::from)?)
+                .map_err(UiMessage::unknown);
         }
         if step == 9 {
-            return serde_json::to_value(self.boost_settings(&Params::Null)?).map_err(|e| e.to_string());
+            return serde_json::to_value(self.boost_settings(&Params::Null)?).map_err(UiMessage::unknown);
         }
         let mut ctx = self.ctx.clone();
         if let Some(l) = linked {
@@ -893,13 +974,19 @@ impl Project {
     }
 
     /// Passe une étape : une ligne dans l'historique, l'image ne change pas.
-    pub fn skip(&mut self, step: u8) -> Result<(), String> {
-        let s = by_number(step).ok_or("étape inconnue")?;
+    pub fn skip(&mut self, step: u8) -> Result<(), UiMessage> {
+        let s = by_number(step).ok_or(UiMessage::new("error.step.unknown", "étape inconnue"))?;
         if step == DUST.number && (!self.dust_available() || self.recipe.last_action(step).is_some()) {
-            return Err("La vérification des poussières ne peut pas être passée ici.".into());
+            return Err(UiMessage::new(
+                "error.dust.cannotSkip",
+                "La vérification des poussières ne peut pas être passée ici.",
+            ));
         }
         if !s.skippable {
-            return Err(format!("l'étape « {} » ne peut pas être passée", s.name));
+            return Err(UiMessage::new(
+                "error.step.cannotSkip",
+                format!("l'étape « {} » ne peut pas être passée", s.name),
+            ));
         }
         self.recipe.push(Entry {
             step,
@@ -1051,16 +1138,19 @@ impl Project {
         }
     }
 
-    pub fn boost_settings(&self, params: &Params) -> Result<BoostParams, String> {
+    pub fn boost_settings(&self, params: &Params) -> Result<BoostParams, UiMessage> {
         if !self.ctx.stretched {
-            return Err("Étire l’image avant de sublimer l’objet.".into());
+            return Err(UiMessage::new(
+                "error.finish.stretchFirst",
+                "Étire l’image avant de sublimer l’objet.",
+            ));
         }
         let bands = self.boost_bands();
         let wide = self.ctx.object == ObjectKind::Nebula;
         let mut settings = if params.is_null() {
             BoostParams::for_image(self.source(9).image(), self.ctx.object, bands)
         } else {
-            BoostParams::parse(params).map_err(|e| e.to_string())?
+            BoostParams::parse(params).map_err(UiMessage::from)?
         };
         settings.bands = bands;
         settings.wide = wide;
@@ -1070,7 +1160,7 @@ impl Project {
             settings.saturation_profile = None;
             settings.hue_profiles = None;
         }
-        settings.validate().map_err(|e| e.to_string())?;
+        settings.validate().map_err(UiMessage::from)?;
         Ok(settings)
     }
 
@@ -1088,6 +1178,14 @@ impl Project {
             && self.current.image().channels() == 3
             && self.image_type() != Some(ImageType::Mono))
         .then(|| self.green_original.clone().unwrap_or_else(|| self.current.clone()))
+    }
+
+    /// Réduction du vert à refaire avec l’étirement. Sans demande, celle déjà appliquée est conservée.
+    pub fn green_with_stretch(&self, wanted: Option<u8>) -> u8 {
+        if self.source(7).image().channels() != 3 || self.image_type() == Some(ImageType::Mono) {
+            return 0;
+        }
+        wanted.unwrap_or(self.green_intensity)
     }
 
     /// Enregistre la finition de l’étirement. L’image linéaire et le réglage GHS
@@ -1123,11 +1221,27 @@ impl Project {
         });
     }
 
-    pub fn restart_stretch(&mut self) -> Result<(), String> {
-        let start = self
-            .before_stretch
-            .take()
-            .ok_or("Image avant étirement indisponible.")?;
+    /// Enregistre l’étirement et la réduction du vert calculée avec lui. Les deux entrées de la recette
+    /// arrivent ensemble : `withStretch` permet à l’historique de les montrer sur une seule ligne.
+    pub fn apply_stretch(&mut self, process: &str, label: &str, params: Params, shown: Shown, finish: StretchFinish) {
+        self.apply(7, process, label, params, shown, finish.duration_ms);
+        self.green_suggested = finish.green_suggested;
+        if let Some((intensity, result, duration_ms)) = finish.green {
+            let params = serde_json::json!({ "intensity": intensity, "withStretch": true });
+            self.apply_green(
+                Green.history_label(self.current.image(), &params),
+                params,
+                result,
+                duration_ms,
+            );
+        }
+    }
+
+    pub fn restart_stretch(&mut self) -> Result<(), UiMessage> {
+        let start = self.before_stretch.take().ok_or(UiMessage::new(
+            "error.stretch.beforeImageUnavailable",
+            "Image avant étirement indisponible.",
+        ))?;
         let identifications: Vec<_> = self.recipe.entries()[start.recipe_len..]
             .iter()
             .filter(|entry| entry.step == 1)
@@ -1281,6 +1395,53 @@ impl Project {
             duration_ms,
         });
     }
+}
+
+/// Ce qui accompagne un étirement : durée, vert réduit (intensité, image, durée) et suggestion.
+pub struct StretchFinish {
+    pub green: Option<(u8, Shown, u64)>,
+    pub green_suggested: bool,
+    pub duration_ms: u64,
+}
+
+pub struct Stretched {
+    pub shown: Shown,
+    pub finish: StretchFinish,
+}
+
+/// Étire l’image puis réduit le vert, en un seul calcul. `green` à 0 : étirement seul.
+pub fn run_stretch(
+    process: &dyn Process,
+    source: &Shown,
+    ctx: &Context,
+    params: &Params,
+    green: u8,
+    suggest_green: bool,
+    job: &Job,
+) -> Result<Stretched, ProcessError> {
+    let started = Instant::now();
+    let work = if green == 0 { job.clone() } else { job.segment(0.0, 0.8) };
+    let shown = run_step(process, 7, source.image(), ctx, params, &work)?;
+    let green_suggested = suggest_green && green::detect(shown.image(), &work)?;
+    let duration_ms = started.elapsed().as_millis() as u64;
+    let green = if green == 0 {
+        None
+    } else {
+        let started = Instant::now();
+        let settings = serde_json::json!({ "intensity": green });
+        let reduced = Green.run(shown.image(), &settings, &job.segment(0.8, 1.0))?;
+        let reduced = Shown::new(reduced, true);
+        reduced.metrics();
+        Some((green, reduced, started.elapsed().as_millis() as u64))
+    };
+    Ok(Stretched {
+        shown,
+        finish: StretchFinish {
+            green,
+            green_suggested,
+            duration_ms,
+        },
+    })
 }
 
 /// Lance un traitement sur une image. Fonction libre : elle tourne hors de tout verrou.
@@ -1621,6 +1782,83 @@ mod tests {
     }
 
     #[test]
+    fn stretch_and_green_are_applied_together() {
+        let r = Registry::new();
+        let data = [0.20_f32, 0.30, 0.21]
+            .into_iter()
+            .flat_map(|v| (0..80 * 80).map(move |i| v + (i % 97) as f32 * 1e-4))
+            .collect();
+        let mut p = Project::open("couleur.fits".into(), Image::from_planes(80, 80, 3, data).unwrap());
+        let process = r.for_step(7).unwrap();
+        let mut params = p.default_params(7, None, &r).unwrap();
+        let apply = |p: &mut Project, params: &Params, wanted: Option<u8>| {
+            let green = p.green_with_stretch(wanted);
+            let source = p.source(7);
+            let out = run_stretch(
+                process.as_ref(),
+                &source,
+                &p.ctx,
+                params,
+                green,
+                p.can_suggest_green(),
+                &Job::new(),
+            )
+            .unwrap();
+            p.apply_stretch(
+                process.id(),
+                "Image étirée (GHS)",
+                params.clone(),
+                out.shown,
+                out.finish,
+            );
+        };
+        let linear = p.current.clone();
+        apply(&mut p, &params, None);
+        assert_eq!(p.recipe.entries().last().unwrap().process, "stretch.ghs");
+        assert_eq!(p.view(&r).green_intensity, Some(0));
+
+        // Même résultat que les deux traitements appliqués l’un après l’autre.
+        params["b"] = serde_json::json!(params["b"].as_f64().unwrap() + 1.0);
+        apply(&mut p, &params, Some(40));
+        let stretched = process.run(linear.image(), &params, &Job::new()).unwrap();
+        let expected = Green
+            .run(&stretched, &serde_json::json!({ "intensity": 40 }), &Job::new())
+            .unwrap();
+        assert_eq!(p.current.image(), &expected);
+        assert_eq!(p.green_source().unwrap().image(), &stretched);
+        assert_eq!(p.source(7).image(), linear.image());
+        let entry = p.recipe.entries().last().unwrap();
+        assert_eq!(
+            (entry.process.as_str(), &entry.params["withStretch"]),
+            ("stretch.green", &true.into())
+        );
+
+        // Le vert reste quand seul l’étirement change, et disparaît sur demande.
+        params["b"] = serde_json::json!(params["b"].as_f64().unwrap() + 1.0);
+        apply(&mut p, &params, None);
+        assert_eq!(p.view(&r).green_intensity, Some(40));
+        assert_eq!(p.default_params(7, None, &r).unwrap(), params);
+        apply(&mut p, &params, Some(0));
+        assert_eq!(p.view(&r).green_intensity, Some(0));
+        assert_eq!(
+            p.current.image(),
+            &process.run(linear.image(), &params, &Job::new()).unwrap()
+        );
+    }
+
+    #[test]
+    fn cancelled_stretch_returns_no_result() {
+        let job = Job::new();
+        job.cancel();
+        let r = Registry::new();
+        let p = project();
+        let params = p.default_params(7, None, &r).unwrap();
+        let process = r.for_step(7).unwrap();
+        let out = run_stretch(process.as_ref(), &p.current, &p.ctx, &params, 0, false, &job);
+        assert!(matches!(out, Err(ProcessError::Cancelled)));
+    }
+
+    #[test]
     fn restart_stretch_restores_prepared_pixels_and_keeps_reidentification() {
         let r = Registry::new();
         let mut p = project();
@@ -1764,14 +2002,17 @@ mod tests {
         p.apply(7, ghs.id(), ghs.done_label(), params.clone(), out, 0);
         assert!(p.can_adjust(7));
         let linear = p.previous.clone().unwrap();
-        // Les réglages proposés sont ceux appliqués, et l'image de départ est l'image linéaire.
+        // L’édition repart des réglages appliqués et de la source linéaire.
         assert_eq!(p.default_params(7, None, &r).unwrap(), params);
         assert!(Arc::ptr_eq(&p.source(7), &linear));
         // Refaire l'étape remplace l'image courante sans toucher à l'image d'avant.
+        let automatic = params.clone();
         let mut params = params;
         params["custom"] = serde_json::Value::Bool(true);
         let out = run_step(ghs.as_ref(), 7, linear.image(), &p.ctx, &params, &Job::new()).unwrap();
-        p.apply(7, ghs.id(), ghs.done_label(), params, out, 0);
+        p.apply(7, ghs.id(), ghs.done_label(), params.clone(), out, 0);
+        assert_eq!(p.default_params(7, None, &r).unwrap(), params);
+        assert_eq!(p.suggested_params(7, None, &r).unwrap(), automatic);
         assert!(Arc::ptr_eq(p.previous.as_ref().unwrap(), &linear));
         assert!(p.recipe.entries().last().unwrap().label.ends_with("réglages ajustés"));
         assert!(p.view(&r).steps[6].adjustable);
