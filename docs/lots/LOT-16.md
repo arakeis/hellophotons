@@ -8,6 +8,20 @@ La requête est limitée par l’index HEALPix des identifiants Gaia. Les répon
 
 Après résolution du champ, l’étape Couleurs sélectionne Gaia par défaut sur les images compatibles. Si l’étalonnage échoue, l’équilibrage intégré est proposé avec la raison affichée. L’utilisateur garde la main sur l’application du traitement.
 
+## Cache des références par champ · 24 décembre 2026
+
+Les réponses du catalogue Gaia sont maintenant conservées sur disque, avec un plafond global de **128 Mio** (134 217 728 octets de contenu). Le cache se remplit à la demande : aucun catalogue complet n'est téléchargé. Les champs les moins récemment utilisés sont supprimés pour libérer la place, y compris celle de l'écriture temporaire. Une entrée est limitée à 4 Mio, largement au-dessus d'une réponse habituelle de 10 000 références.
+
+La clé correspond à la requête exacte : zone céleste, sélection et type de photométrie. Un champ différent ou une requête spectrale ne réutilise pas les magnitudes B/V/R d'un autre champ. Les coordonnées célestes et la réponse CSV sont conservées sans transformation ; les positions en pixels sont recalculées avec l'astrométrie de l'image courante. Deux cadrages proches mais donnant des requêtes différentes restent deux entrées distinctes. Les réglages de couleur, les mesures des étoiles et les gains sont toujours calculés normalement.
+
+L'étalonnage courant peut relire ces références sans réseau, y compris après redémarrage. Le mode avec profil spectral conserve aussi sa liste de références, mais les fichiers de spectres XP ne sont pas inclus dans ce cache et nécessitent encore un téléchargement. Les données Gaia DR3 sont figées ; le cache n'impose donc pas d'expiration périodique ni de rafraîchissement réseau à la lecture.
+
+Le dossier est `gaia-fields-v1` dans le cache utilisateur de l'application fourni par Tauri, soit `~/Library/Caches/fr.boostedminds.hellophotons/gaia-fields-v1` sur macOS. Il peut être supprimé, application fermée, sans toucher aux projets. Les erreurs HTTP, réponses incomplètes et réponses vides ne sont pas conservées. Les entrées tronquées ou altérées sont ignorées et remplacées après une requête réussie. Écriture atomique et verrou de fichier protègent deux instances éventuelles. Un dossier indisponible ou occupé laisse l'étalonnage continuer en ligne.
+
+Vérifications automatisées : requête HTTP locale puis relecture serveur arrêté, réponse et projection identiques, reprojection sur une autre astrométrie, éviction selon la dernière utilisation, plafond, corruption, panne de stockage, réponses HTTP invalides et protection entre instances. Les calculs de couleur et l'annulation réseau restent couverts par les tests Gaia existants. Aucun écran modifié, aucune installation implicite.
+
+Résultat sur le Mac : `cargo test --locked -p hellophotons --lib`, **95 réussis, 23 ignorés** (scénarios réels et outils externes à lancer explicitement). Neuf nouveaux tests couvrent le cache et sa frontière réseau. Formatage ciblé et contrôle des espaces réussis. `cargo clippy --locked -p hellophotons --lib --tests --no-deps -- -D warnings` reste bloqué par quatre diagnostics préexistants : nombre d'arguments de `render_noise_ipc` et `run_step_ipc`, `then` dans le comparateur de `lib.rs`, fonctions après le module de tests de `native_message.rs`. Aucun diagnostic ne vise le cache ; ces travaux antérieurs sont conservés.
+
 ## Affichage après étalonnage · 22 décembre 2026
 
 Sur NGC 7023 (148 poses, 196 références), le ciel d’origine était plus haut en bleu. Les trois courbes d’écran de l’entrée affichaient le fond neutralisé à 45, 44 et 0 sur 255. Le point noir du bleu masquait donc une partie du signal.

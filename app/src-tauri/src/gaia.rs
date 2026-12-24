@@ -1,6 +1,6 @@
 //! Étalonnage photométrique large bande sur les magnitudes synthétiques B/V/R de Gaia DR3.
 use hp_core::UiMessage;
-use std::{sync::Arc, time::Duration};
+use std::{path::Path, sync::Arc, time::Duration};
 
 use hp_analyze::{ImageType, stars::Star, wcs::Wcs};
 use hp_core::{Image, Job, stats::median_in_place};
@@ -14,6 +14,9 @@ use crate::{
     with_project,
 };
 use tauri::{State, ipc::Channel};
+
+#[path = "gaia_cache.rs"]
+mod cache;
 
 const TAP: &str = "https://gea.esac.esa.int/tap-server/tap/sync";
 #[path = "gaia_solar.rs"]
@@ -114,7 +117,12 @@ fn tally(stars: &[Star], refs: &[Reference], spectral: bool) -> Option<Fit> {
     })
 }
 
-async fn references(wcs: Wcs, img: &Image, spectral: bool) -> Result<Vec<Reference>, UiMessage> {
+async fn references(
+    wcs: Wcs,
+    img: &Image,
+    spectral: bool,
+    cache_root: Option<&Path>,
+) -> Result<Vec<Reference>, UiMessage> {
     let [ra, dec] = wcs.pixel_to_sky(img.width() as f64 / 2.0, img.height() as f64 / 2.0);
     let radius = (wcs.scale() * (img.width() as f64).hypot(img.height() as f64) / 7200.0 * 1.05).clamp(0.01, 4.0);
     const DEPTH: u8 = 8;
@@ -165,40 +173,12 @@ async fn references(wcs: Wcs, img: &Image, spectral: bool) -> Result<Vec<Referen
     let query = format!(
         "SELECT TOP 10000 {columns} FROM {catalog} WHERE ({ranges}) AND 1=CONTAINS(POINT('ICRS',s.ra,s.dec),CIRCLE('ICRS',{ra:.8},{dec:.8},{radius:.8})) AND s.phot_g_mean_mag BETWEEN 7 AND 15 AND {criterion} ORDER BY s.phot_g_mean_mag ASC, s.source_id ASC"
     );
-    let client = reqwest::Client::builder()
-        .timeout(Duration::from_secs(40))
-        .build()
-        .map_err(|e| e.to_string())?;
-    let response = client
-        .post(TAP)
-        .form(&[
-            ("REQUEST", "doQuery"),
-            ("LANG", "ADQL"),
-            ("FORMAT", "csv"),
-            ("QUERY", &query),
-        ])
-        .send()
-        .await
-        .map_err(|_| UiMessage::new("error.gaia.catalogueUnavailable", "Le catalogue Gaia est inaccessible."))?
-        .error_for_status()
-        .map_err(|_| UiMessage::new("error.gaia.requestRejected", "Le catalogue Gaia a refusé la requête."))?;
-    let csv = response
-        .text()
-        .await
-        .map_err(|_| UiMessage::new("error.gaia.invalidResponse", "Réponse Gaia illisible."))?;
+    let csv = catalog_csv(&query, expected, cache_root, TAP).await?;
+    Ok(project_references(&csv, wcs, img, spectral))
+}
 
-    if !csv
-        .lines()
-        .next()
-        .is_some_and(|line| line.to_ascii_lowercase().contains(expected))
-    {
-        return Err(UiMessage::new(
-            "error.gaia.missingReferences",
-            "La réponse Gaia ne contient pas les références attendues.",
-        ));
-    }
-    Ok(csv
-        .lines()
+fn project_references(csv: &str, wcs: Wcs, img: &Image, spectral: bool) -> Vec<Reference> {
+    csv.lines()
         .skip(1)
         .filter_map(|line| {
             let mut values = line.split(',').map(|value| value.trim().trim_matches('"'));
@@ -224,7 +204,93 @@ async fn references(wcs: Wcs, img: &Image, spectral: bool) -> Result<Vec<Referen
                 },
             })
         })
-        .collect())
+        .collect()
+}
+
+/// Les réponses sont conservées en coordonnées célestes : jamais en pixels d'une autre image.
+async fn catalog_csv(
+    query: &str,
+    expected: &str,
+    cache_root: Option<&Path>,
+    endpoint: &str,
+) -> Result<String, UiMessage> {
+    let cache = cache_root.map(cache::Cache::new);
+    if let Some(csv) = cache.as_ref().and_then(|cache| cache.load(query))
+        && valid_catalog_csv(&csv, expected)
+    {
+        return Ok(csv);
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(40))
+        .build()
+        .map_err(|e| e.to_string())?;
+    let response = client
+        .post(endpoint)
+        .form(&[
+            ("REQUEST", "doQuery"),
+            ("LANG", "ADQL"),
+            ("FORMAT", "csv"),
+            ("QUERY", query),
+        ])
+        .send()
+        .await
+        .map_err(|_| UiMessage::new("error.gaia.catalogueUnavailable", "Le catalogue Gaia est inaccessible."))?
+        .error_for_status()
+        .map_err(|_| UiMessage::new("error.gaia.requestRejected", "Le catalogue Gaia a refusé la requête."))?;
+    let csv = response
+        .text()
+        .await
+        .map_err(|_| UiMessage::new("error.gaia.invalidResponse", "Réponse Gaia illisible."))?;
+
+    if !valid_catalog_csv(&csv, expected) {
+        return Err(UiMessage::new(
+            "error.gaia.missingReferences",
+            "La réponse Gaia ne contient pas les références attendues.",
+        ));
+    }
+    if let Some(cache) = cache {
+        cache.store(query, &csv);
+    }
+    Ok(csv)
+}
+
+fn valid_catalog_csv(csv: &str, expected: &str) -> bool {
+    let columns: &[&str] = if expected == "source_id" {
+        &["source_id", "ra", "dec"]
+    } else {
+        &["source_id", "ra", "dec", "r_jkc_mag", "v_jkc_mag", "b_jkc_mag"]
+    };
+    let fields = |line: &str| {
+        line.split(',')
+            .map(|value| value.trim().trim_matches('"').to_owned())
+            .collect::<Vec<_>>()
+    };
+    let mut lines = csv.lines();
+    if !lines.next().is_some_and(|line| {
+        fields(line)
+            .iter()
+            .map(|v| v.to_ascii_lowercase())
+            .eq(columns.iter().copied())
+    }) {
+        return false;
+    }
+    for (count, line) in lines.filter(|line| !line.trim().is_empty()).enumerate() {
+        let values = fields(line);
+        if count >= 10000 || values.len() != columns.len() || values[0].parse::<u64>().is_err() {
+            return false;
+        }
+        let Some(numbers) = values[1..]
+            .iter()
+            .map(|v| v.parse::<f64>().ok().filter(|v| v.is_finite()))
+            .collect::<Option<Vec<_>>>()
+        else {
+            return false;
+        };
+        if !(0.0..360.0).contains(&numbers[0]) || numbers[1].abs() > 90.0 {
+            return false;
+        }
+    }
+    true
 }
 
 async fn fill_sampled_magnitudes(
@@ -376,7 +442,11 @@ async fn calibrate_gaia(
             pair
         } else {
             let spectral = weights.is_some();
-            let mut refs = unless_cancelled(&job, references(wcs, source.image(), spectral)).await?;
+            let mut refs = unless_cancelled(
+                &job,
+                references(wcs, source.image(), spectral, state.gaia_cache_root.as_deref()),
+            )
+            .await?;
             let work = job.segment(0.10, 0.42);
             let input = source.clone();
             let color_settings = settings.clone();
@@ -502,6 +572,125 @@ pub async fn render_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Une réponse HTTP réelle, puis arrêt du serveur : une seconde lecture ne peut
+    /// réussir qu'en utilisant les données persistées, sans accès à Internet.
+    fn serve_catalog(body: &str, status: &str) -> (String, std::thread::JoinHandle<()>) {
+        use std::io::{BufRead, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let endpoint = format!("http://{}", listener.local_addr().unwrap());
+        let response = format!(
+            "HTTP/1.1 {status}\r\nContent-Type: text/csv\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        let thread = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+            let mut reader = std::io::BufReader::new(&mut stream);
+            let mut length = 0;
+            loop {
+                let mut line = String::new();
+                assert!(reader.read_line(&mut line).unwrap() > 0);
+                if line == "\r\n" {
+                    break;
+                }
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse::<usize>().unwrap();
+                }
+            }
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            stream.write_all(response.as_bytes()).unwrap();
+        });
+        (endpoint, thread)
+    }
+
+    #[test]
+    fn catalogue_cache_reuses_exact_response_offline_and_reprojects_for_current_image() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = "source_id,ra,dec,r_jkc_mag,v_jkc_mag,b_jkc_mag\n42,180,30,10.123456,11.234567,12.345678\n";
+        let query = "field A BVR";
+        let (endpoint, server) = serve_catalog(csv, "200 OK");
+        let fresh =
+            tauri::async_runtime::block_on(catalog_csv(query, "r_jkc_mag", Some(dir.path()), &endpoint)).unwrap();
+        server.join().unwrap();
+        let cached =
+            tauri::async_runtime::block_on(catalog_csv(query, "r_jkc_mag", Some(dir.path()), &endpoint)).unwrap();
+        assert_eq!(fresh, cached);
+        let image = Image::from_planes(100, 100, 3, vec![0.0; 30000]).unwrap();
+        let wcs = Wcs {
+            sky: [180., 30.],
+            reference: [50., 50.],
+            cd: [[-0.001, 0.], [0., 0.001]],
+        };
+        let online = project_references(&fresh, wcs, &image, false);
+        let offline = project_references(&cached, wcs, &image, false);
+        assert_eq!(online.len(), 1);
+        assert_eq!(
+            (online[0].x, online[0].y, online[0].magnitudes),
+            (offline[0].x, offline[0].y, offline[0].magnitudes)
+        );
+        let shifted = Wcs {
+            reference: [25., 35.],
+            ..wcs
+        };
+        let refs = project_references(&cached, shifted, &image, false);
+        assert_eq!((refs[0].x, refs[0].y), (25., 35.));
+        assert_eq!(refs[0].magnitudes, online[0].magnitudes);
+        let outside = Wcs {
+            reference: [-10., 50.],
+            ..wcs
+        };
+        assert!(project_references(&cached, outside, &image, false).is_empty());
+    }
+
+    #[test]
+    fn catalogue_cache_refetches_corruption_and_survives_unavailable_storage() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv = "source_id,ra,dec\n42,180,30\n";
+        let cache = cache::Cache::new(dir.path());
+        cache.store("field", csv);
+        let path = std::fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .find(|p| p.extension().is_some_and(|ext| ext == "json"))
+            .unwrap();
+        std::fs::write(path, "interrupted write").unwrap();
+        let (endpoint, server) = serve_catalog(csv, "200 OK");
+        assert_eq!(
+            tauri::async_runtime::block_on(catalog_csv("field", "source_id", Some(dir.path()), &endpoint)).unwrap(),
+            csv
+        );
+        server.join().unwrap();
+        assert_eq!(cache.load("field").as_deref(), Some(csv));
+        let file = dir.path().join("unavailable");
+        std::fs::write(&file, "keep").unwrap();
+        let (endpoint, server) = serve_catalog(csv, "200 OK");
+        assert_eq!(
+            tauri::async_runtime::block_on(catalog_csv("field", "source_id", Some(&file), &endpoint)).unwrap(),
+            csv
+        );
+        server.join().unwrap();
+    }
+
+    #[test]
+    fn catalogue_cache_does_not_store_http_errors_or_incomplete_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        for (body, status) in [
+            ("source_id,ra,dec\n42,180,30\n", "503 Unavailable"),
+            ("source_id,ra,dec\n42,180", "200 OK"),
+            ("<html>error</html>", "200 OK"),
+        ] {
+            let (endpoint, server) = serve_catalog(body, status);
+            assert!(
+                tauri::async_runtime::block_on(catalog_csv("field", "source_id", Some(dir.path()), &endpoint)).is_err()
+            );
+            server.join().unwrap();
+            assert!(cache::Cache::new(dir.path()).load("field").is_none());
+        }
+        assert!(!valid_catalog_csv("source_id,ra,dec\n42,NaN,30", "source_id"));
+        assert!(!valid_catalog_csv("source_id,ra,dec\n42,180,91", "source_id"));
+        assert!(!valid_catalog_csv("source_id,ra,dec\n42,180,30", "r_jkc_mag"));
+    }
 
     #[test]
     fn network_wait_stops_as_soon_as_cancelled() {
@@ -692,7 +881,7 @@ mod tests {
         };
         let job = Arc::new(Job::new());
         let mut report = color::analyze(&image, &settings, &job).unwrap();
-        let mut refs = tauri::async_runtime::block_on(references(wcs, &image, true)).unwrap();
+        let mut refs = tauri::async_runtime::block_on(references(wcs, &image, true, None)).unwrap();
         eprintln!(
             "{} étoiles mesurées, {} références Gaia avec spectres",
             report.stars.len(),
@@ -758,7 +947,7 @@ mod tests {
         let file = hp_io::read_fits(&path).unwrap();
         let astap = std::path::PathBuf::from(std::env::var_os("HP_REAL_WCS").expect("HP_REAL_WCS"));
         let wcs = crate::astrometry::read_solution(&std::fs::read_to_string(astap).unwrap()).unwrap();
-        let refs = tauri::async_runtime::block_on(references(wcs, &file.image, false)).unwrap();
+        let refs = tauri::async_runtime::block_on(references(wcs, &file.image, false, None)).unwrap();
         let settings = color::ColorParams::default();
         let job = Job::new();
         let mut report = color::analyze(&file.image, &settings, &job).unwrap();

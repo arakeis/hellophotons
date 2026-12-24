@@ -50,6 +50,7 @@ use tauri::{Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 /// État partagé entre les commandes.
 struct AppState {
     catalog_root: Option<PathBuf>,
+    gaia_cache_root: Option<PathBuf>,
     registry: Registry,
     timeline: Mutex<project::file::Timeline>,
     /// Le projet ouvert. `RwLock` : plusieurs aperçus peuvent être lus en même temps.
@@ -71,6 +72,7 @@ impl Default for AppState {
     fn default() -> Self {
         Self {
             catalog_root: None,
+            gaia_cache_root: None,
             registry: Registry::new(),
             timeline: Mutex::default(),
             project: RwLock::default(),
@@ -1796,6 +1798,7 @@ pub fn run() {
             }
             app.manage(AppState {
                 catalog_root: app.path().app_local_data_dir().ok().map(|dir| dir.join("astap")),
+                gaia_cache_root: app.path().app_cache_dir().ok().map(|dir| dir.join("gaia-fields-v1")),
                 ..AppState::default()
             });
             if std::env::var_os("HP_AUTOTEST").is_some(){eprintln!("Test : fenêtres initialisées {:?}",app.webview_windows().keys().collect::<Vec<_>>());}
