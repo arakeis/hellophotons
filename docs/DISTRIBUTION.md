@@ -1,5 +1,28 @@
 # Construire les installeurs
 
+## Alpha proposée sur le site · 24 décembre 2026
+
+La page bilingue de [hellophotons.org](https://www.hellophotons.org/) propose le DMG **0.1.0 alpha du 24 décembre 2026 pour macOS Apple Silicon**. Il contient le paquet FR/EN de la recette finale, avec ByeByeDonut intégré. L’exécutable est identique à celui identifié dans la [recette FR/EN](i18n/REVUE-ET-RECETTE-FINALE.md). La signature est locale ; le paquet n’est pas notarisé par Apple. Ces limites et le conseil de travailler sur des copies figurent près du téléchargement. Les installeurs Intel, Windows et Linux des essais antérieurs ne sont plus présents localement et ne sont pas proposés pour cette build.
+
+Les fichiers publics sont conservés dans `/downloads/alpha-2026-12-24/` :
+
+| Fichier | SHA-256 |
+| --- | --- |
+| `HelloPhotons-0.1.0-alpha-20261224-macos-arm64.dmg` | `a01354842250adefca7c2353bce85ff91f94ffc8a34c9d52099300f31a0593b3` |
+| `HelloPhotons-0.1.0-alpha-20261224-source.tar.gz` | `ea0bd77e147e9503152c5c691f1d8c9b2600d9858d3634b83ff7426a5d43d53a` |
+
+`SHA256SUMS.txt` reprend ces empreintes. L’archive des sources contient le code, les modèles et les instructions de construction ; ses 417 fichiers couverts par le manifeste de recette concordent avec ce manifeste. Le dépôt GitHub reste privé et le lien du pied de page le précise. L’archive des sources est accessible sans compte GitHub.
+
+Le DMG a été vérifié avec `hdiutil`, puis monté en lecture seule : signature stricte et empreinte de l’exécutable conformes. La page a été contrôlée en FR/EN, avec changement de langue persistant et aux largeurs 320, 390 et 1 440 px. Le transfert FTPS utilise les accès FileZilla locaux et vérifie le certificat LWS. Les fichiers sont vérifiés par HTTPS avant le remplacement de la page ; la page précédente est sauvegardée localement. Les preuves et scripts de cette publication sont dans `target/diagnostics/website-alpha/`, hors Git. Ne pas utiliser cette alpha comme manifeste de mise à jour automatique signé.
+
+### Publier la page d’accueil
+
+La page « Laissez-vous guider. Gardez la main. » est en ligne depuis le 24 décembre 2026. Pour la republier, transférer d’abord les cinq images de `website/assets/` vers `/assets/`, puis remplacer `/index.html` par `website/index.html`. Conserver les fichiers déjà en ligne dans `/downloads/`.
+
+Les contrôles ont porté sur les deux adresses du site, avec et sans www, en français et en anglais. Ils couvrent les deux vues de l’Iris, le comparateur des Dentelles du Cygne, l’agrandissement du bilan, le lien GitHub et les empreintes des téléchargements. La sauvegarde de la page précédente et les rapports se trouvent dans `target/diagnostics/website-guide/publication-20261224/`, hors Git.
+
+## Construction des paquets
+
 Le workflow **Installeurs HelloPhotons** prépare un DMG pour macOS Apple Silicon et Intel, un exécutable NSIS pour Windows x64, et des paquets AppImage et DEB pour Linux x64. L’envoi d’un tag de version, par exemple `v0.1.0`, déclenche les builds de test. Le numéro du tag doit correspondre à la version indiquée dans `app/src-tauri/tauri.conf.json`. Chaque cible vérifie la présence de ses paquets avant leur dépôt dans les artefacts de CI. Les builds de distribution signés se lancent manuellement depuis GitHub Actions. [Déclencheurs sur tags dans GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#onpushbranchestagsbranches-ignoretags-ignore)
 
 Pour construire localement depuis app, installer les dépendances avec npm ci, puis lancer npm run tauri build -- --bundles dmg sur macOS. Les dépendances système figurent dans le [workflow](../.github/workflows/installers.yml).
@@ -58,9 +81,66 @@ Le binaire `AppRun.wrapped` correspond à l’asset repris par Tauri et à l’a
 
 L’archive de la candidate contient aussi huit textes de licence sous `appimage-components/`, pour le runtime, ses six bibliothèques et AppRun. Le relevé joint indique les versions, les liens vers l’amont et les empreintes des textes. Les notices sont jointes quand l’inventaire reconnaît les binaires. Une autre révision est signalée comme non reconnue dans l’inventaire. La version vérifiée de l’archive est conservée dans `target/verified-linux-current-amd64/packaging-notices/`.
 
+## Installeur Windows x64
+
 Le binaire Windows x64 d’essai a été compilé depuis macOS avec GNU/LLVM et empaqueté avec NSIS 3.11. Le contenu de l’installeur comprend le binaire x64 et son chargeur WebView2. La matrice de diffusion utilise Windows avec MSVC. L’installation et le rendu avec WebView2 sur Windows restent à vérifier.
 
 La tâche Windows exécute l’installeur NSIS en mode silencieux dans un dossier temporaire, puis lance l’exécutable installé. Comme les tâches macOS et Linux, elle doit afficher un projet synthétique autonome de 32 × 24 pixels, retrouver son centre, son zoom, son comparateur, son affichage linéaire et le dosage des étoiles, puis rétablir son instantané étiré sans le FITS source. Ce scénario a réussi sous macOS arm64, sous Rosetta et sous Ubuntu x86‑64 émulé avec le DEB et l’AppImage montée avec FUSE. La CI dépose `windows-runtime.json` avec le résultat et les empreintes des deux exécutables. Les contrôles d’installation, de délai et de rapport divergent ont été testés avec des processus simulés. L’essai Windows dans WebView2 reste à effectuer. [Installeur Windows Tauri](https://tauri.app/distribute/windows-installer/)
+
+### Compiler et tester sous Windows
+
+La cible de distribution Windows est `x86_64-pc-windows-msvc` avec un installeur NSIS `.exe`. Vous pouvez utiliser une VM Windows x64 locale sur SSD. Installer Visual Studio Build Tools 2022 avec **Développement Desktop en C++**, **MSVC v143 x64/x86** et un **SDK Windows 11**, puis le runtime Microsoft Edge WebView2, Rust stable x64 MSVC, Node.js 22 et Python 3.12 x64. Vérifier que `curl.exe` et `tar.exe` sont accessibles. [Prérequis Windows de Tauri](https://v2.tauri.app/start/prerequisites/#windows)
+
+Depuis la racine du dépôt, ouvrir PowerShell et charger l’environnement x64 avec `Launch-VsDevShell.ps1`. Adapter le chemin si Build Tools est installé ailleurs. [Environnement de développement Visual Studio](https://learn.microsoft.com/en-us/visualstudio/ide/reference/command-prompt-powershell?view=vs-2022)
+
+```powershell
+& "${env:ProgramFiles(x86)}\Microsoft Visual Studio\2022\BuildTools\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+Get-Command cl.exe, link.exe, rc.exe, curl.exe, tar.exe
+rustc -vV # Vérifier que host vaut x86_64-pc-windows-msvc
+
+py -3.12 -m venv target/hp-dust/env
+$dustPython = (Resolve-Path target/hp-dust/env/Scripts/python.exe).Path
+& $dustPython -m pip install -r tools/dust-lab/requirements-build.txt
+
+Set-Location app
+npm.cmd ci
+$env:HP_DUST_PYTHON = $dustPython
+npm.cmd run tauri build -- --bundles nsis
+Remove-Item Env:HP_DUST_PYTHON
+Set-Location ..
+```
+
+Le script prépare ASTAP CLI et vérifie l’empreinte de son archive. Avec `HP_DUST_PYTHON`, il construit aussi ByeByeDonut avec PyInstaller et embarque son dossier, qui contient notamment Qt, les modèles et la DLL Rust. Python est requis sur la machine de build. L’installeur est produit dans `target/release/bundle/nsis/`.
+
+Le [workflow Installeurs HelloPhotons](../.github/workflows/installers.yml) construit cette même cible sur `windows-latest`. Sur un tag de version correspondant à `tauri.conf.json` ou sur lancement manuel en mode test, il construit l’éditeur, exécute ses tests Python, produit l’installeur et lance le scénario ci-dessous. En cas de succès, l’artefact `HelloPhotons-windows-x86_64` contient l’installeur et `windows-runtime.json`.
+
+#### Vérifier l’installation
+
+Pour rejouer le test, travailler depuis une copie du dépôt sur le disque de Windows et utiliser PowerShell 7.4 ou ultérieur dans une VM ou un compte de test. Dans la VM UTM, la politique PowerShell a refusé le lancement d’un script non signé depuis le lecteur optique et a permis son exécution depuis le disque local. L’installation silencieuse utilise un dossier temporaire et inscrit l’association `.hellophotons` dans le registre.
+
+```powershell
+$installer = Get-Item -Path target/release/bundle/nsis/*.exe
+./scripts/test-windows-installer.ps1 -Installer $installer.FullName -Report target/release/bundle/nsis/windows-runtime.json
+```
+
+Le scénario vérifie l’association de fichiers, la réouverture d’un projet autonome dans WebView2 et le rétablissement de son étirement. Un premier installeur d’essai a été produit en compilation croisée depuis macOS. Le job Windows du 23 décembre a été bloqué avant son démarrage par la facturation GitHub Actions. [Job Windows du 23 décembre](https://github.com/arakeis/hellophotons/actions/runs/51354072883/job/158656906496)
+
+Le 24 décembre 2026, dans la VM Windows 11 x64 émulée sur Apple Silicon, l’installation de Visual Studio Build Tools a échoué avec les erreurs `0x80131506` et `0x80131505`, puis en mode interactif. LLVM 22.1.8 et le SDK 10.0.26100 préparé avec xwin 0.10.0 ont permis de compiler et d’exécuter un programme de contrôle Windows x64. Les dépendances Python de ByeByeDonut ont été installées. La compilation de `hp-dust` a ensuite rencontré une erreur de chargement de `VCRUNTIME140.dll` dans un script de compilation Cargo. La validation de l’installeur HelloPhotons reste à faire.
+
+#### Conserver les fichiers vérifiés
+
+Après un test réussi, conserver l’installeur NSIS et son fichier `windows-runtime.json` dans `installer-artifacts/<version>/windows-x86_64/`. Ce dossier local est exclu de Git. Depuis la racine du dépôt, ces commandes vérifient l’empreinte avant la copie pour la release.
+
+```powershell
+$report = 'target/release/bundle/nsis/windows-runtime.json'
+$result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
+if ($result.runtime.passed -ne $true -or (Get-FileHash -LiteralPath $installer.FullName).Hash -ne $result.installerSha256) {
+    throw 'Le rapport ne valide pas cet installeur.'
+}
+$version = (Get-Content -LiteralPath app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+$destination = New-Item -ItemType Directory -Force "installer-artifacts/$version/windows-x86_64"
+Copy-Item -LiteralPath $installer.FullName, $report -Destination $destination.FullName
+```
 
 ## Ouverture des projets depuis le système
 

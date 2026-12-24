@@ -1,45 +1,76 @@
 <p align="center">
-  <img src="app/public/about-icon.png" width="112" alt="Icône de HelloPhotons">
+  <img src="app/public/about-icon.png" width="88" alt="">
 </p>
 
 <h1 align="center">HelloPhotons</h1>
 
-<p align="center">De vos poses au ciel révélé, avec un traitement guidé et expliqué.</p>
+<p align="center"><strong>Laissez-vous guider. Gardez la main.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/arakeis/hellophotons/actions/workflows/ci.yml"><img src="https://github.com/arakeis/hellophotons/actions/workflows/ci.yml/badge.svg" alt="Intégration continue"></a>
-  <img src="https://img.shields.io/badge/version-0.1.0%20%C2%B7%20en%20d%C3%A9veloppement-blue" alt="Version 0.1.0 en développement">
-  <img src="https://img.shields.io/badge/plateformes-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-555" alt="macOS, Windows et Linux">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-GPL_v3-blue" alt="Licence GNU GPL v3"></a>
+  <a href="https://hellophotons.org/#alpha">Télécharger l’alpha pour Mac Apple Silicon</a> ·
+  <a href="https://hellophotons.org/#parcours">Voir le traitement des Dentelles du Cygne</a> ·
+  <a href="#compiler-hellophotons">Compiler HelloPhotons</a>
 </p>
 
-HelloPhotons est une application de bureau pour l’empilement et le traitement des images d’astrophotographie. Elle accompagne les choix de l’utilisateur avec des aperçus calculés sur ses images, des comparaisons avant/après et une aide intégrée qui explique les traitements.
+HelloPhotons est une application de bureau pour empiler et traiter vos photos du ciel profond. Vous vous demandez par où commencer ? L’application vous guide étape par étape et calcule les premiers réglages sur votre image. Si vous avez déjà vos habitudes, ouvrez directement votre empilement et affinez les réglages qui vous intéressent.
 
-Le moteur est écrit en **Rust**, l’application repose sur **Tauri 2** et son interface utilise **TypeScript et WebGL 2**.
+## Que gagne-t-on à empiler 148 poses ?
 
-> **État du projet :** développement actif, code sous GPL v3. Le dépôt reste privé pendant la préparation de son ouverture. Les validations de distribution sont suivies dans le [dossier de distribution](docs/DISTRIBUTION.md). La présence d’un build de test ne vaut pas validation d’une version publique.
+| Une pose de 3 min | 148 poses empilées avec HelloPhotons · 7 h 24 |
+| :---: | :---: |
+| ![Sur une seule pose, le grain est visible jusque dans le cœur bleu de l’Iris.](app/public/stack/iris-pose.jpg) | ![Après empilement, les contours des nuages sombres se dessinent autour de la nébuleuse.](app/public/stack/iris-empilement.jpg) |
 
-## Ce que permet l’application
+*Même cadrage, même éclaircissement. Arnaud de Villèle — NGC 7023 (nébuleuse de l’Iris) — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).*
 
-- **Empiler ses poses** : inventaire, calibration par darks et flats, alignement, pondération, rejet et bilan du résultat.
-- **Préparer l’image linéaire** : identification du champ, recadrage, [correction facultative des poussières avec ByeByeDonut](tools/dust-lab/INTEGRATION.md), correction optique, gradient, couleurs, netteté et réduction du bruit.
-- **Révéler l’objet** : étirement GHS, séparation des étoiles, finition et réintégration des étoiles.
-- **Reprendre son travail** : projets autonomes, historique, variantes et recettes de traitement.
-- **Exporter** : PNG, JPEG, TIFF 16 bits, FITS et XISF ; lecture des formats FITS, XISF et TIFF.
-- **Comprendre ses réglages** : mini-wiki, définitions et explications scientifiques accessibles depuis le parcours.
+Regardez juste au-dessus de l’étoile centrale. Sur la première image, on distingue à peine où s’arrête le bleu de la nébuleuse. Une fois les poses alignées et combinées, le grain s’atténue et le bord du nuage sombre se dessine.
 
-ASTAP CLI est préparé par le script de lancement pour l’astrométrie. GraXpert et les outils RC Astro sont des intégrations facultatives, installées séparément et soumises à leurs propres conditions et licences. Voir les [crédits](CREDITS.md).
+Comment faire ressortir les parties les plus pâles de l’Iris sans brûler le cœur de la nébuleuse ? À l’étape **Étirer**, HelloPhotons calcule une première courbe pour votre image. Ouvrez **Options avancées**, augmentez un peu la **Force de l’étirement** et comparez les deux versions autour de l’étoile. Le bouton **En savoir plus** ouvre la [fiche sur l’étirement](docs/fiches/03-etirement-ghs.md).
 
-## Démarrer en développement
+## Essayer l’alpha
 
-### Prérequis
+La [version 0.1.0 du 24 décembre 2026](https://hellophotons.org/#alpha) est disponible pour **macOS sur Apple Silicon**, en français et en anglais. Ouvrez le DMG et glissez HelloPhotons dans Applications. L’outil de correction des poussières ByeByeDonut est inclus.
 
-- Rust stable avec l’édition 2024, Cargo, `rustfmt` et `clippy`.
-- Node.js 22 et npm, comme dans la CI.
-- Les outils de compilation de la plateforme : outils Xcode sur macOS ; outils C++ MSVC et WebView2 sur Windows ; GTK 3 et WebKitGTK 4.1 sur Linux. Les paquets Linux utilisés sont indiqués dans le [workflow CI](.github/workflows/ci.yml).
-- `curl` et `unzip` (`tar` sous Windows) pour préparer ASTAP CLI. Le premier lancement nécessite une connexion pour télécharger les dépendances et ASTAP ; son archive est ensuite conservée hors Git et son empreinte est vérifiée.
+> **Cette version est en alpha.** Gardez vos originaux et travaillez sur des copies. Certaines fonctions sont encore incomplètes. Apple n’a pas notarisé cette version et macOS peut en bloquer l’ouverture.
 
-Depuis la racine du dépôt :
+Il n’y a pas encore d’[installeur pour Mac Intel, Windows ou Linux](docs/DISTRIBUTION.md). Le [dépôt GitHub](https://github.com/arakeis/hellophotons) est privé, mais vous pouvez télécharger le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-24/HelloPhotons-0.1.0-alpha-20261224-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-24/SHA256SUMS.txt) sans compte.
+
+## Par où commencer ?
+
+**Vous rentrez avec une série de poses.** Choisissez **Fichier → Empiler des images…** et ajoutez vos brutes, ainsi que vos darks et vos flats si vous en avez. Examinez les poses où les étoiles sont allongées et décidez lesquelles garder. Une fois l’empilement terminé, vous pouvez inspecter les étoiles et le fond de ciel dans le bilan, puis choisir **Poursuivre le traitement**.
+
+**Vous avez déjà fait l’empilement.** Choisissez **Fichier → Ouvrir une image…** et sélectionnez votre fichier FITS, XISF ou TIFF. Si vous avez conservé plusieurs versions, prenez l’image linéaire, celle que vous n’avez pas encore étirée.
+
+**Vous voulez reprendre demain.** Enregistrez le projet avec **⌘ S** sur Mac ou **Ctrl S** sur Windows et Linux. Le fichier `.hellophotons` regroupe l’image en pleine résolution, les réglages et les instantanés disponibles.
+
+## Quelques réglages à essayer sur votre image
+
+- **Il reste un anneau malgré les flats.** Après le recadrage, ouvrez [ByeByeDonut](tools/dust-lab/INTEGRATION.md). Passez à la vue **Fond de ciel**, ajustez le centre et le rayon de l’anneau, puis cochez uniquement les zones à corriger.
+- **Un bout de nébuleuse disparaît avec le gradient.** Dans la vue **Ciel détecté**, regardez où HelloPhotons a mesuré le fond de ciel. Si une zone de mesure tombe sur la nébuleuse, écartez-la avec [Protéger une zone](docs/fiches/06-retirer-le-gradient.md).
+- **Vous hésitez entre deux débruitages.** Comparez les aperçus de GraXpert et de NoiseXTerminator sur le même filament. Une fois les deux aperçus prêts, vous pouvez passer de l’un à l’autre sans relancer les calculs.
+- **Le fond de ciel devient trop noir.** Pendant l’[étirement GHS](app/wiki/dictionnaire/ghs.md), comparez les histogrammes avant et après. Baissez le point noir et regardez si les extensions les plus faibles réapparaissent.
+- **Les étoiles prennent trop de place.** [Séparez les étoiles](app/wiki/parcours/separer-les-etoiles.md) avec StarNet ou StarXTerminator, travaillez le contraste de la nébuleuse, puis dosez la couche d’étoiles à l’export.
+
+HelloPhotons propose aussi l’[étalonnage photométrique des couleurs](app/wiki/parcours/etalonner-avec-gaia.md) et la [déconvolution](app/wiki/parcours/nettete.md). GraXpert, StarNet et les [outils RC Astro](app/wiki/parcours/logiciels-externes.md) sont facultatifs. Ils s’installent séparément et ont leurs propres licences.
+
+## Reprendre un réglage sans tout refaire
+
+À la fin du traitement, les filaments vous paraissent trop lisses ? Revenez à [Réduire le bruit](docs/fiches/10-reduire-le-bruit.md) et baissez l’intensité dans une variante. Si l’option **Appliquer les nouveaux réglages et recalculer la suite** est disponible, HelloPhotons reprend vos réglages pour les étapes suivantes. Votre première version reste intacte.
+
+À l’export, vous pouvez choisir plusieurs formats à la fois parmi PNG, JPEG, TIFF 16 bits, FITS et XISF. Pour retrouver les étapes et les réglages utilisés, joignez la [recette au format JSON](app/wiki/dictionnaire/recette.md). Elle contient aussi des aperçus de votre image.
+
+## Compiler HelloPhotons
+
+Les traitements sont écrits en **Rust**. L’application utilise **Tauri 2**, **TypeScript** et **WebGL 2**.
+
+Installez Rust stable avec l’édition 2024, Cargo, `rustfmt`, `clippy`, Node.js 22 et npm. Prévoyez aussi `curl` et `unzip` (`tar` sous Windows).
+
+| Système | Outils de compilation |
+| --- | --- |
+| macOS | Outils en ligne de commande de Xcode |
+| Windows x64 | [Visual Studio Build Tools, MSVC et WebView2](docs/DISTRIBUTION.md#compiler-et-tester-sous-windows) |
+| Linux x64 | GTK 3, WebKitGTK 4.1 et [paquets utilisés par la CI](.github/workflows/ci.yml) |
+
+Depuis la racine du dépôt, lancez l’application en mode développement.
 
 ```bash
 cd app
@@ -47,68 +78,15 @@ npm ci
 npm run tauri dev
 ```
 
-Le script `npm run tauri` prépare le binaire auxiliaire ASTAP et configure son inclusion. Utiliser ce script pour lancer ou empaqueter l’application.
+Au premier lancement, le [script Tauri](app/scripts/tauri.mjs) télécharge ASTAP CLI pour l’astrométrie et vérifie l’empreinte de l’archive. Utilisez `npm run tauri` pour que l’application trouve ce programme.
 
-Pour disposer de la fenêtre ByeByeDonut en développement ou dans un paquet local, [préparer l’éditeur](tools/dust-lab/INTEGRATION.md#construire-léditeur) avec Python 3.12. Les installeurs la préparent pendant la compilation. L’utilisateur final n’a rien à installer séparément.
+Pour travailler sur la correction des poussières, [préparez ByeByeDonut avec Python 3.12](tools/dust-lab/INTEGRATION.md#construire-léditeur). Vous pouvez tester les autres étapes sans cet éditeur.
 
-### Construire sur macOS
-
-Sur macOS, depuis `app/` :
-
-```bash
-npm run tauri build -- --bundles app
-```
-
-Le bundle est produit dans `target/release/bundle/macos/`. Les installeurs DMG, NSIS, DEB et AppImage et les conditions de signature sont décrits dans le [guide de distribution](docs/DISTRIBUTION.md).
-
-### Construire l’installeur Windows x64
-
-La cible de distribution Windows est `x86_64-pc-windows-msvc` avec un installeur NSIS `.exe`. Sur Windows x64, installer Visual Studio Build Tools avec **Développement Desktop en C++** (MSVC x64 et SDK Windows), le runtime Microsoft Edge WebView2, Rust stable x64 MSVC, Node.js 22 et Python 3.12 x64. Vérifier que `curl.exe` et `tar.exe` sont accessibles. [Prérequis Windows de Tauri](https://v2.tauri.app/start/prerequisites/#windows)
-
-Depuis la racine du dépôt, dans PowerShell, vérifier que `rustc -vV` indique `host: x86_64-pc-windows-msvc`, puis lancer les commandes suivantes.
-
-```powershell
-py -3.12 -m venv target/hp-dust/env
-$dustPython = (Resolve-Path target/hp-dust/env/Scripts/python.exe).Path
-& $dustPython -m pip install -r tools/dust-lab/requirements-build.txt
-
-Set-Location app
-npm.cmd ci
-$env:HP_DUST_PYTHON = $dustPython
-npm.cmd run tauri build -- --bundles nsis
-Remove-Item Env:HP_DUST_PYTHON
-Set-Location ..
-```
-
-Le script prépare ASTAP CLI et vérifie l’empreinte de son archive. Avec `HP_DUST_PYTHON`, il construit aussi ByeByeDonut avec PyInstaller et embarque son dossier, qui contient notamment Qt, les modèles et la DLL Rust. Python est requis sur la machine de build. L’installeur est produit dans `target/release/bundle/nsis/`.
-
-Le [workflow Installeurs HelloPhotons](.github/workflows/installers.yml) construit cette même cible sur `windows-latest`. Sur un tag de version correspondant à `tauri.conf.json` ou sur lancement manuel en mode test, il construit l’éditeur, exécute ses tests Python, produit l’installeur et lance le scénario ci-dessous. En cas de succès, l’artefact `HelloPhotons-windows-x86_64` contient l’installeur et `windows-runtime.json`.
-
-Pour rejouer le test depuis la racine, utiliser PowerShell 7.4 ou ultérieur dans une VM ou un compte Windows de test. L’installation silencieuse utilise un dossier temporaire et inscrit l’association `.hellophotons` dans le registre.
-
-```powershell
-$installer = Get-Item -Path target/release/bundle/nsis/*.exe
-./scripts/test-windows-installer.ps1 -Installer $installer.FullName -Report target/release/bundle/nsis/windows-runtime.json
-```
-
-Le scénario vérifie l’association de fichiers, la réouverture d’un projet autonome dans WebView2 et le rétablissement de son étirement. Un premier installeur d’essai a été produit en compilation croisée depuis macOS. Au 23 décembre 2026, la validation de bout en bout sous Windows reste à faire. Le job Windows de la CI a été bloqué avant son démarrage par la facturation GitHub Actions. [Suivi de distribution](docs/DISTRIBUTION.md) · [Job Windows du 23 décembre](https://github.com/arakeis/hellophotons/actions/runs/51354072883/job/158656906496)
-
-Après un test réussi, conserver l’installeur NSIS et son fichier `windows-runtime.json` dans `installer-artifacts/<version>/windows-x86_64/`. Ce dossier local est exclu de Git. Depuis la racine du dépôt, ces commandes vérifient l’empreinte avant la copie pour la release.
-
-```powershell
-$report = 'target/release/bundle/nsis/windows-runtime.json'
-$result = Get-Content -LiteralPath $report -Raw | ConvertFrom-Json
-if ($result.runtime.passed -ne $true -or (Get-FileHash -LiteralPath $installer.FullName).Hash -ne $result.installerSha256) {
-    throw 'Le rapport ne valide pas cet installeur.'
-}
-$version = (Get-Content -LiteralPath app/src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
-$destination = New-Item -ItemType Directory -Force "installer-artifacts/$version/windows-x86_64"
-Copy-Item -LiteralPath $installer.FullName, $report -Destination $destination.FullName
-```
+Sur macOS, depuis `app/`, lancez `npm run tauri build -- --bundles app`. Le résultat se trouve dans `target/release/bundle/macos/` à la racine du dépôt. Le [guide de distribution](docs/DISTRIBUTION.md#construction-des-paquets) détaille la création et la vérification des installeurs.
 
 ## Vérifier les changements
 
-Depuis la racine :
+Pour le moteur Rust, depuis la racine du dépôt, lancez les contrôles suivants.
 
 ```bash
 cargo fmt --all -- --check
@@ -116,44 +94,32 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-Depuis `app/`, après `npm ci` :
+Pour l’interface, depuis `app/`, après `npm ci`, lancez la compilation et les tests.
 
 ```bash
 npm run build
 npm test
 ```
 
-Le contrôle des licences s’exécute avec `cargo deny check licenses` après installation de `cargo-deny`. La [CI](.github/workflows/ci.yml) compile et teste sur macOS, Windows et Linux ; sa sélection de tests d’interface est définie dans le workflow. Les vérifications sur de vraies images et les scénarios natifs sont documentés dans le [guide de non-régression](docs/NON-REGRESSION.md).
+Avec `cargo-deny` installé, `cargo deny check licenses` vérifie les licences des dépendances. Pour un changement de traitement, consultez aussi les [scénarios de non-régression sur de vraies images](docs/NON-REGRESSION.md).
 
-## Organisation du dépôt
+## Explorer le dépôt
 
-| Dossier | Contenu |
+| Pour travailler sur… | Point de départ |
 | --- | --- |
-| [`app/src`](app/src) | Interface TypeScript et affichage WebGL 2 |
-| [`app/src-tauri`](app/src-tauri) | Application native, commandes et orchestration des traitements |
-| [`app/wiki`](app/wiki) | Aide et vocabulaire intégrés à l’application |
-| [`crates`](crates) | Bibliothèques Rust : images, E/S, analyse, aperçu, traitements, empilement et programmes externes |
-| [`tools`](tools) | Génération d’images synthétiques et outils d’étude |
-| [`scripts`](scripts) | Contrôles des installeurs, préparation de distribution et données |
-| [`docs`](docs) | Architecture, décisions, plans et validations |
+| Les traitements et l’empilement | [Bibliothèques Rust](crates) · [Empilement](docs/PLAN-STACKING.md) |
+| L’application de bureau | [Interface](app/src) · [Commandes Tauri](app/src-tauri) · [Architecture](docs/ARCHITECTURE.md) |
+| Les explications dans l’application | [Mini-wiki](app/wiki) · [Livret des processus](docs/LIVRET-PROCESSUS.md) · [Fiches pédagogiques](docs/fiches) |
+| L’examen d’images et de projets en lecture seule | [Serveur MCP local](tools/hp-mcp/README.md) |
+| Les tests et la distribution | [Scripts](scripts) · [Outils](tools) · [Intégration continue](.github/workflows/ci.yml) |
+| Le site [hellophotons.org](https://hellophotons.org/) | [Page et images](website) |
 
-Les images astronomiques de travail, projets personnels, secrets, caches et fichiers compilés restent hors Git, ainsi que les maquettes et les instructions locales des agents de développement. Les images livrées avec l’application et les petites données de test nécessaires aux contrôles sont conservées avec leurs crédits.
+[Contribuer au projet](CONTRIBUTING.md) · [Feuille de route](docs/ROADMAP.md) · [Parcours de traitement](docs/PARCOURS-UNIFIE-2026-12-18.md)
 
-## Documentation
+## Auteur et licence
 
-- [Serveur MCP local](tools/hp-mcp/README.md) pour diagnostiquer les images, comparer des traitements et consulter les projets en lecture seule.
-- [Architecture](docs/ARCHITECTURE.md) et [feuille de route](docs/ROADMAP.md).
-- [Empilement](docs/PLAN-STACKING.md) et [parcours de traitement](docs/PARCOURS-UNIFIE-2026-12-18.md).
-- [Livret des processus](docs/LIVRET-PROCESSUS.md) et [fiches pédagogiques](docs/fiches).
-- [Non-régression](docs/NON-REGRESSION.md) et [distribution](docs/DISTRIBUTION.md).
-- [Contribuer au projet](CONTRIBUTING.md).
+Conception et développement © 2026 **Arnaud de Villèle**.
 
-## Licence et auteur
+Sauf mention contraire, le code original de HelloPhotons est distribué sous [GNU GPL version 3 uniquement](LICENSE) (`GPL-3.0-only`), sans garantie.
 
-Conception et développement : **Arnaud de Villèle**.
-
-Copyright © 2026 Arnaud de Villèle.
-
-Le code source original de HelloPhotons est distribué sous **GNU General Public License, version 3 uniquement** (`GPL-3.0-only`), sauf mention contraire explicite. Vous pouvez l’utiliser, l’étudier, le modifier et le redistribuer dans les conditions de cette licence. Le logiciel est fourni sans garantie ; voir le texte complet dans [LICENSE](LICENSE).
-
-Les composants tiers, images et catalogues conservent leurs licences respectives. En particulier, les images de l’Iris sont sous CC BY 4.0 et les extraits OpenNGC/HYG sous CC BY-SA 4.0. Les données Gaia téléchargées à l’usage sont soumises à des conditions distinctes, notamment une restriction commerciale ; elles ne sont pas placées sous GPL par ce dépôt. Voir [CREDITS.md](CREDITS.md) et les notices associées.
+Les composants tiers, images et catalogues conservent leurs licences respectives. Les [images de l’Iris](app/public/stack/CREDITS.md) sont sous CC BY 4.0 et les extraits d’OpenNGC et de HYG sous CC BY-SA 4.0. Les données Gaia téléchargées pendant le traitement ont des conditions d’utilisation distinctes, notamment pour un usage commercial. Consultez les [crédits et notices](CREDITS.md).
