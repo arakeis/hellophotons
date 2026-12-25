@@ -1,6 +1,15 @@
 import type { Schema } from "./messages.ts";
 
 export const uiSchema = {
+  "ui.settings.darkFlatDetails": {},
+  "ui.settings.general": {},
+  "ui.settings.projects": {},
+  "ui.settings.stacking": {},
+  "ui.settings.tools": {},
+  "ui.settings.about": {},
+  "ui.settings.graxpertCopyright": {},
+  "ui.settings.locationLicences": {},
+
   "ui.app.actualImageLinear": {},
   "ui.app.adjustInAVariant": {},
   "ui.app.astroImagesFitsXisfTiff": {},

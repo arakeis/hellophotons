@@ -657,3 +657,38 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .star-adjustments { border: 0; padding: 0; margin: 0; }
 [data-reset-settings] { width: auto; margin-bottom: 8px; }
 [data-primary-settings] { display: grid; gap: 8px; }
+
+/* Préférences : navigation fixe et panneaux conservés entre les onglets. */
+#external-tools { width: min(46rem, calc(100vw - 32px)); padding: 0; overflow: hidden; }
+#external-tools > header { padding: 12px 18px 4px; }
+#external-tools > header h2 { font-size: 13px; color: var(--mute); }
+.settings-tabs { display: flex; justify-content: center; gap: 5px; padding: 8px 12px 12px; border-bottom: 1px solid var(--line); background: var(--panel2); }
+.settings-tabs button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 12px; border: 0; border-radius: 7px; color: var(--mute); background: transparent; font-size: 12px; }
+.settings-tabs button[aria-selected=true] { color: var(--reco); background: color-mix(in srgb, var(--reco) 14%, transparent); }
+.settings-tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.settings-content { padding: 20px; overflow: auto; max-height: max(80px, calc((100vh - 32px) / var(--reading-scale, 1) - 155px)); min-height: min(300px, 25vh); }
+.settings-panel[hidden] { display: none; }
+.settings-panel > section, #external-tools #language-setting { margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
+#external-tools #language-setting legend { float: left; width: 100%; margin-bottom: 12px; }
+#external-tools #language-setting .language-options { clear: both; }
+.settings-panel h3:first-child { margin-top: 0; }
+.settings-panel p { color: var(--mute); font-size: 13px; line-height: 1.6; }
+.settings-panel .external-actions { flex-wrap: wrap; }
+.settings-panel input[type=text] { max-width: 100%; }
+.settings-credit { display: flex; flex-wrap: wrap; gap: 5px 16px; margin: 8px 0 14px; font-size: 12px !important; }
+.settings-credit a { color: var(--reco); }
+.settings-tool-details { border-top: 1px solid var(--line); padding-top: 12px; }
+.settings-tool-details summary { cursor: pointer; color: var(--mute); font-size: 13px; }
+.settings-reading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#settings-about .about-hero { justify-content: center; text-align: center; flex-direction: column; }
+#settings-about .about-brand { font-size: 24px; }
+#settings-about .about-author h3 { font: inherit; color: var(--mute); font-size: 12px; }
+#settings-about .about-author p { color: var(--ink); }
+#settings-about .about-tech dl > div { margin: 8px 0; }
+#settings-about .about-tech dd { margin: 0; color: var(--mute); }
+#settings-about .about-club { margin-bottom: 16px; }
+@media (max-width: 560px) {
+ .settings-tabs { gap: 0; padding: 8px 4px; }
+ .settings-tabs button { flex: 1; padding: 8px 3px; font-size: 10px; }
+ .settings-content { padding: 12px; }
+}

@@ -334,5 +334,13 @@
   "ui.window.usedTheNextTimeYouOpen": "Used the next time you open an image.",
   "ui.window.visitTheClubAstroVelizyWebsite": "Visit the Club Astro Vélizy website",
   "ui.window.yourImageIsUnchangedClickTo": "Your image is unchanged. Click to see the actual image.",
-  "ui.app.variantBackupFailed": "Could not create the backup at {path}. {detail}"
+  "ui.app.variantBackupFailed": "Could not create the backup at {path}. {detail}",
+  "ui.settings.general": "General",
+  "ui.settings.projects": "Projects",
+  "ui.settings.stacking": "Stacking",
+  "ui.settings.tools": "External tools",
+  "ui.settings.about": "About",
+  "ui.settings.graxpertCopyright": "GraXpert authors and contributors",
+  "ui.settings.locationLicences": "Location, version and licences",
+  "ui.settings.darkFlatDetails": "Why this limit?"
 }

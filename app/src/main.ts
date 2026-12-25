@@ -1,3 +1,4 @@
+import { settingsTabs } from "./ui/settings-tabs";
 import { applicationLanguageEnabled, display, displayPercent, errorText, languageSelection, native, nativeText, sessionLanguage, t } from "./i18n/session.ts";
 import { invoke } from "./i18n/ipc.ts";
 import { nativeCancelled } from "./i18n/native.ts";
@@ -805,6 +806,7 @@ function renderCompareLabels() {
 }
 
 const externalDialog = $<HTMLDialogElement>("external-tools");
+const settingsNavigation = settingsTabs(externalDialog);
 const externalTools = new ExternalTools(externalDialog, status => {
   panel.noise.rc = status.noise;
   const hadPreview = clearNxtPreview();
@@ -2100,7 +2102,7 @@ panel.addEventListener("panel", (e) => {
     scheduleNoiseCheck();
   }
   else if (ev.type === "noise-preview") void previewNxt();
-  else if (ev.type === "noise-locate") externalTools.show();
+  else if (ev.type === "noise-locate") { settingsNavigation.select("tools"); externalTools.show(); }
   else if (ev.type === "noise-gentler") tryGentler(ev.warning);
   else if (ev.type === "color") refreshColorMethod();
   else if (ev.type === "gradient") scheduleGradient();
@@ -3685,9 +3687,9 @@ void installAppMenu({
   openProject: path => void chooseProject(path),
   recoverProject: () => void recoverProject(),
   redo: () => { if (project?.canRedo) void restoreHistory(); },
-  settings: () => { updateNamePreview(); externalTools.show(); },
+  settings: () => { updateNamePreview(); settingsNavigation.select("general"); externalTools.show(); },
   help: showHelp,
-  about: () => $<HTMLDialogElement>("about-dialog").showModal(),
+  about: () => { settingsNavigation.select("about"); externalTools.show(); },
   available: () => !busy && !document.querySelector("dialog[open]"),
   // Les Réglages concernent aussi l’empilement : ils s’ouvrent par-dessus, sauf pendant un calcul.
   settingsAvailable: () => !busy && !stack.working && !document.querySelector("dialog[open]:not(#stacking)"),

@@ -334,5 +334,13 @@
   "ui.window.usedTheNextTimeYouOpen": "Utilisée au prochain chargement d’une image.",
   "ui.window.visitTheClubAstroVelizyWebsite": "Visiter le site du Club Astro Vélizy dans le navigateur",
   "ui.window.yourImageIsUnchangedClickTo": "Ton image n'est pas modifiée. Clique pour voir l'image réelle.",
-  "ui.app.variantBackupFailed": "Impossible de créer la copie de sécurité à cet emplacement : {path}. {detail}"
+  "ui.app.variantBackupFailed": "Impossible de créer la copie de sécurité à cet emplacement : {path}. {detail}",
+  "ui.settings.general": "Général",
+  "ui.settings.projects": "Projets",
+  "ui.settings.stacking": "Empilement",
+  "ui.settings.tools": "Outils externes",
+  "ui.settings.about": "À propos",
+  "ui.settings.graxpertCopyright": "Les auteurs et contributeurs de GraXpert",
+  "ui.settings.locationLicences": "Emplacement, version et licences",
+  "ui.settings.darkFlatDetails": "Pourquoi cette limite ?"
 }

@@ -93,7 +93,8 @@
         <h2 id="external-tools-title"><!--i18n:ui.window.settings-->Réglages</h2>
         <form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form>
       </header>
-      <fieldset id="language-setting" hidden aria-describedby="language-hint language-notice">
+<nav class="settings-tabs" role="tablist" aria-label="Réglages" data-i18n-aria-label="ui.window.settings"><button type="button" role="tab" id="settings-tab-general" aria-controls="settings-general" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span><!--i18n:ui.settings.general-->Général</span></button><button type="button" role="tab" id="settings-tab-projects" aria-controls="settings-projects" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5h7l2 3h9v12H3z"/></svg><span><!--i18n:ui.settings.projects-->Projets</span></button><button type="button" role="tab" id="settings-tab-stacking" aria-controls="settings-stacking" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span><!--i18n:ui.settings.stacking-->Empilement</span></button><button type="button" role="tab" id="settings-tab-tools" aria-controls="settings-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4a6 6 0 0 0-7 8L2 17l5 5 5-5a6 6 0 0 0 8-7l-4 4-6-6z"/></svg><span><!--i18n:ui.settings.tools-->Outils externes</span></button><button type="button" role="tab" id="settings-tab-about" aria-controls="settings-about" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span><!--i18n:ui.settings.about-->À propos</span></button></nav>
+      <div class="settings-content"><div id="settings-general" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-general">      <fieldset id="language-setting" hidden aria-describedby="language-hint language-notice">
         <legend></legend>
         <div class="language-options">
           <label><input type="radio" name="language" value="auto"><span id="language-system"></span></label>
@@ -103,30 +104,40 @@
         <p id="language-hint"></p>
         <p id="language-notice" role="status" aria-live="polite" aria-atomic="true"></p>
       </fieldset>
-      <section id="project-naming">
+<section class="settings-reading">        <label for="reading-scale"><!--i18n:ui.window.textSize-->Taille du texte</label>
+        <select id="reading-scale"><option value="1"><!--i18n:ui.window.standard-->Standard</option><option value="1.15"><!--i18n:ui.window.large-->Grande</option><option value="1.3"><!--i18n:ui.window.extraLarge-->Très grande</option></select>
+</section></div>
+<div id="settings-projects" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-projects" hidden>      <section id="project-naming">
         <h3><label for="name-pattern"><!--i18n:ui.window.newProjectNames-->Nom des nouveaux projets</label></h3>
         <input id="name-pattern" type="text" spellcheck="false" maxlength="180" aria-describedby="name-preview">
         <div id="name-fields" aria-label="Champs à insérer" data-i18n-aria-label="ui.window.fieldsToInsert"></div>
         <output id="name-preview" for="name-pattern"></output>
         <button class="tb" type="button" id="name-reset"><!--i18n:ui.window.restoreDefaultPattern-->Rétablir le modèle par défaut</button>
       </section>
-      <section><h3><!--i18n:ui.window.stacking-->Empilement</h3>
+</div>
+<div id="settings-stacking" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-stacking" hidden>      <section><h3><!--i18n:ui.window.stacking-->Empilement</h3>
         <label><input id="economic" type="checkbox" checked> <!--i18n:ui.window.saveDiskSpace-->Mode économique</label>
         <p><!--i18n:ui.window.afterCheckingTheFitsReportAnd-->Après vérification du FITS, du bilan et des masters, supprimer les poses alignées temporaires de ce calcul.</p>
         <label id="dark-flat-label" for="dark-flat-seconds"><!--i18n:ui.window.ignoreDarkFlatTemperatureUpTo-->Ignorer la température des dark-flats jusqu’à</label>
         <input id="dark-flat-seconds" type="number" min="0" max="60" step="any" aria-labelledby="dark-flat-label dark-flat-seconds dark-flat-unit" aria-describedby="dark-flat-help">
         <span id="dark-flat-unit"><!--i18n:ui.window.secondsOfExposure-->secondes de pose</span>
         <p id="dark-flat-status" role="status"></p>
-        <p id="dark-flat-help"><!--i18n:ui.window.aShortFlatReceivesPlentyOf-->Un flat court reçoit beaucoup de lumière et très peu de signal thermique. Pour des poses plus longues, des dark-flats à plus de 3 °C des flats ne sont pas reliés d’office. De 0 à 60 secondes, 10 au départ. Avec 0, la température compte toujours. Les darks des brutes ne sont pas concernés.</p>
+<details><summary><!--i18n:ui.settings.darkFlatDetails-->Pourquoi cette limite ?</summary>        <p id="dark-flat-help"><!--i18n:ui.window.aShortFlatReceivesPlentyOf-->Un flat court reçoit beaucoup de lumière et très peu de signal thermique. Pour des poses plus longues, des dark-flats à plus de 3 °C des flats ne sont pas reliés d’office. De 0 à 60 secondes, 10 au départ. Avec 0, la température compte toujours. Les darks des brutes ne sont pas concernés.</p></details>
       </section>
-      <section aria-labelledby="rc-astro-title">
+</div>
+<div id="settings-tools" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-tools" hidden>      <section aria-labelledby="rc-astro-title">
         <h3 id="rc-astro-title">RC Astro</h3>
-        <dl class="external-status">
-          <dt data-path-mode><!--i18n:ui.window.automaticDetection-->Détection automatique</dt><dd data-path><!--i18n:ui.window.automaticDetectionPending-->Recherche en cours…</dd>
-          <dt><!--i18n:ui.window.cliVersion-->Version du CLI</dt><dd data-version>…</dd>
+        <p class="settings-credit">© RC Astro, LLC · Russell Croman <a href="https://www.rc-astro.com/" data-wiki-external>rc-astro.com ↗</a></p>
+        <dl class="external-status settings-tool-status">
           <dt>NoiseXTerminator</dt><dd data-noise><!--i18n:ui.window.checking-->Vérification…</dd>
           <dt>BlurXTerminator</dt><dd data-optics><!--i18n:ui.window.checking-->Vérification…</dd>
           <dt>StarXTerminator</dt><dd data-sxt><!--i18n:ui.window.checking-->Vérification…</dd>
+        </dl>
+                <p data-status role="status"></p>
+        <details class="settings-tool-details"><summary><!--i18n:ui.settings.locationLicences-->Emplacement, version et licences</summary>
+        <dl class="external-status">
+          <dt data-path-mode><!--i18n:ui.window.automaticDetection-->Détection automatique</dt><dd data-path><!--i18n:ui.window.automaticDetectionPending-->Recherche en cours…</dd>
+          <dt><!--i18n:ui.window.cliVersion-->Version du CLI</dt><dd data-version>…</dd>
         </dl>
         <div class="external-actions">
           <button class="tb" type="button" data-choose><!--i18n:ui.window.chooseLocation-->Choisir l’emplacement…</button>
@@ -134,24 +145,32 @@
           <button class="tb" type="button" data-refresh><!--i18n:ui.window.checkAgain-->Vérifier de nouveau</button>
           <button class="tb" type="button" data-download><!--i18n:ui.window.installationInstructions-->Instructions d’installation</button>
         </div>
-        <p data-status role="status"></p>
+        </details>
       </section>
       <section aria-labelledby="graxpert-title">
         <h3 id="graxpert-title">GraXpert</h3>
+        <p class="settings-credit">© <span><!--i18n:ui.settings.graxpertCopyright-->Les auteurs et contributeurs de GraXpert</span> <a href="https://graxpert.com/" data-wiki-external>graxpert.com ↗</a></p>
+        <dl class="external-status settings-tool-status">
+          <dt><!--i18n:ui.window.processingTools-->Traitements</dt><dd data-graxpert-status><!--i18n:ui.window.checking-->Vérification…</dd>
+        </dl>
+        <details class="settings-tool-details"><summary><!--i18n:ui.settings.locationLicences-->Emplacement, version et licences</summary>
         <dl class="external-status">
           <dt><!--i18n:ui.window.location-->Emplacement</dt><dd data-graxpert-path><!--i18n:ui.window.externalToolSearch-->Recherche…</dd>
           <dt>Version</dt><dd data-graxpert-version>…</dd>
-          <dt><!--i18n:ui.window.processingTools-->Traitements</dt><dd data-graxpert-status><!--i18n:ui.window.checking-->Vérification…</dd>
         </dl>
         <div class="external-actions">
           <button class="tb" type="button" data-graxpert-choose><!--i18n:ui.window.chooseLocation-->Choisir l’emplacement…</button>
           <button class="tb" type="button" data-graxpert-auto><!--i18n:ui.window.automaticDetection-->Détection automatique</button>
           <button class="tb" type="button" data-graxpert-install><!--i18n:ui.window.installationInstructions-->Instructions d’installation</button>
         </div>
+        </details>
       </section>
       <section aria-labelledby="starnet-title">
         <h3 id="starnet-title">StarNet</h3>
+        <p class="settings-credit">© Mikita Misiura <a href="https://starnetastro.com/" data-wiki-external>starnetastro.com ↗</a></p>
         <p data-starnet-path><!--i18n:ui.window.externalToolSearch-->Recherche…</p>
+
+        <details class="settings-tool-details"><summary><!--i18n:ui.settings.locationLicences-->Emplacement, version et licences</summary>
         <button class="tb" type="button" data-starnet-choose><!--i18n:ui.window.chooseLocation-->Choisir l’emplacement…</button>
         <button class="tb" type="button" data-starnet-auto><!--i18n:ui.window.automaticDetection-->Détection automatique</button>
         <label for="starnet-path"><!--i18n:ui.window.pathToTheStarnetExecutable-->Chemin de l’exécutable StarNet</label>
@@ -163,47 +182,10 @@
           <pre data-starnet-license tabindex="0"></pre>
           <button type="button" class="tb" data-starnet-accept><!--i18n:ui.window.iAcceptThisStarnetLicence-->J’accepte cette licence StarNet</button>
         </details>
+        </details>
       </section>
-    </dialog>
-    <dialog id="help-dialog" class="external-dialog" aria-labelledby="help-title">
-      <header><h2 id="help-title"><!--i18n:ui.window.helpAndPreferences-->Aide et préférences</h2><form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form></header>
-      <section>
-        <h3><!--i18n:ui.window.shortcuts-->Raccourcis</h3>
-        <dl class="external-status">
-          <dt><kbd>C</kbd></dt><dd><!--i18n:ui.window.beforeAfter-->Avant / après</dd>
-          <dt><kbd>F</kbd></dt><dd><!--i18n:ui.window.shortcutFullScreen-->Plein écran de l’image</dd>
-          <dt><kbd><!--i18n:ui.window.esc-->Échap</kbd></dt><dd><!--i18n:ui.window.exitFullScreenOrCancelA-->Quitter le plein écran ou annuler un geste</dd>
-          <dt><kbd>0</kbd></dt><dd><!--i18n:ui.window.fitTheImageToTheWindow-->Ajuster l’image à la fenêtre</dd>
-          <dt><kbd>1</kbd></dt><dd><!--i18n:ui.window.showAt-->Afficher à 100 %</dd>
-          <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd id="view-navigation"><!--i18n:ui.window.panTheImageWhenTheView-->Déplacer l’image lorsque la vue a le focus</dd>
-          <dt><kbd><!--i18n:ui.window.space-->Espace</kbd> <!--i18n:ui.window.drag-->+ glisser</dt><dd><!--i18n:ui.window.panTheImageFromTheView-->Déplacer l’image depuis la vue, même sur le séparateur ou pendant le marquage du ciel</dd>
-          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd><!--i18n:ui.window.goBackToThePreviousSnapshot-->Revenir à l’instantané précédent. Ajouter Maj pour rétablir.</dd>
-          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd><!--i18n:ui.window.saveProject-->Enregistrer le projet</dd>
-        </dl>
-        <label for="reading-scale"><!--i18n:ui.window.textSize-->Taille du texte</label>
-        <select id="reading-scale"><option value="1"><!--i18n:ui.window.standard-->Standard</option><option value="1.15"><!--i18n:ui.window.large-->Grande</option><option value="1.3"><!--i18n:ui.window.extraLarge-->Très grande</option></select>
-        <label for="observer-latitude"><!--i18n:ui.window.observingSiteLatitude-->Latitude du lieu d’observation</label>
-        <input id="observer-latitude" type="number" step="0.1" min="-90" max="90">
-        <label for="default-signature"><!--i18n:ui.window.defaultSignature-->Signature par défaut</label>
-        <input id="default-signature" type="text" maxlength="160" aria-describedby="default-signature-help">
-        <p id="default-signature-help"><!--i18n:ui.window.usedTheNextTimeYouOpen-->Utilisée au prochain chargement d’une image.</p>
-        <label for="history-cache"><!--i18n:ui.window.memoryReservedForHistorySnapshots-->Mémoire consacrée aux instantanés de l’historique</label>
-        <select id="history-cache" aria-describedby="history-cache-help">
-          <option value="128"><!--i18n:ui.window.historyCache128MiB-->128 Mio</option><option value="512"><!--i18n:ui.window.historyCache512MiB-->512 Mio</option>
-          <option value="1024"><!--i18n:ui.window.historyCacheOneGiB-->1 Gio</option><option value="2048"><!--i18n:ui.window.historyCacheTwoGiB-->2 Gio</option><option value="4096"><!--i18n:ui.window.historyCacheFourGiB-->4 Gio</option>
-        </select>
-        <p id="history-cache-help"><!--i18n:ui.window.theOldestSnapshotsLeaveTheCache-->Les instantanés les plus anciens quittent le cache si la limite est atteinte. L’image courante et ses références de travail restent disponibles.</p>
-        <h3><!--i18n:ui.window.defaultExportFolder-->Dossier d’export par défaut</h3>
-        <p id="export-folder" role="status"></p>
-        <div class="external-actions">
-          <button type="button" class="tb" id="choose-export-folder"><!--i18n:ui.window.chooseAFolder-->Choisir un dossier…</button>
-          <button type="button" class="tb" id="clear-export-folder"><!--i18n:ui.window.reset-->Réinitialiser</button>
-        </div>
-      </section>
-    </dialog>
-    <dialog id="about-dialog" class="external-dialog about-dialog" aria-labelledby="about-title">
-      <header><h2 id="about-title"><!--i18n:ui.window.aboutHellophotons-->À propos de HelloPhotons</h2><form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form></header>
-      <section class="about-hero" aria-label="Présentation" data-i18n-aria-label="ui.window.overview">
+</div>
+<div id="settings-about" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-about" hidden>      <section class="about-hero" aria-label="Présentation" data-i18n-aria-label="ui.window.overview">
         <img src="about-icon.png" width="88" height="88" alt="" class="about-icon">
         <div>
           <div class="about-brand">HelloPhotons</div>
@@ -255,7 +237,43 @@
           <ul id="dependency-credits-list" aria-label="Bibliothèques de l’application" data-i18n-aria-label="ui.window.applicationLibraries"></ul>
         </details>
       </details>
+</div></div>
     </dialog>
+    <dialog id="help-dialog" class="external-dialog" aria-labelledby="help-title">
+      <header><h2 id="help-title"><!--i18n:ui.window.helpAndPreferences-->Aide et préférences</h2><form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form></header>
+      <section>
+        <h3><!--i18n:ui.window.shortcuts-->Raccourcis</h3>
+        <dl class="external-status">
+          <dt><kbd>C</kbd></dt><dd><!--i18n:ui.window.beforeAfter-->Avant / après</dd>
+          <dt><kbd>F</kbd></dt><dd><!--i18n:ui.window.shortcutFullScreen-->Plein écran de l’image</dd>
+          <dt><kbd><!--i18n:ui.window.esc-->Échap</kbd></dt><dd><!--i18n:ui.window.exitFullScreenOrCancelA-->Quitter le plein écran ou annuler un geste</dd>
+          <dt><kbd>0</kbd></dt><dd><!--i18n:ui.window.fitTheImageToTheWindow-->Ajuster l’image à la fenêtre</dd>
+          <dt><kbd>1</kbd></dt><dd><!--i18n:ui.window.showAt-->Afficher à 100 %</dd>
+          <dt><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></dt><dd id="view-navigation"><!--i18n:ui.window.panTheImageWhenTheView-->Déplacer l’image lorsque la vue a le focus</dd>
+          <dt><kbd><!--i18n:ui.window.space-->Espace</kbd> <!--i18n:ui.window.drag-->+ glisser</dt><dd><!--i18n:ui.window.panTheImageFromTheView-->Déplacer l’image depuis la vue, même sur le séparateur ou pendant le marquage du ciel</dd>
+          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>Z</kbd></dt><dd><!--i18n:ui.window.goBackToThePreviousSnapshot-->Revenir à l’instantané précédent. Ajouter Maj pour rétablir.</dd>
+          <dt><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>S</kbd></dt><dd><!--i18n:ui.window.saveProject-->Enregistrer le projet</dd>
+        </dl>
+        <label for="observer-latitude"><!--i18n:ui.window.observingSiteLatitude-->Latitude du lieu d’observation</label>
+        <input id="observer-latitude" type="number" step="0.1" min="-90" max="90">
+        <label for="default-signature"><!--i18n:ui.window.defaultSignature-->Signature par défaut</label>
+        <input id="default-signature" type="text" maxlength="160" aria-describedby="default-signature-help">
+        <p id="default-signature-help"><!--i18n:ui.window.usedTheNextTimeYouOpen-->Utilisée au prochain chargement d’une image.</p>
+        <label for="history-cache"><!--i18n:ui.window.memoryReservedForHistorySnapshots-->Mémoire consacrée aux instantanés de l’historique</label>
+        <select id="history-cache" aria-describedby="history-cache-help">
+          <option value="128"><!--i18n:ui.window.historyCache128MiB-->128 Mio</option><option value="512"><!--i18n:ui.window.historyCache512MiB-->512 Mio</option>
+          <option value="1024"><!--i18n:ui.window.historyCacheOneGiB-->1 Gio</option><option value="2048"><!--i18n:ui.window.historyCacheTwoGiB-->2 Gio</option><option value="4096"><!--i18n:ui.window.historyCacheFourGiB-->4 Gio</option>
+        </select>
+        <p id="history-cache-help"><!--i18n:ui.window.theOldestSnapshotsLeaveTheCache-->Les instantanés les plus anciens quittent le cache si la limite est atteinte. L’image courante et ses références de travail restent disponibles.</p>
+        <h3><!--i18n:ui.window.defaultExportFolder-->Dossier d’export par défaut</h3>
+        <p id="export-folder" role="status"></p>
+        <div class="external-actions">
+          <button type="button" class="tb" id="choose-export-folder"><!--i18n:ui.window.chooseAFolder-->Choisir un dossier…</button>
+          <button type="button" class="tb" id="clear-export-folder"><!--i18n:ui.window.reset-->Réinitialiser</button>
+        </div>
+      </section>
+    </dialog>
+
     <dialog id="step-transition" class="external-dialog step-transition" aria-labelledby="transition-title" aria-describedby="transition-description">
       <div class="transition-result" id="transition-result"><svg class="i" aria-hidden="true"><use id="transition-result-icon" href="#i-ok"/></svg><span id="transition-result-label"><!--i18n:ui.window.identificationConfirmed-->Identification validée</span></div>
       <h2 id="transition-title"></h2>
