@@ -20,6 +20,9 @@ use thiserror::Error;
 /// Les 8 premiers octets d'un XISF 1.0 monolithique.
 pub const SIGNATURE: &[u8; 8] = b"XISF0100";
 
+/// Propriété où le lecteur range le motif de Bayer d'un élément `ColorFilterArray`.
+pub const CFA_PATTERN: &str = "ColorFilterArray:pattern";
+
 #[derive(Debug, Error)]
 pub enum XisfError {
     #[error("lecture du fichier impossible : {0}")]
@@ -218,6 +221,12 @@ fn parse_header(xml: &str) -> Result<(ImageDesc, Pairs, Pairs), XisfError> {
                                 d.subblocks = get(&a, "subblocks").map(str::to_string);
                             }
                         }
+                    }
+                    // Motif écrit dans un élément à part : rangé avec les propriétés.
+                    "ColorFilterArray" if in_image => {
+                        let size = |key| get(&a, key).unwrap_or("2") == "2";
+                        let pattern = get(&a, "pattern").filter(|_| size("width") && size("height"));
+                        properties.push((CFA_PATTERN.into(), pattern.unwrap_or("?").to_string()));
                     }
                     "FITSKeyword" if in_image => {
                         let name = get(&a, "name").unwrap_or_default().trim().to_string();

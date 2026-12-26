@@ -9,7 +9,6 @@ import { formatters, parseDecimal } from "../src/i18n/format.ts";
 import { locales, readPreference, resolveLanguage, savePreference, startupLanguage } from "../src/i18n/language.ts";
 
 test("catalogues embarqués complets, clés uniques par domaine, paramètres conformes", () => {
-  const standalone = {};
   for (const language of Object.keys(locales)) {
     const directory = new URL(`../src/i18n/${language}/`, import.meta.url);
     const all = {};
@@ -18,9 +17,6 @@ test("catalogues embarqués complets, clés uniques par domaine, paramètres con
       // JSON.parse seul écraserait silencieusement les doublons.
       const domain = parse(raw, { schema: "json", uniqueKeys: true });
       assert.deepEqual(domain, JSON.parse(raw));
-      // Le catalogue Qt est partagé sur disque avant son éventuel raccordement au registre TS.
-      const qtOnly = file === "dust.json" && !Object.keys(domain).some(key => Object.hasOwn(schema, key));
-      if (qtOnly) standalone[language] = domain;
       for (const [key, value] of Object.entries(domain)) {
         // Les messages du moteur gardent leurs codes métier, dont l’identifiant numérique d’étape.
         const native = Object.hasOwn(nativeSchema, key);
@@ -29,21 +25,11 @@ test("catalogues embarqués complets, clés uniques par domaine, paramètres con
           : /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/);
         assert.equal(file, native ? "native.json" : key.split(".")[0] + ".json");
         assert.ok(!Object.hasOwn(all, key));
-        if (!qtOnly) all[key] = value;
+        all[key] = value;
       }
     }
     assert.deepEqual(all, catalogs[language]);
     checkCatalog(schema, all);
-  }
-  if (Object.keys(standalone).length) {
-    // Pour le domaine autonome, vérifier les noms et pluriels EN contre la référence FR.
-    const contracts = {};
-    for (const [key, entry] of Object.entries(standalone.fr)) {
-      const text = typeof entry === "string" ? entry : entry.forms.other;
-      contracts[key] = Object.fromEntries([...text.matchAll(/\{(\w+)\}/g)]
-        .map(([, name]) => [name, name === entry.countBy ? "count" : "text"]));
-    }
-    for (const language of Object.keys(locales)) checkCatalog(contracts, standalone[language]);
   }
   for (const text of ["{index}", "{index} {typo}", "{index} {total} {extra}", "{index} {total.x}", ""]) {
     assert.throws(() => checkCatalog(schema, { ...catalogs.fr, "recipe.displayCaption": text }));

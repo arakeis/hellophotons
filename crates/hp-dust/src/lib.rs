@@ -1,32 +1,58 @@
 //! Correction des poussières sur les plans linéaires mono, Bayer ou RVB.
 //! Les coordonnées désignent les centres de pixels à partir de (0, 0).
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 mod ffi;
 
-#[derive(Deserialize, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-enum Sign {
+pub enum Sign {
     Dark,
     Bright,
 }
 
-#[derive(Deserialize)]
+impl Sign {
+    pub fn of(v: f64) -> Self {
+        if v < 0.0 { Self::Dark } else { Self::Bright }
+    }
+
+    pub fn factor(self) -> f64 {
+        if self == Self::Dark { -1.0 } else { 1.0 }
+    }
+}
+
+/// Les seules mesures nécessaires au calcul du gain.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub struct Zone {
-    x: f64,
-    y: f64,
-    radius: f64,
-    axis_ratio: Option<f64>,
-    angle: Option<f64>,
-    inner_radius: Option<f64>,
-    sign: Sign,
-    log_profile: [f64; 15],
-    log_harmonics: Option<[[f64; 20]; 5]>,
-    halo_offset: Option<[f64; 2]>,
+    pub x: f64,
+    pub y: f64,
+    pub radius: f64,
+    pub axis_ratio: Option<f64>,
+    pub angle: Option<f64>,
+    pub inner_radius: Option<f64>,
+    pub sign: Sign,
+    pub log_profile: [f64; 15],
+    pub log_harmonics: Option<[[f64; 20]; 5]>,
+    pub halo_offset: Option<[f64; 2]>,
     #[serde(default)]
-    clipped: bool,
+    pub clipped: bool,
     #[serde(default)]
-    manual: bool,
+    pub manual: bool,
+}
+
+/// Plafond du profil, en logarithme. Une trace marquée à la main et coupée par le bord peut
+/// dépasser celui des détections automatiques, ombre ou halo. Le gain reste achromatique.
+pub fn profile_limit(manual_edge: bool) -> f64 {
+    if manual_edge { 0.18 } else { 0.05 }
+}
+
+/// Contrôle commun à l'écran, au projet et à la relecture d'une recette : chaque zone tient
+/// dans l'image et aucune n'en touche une autre. Renvoie le rang de la première refusée.
+pub fn check_all(zones: &[Zone], width: usize, height: usize, version: u8) -> Result<(), usize> {
+    let refused = |&(i, z): &(usize, &Zone)| {
+        !z.valid_for(width, height, version) || zones[..i].iter().any(|other| z.overlaps(other))
+    };
+    zones.iter().enumerate().find(refused).map_or(Ok(()), |(i, _)| Err(i))
 }
 
 impl Zone {
@@ -35,7 +61,30 @@ impl Zone {
     }
 
     pub fn overlaps(&self, other: &Self) -> bool {
-        (self.x - other.x).hypot(self.y - other.y) < self.support() + other.support()
+        self.closer_than(other, 0.0)
+    }
+
+    /// Vrai si deux empreintes se touchent, ou passent à moins de `margin` pixels l'une de
+    /// l'autre. Une paire compte pour deux disques, pas pour tout l'espace qui les entoure.
+    pub fn closer_than(&self, other: &Self, margin: f64) -> bool {
+        let limit = self.reach() + other.reach() + margin;
+        let near = |[x, y]: [f64; 2]| other.centers().any(|[u, v]| (x - u).hypot(y - v) < limit);
+        self.centers().any(near)
+    }
+
+    /// Vrai si la correction peut changer ce pixel.
+    pub fn covers(&self, x: f64, y: f64) -> bool {
+        self.centers().any(|[u, v]| (x - u).hypot(y - v) <= self.reach())
+    }
+
+    fn centers(&self) -> impl Iterator<Item = [f64; 2]> {
+        let halo = self.halo_offset.map(|[dx, dy]| [self.x + dx, self.y + dy]);
+        [[self.x, self.y]].into_iter().chain(halo)
+    }
+
+    /// Rayon d'un seul anneau, extinction comprise.
+    fn reach(&self) -> f64 {
+        self.radius * if self.log_harmonics.is_some() { 1.95 } else { 1.45 }
     }
 
     pub fn valid_for(&self, width: usize, height: usize, version: u8) -> bool {
@@ -54,20 +103,14 @@ impl Zone {
         } else {
             self.support()
         };
-        // Les ombres de bord mesurées à la main peuvent dépasser le plafond
-        // des détections automatiques. Le coefficient reste achromatique.
-        let limit = if self.clipped && self.manual && self.sign == Sign::Dark {
-            0.18
-        } else {
-            0.05
-        };
+        let limit = profile_limit(self.clipped && self.manual);
         self.valid_shape(version)
             && (r..width as f64 - r).contains(&self.x)
             && (r..height as f64 - r).contains(&self.y)
             && self
                 .log_profile
                 .iter()
-                .all(|v| (0.0..=limit).contains(&(self.direction() * v)))
+                .all(|v| (0.0..=limit).contains(&(self.sign.factor() * v)))
             && self
                 .log_harmonics
                 .iter()
@@ -103,16 +146,13 @@ impl Zone {
         }
     }
 
-    fn support(&self) -> f64 {
-        self.radius * if self.log_harmonics.is_some() { 1.95 } else { 1.45 }
-            + self.halo_offset.map_or(0.0, |[dx, dy]| dx.hypot(dy))
+    /// Rayon du disque hors duquel aucun pixel ne change.
+    pub fn support(&self) -> f64 {
+        self.reach() + self.halo_offset.map_or(0.0, |[dx, dy]| dx.hypot(dy))
     }
 
-    fn direction(&self) -> f64 {
-        if self.sign == Sign::Dark { -1.0 } else { 1.0 }
-    }
-
-    fn profile(&self, dx: f64, dy: f64) -> f64 {
+    /// Trace laissée dans le logarithme de l'image, à cette distance du centre.
+    pub fn profile(&self, dx: f64, dy: f64) -> f64 {
         let shadow = self.single_profile(dx, dy);
         match self.halo_offset {
             Some([x, y]) => shadow - self.single_profile(dx - x, dy - y),
@@ -148,7 +188,7 @@ impl Zone {
             + interpolate(s1) * theta.sin()
             + interpolate(c2) * (2.0 * theta).cos()
             + interpolate(s2) * (2.0 * theta).sin();
-        self.direction() * (interpolate(mean) + angular * (distance / 0.05).min(1.0)).clamp(0.0, 0.12)
+        self.sign.factor() * (interpolate(mean) + angular * (distance / 0.05).min(1.0)).clamp(0.0, 0.12)
     }
 
     /// Applique une zone dans une image planaire, après contrôle de ses dimensions.
@@ -194,5 +234,65 @@ impl Zone {
             }
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn zone(x: f64, y: f64, radius: f64, sign: Sign) -> Zone {
+        Zone {
+            x,
+            y,
+            radius,
+            axis_ratio: Some(1.0),
+            angle: Some(0.0),
+            inner_radius: Some(0.5 * radius),
+            sign,
+            log_profile: [0.03 * sign.factor(); 15],
+            log_harmonics: None,
+            halo_offset: None,
+            clipped: false,
+            manual: false,
+        }
+    }
+
+    #[test]
+    fn a_pair_leaves_room_beside_its_two_rings() {
+        let pair = Zone {
+            halo_offset: Some([120.0, 0.0]),
+            ..zone(300.0, 400.0, 100.0, Sign::Dark)
+        };
+        let beside = zone(360.0, 220.0, 25.0, Sign::Bright);
+        let on_halo = zone(420.0, 300.0, 25.0, Sign::Bright);
+        // Dans le cercle qui englobe la paire, mais hors des deux anneaux.
+        assert!((beside.x - pair.x).hypot(beside.y - pair.y) < pair.support());
+        assert!(!pair.overlaps(&beside) && !beside.overlaps(&pair));
+        assert!(pair.overlaps(&on_halo) && on_halo.overlaps(&pair));
+        let changed = |z: &Zone| {
+            let mut data = vec![1.0f32; 900 * 800];
+            assert!(z.apply_f32(&mut data, 900, 800));
+            data.iter().map(|&v| v != 1.0).collect::<Vec<_>>()
+        };
+        let (a, b) = (changed(&pair), changed(&beside));
+        assert!(a.iter().zip(&b).all(|(a, b)| !(a & b)));
+        let covered = |i: usize| pair.covers((i % 900) as f64, (i / 900) as f64);
+        assert!(a.iter().enumerate().all(|(i, &on)| !on || covered(i)));
+    }
+
+    #[test]
+    fn a_shadow_and_a_halo_have_the_same_limits() {
+        for sign in [Sign::Dark, Sign::Bright] {
+            for (manual, level, valid) in [(true, 0.17, true), (true, 0.19, false), (false, 0.06, false)] {
+                let edge = Zone {
+                    clipped: true,
+                    manual,
+                    log_profile: [level * sign.factor(); 15],
+                    ..zone(400.0, 760.0, 100.0, sign)
+                };
+                assert_eq!(edge.valid_for(900, 800, 3), valid, "{sign:?} {manual} {level}");
+            }
+        }
     }
 }

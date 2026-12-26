@@ -13,9 +13,6 @@ from dust_messages import DustIOError, DustValueError
 
 def library_path():
     name = {"darwin": "libhp_dust.dylib", "win32": "hp_dust.dll"}.get(sys.platform, "libhp_dust.so")
-    if getattr(sys, "frozen", False):
-        # Dans les deux applications, charger exclusivement le binaire embarqué.
-        return Path(sys._MEIPASS) / name
     root = Path(__file__).resolve().parents[2]
     return Path(os.environ.get("CARGO_TARGET_DIR", root / "target")).resolve() / "release" / name
 
@@ -25,11 +22,7 @@ def engine():
     try:
         native = ctypes.CDLL(str(library_path())).hp_dust_apply_v1
     except (OSError, AttributeError) as exc:
-        code = (
-            "dust.error.engineUnavailable" if getattr(sys, "frozen", False)
-            else "dust.error.engineDevelopment"
-        )
-        raise DustIOError(code) from exc
+        raise DustIOError("dust.error.engineDevelopment") from exc
     native.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_void_p, *([ctypes.c_size_t] * 4)]
     native.restype = ctypes.c_bool
     return native

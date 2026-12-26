@@ -488,8 +488,8 @@ def _adjust(original, zone, candidates, *, locked=False, report=None):
                 report.append(message("dust.reason.twoEdges"))
             return None
         item["clipped"] = True
-        if item.get("edge_gain") and item["sign"] == "dark":
-            geometry.edge_shadow(original, item)
+        if item.get("edge_gain"):
+            geometry.edge_strength(original, item)
     if "log_harmonics" in item:
         samples = geometry.sample_ellipse(original, item, dx, dy)
         if samples is None:
@@ -690,8 +690,23 @@ def _guided_candidate(index, match):
     }
 
 
+def _reach(c):
+    return (1.95 if "log_harmonics" in c else 1.45) * c["radius"]
+
+
+def centers(c):
+    """Une paire compte pour deux disques, comme dans hp-dust."""
+    x, y = c["x"], c["y"]
+    dx, dy = c.get("halo_offset", (0, 0))
+    return [(x, y), (x + dx, y + dy)]
+
+
+def covers(c, x, y):
+    return np.any([np.hypot(x - u, y - v) <= _reach(c) for u, v in centers(c)], axis=0)
+
+
 def support_radius(c):
-    radius = (1.95 if "log_harmonics" in c else 1.45) * c["radius"]
+    radius = _reach(c)
     if "halo_offset" in c:
         radius += np.hypot(*c["halo_offset"])
     return radius
@@ -735,9 +750,11 @@ def _merge_pair(item, candidates, valid):
 def _overlaps(item, candidates):
     return any(
         d["id"] != item["id"]
-        and np.hypot(d["x"] - item["x"], d["y"] - item["y"])
-        < support_radius(item) + support_radius(d) + 0.05 * (item["radius"] + d["radius"])
+        and np.hypot(x - u, y - v)
+        < _reach(item) + _reach(d) + 0.05 * (item["radius"] + d["radius"])
         for d in candidates
+        for x, y in centers(item)
+        for u, v in centers(d)
     )
 
 

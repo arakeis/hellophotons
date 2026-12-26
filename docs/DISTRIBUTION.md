@@ -1,19 +1,16 @@
 # Construire les installeurs
 
-## Alpha proposée sur le site · 24 décembre 2026
+## Alpha proposée sur le site · 26 décembre 2026
 
-La page bilingue de [hellophotons.org](https://www.hellophotons.org/) propose le DMG **0.1.0 alpha du 24 décembre 2026 pour macOS Apple Silicon**. Il contient le paquet FR/EN de la recette finale, avec ByeByeDonut intégré. L’exécutable est identique à celui identifié dans la [recette FR/EN](i18n/REVUE-ET-RECETTE-FINALE.md). La signature est locale ; le paquet n’est pas notarisé par Apple. Ces limites et le conseil de travailler sur des copies figurent près du téléchargement. Les installeurs Intel, Windows et Linux des essais antérieurs ne sont plus présents localement et ne sont pas proposés pour cette build.
+La page bilingue de [hellophotons.org](https://www.hellophotons.org/) propose le DMG **0.2.0 alpha du 26 décembre 2026 pour macOS Apple Silicon**. La signature est locale ; le paquet n’est pas notarisé par Apple. Ces limites et le conseil de travailler sur des copies figurent près du téléchargement. Il n’y a pas d’installeur Intel, Windows ou Linux pour cette version. [Notes de version](ROADMAP.md#020)
 
-Les fichiers publics sont conservés dans `/downloads/alpha-2026-12-24/` :
+Les fichiers publics se trouvent dans `/downloads/alpha-2026-12-26/` :
 
-| Fichier | SHA-256 |
-| --- | --- |
-| `HelloPhotons-0.1.0-alpha-20261224-macos-arm64.dmg` | `a01354842250adefca7c2353bce85ff91f94ffc8a34c9d52099300f31a0593b3` |
-| `HelloPhotons-0.1.0-alpha-20261224-source.tar.gz` | `ea0bd77e147e9503152c5c691f1d8c9b2600d9858d3634b83ff7426a5d43d53a` |
+- `HelloPhotons-0.2.0-alpha-20261226-macos-arm64.dmg`
+- `HelloPhotons-0.2.0-alpha-20261226-source.tar.gz`
+- `SHA256SUMS.txt`, les empreintes des deux premiers
 
-`SHA256SUMS.txt` reprend ces empreintes. L’archive des sources contient le code, les modèles et les instructions de construction ; ses 417 fichiers couverts par le manifeste de recette concordent avec ce manifeste. Le dépôt GitHub reste privé et le lien du pied de page le précise. L’archive des sources est accessible sans compte GitHub.
-
-Le DMG a été vérifié avec `hdiutil`, puis monté en lecture seule : signature stricte et empreinte de l’exécutable conformes. La page a été contrôlée en FR/EN, avec changement de langue persistant et aux largeurs 320, 390 et 1 440 px. Le transfert FTPS utilise les accès FileZilla locaux et vérifie le certificat LWS. Les fichiers sont vérifiés par HTTPS avant le remplacement de la page ; la page précédente est sauvegardée localement. Les preuves et scripts de cette publication sont dans `target/diagnostics/website-alpha/`, hors Git. Ne pas utiliser cette alpha comme manifeste de mise à jour automatique signé.
+L’archive des sources contient le code, les modèles et les instructions de construction. Elle est accessible sans compte GitHub, le dépôt étant privé. Les fichiers de la version 0.1.0 restent dans `/downloads/alpha-2026-12-24/`, sans lien depuis la page.
 
 ### Publier la page d’accueil
 
@@ -89,7 +86,7 @@ La tâche Windows exécute l’installeur NSIS en mode silencieux dans un dossie
 
 ### Compiler et tester sous Windows
 
-La cible de distribution Windows est `x86_64-pc-windows-msvc` avec un installeur NSIS `.exe`. Vous pouvez utiliser une VM Windows x64 locale sur SSD. Installer Visual Studio Build Tools 2022 avec **Développement Desktop en C++**, **MSVC v143 x64/x86** et un **SDK Windows 11**, puis le runtime Microsoft Edge WebView2, Rust stable x64 MSVC, Node.js 22 et Python 3.12 x64. Vérifier que `curl.exe` et `tar.exe` sont accessibles. [Prérequis Windows de Tauri](https://v2.tauri.app/start/prerequisites/#windows)
+La cible de distribution Windows est `x86_64-pc-windows-msvc` avec un installeur NSIS `.exe`. Vous pouvez utiliser une VM Windows x64 locale sur SSD. Installer Visual Studio Build Tools 2022 avec **Développement Desktop en C++**, **MSVC v143 x64/x86** et un **SDK Windows 11**, puis le runtime Microsoft Edge WebView2, Rust stable x64 MSVC et Node.js 22. Vérifier que `curl.exe` et `tar.exe` sont accessibles. [Prérequis Windows de Tauri](https://v2.tauri.app/start/prerequisites/#windows)
 
 Depuis la racine du dépôt, ouvrir PowerShell et charger l’environnement x64 avec `Launch-VsDevShell.ps1`. Adapter le chemin si Build Tools est installé ailleurs. [Environnement de développement Visual Studio](https://learn.microsoft.com/en-us/visualstudio/ide/reference/command-prompt-powershell?view=vs-2022)
 
@@ -98,21 +95,15 @@ Depuis la racine du dépôt, ouvrir PowerShell et charger l’environnement x64 
 Get-Command cl.exe, link.exe, rc.exe, curl.exe, tar.exe
 rustc -vV # Vérifier que host vaut x86_64-pc-windows-msvc
 
-py -3.12 -m venv target/hp-dust/env
-$dustPython = (Resolve-Path target/hp-dust/env/Scripts/python.exe).Path
-& $dustPython -m pip install -r tools/dust-lab/requirements-build.txt
-
 Set-Location app
 npm.cmd ci
-$env:HP_DUST_PYTHON = $dustPython
 npm.cmd run tauri build -- --bundles nsis
-Remove-Item Env:HP_DUST_PYTHON
 Set-Location ..
 ```
 
-Le script prépare ASTAP CLI et vérifie l’empreinte de son archive. Avec `HP_DUST_PYTHON`, il construit aussi ByeByeDonut avec PyInstaller et embarque son dossier, qui contient notamment Qt, les modèles et la DLL Rust. Python est requis sur la machine de build. L’installeur est produit dans `target/release/bundle/nsis/`.
+Le script prépare ASTAP CLI et vérifie l’empreinte de son archive. L’installeur est produit dans `target/release/bundle/nsis/`.
 
-Le [workflow Installeurs HelloPhotons](../.github/workflows/installers.yml) construit cette même cible sur `windows-latest`. Sur un tag de version correspondant à `tauri.conf.json` ou sur lancement manuel en mode test, il construit l’éditeur, exécute ses tests Python, produit l’installeur et lance le scénario ci-dessous. En cas de succès, l’artefact `HelloPhotons-windows-x86_64` contient l’installeur et `windows-runtime.json`.
+Le [workflow Installeurs HelloPhotons](../.github/workflows/installers.yml) construit cette même cible sur `windows-latest`. Sur un tag de version correspondant à `tauri.conf.json` ou sur lancement manuel en mode test, il produit l’installeur et lance le scénario ci-dessous. En cas de succès, l’artefact `HelloPhotons-windows-x86_64` contient l’installeur et `windows-runtime.json`.
 
 #### Vérifier l’installation
 
@@ -125,7 +116,48 @@ $installer = Get-Item -Path target/release/bundle/nsis/*.exe
 
 Le scénario vérifie l’association de fichiers, la réouverture d’un projet autonome dans WebView2 et le rétablissement de son étirement. Un premier installeur d’essai a été produit en compilation croisée depuis macOS. Le job Windows du 23 décembre a été bloqué avant son démarrage par la facturation GitHub Actions. [Job Windows du 23 décembre](https://github.com/arakeis/hellophotons/actions/runs/51354072883/job/158656906496)
 
-Le 24 décembre 2026, dans la VM Windows 11 x64 émulée sur Apple Silicon, l’installation de Visual Studio Build Tools a échoué avec les erreurs `0x80131506` et `0x80131505`, puis en mode interactif. LLVM 22.1.8 et le SDK 10.0.26100 préparé avec xwin 0.10.0 ont permis de compiler et d’exécuter un programme de contrôle Windows x64. Les dépendances Python de ByeByeDonut ont été installées. La compilation de `hp-dust` a ensuite rencontré une erreur de chargement de `VCRUNTIME140.dll` dans un script de compilation Cargo. La validation de l’installeur HelloPhotons reste à faire.
+#### Compiler depuis un Mac Apple Silicon
+
+Le Mac peut compiler HelloPhotons et assembler l’installeur. Windows reste nécessaire pour tester l’installation. Procédure utilisée le 25 décembre 2026 avec Rust 1.100.1, LLVM 20.1.8, NSIS 3.13, le SDK Windows 10.0.26100 et le CRT 14.44 extraits par [xwin](https://github.com/Jake-Shadle/xwin) 0.10.0.
+
+```bash
+brew install llvm@20 makensis
+rustup target add x86_64-pc-windows-msvc
+
+SDK=/chemin/sans/espace/vers/le/SDK   # contient crt/ et sdk/
+LLVM=$(brew --prefix llvm@20)/bin
+export CC_x86_64_pc_windows_msvc=$LLVM/clang-cl CXX_x86_64_pc_windows_msvc=$LLVM/clang-cl
+export AR_x86_64_pc_windows_msvc=$LLVM/llvm-lib PATH="$PATH:$LLVM"
+export CFLAGS_x86_64_pc_windows_msvc="--target=x86_64-pc-windows-msvc /imsvc$SDK/crt/include /imsvc$SDK/sdk/include/ucrt /imsvc$SDK/sdk/include/shared /imsvc$SDK/sdk/include/um /imsvc$SDK/sdk/include/winrt"
+export CXXFLAGS_x86_64_pc_windows_msvc="$CFLAGS_x86_64_pc_windows_msvc"
+export INCLUDE="$SDK/crt/include;$SDK/sdk/include/ucrt;$SDK/sdk/include/shared;$SDK/sdk/include/um;$SDK/sdk/include/winrt"
+export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER=$(rustc --print sysroot)/lib/rustlib/aarch64-apple-darwin/bin/rust-lld
+export CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS="-Lnative=$SDK/crt/lib/x86_64 -Lnative=$SDK/sdk/lib/um/x86_64 -Lnative=$SDK/sdk/lib/ucrt/x86_64"
+
+cd app && npm ci
+npm run tauri build -- --target x86_64-pc-windows-msvc --bundles nsis
+```
+
+L’installeur se trouve dans `target/x86_64-pc-windows-msvc/release/bundle/nsis/`. Le copier dans Windows et lancer le test ci-dessus.
+
+#### VM Windows x64 sur Apple Silicon
+
+Réserver cette VM émulée au test de l’installeur. Le 24 décembre, l’installateur Visual Studio y a échoué (`0x80131506`, `0x80131505`), `rustc` 1.101.0 s’y est arrêté sur une erreur interne et une compilation avec Rust 1.100.1 sur `STATUS_ACCESS_VIOLATION`. La cause n’est pas établie. Désactiver « Forcer le multicœur » dans UTM 5.0.9 n’y change rien, car QEMU 10.0.12 continue d’exécuter les cœurs virtuels en parallèle, et `rustc` 1.101.0 plante toujours. `rustc -vV` fonctionne avec Rust 1.100.1. Le script de test appelle cette commande, il faut donc définir `RUSTUP_TOOLCHAIN=1.100.1` avant de le lancer.
+
+Les outils invités d’UTM permettent de lancer des commandes et de lire les journaux avec `utmctl exec`. Le test ouvre une fenêtre WebView2. Le lancer dans la session de l’utilisateur, par exemple avec une tâche planifiée `schtasks /it`.
+
+Le paramètre `-TimeoutFactor` du script de test multiplie ses délais (de 1 à 20, 1 par défaut), sans changer les contrôles.
+
+État au 25 décembre 2026 pour l’installeur 0.1.0 compilé sur Mac (SHA-256 `6e990ae35c227056d45963404ae56eea4a94aa34aff75f958bbda06ace8d93eb`). **Il n’est pas validé et ne doit pas être publié.**
+
+- Réussi dans la VM : l’installation NSIS et l’affichage de la fenêtre HelloPhotons dans WebView2.
+- Non obtenu : la réouverture du projet. La fenêtre est restée sur « No image open » pendant plus de dix minutes et l’essai a été interrompu à la main. Dans un second lancement, animations Windows coupées, la page n’a pas répondu en plusieurs minutes à une requête minimale de l’outil de débogage. La cause n’est pas établie. Le rendu WebGL sans carte graphique sur un processeur émulé est l’hypothèse à vérifier en premier.
+
+Cet installeur contenait encore l’ancien éditeur ByeByeDonut en Python, retiré depuis.
+
+Installeur refait le même jour sans Python ni Qt : 20 Mo, SHA-256 `c43f1f5073b9a7f5aae1bac972a15343d44bee6f3c562ac80b61f18bd2b2037c`. Compilé, **jamais lancé sous Windows**, donc à ne pas publier non plus. Il se trouve dans `target/diagnostics/windows-0.1.0-sans-python-non-valide/`.
+
+Reprendre ce test sur un PC Windows x64 réel, ou dans GitHub Actions une fois la facturation débloquée. L’installeur et les journaux de ces essais sont conservés localement dans `target/diagnostics/windows-0.1.0-non-valide/`.
 
 #### Conserver les fichiers vérifiés
 

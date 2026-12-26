@@ -54,6 +54,11 @@ export function dependencyCredits() {
       name, version: pkg.version, license: pkg.license ?? null, ecosystem: "npm",
     });
   }
+  // Calcul adapté dans hp-dust-detect. Cargo ne le connaît pas et la licence demande son texte.
+  credits.set("SciPy", {
+    name: "SciPy", version: "1.14.1", license: "BSD-3-Clause", ecosystem: "least_squares",
+    notice: readFileSync(new URL("../crates/hp-dust-detect/LICENSE-SCIPY.txt", import.meta.url), "utf8"),
+  });
   return [...credits.values()].sort((a, b) => a.name.localeCompare(b.name, "en")
     || a.version.localeCompare(b.version, "en") || a.ecosystem.localeCompare(b.ecosystem, "en"));
 }

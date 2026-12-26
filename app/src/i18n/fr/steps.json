@@ -474,7 +474,6 @@
   "steps.stepPanel.returnToBeforeStretching": "Repartir avant l’étirement…",
   "steps.stepPanel.returnToTheSettingsWithoutApplying": "Retrouve les réglages sans appliquer de traitement.",
   "steps.stepPanel.revealFile": "Afficher dans {location}",
-  "steps.stepPanel.reviewTheAreasInByebyedonutYou": "Vérifie les zones dans la fenêtre ByeByeDonut. Tu peux aussi la fermer sans modifier le projet.",
   "steps.stepPanel.savedLayersRemainAvailableCheckThe": "Les calques enregistrés restent disponibles. Vérifie le moteur dans Réglages pour refaire la séparation.",
   "steps.stepPanel.selectAtLeastOneFormat": "Coche au moins un format.",
   "steps.stepPanel.sharpnessStrength": "Force {strength} %",

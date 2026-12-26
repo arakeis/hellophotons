@@ -1,231 +1,586 @@
-//! La fenêtre privée examine une copie linéaire et renvoie uniquement les mesures.
-//! Le projet ne fournit jamais le chemin d'un programme, d'une entrée ou d'une sortie.
-use crate::{AppState, ProjectView, Shown, compute_step, with_project};
-use hp_core::UiMessage;
-use hp_core::{Image, Job, Params, Process};
-use hp_process::{dust::Dust, steps::DUST};
-use std::fs;
-use std::io::{self, Write};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Command};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tauri::ipc::Channel;
+//! Étape 2 bis : recherche, réglage et retrait des poussières dans la fenêtre du projet.
+//!
+//! L'établi garde l'image corrigée à jour pendant les réglages. L'application au projet
+//! reprend ces mêmes pixels, que `Dust::run` retrouve à l'identique depuis la recette.
+use crate::project::{Project, Shown};
+use crate::{AppState, ProjectView, with_project};
+use hp_core::{Image, Job, Params, Process, UiMessage};
+use hp_dust_detect::{
+    Canvas, Controls, Detector, Engine, Maps, MarkStatus, Method, Options, Refusal, Selection, Session, Sign, Sky,
+    Source, Zone, tuning,
+};
+use hp_preview::{Pyramid, Region, render_pixels, render_stretched_with};
+use hp_process::{dust, dust::Dust, steps::DUST};
+use serde::{Deserialize, Serialize};
+use std::convert::Infallible;
+use std::sync::{Arc, LazyLock, RwLock, Weak};
+use std::time::Instant;
+use tauri::{
+    State,
+    ipc::{Channel, Response},
+};
 
-// Sous Linux, les ressources du .deb et de l’AppImage sont séparées du binaire.
-#[cfg(target_os = "linux")]
-pub static RESOURCES: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+static DETECTOR: LazyLock<Detector> = LazyLock::new(Detector::default);
+/// Nombre de retours en arrière gardés pendant les réglages.
+const UNDO: usize = 100;
+/// Rayon de départ d'un repère, puis ceux des anneaux plus petits ou plus grands.
+const RADII: [f64; 5] = [60.0, 40.0, 90.0, 130.0, 190.0];
 
-pub fn editor() -> Option<PathBuf> {
-    let exe = std::env::current_exe().ok()?;
-    let dir = exe.parent()?;
-    let relative = if cfg!(target_os = "macos") {
-        "ByeByeDonut.app/Contents/MacOS/ByeByeDonut"
-    } else if cfg!(windows) {
-        "ByeByeDonut/ByeByeDonut.exe"
-    } else {
-        "ByeByeDonut/ByeByeDonut"
-    };
-    #[cfg(target_os = "linux")]
-    let dir = RESOURCES.get().map_or(dir, |root| root.as_path());
-    let path = if cfg!(target_os = "macos") && dir.ends_with("MacOS") {
-        dir.parent()?.join("Helpers").join(relative)
-    } else {
-        dir.join(relative)
-    };
-    #[cfg(debug_assertions)]
-    if !path.is_file() {
-        let local = Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../target/hp-dust/dist")
-            .join(relative);
-        return local.is_file().then_some(local);
-    }
-    path.is_file().then_some(path)
+/// Partagé avec les calculs lancés hors du fil de l'interface.
+pub type Shared = Arc<RwLock<Desk>>;
+
+/// L'établi ouvert, ou ce qu'il faut pour le retrouver sans refaire les réglages.
+#[derive(Default)]
+pub struct Desk {
+    bench: Option<Bench>,
+    draft: Option<Draft>,
+    /// Lot de partage préparé. Tout nouveau réglage le rend caduc.
+    pub(crate) parcel: Option<Arc<crate::dust_share::Parcel>>,
 }
 
-// L'éditeur peut rester ouvert le temps que l'hôte vérifie et applique la sélection.
-// En cas d'échec, fermer l'éditeur sans autoriser la demande de partage.
-struct PendingEditor {
-    dir: tempfile::TempDir,
-    child: Child,
+impl Desk {
+    pub(crate) fn bench(&self) -> Option<&Bench> {
+        self.bench.as_ref()
+    }
 }
 
-// Après validation seulement, renvoyer en local les pixels de référence du projet.
-// Les rectangles privés ne font jamais partie des paramètres sauvegardés.
-fn write_applied(dir: &Path, image: &Image) -> io::Result<()> {
-    let path = dir.join("wait-for-apply");
-    let meta = fs::symlink_metadata(&path)?;
-    if !meta.is_file() || meta.len() > 16384 {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    let regions: Vec<[usize; 4]> = serde_json::from_slice(&fs::read(path)?)?;
-    if regions.is_empty() || regions.len() > 200 {
-        return Err(io::ErrorKind::InvalidData.into());
-    }
-    let temp = dir.join("applied.tmp");
-    let mut output = io::BufWriter::new(fs::File::create_new(&temp)?);
-    let mut total = 0;
-    for [x, y, w, h] in regions {
-        if !(1..=1024).contains(&w)
-            || !(1..=1024).contains(&h)
-            || w > image.width().saturating_sub(x)
-            || h > image.height().saturating_sub(y)
-        {
-            return Err(io::ErrorKind::InvalidData.into());
+/// Réglages gardés en quittant l'étape. Aucun pixel ne reste en mémoire.
+struct Draft {
+    source: Weak<Shown>,
+    applied: Params,
+    start: Session,
+    session: Session,
+    undo: Vec<Session>,
+}
+
+pub(crate) struct Bench {
+    source: Arc<Shown>,
+    maps: Maps,
+    /// Sélection déjà appliquée au projet, ou `Null`.
+    applied: Params,
+    /// Séance de départ : les propositions, ou la sélection appliquée.
+    start: Session,
+    session: Session,
+    undo: Vec<Session>,
+    canvas: Canvas,
+    result: Arc<Pyramid>,
+    sky: Sky,
+}
+
+pub(crate) fn pixels(image: &Image) -> Result<Source<'_>, UiMessage> {
+    Source::new(image.data(), image.width(), image.height(), None).ok_or(UiMessage::new(
+        "error.dust.minimumSize",
+        "ByeByeDonut nécessite une image d’au moins 180 pixels de côté.",
+    ))
+}
+
+/// Emprunte l'image et ses cartes, sans bloquer les autres champs de l'établi.
+macro_rules! engine {
+    ($bench:expr) => {
+        Engine {
+            detector: &DETECTOR,
+            source: pixels($bench.source.image()).expect("image déjà vérifiée"),
+            maps: &$bench.maps,
         }
-        total += w * h * image.channels() * 4;
-        if total > 32 * 1024 * 1024 {
-            return Err(io::ErrorKind::InvalidData.into());
+    };
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum Search {
+    /// Arriver à l'étape, ou y revenir.
+    Open,
+    Diffuse {
+        on: bool,
+    },
+    /// Rétablir les propositions automatiques.
+    Automatic,
+    /// Revenir à la séance de départ.
+    Discard,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", tag = "type")]
+pub enum Edit {
+    Enable {
+        id: usize,
+        on: bool,
+    },
+    EnableAll {
+        on: bool,
+    },
+    /// Sans `keep`, le réglage est seulement montré.
+    Adjust {
+        id: usize,
+        power: u32,
+        soft: u32,
+        x: Option<f64>,
+        y: Option<f64>,
+        radius: Option<f64>,
+        keep: bool,
+    },
+    Mark {
+        x: f64,
+        y: f64,
+    },
+    Remove {
+        id: usize,
+    },
+    Undo,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum Notice {
+    /// Anneau mesuré et ajouté.
+    Added { id: usize, name: String },
+    /// Le clic tombe dans un point déjà listé.
+    Known { id: usize, name: String },
+    /// Point ajouté sans mesure fiable, décoché.
+    Manual { id: usize, name: String },
+    Refused {
+        #[serde(flatten)]
+        why: Refusal,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ZoneView {
+    id: usize,
+    name: String,
+    kind: &'static str,
+    x: f64,
+    y: f64,
+    radius: f64,
+    axis_ratio: f64,
+    angle: f64,
+    halo: Option<[f64; 2]>,
+    power: u32,
+    max_power: u32,
+    /// Absent quand la douceur ne se règle pas.
+    soft: Option<u32>,
+    enabled: bool,
+    /// Déduit d'un autre couple et pas encore accepté.
+    suggested: bool,
+    removable: bool,
+    limits: (f64, f64),
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct View {
+    zones: Vec<ZoneView>,
+    diffuse: bool,
+    /// Vrai si la séance ne correspond plus à son point de départ.
+    changed: bool,
+    can_undo: bool,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Edited {
+    view: View,
+    notice: Option<Notice>,
+}
+
+fn name(zone: &Zone) -> String {
+    zone.label.clone().unwrap_or_else(|| zone.id.to_string())
+}
+
+fn zone_view(session: &Session, zone: &Zone) -> ZoneView {
+    let base = zone.proposal.as_deref().unwrap_or(zone);
+    let controls = zone.controls.unwrap_or(tuning::settings(base));
+    ZoneView {
+        id: zone.id,
+        name: name(zone),
+        kind: match (zone.halo_offset, zone.sign) {
+            (Some(_), _) => "pair",
+            (_, Sign::Dark) => "dark",
+            _ => "bright",
+        },
+        x: zone.x,
+        y: zone.y,
+        radius: zone.radius,
+        axis_ratio: zone.axis_ratio.unwrap_or(1.0),
+        angle: zone.angle.unwrap_or(0.0),
+        halo: zone.halo_offset,
+        power: controls.power,
+        max_power: tuning::max_power(base),
+        soft: zone.halo_offset.is_none().then_some(controls.soft),
+        enabled: session.is_enabled(zone.id),
+        suggested: zone.is_companion() && !session.is_enabled(zone.id),
+        removable: session.is_added(zone.id),
+        limits: base.limits(true),
+    }
+}
+
+/// Ce que l'utilisateur perdrait en quittant : corrections retenues, points listés, options.
+fn same(a: &Session, b: &Session) -> bool {
+    a.active().eq(b.active()) && a.zones().len() == b.zones().len() && a.options().diffuse == b.options().diffuse
+}
+
+impl Bench {
+    pub(crate) fn source(&self) -> &Shown {
+        &self.source
+    }
+
+    pub(crate) fn corrected(&self) -> &[f32] {
+        self.result.full().data()
+    }
+
+    /// Séance dont le projet porte exactement les corrections, si rien n'a changé depuis.
+    pub(crate) fn applied_session(&self) -> Option<&Session> {
+        let settled =
+            !self.applied.is_null() && same(&self.session, &self.start) && !self.canvas.differs(self.session.active());
+        settled.then_some(&self.session)
+    }
+
+    /// Séance affichée, avec à la place du point réglé sa version en cours d'essai.
+    fn view(&self, trial: Option<&Zone>) -> View {
+        let zones = self.session.zones().iter().map(|zone| {
+            let zone = trial.filter(|t| t.id == zone.id).unwrap_or(zone);
+            zone_view(&self.session, zone)
+        });
+        View {
+            zones: zones.collect(),
+            diffuse: self.session.options().diffuse,
+            changed: !same(&self.session, &self.start),
+            can_undo: !self.undo.is_empty(),
         }
-        for channel in 0..image.channels() {
-            for row in y..y + h {
-                let start = row * image.width() + x;
-                for value in &image.plane(channel)[start..start + w] {
-                    output.write_all(&value.to_le_bytes())?;
+    }
+
+    /// Mettre à jour l'aperçu et le fond de ciel, dans les seules zones qui changent.
+    fn show(&mut self, trial: Option<&Zone>) {
+        let started = Instant::now();
+        let image = self.source.image();
+        let source = pixels(image).expect("image déjà vérifiée");
+        let zones: Vec<&Zone> = match trial {
+            Some(zone) => self.session.preview(zone).collect(),
+            None => self.session.active().collect(),
+        };
+        if !self.canvas.differs(zones.iter().copied()) {
+            return;
+        }
+        let mut areas = vec![];
+        let canvas = &mut self.canvas;
+        // L'image déjà donnée au projet n'est jamais modifiée : elle est d'abord recopiée.
+        let result = Arc::make_mut(&mut self.result);
+        let Ok(()) = result.edit(|image| {
+            areas = canvas.show(image.data_mut(), &source, zones);
+            Ok::<_, Infallible>(areas.clone())
+        });
+        let corrected = pixels(self.result.full()).expect("mêmes dimensions");
+        self.sky.refresh(&corrected, &areas);
+        self.source.remember_preview(&self.result, started);
+    }
+
+    fn become_session(&mut self, next: Session) {
+        let previous = std::mem::replace(&mut self.session, next);
+        self.undo.push(previous);
+        if self.undo.len() > UNDO {
+            self.undo.remove(0);
+        }
+    }
+
+    /// Réglage demandé, appliqué à une nouvelle mesure si le centre ou le rayon change.
+    fn adjust(&mut self, edit: Edit) -> Result<Option<Zone>, Refusal> {
+        let Edit::Adjust {
+            id,
+            power,
+            soft,
+            x,
+            y,
+            radius,
+            keep,
+        } = edit
+        else {
+            return Ok(None);
+        };
+        let engine = engine!(self);
+        let zone = self.session.zone(id).ok_or(Refusal::Position)?;
+        let place = (x.unwrap_or(zone.x), y.unwrap_or(zone.y), radius.unwrap_or(zone.radius));
+        let moved = place != (zone.x, zone.y, zone.radius);
+        let proposal = moved
+            .then(|| self.session.propose(&engine, Some(id), place, None))
+            .transpose()?;
+        let base = match &proposal {
+            Some(found) => &found.base,
+            None => zone.proposal.as_deref().unwrap_or(zone),
+        };
+        let current = match &proposal {
+            Some(_) => tuning::settings(base),
+            None => zone.controls.unwrap_or(tuning::settings(base)),
+        };
+        let controls = Controls {
+            power: power.clamp(1, tuning::max_power(base)),
+            soft: if base.halo_offset.is_some() { current.soft } else { soft },
+            ..current
+        };
+        if !keep {
+            return Ok(Some(Zone {
+                controls: Some(controls),
+                proposal: Some(Box::new(base.clone())),
+                ..tuning::adjust(base, &controls)?
+            }));
+        }
+        let mut next = self.session.clone();
+        match proposal {
+            Some(found) => next.resettle(&engine, found, controls)?,
+            None => next.settle(&engine, id, controls)?,
+        }
+        // Régler un point, c'est vouloir le corriger.
+        next.enable(id, true);
+        self.become_session(next);
+        Ok(None)
+    }
+
+    fn mark(&mut self, x: f64, y: f64) -> Result<Notice, Refusal> {
+        let engine = engine!(self);
+        let inside = |z: &&Zone| (z.x - x).hypot(z.y - y) <= z.radius;
+        if let Some(zone) = self.session.zones().iter().find(inside) {
+            return Ok(Notice::Known {
+                id: zone.id,
+                name: name(zone),
+            });
+        }
+        let mut next = self.session.clone();
+        let label = next.free_name();
+        let hit = next.mark(&engine, (x, y), Some(&label));
+        if let (MarkStatus::Added, Some(id)) = (hit.status, hit.id) {
+            self.become_session(next);
+            return Ok(Notice::Added { id, name: label });
+        }
+        // Sans anneau reconnu, mesurer au point cliqué. La taille la plus nette l'emporte.
+        let measured = |radius| next.propose(&engine, None, (x, y, radius), Some(Method::Measured)).ok();
+        let best = RADII
+            .into_iter()
+            .filter_map(measured)
+            .max_by(|a, b| a.base.score.total_cmp(&b.base.score));
+        let found = match best {
+            Some(found) => found,
+            None => next.propose(&engine, None, (x, y, RADII[0]), None)?,
+        };
+        let (id, start) = (found.base.id, tuning::settings(&found.base));
+        next.keep(&engine, &found.base, found.method, start, Some(&label))?;
+        let measured = found.method == Method::Measured;
+        // Un réglage de départ sans mesure ne corrige rien tant que l'utilisateur ne l'a pas coché.
+        next.enable(id, measured);
+        self.become_session(next);
+        Ok(if measured {
+            Notice::Added { id, name: label }
+        } else {
+            Notice::Manual { id, name: label }
+        })
+    }
+
+    fn edit(&mut self, edit: Edit) -> Edited {
+        let mut trial = None;
+        let mut notice = None;
+        match edit {
+            Edit::Enable { .. } | Edit::EnableAll { .. } => {
+                let mut next = self.session.clone();
+                // Une trace seulement suggérée se vérifie et se coche une par une.
+                let ids: Vec<usize> = next
+                    .zones()
+                    .iter()
+                    .filter(|z| !z.is_companion() || next.is_enabled(z.id))
+                    .map(|z| z.id)
+                    .collect();
+                let changed = match edit {
+                    Edit::Enable { id, on } => next.is_enabled(id) != on && next.enable(id, on),
+                    Edit::EnableAll { on } => {
+                        let mut changed = false;
+                        for id in ids {
+                            changed |= next.is_enabled(id) != on && next.enable(id, on);
+                        }
+                        changed
+                    }
+                    _ => false,
+                };
+                if changed {
+                    self.become_session(next);
+                }
+            }
+            Edit::Adjust { .. } => match self.adjust(edit) {
+                Ok(zone) => trial = zone,
+                Err(why) => notice = Some(Notice::Refused { why }),
+            },
+            Edit::Mark { x, y } => {
+                notice = Some(self.mark(x, y).unwrap_or_else(|why| Notice::Refused { why }));
+            }
+            Edit::Remove { id } => {
+                let mut next = self.session.clone();
+                if next.remove(id) {
+                    self.become_session(next);
+                }
+            }
+            Edit::Undo => {
+                if let Some(previous) = self.undo.pop() {
+                    self.session = previous;
                 }
             }
         }
-    }
-    output.flush()?;
-    drop(output);
-    fs::rename(temp, dir.join("applied"))
-}
-
-impl PendingEditor {
-    fn applied(mut self, shown: Arc<Shown>) {
-        // Ne pas faire dépendre le résultat d'une réponse au partage facultatif.
-        let _ = std::thread::Builder::new().spawn(move || {
-            let ready = write_applied(self.dir.path(), shown.image()).is_ok();
-            drop(shown);
-            if ready {
-                let _ = self.child.wait();
-            }
-            drop(self);
-        });
-    }
-}
-
-impl Drop for PendingEditor {
-    fn drop(&mut self) {
-        if !matches!(self.child.try_wait(), Ok(Some(_))) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+        self.show(trial.as_ref());
+        Edited {
+            view: self.view(trial.as_ref()),
+            notice,
         }
     }
 }
 
-fn exchange(
-    program: &Path,
-    image: &Image,
-    input: &Params,
-    job: &Job,
-) -> Result<(Params, Option<PendingEditor>), UiMessage> {
-    let io = |e: std::io::Error| e.to_string();
-    let mut builder = tempfile::Builder::new();
-    builder.prefix("hp-dust-");
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        builder.permissions(fs::Permissions::from_mode(0o700));
-    }
-    let dir = builder.tempdir().map_err(io)?;
-    let mut file = fs::File::create_new(dir.path().join("image.fits")).map_err(io)?;
-    hp_io::write_fits(&mut file, image, &[]).map_err(UiMessage::from)?;
-    drop(file);
-    fs::write(dir.path().join("input.json"), input.to_string()).map_err(io)?;
-    if job.is_cancelled() {
-        return Err(UiMessage::cancelled());
-    }
-    let mut child = Command::new(program).arg(dir.path()).spawn().map_err(|e| {
-        UiMessage::new(
-            "error.dust.openEditor",
-            format!("Ouverture de ByeByeDonut impossible. {e}"),
-        )
-        .detail(e)
-    })?;
-    let path = dir.path().join("selection.json");
-    let waiting = dir.path().join("wait-for-apply");
-    let pending = loop {
-        if job.is_cancelled() {
-            let _ = child.kill();
-            let _ = child.wait();
-            return Err(UiMessage::cancelled());
-        }
-        if let Some(status) = child.try_wait().map_err(io)? {
-            if !status.success() {
-                return Err(UiMessage::new(
-                    "error.dust.editorStopped",
-                    "La fenêtre ByeByeDonut s’est interrompue. L’image reste intacte.",
-                ));
-            }
-            break None;
-        }
-        if path.exists() && waiting.exists() {
-            // Le rendu est en mémoire dans l'éditeur. Ne pas conserver la copie FITS pendant le partage.
-            let _ = fs::remove_file(dir.path().join("image.fits"));
-            break Some(PendingEditor { dir, child });
-        }
-        std::thread::sleep(Duration::from_millis(120));
-    };
-    if !path.exists() {
-        return Err(UiMessage::cancelled());
-    }
-    let meta = fs::symlink_metadata(&path).map_err(io)?;
-    if !meta.is_file() || meta.len() > 8 * 1024 * 1024 {
+/// L'image de départ de l'étape et la sélection déjà appliquée.
+#[derive(Clone)]
+struct Inputs {
+    source: Arc<Shown>,
+    applied: Params,
+}
+
+/// Ce qu'il faut pour ouvrir l'établi, si l'étape est disponible.
+fn inputs(state: &AppState, project: &Project) -> Result<Inputs, UiMessage> {
+    if !project.dust_available() {
         return Err(UiMessage::new(
-            "error.dust.selectionInvalid",
-            "Sélection de poussières invalide.",
+            "error.dust.reviewAfterCrop",
+            "Reviens au recadrage pour examiner les poussières.",
         ));
     }
-    let params = serde_json::from_slice(&fs::read(path).map_err(io)?).map_err(|e| e.to_string())?;
-    Ok((params, pending))
-}
-
-fn editor_request(name: &str, previous: Params, ui_language: Option<&str>) -> Params {
-    let mut request = serde_json::json!({"name": name, "previous": previous, "notifyApplied": true});
-    if let Some(language @ ("fr" | "en")) = ui_language {
-        request["uiLanguage"] = language.into();
-    }
-    request
-}
-
-pub async fn review(
-    state: &AppState,
-    progress: Channel<f32>,
-    ui_language: Option<&str>,
-) -> Result<ProjectView, UiMessage> {
-    let program = editor().ok_or(UiMessage::new(
-        "error.dust.editorMissing",
-        "Éditeur ByeByeDonut absent de cette installation.",
-    ))?;
     let step = DUST.number;
-    let (source, ctx, request, current, generation) = with_project(state, |p| {
-        if !p.dust_available() {
-            return Err(UiMessage::new(
-                "error.dust.reviewAfterCrop",
-                "Reviens au recadrage pour examiner les poussières.",
-            ));
+    Ok(Inputs {
+        source: project.source(step),
+        applied: project.default_params(step, None, &state.registry)?,
+    })
+}
+
+pub(crate) fn missing() -> UiMessage {
+    UiMessage::new(
+        "error.dust.sourceChanged",
+        "L’image a changé pendant l’examen des poussières.",
+    )
+}
+
+/// Prépare l'établi hors du fil de l'interface. Chaque phase peut être interrompue.
+fn open(inputs: Inputs, draft: Option<Draft>, job: &Job) -> Result<Bench, UiMessage> {
+    let Inputs { source, applied } = inputs;
+    let image = source.image();
+    let view = pixels(image)?;
+    job.step(0.0).map_err(UiMessage::from)?;
+    let maps = Maps::new(&view);
+    job.step(0.2).map_err(UiMessage::from)?;
+    let engine = Engine {
+        detector: &DETECTOR,
+        source: view,
+        maps: &maps,
+    };
+    let (start, session, undo) = match draft {
+        Some(draft) => (draft.start, draft.session, draft.undo),
+        None => {
+            let start = if applied.is_null() {
+                Session::new(&engine, Options::default())
+            } else {
+                let invalid = || UiMessage::new("error.dust.selectionInvalid", "Sélection de poussières invalide.");
+                let saved = Selection::deserialize(&applied).map_err(|_| invalid())?;
+                Session::reopen(&engine, &saved).map_err(|_| invalid())?
+            };
+            (start.clone(), start, vec![])
         }
-        let source = p.source(step);
-        if source.image().width().min(source.image().height()) < 180 {
-            return Err(UiMessage::new(
-                "error.dust.minimumSize",
-                "ByeByeDonut nécessite une image d’au moins 180 pixels de côté.",
-            ));
+    };
+    job.step(0.7).map_err(UiMessage::from)?;
+    let sky = Sky::new(&view);
+    job.step(0.8).map_err(UiMessage::from)?;
+    let mut bench = Bench {
+        result: source.pyramid.clone(),
+        source,
+        maps,
+        applied,
+        start,
+        session,
+        undo,
+        canvas: Canvas::default(),
+        sky,
+    };
+    bench.show(None);
+    job.step(1.0).map_err(UiMessage::from)?;
+    Ok(bench)
+}
+
+/// Garder les réglages d'un établi fermé.
+fn put_away(bench: Bench) -> Draft {
+    Draft {
+        source: Arc::downgrade(&bench.source),
+        applied: bench.applied,
+        start: bench.start,
+        session: bench.session,
+        undo: bench.undo,
+    }
+}
+
+fn search_now(desk: &RwLock<Desk>, what: Search, inputs: Inputs, job: &Job) -> Result<View, UiMessage> {
+    let Inputs { source, applied } = &inputs;
+    let current = |bench: &Bench| Arc::ptr_eq(&bench.source, source) && bench.applied == *applied;
+    let ready = desk.read().expect("verrou").bench.as_ref().is_some_and(current);
+    if !ready {
+        let draft = {
+            let mut desk = desk.write().expect("verrou");
+            desk.bench = None;
+            desk.parcel = None;
+            let known = |d: &Draft| d.source.as_ptr() == Arc::as_ptr(source) && d.applied == *applied;
+            desk.draft.take().filter(known)
+        };
+        let bench = open(inputs.clone(), draft, job)?;
+        desk.write().expect("verrou").bench = Some(bench);
+    }
+    if what != Search::Open {
+        // La recherche se fait sans bloquer l'affichage de l'aperçu en place.
+        let next = {
+            let desk = desk.read().expect("verrou");
+            let bench = desk.bench.as_ref().ok_or_else(missing)?;
+            let engine = engine!(bench);
+            match what {
+                Search::Diffuse { on } => bench.session.research(
+                    &engine,
+                    Options {
+                        diffuse: on,
+                        ..*bench.session.options()
+                    },
+                ),
+                Search::Automatic => bench.session.restart(&engine),
+                _ => bench.start.clone(),
+            }
+        };
+        // Revenir en arrière est immédiat : rien à annoncer.
+        if what != Search::Discard {
+            job.step(0.9).map_err(UiMessage::from)?;
         }
-        let previous = p.default_params(step, None, &state.registry)?;
-        let request = editor_request(&p.name, previous, ui_language);
-        Ok((
-            source,
-            p.ctx.clone(),
-            request,
-            p.current.clone(),
-            *state.generation.lock().expect("verrou"),
-        ))
-    })?;
-    let job = Arc::new(Job::with_progress(move |f| {
-        let _ = progress.send(f);
-    }));
+        let mut desk = desk.write().expect("verrou");
+        desk.parcel = None;
+        let bench = desk.bench.as_mut().ok_or_else(missing)?;
+        if what == Search::Discard {
+            bench.session = next;
+            bench.undo.clear();
+        } else {
+            bench.become_session(next);
+        }
+        bench.show(None);
+    }
+    let desk = desk.read().expect("verrou");
+    Ok(desk.bench.as_ref().ok_or_else(missing)?.view(None))
+}
+
+#[tauri::command(rename = "dust_search")]
+pub async fn dust_search_ipc(
+    what: Search,
+    on_progress: Channel<f32>,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<View, tauri::ipc::InvokeError> {
+    let job = Job::with_progress(move |value| {
+        let _ = on_progress.send(value);
+    });
+    native_messages.reply(search(what, &state, job).await)
+}
+
+async fn search(what: Search, state: &AppState, job: Job) -> Result<View, UiMessage> {
+    let inputs = with_project(state, |p| inputs(state, p))?;
+    let job = Arc::new(job);
     {
         let mut running = state.running.lock().expect("verrou");
         if running.is_some() {
@@ -233,133 +588,318 @@ pub async fn review(
         }
         *running = Some(job.clone());
     }
-    let worker = job.clone();
+    let desk = state.dust.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || search_now(&desk, what, inputs, &job)).await;
+    *state.running.lock().expect("verrou") = None;
+    result.map_err(|e| e.to_string())?
+}
+
+#[tauri::command(rename = "dust_edit")]
+pub async fn dust_edit_ipc(
+    edit: Edit,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<Edited, tauri::ipc::InvokeError> {
+    let desk = state.dust.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let (params, pending) = exchange(&program, source.image(), &request, &worker)?;
-        let began = Instant::now();
-        let label = Dust.history_label(source.image(), &params);
-        let shown = compute_step(&Dust, step, source.image(), &ctx, &params, &worker).map_err(UiMessage::from)?;
-        Ok::<_, UiMessage>((params, label, shown, began.elapsed().as_millis() as u64, pending))
+        let mut desk = desk.write().expect("verrou");
+        desk.parcel = None;
+        Ok(desk.bench.as_mut().ok_or_else(missing)?.edit(edit))
     })
     .await;
-    *state.running.lock().expect("verrou") = None;
-    if job.is_cancelled() {
-        return Err(UiMessage::cancelled());
+    native_messages.reply(result.map_err(|e| e.to_string().into()).flatten())
+}
+
+/// Quitter l'étape : libérer les images et garder les réglages pour un retour.
+#[tauri::command]
+pub fn dust_close(state: State<'_, AppState>) {
+    let mut desk = state.dust.write().expect("verrou");
+    desk.parcel = None;
+    if let Some(bench) = desk.bench.take() {
+        desk.draft = Some(put_away(bench));
     }
-    let (params, label, shown, duration, pending) = result.map_err(|e| e.to_string())??;
-    let mut guard = state.project.write().expect("verrou");
-    let p = guard
-        .as_mut()
-        .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
-    if *state.generation.lock().expect("verrou") != generation
-        || !Arc::ptr_eq(&p.current, &current)
-        || !p.dust_available()
-    {
-        return Err(UiMessage::new(
-            "error.dust.sourceChanged",
-            "L’image a changé pendant l’examen des poussières.",
-        ));
-    }
-    p.apply(step, Dust.id(), &label, params, shown, duration);
-    let applied = p.current.clone();
-    let view = state.record(p);
-    drop(guard);
-    if let Some(editor) = pending {
-        editor.applied(applied);
+}
+
+/// Appliquer au projet les pixels de l'aperçu, avec la recette qui les redonne.
+pub async fn apply(state: &AppState) -> Result<ProjectView, UiMessage> {
+    let Inputs { source, applied } = with_project(state, |p| inputs(state, p))?;
+    let desk = state.dust.clone();
+    let started = Instant::now();
+    let prepared = tauri::async_runtime::spawn_blocking(move || {
+        let mut desk = desk.write().expect("verrou");
+        let bench = desk
+            .bench
+            .as_mut()
+            .filter(|b| Arc::ptr_eq(&b.source, &source) && b.applied == applied)
+            .ok_or_else(missing)?;
+        // Un réglage seulement montré ne part pas dans le projet.
+        bench.show(None);
+        let image = source.image();
+        let params = serde_json::to_value(bench.session.selection(&pixels(image)?)).map_err(UiMessage::unknown)?;
+        dust::check(image, &params).map_err(UiMessage::from)?;
+        Ok::<_, UiMessage>((source, params, bench.result.clone()))
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let (source, params, result) = prepared?;
+    let view = {
+        let mut guard = state.project.write().expect("verrou");
+        let project = guard
+            .as_mut()
+            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
+        if !project.dust_available() || !Arc::ptr_eq(&source, &project.source(DUST.number)) {
+            return Err(missing());
+        }
+        let shown = Shown::with_pyramid(result, source.stretch.clone());
+        project.apply(
+            DUST.number,
+            Dust.id(),
+            &Dust.history_label(source.image(), &params),
+            params.clone(),
+            shown,
+            started.elapsed().as_millis() as u64,
+        );
+        state.record(project)
+    };
+    if let Some(bench) = state.dust.write().expect("verrou").bench.as_mut() {
+        bench.applied = params;
+        bench.start = bench.session.clone();
+        bench.undo.clear();
     }
     Ok(view)
 }
 
-#[cfg(all(test, unix))]
-mod tests {
-    use super::*;
-    use std::os::unix::fs::PermissionsExt;
+/// Présentation de l'image à l'étape, la même pour l'avant et l'après.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Display {
+    Color,
+    Mono,
+    Sky,
+}
 
-    #[test]
-    fn editor_language_is_optional_and_outside_treatment_parameters() {
-        let previous = serde_json::json!({"version": 2, "zones": []});
-        let legacy = serde_json::json!({"name": "M51", "previous": previous, "notifyApplied": true});
-        assert_eq!(editor_request("M51", previous.clone(), None), legacy);
-        assert_eq!(editor_request("M51", previous.clone(), Some("en-GB")), legacy);
-        for language in ["fr", "en"] {
-            let mut request = editor_request("M51", previous.clone(), Some(language));
-            assert_eq!(request.as_object_mut().unwrap().remove("uiLanguage").unwrap(), language);
-            assert_eq!(request, legacy);
+pub async fn render(
+    state: &AppState,
+    display: Display,
+    after: bool,
+    raw: bool,
+    region: Region,
+) -> Result<Response, UiMessage> {
+    let desk = state.dust.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let desk = desk.read().expect("verrou");
+        let bench = desk.bench.as_ref().ok_or_else(missing)?;
+        let pyramid = if after { &bench.result } else { &bench.source.pyramid };
+        let stretch = if raw { &bench.source.raw } else { &bench.source.stretch };
+        Ok(Response::new(match display {
+            Display::Color => hp_preview::render(pyramid, stretch, region),
+            Display::Mono => render_stretched_with(pyramid, stretch, region, |[r, g, b]| {
+                [0.2126 * r + 0.7152 * g + 0.0722 * b; 3]
+            }),
+            Display::Sky => render_pixels(pyramid, region, |x, y, _| [bench.sky.tone(after, x, y); 3]),
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[cfg(test)]
+#[path = "../../../crates/hp-dust-detect/tests/common/mod.rs"]
+mod common;
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::common::{H, W, scene};
+    use super::*;
+    use crate::project::Identity;
+    use hp_analyze::ImageType;
+    use hp_core::ObjectKind;
+    use tauri::async_runtime::block_on;
+
+    const DARK: (f64, f64, f64, f64) = (260.0, 300.0, 60.0, -0.03);
+    const BRIGHT: (f64, f64, f64, f64) = (690.0, 520.0, 84.0, 0.028);
+
+    pub(crate) fn state() -> AppState {
+        state_of(&[DARK, BRIGHT])
+    }
+
+    fn state_of(traces: &[(f64, f64, f64, f64)]) -> AppState {
+        let (_, dusty) = scene(traces);
+        let image = Image::from_planes(W, H, 3, dusty).unwrap();
+        let mut project = Project::open("NGC 6960".into(), image);
+        project.confirm(Identity {
+            object: "NGC 6960".into(),
+            object_kind: ObjectKind::Nebula,
+            image_type: ImageType::Osc,
+        });
+        project.skip(2).unwrap();
+        let state = AppState::default();
+        state.record(&project);
+        *state.project.write().unwrap() = Some(project);
+        state
+    }
+
+    pub(crate) fn look(state: &AppState, what: Search) -> View {
+        block_on(search(what, state, Job::new())).unwrap()
+    }
+
+    pub(crate) fn edit(state: &AppState, edit: Edit) -> Edited {
+        state.dust.write().unwrap().bench.as_mut().unwrap().edit(edit)
+    }
+
+    fn adjust(id: usize, power: u32, radius: Option<f64>, keep: bool) -> Edit {
+        Edit::Adjust {
+            id,
+            power,
+            soft: tuning::SOFT,
+            x: None,
+            y: None,
+            radius,
+            keep,
         }
     }
 
+    fn shown(state: &AppState) -> Arc<Pyramid> {
+        state.dust.read().unwrap().bench.as_ref().unwrap().result.clone()
+    }
+
+    fn current(state: &AppState) -> Arc<Shown> {
+        state.project.read().unwrap().as_ref().unwrap().current.clone()
+    }
+
+    fn recipe(state: &AppState) -> Params {
+        let guard = state.project.read().unwrap();
+        guard.as_ref().unwrap().recipe.entries().last().unwrap().params.clone()
+    }
+
     #[test]
-    fn only_requested_pixels_are_returned_in_planar_order() {
-        let temp = tempfile::tempdir().unwrap();
-        let image = Image::from_planes(8, 8, 3, (0..192).map(|i| i as f32).collect()).unwrap();
-        let request = temp.path().join("wait-for-apply");
-        fs::write(&request, "[[7,1,2,2]]").unwrap();
-        assert!(write_applied(temp.path(), &image).is_err());
-        assert!(!temp.path().join("applied").exists());
-        fs::remove_file(temp.path().join("applied.tmp")).unwrap();
-        fs::write(request, "[[1,2,2,1],[0,0,1,1]]").unwrap();
-        write_applied(temp.path(), &image).unwrap();
-        let values = [17_f32, 18., 81., 82., 145., 146., 0., 64., 128.];
+    fn the_preview_the_project_and_the_recipe_give_the_same_pixels() {
+        let state = state();
+        let original = current(&state);
+        let view = look(&state, Search::Open);
+        assert_eq!(view.zones.len(), 2);
+        assert!(!view.changed && !view.can_undo && view.zones.iter().all(|z| z.enabled));
+        // Un essai se voit, mais ne se garde pas.
+        let trial = edit(&state, adjust(1, 40, None, false));
+        assert_eq!((trial.view.zones[0].power, trial.view.changed), (40, false));
+        assert!(edit(&state, adjust(1, 70, None, true)).view.changed);
+        edit(&state, adjust(2, 100, Some(80.0), true));
+        edit(&state, adjust(2, 20, None, false));
+
+        block_on(apply(&state)).unwrap();
+        let params = recipe(&state);
+        assert_eq!(params["zones"][0]["controls"]["power"], 70);
+        let replayed = Dust.run(original.image(), &params, &Job::new()).unwrap();
+        assert!(current(&state).image() == &replayed);
+        assert!(current(&state).pyramid.levels() == Pyramid::build(replayed.clone(), 1024).levels());
+
+        // Le projet garde ses pixels pendant un nouveau réglage, puis après son abandon.
+        let view = look(&state, Search::Open);
+        assert!(!view.changed && !view.can_undo);
+        assert!(edit(&state, Edit::Enable { id: 1, on: false }).view.changed);
+        assert!(shown(&state).full() != &replayed && current(&state).image() == &replayed);
+        assert!(!look(&state, Search::Discard).changed);
+        assert!(shown(&state).full() == &replayed);
+
+        // Réouverture sans rien en mémoire, comme au prochain lancement.
+        *state.dust.write().unwrap() = Desk::default();
+        let view = look(&state, Search::Open);
+        assert!(!view.changed && view.zones[0].power == 70);
+        assert!(shown(&state).full() == &replayed);
+        assert!(!edit(&state, adjust(1, 55, None, true)).view.zones.is_empty());
+        block_on(apply(&state)).unwrap();
+        let replayed = Dust.run(original.image(), &recipe(&state), &Job::new()).unwrap();
+        assert!(current(&state).image() == &replayed);
+    }
+
+    #[test]
+    fn leaving_the_step_keeps_the_settings_and_every_change_can_be_undone() {
+        let state = state();
+        let start = look(&state, Search::Open);
+        let untouched = shown(&state).full().clone();
+        edit(&state, adjust(1, 60, None, true));
+        edit(&state, Edit::EnableAll { on: false });
+        assert!(shown(&state).full() == current(&state).image());
+        // Sans changement réel, rien à annuler de plus.
+        edit(&state, Edit::Enable { id: 1, on: false });
+        let draft = put_away(state.dust.write().unwrap().bench.take().unwrap());
+        state.dust.write().unwrap().draft = Some(draft);
+        let view = look(&state, Search::Open);
+        assert!(view.changed && view.zones.iter().all(|z| !z.enabled) && view.zones[0].power == 60);
+        assert!(edit(&state, Edit::Undo).view.zones.iter().all(|z| z.enabled));
+        let view = edit(&state, Edit::Undo).view;
+        assert_eq!(view, start);
+        assert!(shown(&state).full() == &untouched);
+        // Une sélection vide ne s'applique pas.
+        edit(&state, Edit::EnableAll { on: false });
+        assert!(block_on(apply(&state)).is_err());
+        assert!(!look(&state, Search::Automatic).changed);
+    }
+
+    #[test]
+    fn ticking_everything_leaves_the_suggestions_to_be_checked() {
+        let couple = |x, y, dark: f64, bright| [(x, y, 60.0, -dark), (x + 210.0, y + 40.0, 60.0, bright)];
+        let traces = [
+            couple(200.0, 200.0, 0.03, 0.03),
+            couple(620.0, 250.0, 0.03, 0.03),
+            couple(300.0, 600.0, 0.0026, 0.0014),
+        ];
+        let state = state_of(&traces.concat());
+        let start = look(&state, Search::Open);
+        let id = start.zones.iter().find(|z| z.suggested).unwrap().id;
+        edit(&state, Edit::EnableAll { on: false });
+        let all = edit(&state, Edit::EnableAll { on: true }).view;
+        assert!(all.zones.iter().all(|z| z.enabled != z.suggested));
+        // Une fois cochée, la suggestion est un point comme les autres.
+        let ticked = edit(&state, Edit::Enable { id, on: true }).view;
+        assert!(ticked.zones.iter().all(|z| z.enabled && !z.suggested));
+        let none = edit(&state, Edit::EnableAll { on: false }).view;
+        assert!(none.zones.iter().all(|z| !z.enabled));
+    }
+
+    #[test]
+    fn one_click_measures_a_ring_or_explains_why_not() {
+        let state = state();
+        look(&state, Search::Open);
+        edit(&state, Edit::Enable { id: 1, on: false });
+        let known = edit(&state, Edit::Mark { x: 262.0, y: 296.0 });
+        assert!(matches!(known.notice, Some(Notice::Known { id: 1, .. })));
+        // Ciel sans anneau : point décoché, à vérifier, puis retiré.
+        let blank = edit(&state, Edit::Mark { x: 250.0, y: 700.0 });
         assert_eq!(
-            fs::read(temp.path().join("applied")).unwrap(),
-            values.into_iter().flat_map(f32::to_le_bytes).collect::<Vec<_>>()
+            blank.notice,
+            Some(Notice::Manual {
+                id: 3,
+                name: "A".into()
+            })
+        );
+        let point = &blank.view.zones[2];
+        assert!(!point.enabled && point.removable && blank.view.changed);
+        let refused = edit(&state, Edit::Mark { x: 1.0, y: 1.0 });
+        assert!(matches!(refused.notice, Some(Notice::Refused { .. })));
+        assert_eq!(refused.view.zones.len(), 3);
+        let text = serde_json::to_value(&refused.notice).unwrap();
+        assert!(text["kind"] == "refused" && text["reason"].is_string(), "{text}");
+        let view = look(&state, Search::Diffuse { on: true });
+        assert!(view.diffuse && view.zones.iter().any(|z| z.name == "A" && !z.enabled));
+        let id = view.zones.iter().find(|z| z.name == "A").unwrap().id;
+        assert!(
+            edit(&state, Edit::Remove { id })
+                .view
+                .zones
+                .iter()
+                .all(|z| !z.removable)
         );
     }
 
     #[test]
-    fn editor_receives_confirmation_only_after_application() {
-        let temp = tempfile::tempdir().unwrap();
-        let program = temp.path().join("editor");
-        let received = temp.path().join("editor.received");
-        fs::write(
-            &program,
-            r#"#!/bin/sh
-set -eu
-cp "$1/image.fits" "$0.input.fits"
-echo '[[2,3,7,8]]' > "$1/wait-for-apply"
-echo '{"version":2}' > "$1/selection.tmp"
-mv "$1/selection.tmp" "$1/selection.json"
-for i in 1 2 3 4 5; do
-    if test -f "$1/applied"; then
-        cp "$1/applied" "$0.received"
-        exit 0
-    fi
-    sleep 1
-done
-exit 1
-"#,
-        )
-        .unwrap();
-        fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
-        let image = Image::from_planes(180, 180, 1, vec![0.1; 180 * 180]).unwrap();
-        let input_fits = temp.path().join("editor.input.fits");
-        let start = |language| {
-            let request = editor_request("M51", Params::Null, Some(language));
-            let (params, pending) = exchange(&program, &image, &request, &Job::new()).unwrap();
-            assert_eq!(params["version"], 2);
-            let pending = pending.unwrap();
-            let received: Params =
-                serde_json::from_slice(&fs::read(pending.dir.path().join("input.json")).unwrap()).unwrap();
-            assert_eq!(received, request);
-            assert!(!pending.dir.path().join("image.fits").exists());
-            assert!(!pending.dir.path().join("applied").exists());
-            pending
-        };
-        let cancelled = start("fr");
-        let french_fits = fs::read(&input_fits).unwrap();
-        let private = cancelled.dir.path().to_owned();
-        drop(cancelled);
-        assert!(!private.exists());
-        let committed = start("en");
-        assert_eq!(fs::read(input_fits).unwrap(), french_fits);
-        let private = committed.dir.path().to_owned();
-        assert!(!received.exists());
-        committed.applied(Arc::new(Shown::new(image, true)));
-        let until = Instant::now() + Duration::from_secs(6);
-        while private.exists() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(40));
-        }
-        assert_eq!(fs::read(received).unwrap(), 0.1_f32.to_le_bytes().repeat(7 * 8));
-        assert!(!private.exists());
+    fn a_stopped_search_leaves_nothing_behind() {
+        let state = state();
+        let inputs = with_project(&state, |p| inputs(&state, p)).unwrap();
+        let job = Job::new();
+        job.cancel();
+        assert!(search_now(&state.dust, Search::Open, inputs, &job).is_err());
+        assert!(state.dust.read().unwrap().bench.is_none());
+        assert!(block_on(apply(&state)).is_err());
     }
 }

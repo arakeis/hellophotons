@@ -28,21 +28,27 @@ impl Selection {
                 "Sélection de poussières incompatible avec cette image.",
             )));
         }
-        for (i, z) in self.zones.iter().enumerate() {
-            if !z.valid_for(self.width, self.height, self.version)
-                || self.zones[..i].iter().any(|other| z.overlaps(other))
-            {
-                return Err(ProcessError::BadParams(
-                    hp_core::UiMessage::new(
-                        "error.dust.zone",
-                        format!("Zone de poussière {} invalide ou superposée.", i + 1),
-                    )
-                    .arg("index", i + 1),
-                ));
-            }
-        }
-        Ok(())
+        hp_dust::check_all(&self.zones, self.width, self.height, self.version).map_err(|i| {
+            ProcessError::BadParams(
+                hp_core::UiMessage::new(
+                    "error.dust.zone",
+                    format!("Zone de poussière {} invalide ou superposée.", i + 1),
+                )
+                .arg("index", i + 1),
+            )
+        })
     }
+}
+
+/// Vérifier qu'une sélection convient à cette image, sans la rejouer.
+pub fn check(image: &Image, params: &Params) -> Result<(), ProcessError> {
+    parse(image, params).map(|_| ())
+}
+
+fn parse(image: &Image, params: &Params) -> Result<Selection, ProcessError> {
+    let selection = Selection::deserialize(params).map_err(|e| ProcessError::BadParams(e.to_string().into()))?;
+    selection.validate(image)?;
+    Ok(selection)
 }
 
 impl Process for Dust {
@@ -75,7 +81,7 @@ impl Process for Dust {
                 hp_core::UiMessage::new("advice.dust.detect.title", "Recherche automatique"),
                 hp_core::UiMessage::new(
                     "advice.dust.detect.sentence",
-                    "Vérifie chaque zone dans la fenêtre ByeByeDonut avant de l’appliquer au projet.",
+                    "Les ombres et les halos trouvés sont montrés sur l’image avant d’être retirés.",
                 ),
             )
         }
@@ -87,8 +93,7 @@ impl Process for Dust {
 
     fn run(&self, img: &Image, params: &Params, job: &Job) -> Result<Image, ProcessError> {
         job.step(0.0)?;
-        let selection = Selection::deserialize(params).map_err(|e| ProcessError::BadParams(e.to_string().into()))?;
-        selection.validate(img)?;
+        let selection = parse(img, params)?;
         let mut result = img.clone();
         for (i, zone) in selection.zones.iter().enumerate() {
             if !zone.apply_f32(result.data_mut(), selection.width, selection.height) {

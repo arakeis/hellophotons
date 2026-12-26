@@ -72,6 +72,14 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 
 ## Notes de version
 
+### 0.2.0
+
+- L’étape « Retirer les poussières » se règle directement dans HelloPhotons, avec l’aperçu et les tracés sur l’image. La fenêtre séparée de ByeByeDonut disparaît.
+- Un flat décalé laisse des couples ombre et halo. À partir d’un couple net, ByeByeDonut suggère les plus pâles, décochés et à vérifier.
+- Un halo clair coupé par le bord se corrige avec la même force qu’une ombre.
+- Les Réglages sont regroupés en cinq onglets, avec les crédits des outils externes.
+- Application Mac allégée. Les projets de la version 0.1.0 restent lisibles. Un projet corrigé avec la 0.2.0 peut être refusé par la 0.1.0.
+
 ### 0.1.0
 
 - Parcours guidé du recadrage à l’export, avec retrait du gradient, équilibrage des couleurs, étirement et finition.
@@ -80,6 +88,14 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 - Projets autonomes avec restauration des réglages, historique et sauvegarde de secours. Mini-wiki accessible depuis l’application.
 
 ## Release notes
+
+### 0.2.0
+
+- The “Remove dust spots” step is now adjusted directly in HelloPhotons, with a preview and outlines on the image. The separate ByeByeDonut window is gone.
+- A shifted flat leaves shadow and halo couples. Starting from a clear one, ByeByeDonut suggests the fainter ones, unticked and ready to check.
+- A bright halo cut by the edge is corrected as strongly as a shadow.
+- Settings are grouped into five tabs, with credits for the external tools.
+- Smaller Mac app. Projects from version 0.1.0 still open. A project corrected with 0.2.0 may be refused by 0.1.0.
 
 ### 0.1.0
 

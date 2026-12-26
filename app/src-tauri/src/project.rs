@@ -596,14 +596,6 @@ impl Project {
                     "Examine les poussières sur l’image linéaire avant la correction optique et le gradient.",
                 ),
             ),
-            (12, _) if crate::dust::editor().is_none() => Advice::localized(
-                Level::Unavailable,
-                hp_core::UiMessage::new("advice.dust.editorMissing.title", "Éditeur ByeByeDonut absent"),
-                hp_core::UiMessage::new(
-                    "advice.dust.editorMissing.sentence",
-                    "Cette version de HelloPhotons ne contient pas l’éditeur. Tu peux poursuivre le traitement.",
-                ),
-            ),
             (11, _) if self.optics_available() => Advice::localized(
                 Level::Available,
                 hp_core::UiMessage::new("advice.optics.compare.title", "Correction optique"),
@@ -728,7 +720,7 @@ impl Project {
             advice: self.advise(s, registry),
             adjustable: self.can_adjust(s.number),
             available_after_previous: match s.number {
-                12 => self.identity.is_some() && !self.ctx.stretched && crate::dust::editor().is_some(),
+                12 => self.identity.is_some() && !self.ctx.stretched,
                 8 => self.star_engine_available && self.recipe.last_action(9) != Some(Action::Applied),
                 _ => false,
             },
@@ -854,8 +846,8 @@ impl Project {
     }
 
     pub fn use_saved_identity(&mut self, entry: &Entry) -> Result<(), ProcessError> {
-        let identity: Identity =
-            serde_json::from_value(entry.params.clone()).map_err(|error| ProcessError::BadParams(error.to_string().into()))?;
+        let identity: Identity = serde_json::from_value(entry.params.clone())
+            .map_err(|error| ProcessError::BadParams(error.to_string().into()))?;
         self.ctx.object = identity.object_kind;
         self.ctx.narrowband = identity.image_type == ImageType::BiBand;
         self.stretch_reference = Arc::new(OnceLock::new());

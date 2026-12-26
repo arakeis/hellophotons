@@ -4,7 +4,7 @@ import { invoke } from "./i18n/ipc.ts";
 import { nativeCancelled } from "./i18n/native.ts";
 import { stepName } from "./ui/step-text.ts";
 import { translateWindow } from "./i18n/window-text.ts";
-import { OpticsPreviewCancellation } from "./ui/optics-preview-cancellation";
+import { PreviewCancellation } from "./ui/preview-cancellation";
 import { comparisonPresentation } from "./ui/step-comparison";
 import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
@@ -35,6 +35,10 @@ import type { History } from "./ui/history";
 import "./ui/history";
 import type { BoostParams, BoostPreparation } from "./ui/boost-form";
 import { ReferenceOverlay, type ColorView } from "./ui/color-form";
+import type { DustDisplay, DustEdit, DustNotice, DustSearch, DustView } from "./ui/dust-form";
+import { dustAt, DustOverlay } from "./ui/dust-overlay";
+import { answered, type ShareAction, type ShareReply } from "./ui/dust-share";
+import { EditQueue } from "./ui/edit-queue";
 import { CropOverlay } from "./ui/crop-overlay";
 import { DetailLoupe } from "./ui/detail-loupe";
 import type { NoiseParams, NoisePreparation, NoiseWarning } from "./ui/noise-form";
@@ -92,6 +96,16 @@ const colorTabs = new ViewTabs<ColorTab>([
 ], $("view-panel"), t("ui.app.colourViews"), "color");
 $("view-controls").prepend(colorTabs.element);
 const referenceOverlay = new ReferenceOverlay($("view-panel"), $("view-controls"), viewer.canvas);
+const dustOverlay = new DustOverlay($("view-panel"));
+const dustTabs = new ViewTabs<DustDisplay>([
+  ["color", t("dust.view.colour")], ["mono", t("dust.step.mono")], ["sky", t("dust.view.sky")],
+], $("view-panel"), t("dust.step.views"), "dust");
+const dustControls = document.createElement("div");
+dustControls.className = "dust-views";
+dustControls.innerHTML = `<div class="view-tabs"><button type="button" id="dust-guides" aria-pressed="true">${t("dust.view.guides")}</button></div>`;
+dustControls.hidden = true;
+dustControls.prepend(dustTabs.element);
+$("view-controls").prepend(dustControls);
 const imageBadge = document.createElement("p");
 imageBadge.className = "gradient-legend";
 imageBadge.hidden = true;
@@ -152,6 +166,12 @@ let gradientRequest = 0;
 let gradientTimer = 0;
 let skyCursor: SkyPoint | null = null;
 let skyCorner: SkyPoint | null = null;
+let dustDisplay: DustDisplay = "sky";
+let dustGuides = true;
+let dustCursor: SkyPoint | null = null;
+let dustNudged = false;
+/** La demande de partage se fait une fois, quand la sélection vient d’être appliquée. */
+let dustShareDue = false;
 let renderGeneration = 0;
 let stepSelection = 0;
 let starPreview=false;
@@ -209,12 +229,14 @@ async function fetchLayer(side: Side, kind: "base" | "detail", rect: Rect, outW:
   const generation = renderGeneration;
   const detail = detailGen;
   const saved = recordedStep();
+  const outdated = () => generation !== renderGeneration || (kind === "detail" && detail !== detailGen);
   const buf = await invoke<ArrayBuffer>("render_view", {
     recordedStep: saved?.frame ? current : null,
     sharedStretch: viewer.split !== null && current !== 4 && current !== 7
       && steps().find(step => step.number === current)?.state === "done",
     after: side === "after", raw, gradientSky: gradientTab === "sky", displayPreview: sourceMode,
     integratedColorPreview: integratedColorPreview() ? panel.color.params : null,
+    dustView: dustShown() ? dustDisplay : null,
     colorReferences: current === 4 && colorTab === "stars",
     gradientPreview: manualGradientPreview() ? panel.gradient.params : null,
     stretchComparison: viewer.split !== null || !raw && panel.stretchPreviewReady && current === 7 && panel.stretchComparisonDraft ? stretchComparison() : null,
@@ -228,21 +250,25 @@ async function fetchLayer(side: Side, kind: "base" | "detail", rect: Rect, outW:
     noiseComparison: noiseComparison(),
     greenPreview: greenDraft ?? (viewer.split !== null ? greenComparison() : null),
     ...rect, outW, outH,
+  }).catch(error => {
+    // Le refus d’une vue déjà quittée n’apprend rien.
+    if (!outdated()) throw error;
+    return null;
   });
-  if (generation !== renderGeneration || (kind === "detail" && detail !== detailGen)) return;
+  if (!buf || outdated()) return;
   viewer.upload(side, kind, rect, outW, outH, new Uint8Array(buf));
 }
 
 const sides = (): Side[] => (viewer.split === null ? ["after"] : ["before", "after"]);
 
-async function fetchBase() {
+async function fetchBase(only: Side[] = ["before", "after"]) {
   if (!project) return;
   // La taille affichée : celle de l'image courante, ou de l'image d'avant quand on ajuste un recadrage.
   const [W, H] = [viewer.imgW, viewer.imgH];
   const k = Math.min(1, (boostPreview() ? 896 : BASE_SIDE) / Math.max(W, H));
   const full = { x: 0, y: 0, w: W, h: H };
   const [w, h] = [Math.max(1, Math.round(W * k)), Math.max(1, Math.round(H * k))];
-  await Promise.all((["before", "after"] as Side[]).map((s) => fetchLayer(s, "base", full, w, h)));
+  await Promise.all(only.map((s) => fetchLayer(s, "base", full, w, h)));
 }
 
 /** Après un mouvement : si on est zoomé au-delà de la couche de base, on demande la zone visible en net. */
@@ -311,8 +337,10 @@ function renderSteps() {
 }
 
 async function showStep(n: number, previewStretch = true, discard = false) {
-  if (automaticOptics) await stopAutomaticOptics();
-  else clearAutomaticOpticsSchedule();
+  if (automaticPreview) await stopAutomatic();
+  else clearAutomaticSchedule();
+  const wasDust = dustShown();
+  if (current === 12) await dustEdits.idle();
   const wasRecorded = !!recordedStep() || (current === 6 && project?.noiseReplaysLater);
   if (discard) panel.discardDraft();
   else panel.leaveStep();
@@ -353,6 +381,13 @@ async function showStep(n: number, previewStretch = true, discard = false) {
     await invoke("clear_preview").catch(() => null);
   }
   if (selection !== stepSelection) return;
+  if (current === 12 && n !== 12) {
+    clearDustCursor();
+    clearTimeout(detailTimer);
+    dustShareDue = false;
+    await invoke("dust_close").catch(() => null);
+    if (selection !== stepSelection) return;
+  }
   current = n;
   renderSteps();
   updateGreenSuggestion();
@@ -368,6 +403,7 @@ async function showStep(n: number, previewStretch = true, discard = false) {
   const sourceKey=project && (!saved || n===1)?await invoke<string>("draft_source_key",{step:n}).catch(()=>""):"";
   if(selection!==stepSelection)return;
   panel.show(project, s, params, previewStretch,sourceKey);
+  updateDustViews();
   if(n===7){greenDraft=panel.greenComparisonDraft;updateGreenSuggestion();}
   if (!canCompare()) setCompare(false, false);
   renderPreviewBadge();
@@ -380,7 +416,7 @@ async function showStep(n: number, previewStretch = true, discard = false) {
   }
   if (viewer.split !== null) renderCompareLabels();
   if (discard || saved || wasRecorded || leavingStretch || leavingOptics || viewer.split !== null || (n === 6 && project?.noiseReplaysLater)
-      || wasOpticsPreview || wasNxtPreview || wasSky || wasGreen || greenDraft !== null || wasStars || wasBoost || (wasColor !== (n === 4) && !project?.lastColor && project)) await refreshImage();
+      || wasOpticsPreview || wasDust || wasNxtPreview || wasSky || wasGreen || greenDraft !== null || wasStars || wasBoost || (wasColor !== (n === 4) && !project?.lastColor && project)) await refreshImage();
   if (saved || selection !== stepSelection) return;
   if (n === 5 && panel.sharpParams && project && selection === stepSelection) {
     syncSharpLoupe();
@@ -420,6 +456,9 @@ async function showStep(n: number, previewStretch = true, discard = false) {
   if (n === 10 && project && selection === stepSelection) scheduleFinishPreview(panel.finishOptions);
   if (selection === stepSelection && isPendingOpticsStep(s)) {
     void restoreOpticsPreview();
+  }
+  if (selection === stepSelection && dustOpen()) {
+    scheduleAutomatic(dustOpen, cancellation => searchDust({type: discard ? "discard" : "open"}, cancellation));
   }
 }
 
@@ -643,6 +682,7 @@ function comparisonState() {
   const nativeNoise = current === 6 && panel.noise.params?.engine === "integrated" && noiseLoupeReady && panel.pendingChanges;
   const stretch = stretchComparison();
   const engine = saved ? null
+    : dustShown() && panel.pendingChanges && (panel.dust.count > 0 || step?.state === "done") ? "ByeByeDonut"
     : opticsPreview ? current === 5 ? "BlurXTerminator" : panel.opticsName
     : graxpertGradientPreview ? "GraXpert"
     : gaiaPreview ? "Gaia DR3"
@@ -699,11 +739,14 @@ function renderPreviewBadge() {
   renderCompareLabels();
   const saved = recordedStep();
   const notice = saved && !saved.frame ? t("ui.app.stepImageUnavailableShowingTheLatest")
-    : current === 9 && panel.boost.mask !== null ? t("ui.app.diagnosticViewExcludedFromExport") : state.badge;
+    : current === 9 && panel.boost.mask !== null ? t("ui.app.diagnosticViewExcludedFromExport")
+    : dustShown() && panel.dust.marking ? t("dust.step.markBadge")
+    : state.badge ?? (dustShown() && dustDisplay === "sky" ? t("dust.step.skyBadge") : null);
   imageBadge.hidden = !notice || viewer.split !== null;
   imageBadge.textContent = notice ?? "";
   const b = $("preview");
-  b.hidden = !project || displayedStretch() === true || gradientTab === "model" || (viewer.split !== null && stretchComparison() !== null);
+  b.hidden = !project || displayedStretch() === true || gradientTab === "model"
+    || dustShown() && dustDisplay === "sky" || (viewer.split !== null && stretchComparison() !== null);
   b.setAttribute("aria-pressed", String(!raw));
   $("pvTitle").textContent = raw ? t("ui.app.actualImageLinear") : t("ui.app.stretchedDisplay");
   $("pvSub").textContent = raw
@@ -1156,6 +1199,7 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
   let solveOnOpen = false;
   try {
     const o = await invoke<Opened>(cmd, args);
+    await forgetDust();
     stack.resetLink();
     setStackOrigin(origin);
     projectPath = null;
@@ -1307,6 +1351,7 @@ async function openProject(path: string, recovery = false): Promise<void> {
   busy = true;
   try {
     const [opened, step, savedView] = await invoke<[ProjectView, number, Workspace | null]>("open_project", {path});
+    await forgetDust();
     raw = false;
     sourceMode = false;
     projectPath = recovery ? null : path;
@@ -1361,6 +1406,7 @@ async function restoreHistory(index?: number, previous = false, reopenStep?: num
   busy = true;
   try {
     const restored = await invoke<ProjectView>("restore_history", {index, previous});
+    await forgetDust();
     raw = false;
     sourceMode = false;
     setProject(restored);
@@ -1416,11 +1462,6 @@ async function confirmProjectReplacement(): Promise<boolean> {
 }
 
 void getCurrentWindow().onCloseRequested(async event => {
-  if (current === 12 && busy && !allowClose) {
-    event.preventDefault();
-    setNote(t("ui.app.closeByebyedonutOrCancelTheReview"));
-    return;
-  }
   if (allowClose || (!stack.pending && (!project || savedProjectState === projectFingerprint()))) return;
   event.preventDefault();
   if (!await stack.canQuit()) return;
@@ -1682,42 +1723,236 @@ async function previewGraXpertGradient(): Promise<void> {
 }
 
 let opticsCacheRequest = 0;
-let automaticOpticsTimer = 0;
-let automaticOptics: { cancellation: OpticsPreviewCancellation; done: Promise<void> } | null = null;
+let automaticTimer = 0;
+let automaticPreview: { cancellation: PreviewCancellation; done: Promise<void> } | null = null;
 
-function clearAutomaticOpticsSchedule(): void {
-  clearTimeout(automaticOpticsTimer);
+function clearAutomaticSchedule(): void {
+  clearTimeout(automaticTimer);
   ++opticsCacheRequest;
 }
 
-function scheduleAutomaticOptics(selection: number): void {
-  clearTimeout(automaticOpticsTimer);
+/** Lance un aperçu sans clic dès que la place est libre. `wanted` est relu juste avant le départ. */
+function scheduleAutomatic(wanted: () => boolean, run: (cancellation: PreviewCancellation) => Promise<void>): void {
+  clearTimeout(automaticTimer);
+  const selection = stepSelection;
   const start = () => {
-    if (selection !== stepSelection || !isPendingOpticsStep() || !panel.nativeOptics
-      || panel.opticsPreviewState !== "idle" || automaticOptics) return;
+    if (selection !== stepSelection || automaticPreview || !wanted()) return;
     if (busy || document.querySelector("dialog[open]")) {
-      automaticOpticsTimer = window.setTimeout(start, 35);
+      automaticTimer = window.setTimeout(start, 35);
       return;
     }
-    const cancellation = new OpticsPreviewCancellation(() => invoke<boolean>("cancel_step"));
-    const done = correctOptics(false, cancellation).finally(() => {
-      if (automaticOptics?.cancellation === cancellation) automaticOptics = null;
+    const cancellation = new PreviewCancellation(() => invoke<boolean>("cancel_step"));
+    const done = run(cancellation).finally(() => {
+      if (automaticPreview?.cancellation === cancellation) automaticPreview = null;
     });
-    automaticOptics = {cancellation, done};
+    automaticPreview = {cancellation, done};
   };
-  automaticOpticsTimer = window.setTimeout(start, 0);
+  automaticTimer = window.setTimeout(start, 0);
 }
 
-async function stopAutomaticOptics(): Promise<void> {
-  clearAutomaticOpticsSchedule();
-  const active = automaticOptics;
+async function stopAutomatic(): Promise<void> {
+  clearAutomaticSchedule();
+  const active = automaticPreview;
   if (!active) return;
   active.cancellation.stop();
   await active.done;
 }
 
 function stepActionBlocked(): boolean {
-  return busy && (!automaticOptics || automaticOptics.cancellation.stopping);
+  return busy && (!automaticPreview || automaticPreview.cancellation.stopping);
+}
+
+// ---------- Poussières (étape 2 bis) ----------
+
+/** L’étape des poussières est affichée et ses réglages peuvent changer. */
+function dustOpen(): boolean {
+  return current === 12 && !recordedStep() && steps().find(step => step.number === 12)?.advice.level === "available";
+}
+
+const dustShown = () => dustOpen() && !!panel.dust.view;
+
+function updateDustViews(): void {
+  const shown = dustShown();
+  dustControls.hidden = !shown;
+  dustTabs.show(shown, dustDisplay);
+  $("dust-guides").setAttribute("aria-pressed", String(dustGuides));
+  dustOverlay.show(shown && dustGuides ? panel.dust.zones : [], panel.dust.selected, shown && dustGuides ? panel.dust.cutouts : []);
+  renderPreviewBadge();
+}
+
+function showDustAs(display: DustDisplay): void {
+  if (display === dustDisplay) return;
+  dustDisplay = display;
+  updateDustViews();
+  void refreshImage();
+}
+dustTabs.onSelect = showDustAs;
+
+function toggleDustGuides(): void {
+  dustGuides = !dustGuides;
+  updateDustViews();
+}
+$("dust-guides").addEventListener("click", toggleDustGuides);
+
+/** Oublie les points d’un autre projet ou d’un autre moment de l’historique. */
+async function forgetDust(): Promise<void> {
+  panel.dust.reset();
+  updateDustViews();
+  await invoke("dust_close").catch(() => null);
+}
+
+/** Cadre le point choisi, ou l’image entière. */
+function focusDust(): void {
+  clearDustCursor();
+  const { zone, marking } = panel.dust;
+  const redraw = marking && dustDisplay !== "sky";
+  if (marking) {
+    dustDisplay = "sky";
+    dustGuides = true;
+    canvas.focus({preventScroll: true});
+  }
+  const cutout = zone && panel.dust.cutouts.find(item => item.id === zone.id)?.area;
+  if (cutout) {
+    const [left, top, width, height] = cutout;
+    viewer.restorePosition({
+      fitted: false, center: [left + width / 2, top + height / 2],
+      scale: Math.min(canvas.width / width, canvas.height / height) / 1.4,
+    });
+  } else if (zone) {
+    const [dx, dy] = zone.halo ?? [0, 0];
+    viewer.restorePosition({
+      fitted: false, center: [zone.x + dx / 2, zone.y + dy / 2],
+      scale: Math.min(canvas.width, canvas.height) / (5 * (zone.radius + Math.hypot(dx, dy) / 2)),
+    });
+  } else viewer.fit();
+  updateDustViews();
+  if (redraw) void refreshImage();
+  else scheduleDetail();
+}
+
+async function searchDust(what: DustSearch, automatic?: PreviewCancellation): Promise<void> {
+  if (busy) return;
+  busy = true;
+  const selection = stepSelection;
+  await dustEdits.idle();
+  panel.dust.foldShare(what.type === "open");
+  if (!automatic) panel.startCalculation("preview", true);
+  let started = !automatic;
+  const onProgress = new Channel<number>();
+  onProgress.onmessage = () => {
+    automatic?.started();
+    // Une recherche déjà faite répond sans rien annoncer : le panneau reste en place.
+    if (!started && selection === stepSelection) panel.startCalculation("preview", true, true, true);
+    started = true;
+  };
+  try {
+    const view = await invoke<DustView>("dust_search", { what, onProgress });
+    if (automatic) await automatic.finished();
+    if (automatic?.stopping || selection !== stepSelection) return;
+    const chosen = panel.dust.selected;
+    panel.dust.update(view);
+    if (chosen !== null && what.type !== "open") panel.dust.selected = null;
+    if (chosen !== null && panel.dust.selected === null) viewer.fit();
+    await refreshImage();
+    if (dustShareDue && !view.changed) void shareDust("offer");
+    dustShareDue = false;
+  } catch (error) {
+    if (automatic?.stopping || selection !== stepSelection) return;
+    if (!reportCancellation(error)) panel.error = t("ui.app.processingFailed", { detail: errorText(error) });
+  } finally {
+    onProgress.onmessage = () => {};
+    if (automatic) await automatic.finished();
+    if (selection === stepSelection) {
+      panel.finishCalculation();
+      updateDustViews();
+    }
+    busy = false;
+  }
+}
+
+/** Demande facultative de partage. Seul `send`, après accord, se connecte. */
+async function shareDust(action: ShareAction): Promise<void> {
+  const asked = panel.dust.share;
+  try {
+    const reply = await invoke<ShareReply>("dust_share", { action });
+    // Étape quittée ou points modifiés entre-temps : seul un envoi fait encore l’objet d’une réponse.
+    if (panel.dust.share !== asked) {
+      const late = action === "send" ? answered(asked, reply) : null;
+      if (late?.state === "closed") setNote(late.message);
+      else if (late?.state === "open") setNote(late.problem ?? "");
+      return;
+    }
+    if (reply.kind === "ready") dustGuides = true;
+    panel.dust.answer(reply);
+    panel.refreshAnalysis();
+    if (action !== "offer") panel.querySelector(".dust-share")?.scrollIntoView({block: "nearest"});
+    updateDustViews();
+  } catch (error) {
+    if (panel.dust.share === asked) panel.dust.foldShare(true);
+    panel.refreshAnalysis();
+    setNote(errorText(error));
+  }
+}
+
+const dustEdits = new EditQueue<DustEdit>(async (edit, last) => {
+  const selection = stepSelection;
+  panel.dust.foldShare(false);
+  try {
+    const { view, notice } = await invoke<{view: DustView; notice: DustNotice | null}>("dust_edit", { edit });
+    // Un réglage plus récent attend : ses valeurs sont déjà à l’écran.
+    if (selection !== stepSelection || !last()) return;
+    const chosen = panel.dust.selected;
+    panel.dust.update(view);
+    panel.dust.receive(notice);
+    const passing = edit.type === "adjust" && !edit.keep;
+    if (!passing) panel.refreshAnalysis();
+    if (panel.dust.selected !== chosen) focusDust();
+    updateDustViews();
+    renderGeneration++;
+    await fetchDetail();
+    if (last() || !viewer.hasDetail("after")) await fetchBase(["after"]);
+  } catch (error) {
+    if (selection === stepSelection) setNote(errorText(error));
+  }
+});
+
+function clearDustCursor(): void {
+  if (!dustCursor) return;
+  dustCursor = null;
+  dustOverlay.aim(null);
+  skyStatus.textContent = "";
+}
+
+/** Clavier sur l’image : viser un anneau pendant le pointage, ou déplacer le centre du point choisi. */
+function handleDustKeys(event: KeyboardEvent): boolean {
+  if (!dustShown() || busy) return false;
+  const { marking } = panel.dust;
+  const zone = panel.dust.cutouts.length ? null : panel.dust.zone;
+  if (marking && event.key === "Enter" && dustCursor) {
+    if (!event.repeat) dustEdits.push({ type: "mark", ...dustCursor });
+  } else {
+    const from = marking ? dustCursor ?? skyCenter() : zone;
+    const next = from && arrowMove(event, from);
+    if (!next) return false;
+    if (marking) {
+      dustCursor = keepVisible(next);
+      dustOverlay.aim(dustCursor);
+      skyStatus.textContent = t("ui.app.focusedPixelCoordinate", { ...dustCursor, hint: t("dust.step.keyboardMark") });
+    } else {
+      dustNudged = true;
+      panel.dust.adjust(next, false);
+      updateDustViews();
+    }
+  }
+  event.preventDefault();
+  event.stopPropagation();
+  return true;
+}
+
+function keepDustNudge(): void {
+  if (!dustNudged) return;
+  dustNudged = false;
+  panel.dust.adjust({ x: panel.dust.zone?.x, y: panel.dust.zone?.y }, true);
 }
 
 async function restoreOpticsPreview(): Promise<void> {
@@ -1736,16 +1971,17 @@ async function restoreOpticsPreview(): Promise<void> {
     panel.opticsPsfCorrected=status.report?.psfCorrectedStars ?? 0;
     opticsPreview=ready && panel.pendingChanges;panel.opticsWarning=status.backgroundWarning;panel.opticsPreviewState=ready?"ready":"idle";panel.refreshAnalysis();
     if (!ready && native && isPendingOpticsStep()) {
-      scheduleAutomaticOptics(selection);
+      scheduleAutomatic(() => isPendingOpticsStep() && panel.nativeOptics && panel.opticsPreviewState === "idle",
+        cancellation => correctOptics(false, cancellation));
       return;
     }
     renderPreviewBadge();await reloadCompareLayers();if(current===5)syncSharpLoupe();
   } catch(error) {if(selection===stepSelection)setNote(t("ui.app.savedPreviewUnavailable", { detail: errorText(error) }));}
 }
 
-async function correctOptics(apply: boolean, automatic?: OpticsPreviewCancellation): Promise<void> {
+async function correctOptics(apply: boolean, automatic?: PreviewCancellation): Promise<void> {
   if (busy) return;
-  clearAutomaticOpticsSchedule();
+  clearAutomaticSchedule();
   const selection = stepSelection;
   const sharpen = current === 5 ? panel.bxtSettings : null;
   if (current === 5 && (!sharpen || !panel.bxtAvailable)) return;
@@ -1823,6 +2059,7 @@ async function runStep(step: number, params: unknown, reduceGreen = false, green
   const adjusting = steps().find(s => s.number === step)?.adjustable === true;
   const graxpert = step === 3 && panel.graxpertGradient;
   busy = true;
+  if (step === 12) await dustEdits.idle();
   const generation = panel.startCalculation("apply", true);
   const onProgress = new Channel<number>();
   onProgress.onmessage = progress => panel.reportProgress(progress, generation);
@@ -1836,7 +2073,6 @@ async function runStep(step: number, params: unknown, reduceGreen = false, green
       : step === 8 ? await invokeCancellable<ProjectView>("separate_stars", {...params as {engine: string}, apply:true,onProgress}, generation)
       : await invokeCancellable<ProjectView>("run_step", {
         step, params: params ?? null, reduceGreen, green, onProgress,
-        ...(step === 12 ? { uiLanguage: sessionLanguage } : {}),
       }, generation);
     if (step === 7) panel.stopStretchPreview();
     graxpertGradientPreview = false;starPreview=false;
@@ -1845,6 +2081,11 @@ async function runStep(step: number, params: unknown, reduceGreen = false, green
     if (step === 3) panel.gradient.dirty = false;
     if (step === 6) clearNxtPreview();
     if (step === 9) clearBoostPreview();
+    if (step === 12) {
+      panel.dust.settled();
+      dustShareDue = panel.dust.count > 0;
+      viewer.fit();
+    }
     sourceMode = false; // le moteur montre de nouveau l'image courante
     setProject(p);
     setCompare(false, false);
@@ -1887,8 +2128,8 @@ async function confirmIdentity(identity: Identity) {
 
 async function skipStep(step: number) {
   if (stepActionBlocked() || step !== current) return;
-  if (automaticOptics) await stopAutomaticOptics();
-  else clearAutomaticOpticsSchedule();
+  if (automaticPreview) await stopAutomatic();
+  else clearAutomaticSchedule();
   if (busy || step !== current) return;
   busy = true;
   try {
@@ -1957,6 +2198,7 @@ async function saveVariant(step:number, path:string, backup:string, replay:boole
     await invoke("save_project",{path,step:current,workspace:workspace()});
     if(replay){projectPath=path;revisionVariantProtected=true;addRecent(path);setNote(t("ui.app.previousVersionKept", { path: String(backup) }));return true;}
     const restored=await invoke<ProjectView>("restore_history",{index});
+    await forgetDust();
     setProject(restored);projectPath=path;panel.resetDrafts();
     setCompare(false,false);await showStep(step,false);await reloadCompareLayers();
     await invoke("save_project",{path,step,workspace:workspace()});
@@ -2014,7 +2256,7 @@ async function applyPanelDraft(): Promise<void> {
 
 async function requestStep(number: number): Promise<void> {
   if (stepActionBlocked() || number === current || document.querySelector("dialog[open]")) return;
-  if (automaticOptics) await stopAutomaticOptics();
+  if (automaticPreview) await stopAutomatic();
   if (busy || number === current) return;
   if (panel.hasUnappliedDraft) {
     const image=project, sourceStep=current;
@@ -2106,6 +2348,10 @@ panel.addEventListener("panel", (e) => {
   else if (ev.type === "noise-gentler") tryGentler(ev.warning);
   else if (ev.type === "color") refreshColorMethod();
   else if (ev.type === "gradient") scheduleGradient();
+  else if (ev.type === "dust-focus") focusDust();
+  else if (ev.type === "dust-share") void shareDust(ev.action);
+  else if (ev.type === "dust-search") void searchDust(ev.what);
+  else if (ev.type === "dust-edit") dustEdits.push(ev.edit, ev.edit.type === "adjust" && !ev.edit.keep);
   else if (ev.type === "gradient-tool") {
     if (ev.focusImage !== undefined) clearSkyKeyboard();
     updateGradientViews();
@@ -2158,6 +2404,9 @@ function stopSpacePan(): void {
 }
 canvas.addEventListener("blur", stopSpacePan);
 canvas.addEventListener("blur", clearSkyKeyboard);
+canvas.addEventListener("blur", clearDustCursor);
+canvas.addEventListener("blur", keepDustNudge);
+canvas.addEventListener("keyup", event => { if (event.key.startsWith("Arrow")) keepDustNudge(); });
 window.addEventListener("blur", stopSpacePan);
 window.addEventListener("keyup", event => {
   if (event.code === "Space") stopSpacePan();
@@ -2171,7 +2420,7 @@ canvas.addEventListener("keydown", event => {
     canvas.classList.add("pan-key");
     return;
   }
-  if (handleSkyKeys(event)) return;
+  if (handleSkyKeys(event) || handleDustKeys(event)) return;
   const step = (event.shiftKey ? 100 : 24) * dpr();
   switch (event.key) {
     case "ArrowLeft": viewer.pan(step, 0); break;
@@ -2198,11 +2447,47 @@ $("img").addEventListener(
 );
 
 let drag: { x: number; y: number; split: boolean } | null = null;
+/** Départ d’un geste sur les poussières. `part` : ce qui est tenu, ou `null` pour un simple clic. */
+let dustDrag: { x: number; y: number; part: "radius" | "centre" | null; moved: boolean } | null = null;
+const dustUnder = (e: PointerEvent) => dustGuides && !panel.dust.marking
+  ? dustAt(panel.dust.zones, panel.dust.cutouts.length ? null : panel.dust.selected, imagePoint(e), 12 * dpr() / viewer.view.scale) : null;
+
+function dragDust(e: PointerEvent, keep: boolean): void {
+  const zone = panel.dust.zone;
+  if (!zone || !dustDrag?.part) return;
+  const point = imagePoint(e);
+  const [low, high] = zone.limits;
+  panel.dust.adjust(dustDrag.part === "radius"
+    ? { radius: Math.max(low, Math.min(high, Math.hypot(point.x - zone.x, point.y - zone.y))) }
+    : { x: Math.max(0, Math.min(viewer.imgW - 1, point.x)), y: Math.max(0, Math.min(viewer.imgH - 1, point.y)) }, keep);
+  updateDustViews();
+}
+
+function clickDust(e: PointerEvent): void {
+  const point = imagePoint(e);
+  if (panel.dust.marking) {
+    if (insideImage(point)) dustEdits.push({ type: "mark", ...point });
+    return;
+  }
+  const hit = dustUnder(e);
+  if (hit) panel.dust.select(hit.zone.id);
+}
 let skyDrag: (SkyPoint & { tool: SkyTool }) | null = null;
-function skyPosition(e: PointerEvent) {
+/** Position du pointeur en pixels de l’image, même hors du cadre. */
+function imagePoint(e: PointerEvent): SkyPoint {
   return {
-    x: Math.max(0, Math.min(viewer.imgW - 1, Math.floor(viewer.view.x + e.offsetX * dpr() / viewer.view.scale))),
-    y: Math.max(0, Math.min(viewer.imgH - 1, Math.floor(viewer.view.y + e.offsetY * dpr() / viewer.view.scale))),
+    x: viewer.view.x + e.offsetX * dpr() / viewer.view.scale,
+    y: viewer.view.y + e.offsetY * dpr() / viewer.view.scale,
+  };
+}
+function insideImage({ x, y }: SkyPoint): boolean {
+  return x >= 0 && y >= 0 && x < viewer.imgW && y < viewer.imgH;
+}
+function skyPosition(e: PointerEvent) {
+  const { x, y } = imagePoint(e);
+  return {
+    x: Math.max(0, Math.min(viewer.imgW - 1, Math.floor(x))),
+    y: Math.max(0, Math.min(viewer.imgH - 1, Math.floor(y))),
   };
 }
 function polygonAnchor(point: ReturnType<typeof skyPosition>) {
@@ -2239,6 +2524,26 @@ function skyCenter(): SkyPoint {
   return {x: Math.floor(x + w / 2), y: Math.floor(y + h / 2)};
 }
 
+/** Point visé après une flèche, d’un pixel ou plus vite avec Maj. */
+function arrowMove(event: KeyboardEvent, { x, y }: SkyPoint): SkyPoint | null {
+  const distance = event.shiftKey ? Math.max(10, Math.round(24 * dpr() / viewer.view.scale)) : 1;
+  switch (event.key) {
+    case "ArrowLeft": return { x: x - distance, y };
+    case "ArrowRight": return { x: x + distance, y };
+    case "ArrowUp": return { x, y: y - distance };
+    case "ArrowDown": return { x, y: y + distance };
+    default: return null;
+  }
+}
+
+function keepVisible({ x, y }: SkyPoint): SkyPoint {
+  const box = viewer.visibleRect();
+  return {
+    x: Math.max(Math.ceil(box.x), Math.min(viewer.imgW - 1, Math.floor(box.x + box.w), x)),
+    y: Math.max(Math.ceil(box.y), Math.min(viewer.imgH - 1, Math.floor(box.y + box.h), y)),
+  };
+}
+
 function drawSkyKeyboard(point: SkyPoint): void {
   skyCursor = point;
   gradientOverlay.aim(point);
@@ -2258,13 +2563,8 @@ function handleSkyKeys(event: KeyboardEvent): boolean {
   const box = viewer.visibleRect();
   if (box.w < 1 || box.h < 1) return false;
   const cursor = skyCursor ?? skyCenter();
-  const distance = event.shiftKey ? Math.max(10, Math.round(24 * dpr() / viewer.view.scale)) : 1;
-  let { x, y } = cursor;
-  switch (event.key) {
-    case "ArrowLeft": x -= distance; break;
-    case "ArrowRight": x += distance; break;
-    case "ArrowUp": y -= distance; break;
-    case "ArrowDown": y += distance; break;
+  const next = arrowMove(event, cursor);
+  if (!next) switch (event.key) {
     case "Escape":
       if (!skyCorner) return false;
       skyCorner = null;
@@ -2295,10 +2595,7 @@ function handleSkyKeys(event: KeyboardEvent): boolean {
   }
   event.preventDefault();
   event.stopPropagation();
-  drawSkyKeyboard({
-    x: Math.max(Math.ceil(box.x), Math.min(viewer.imgW - 1, Math.floor(box.x + box.w), x)),
-    y: Math.max(Math.ceil(box.y), Math.min(viewer.imgH - 1, Math.floor(box.y + box.h), y)),
-  });
+  drawSkyKeyboard(keepVisible(next ?? cursor));
   return true;
 }
 
@@ -2315,9 +2612,7 @@ canvas.addEventListener("pointerdown", (e) => {
   canvas.setPointerCapture(e.pointerId);
   const tool = gradientTab === "sky" && panel.gradient.tool;
   if (tool && !spacePan && !e.shiftKey) {
-    const x = viewer.view.x + e.offsetX * dpr() / viewer.view.scale;
-    const y = viewer.view.y + e.offsetY * dpr() / viewer.view.scale;
-    if (x < 0 || y < 0 || x >= viewer.imgW || y >= viewer.imgH) return;
+    if (!insideImage(imagePoint(e))) return;
     if (panel.gradient.tracingPolygon) {
       const point = skyPosition(e);
       if (polygonAnchor(point)) {
@@ -2331,11 +2626,26 @@ canvas.addEventListener("pointerdown", (e) => {
     gradientOverlay.mark(skyFrame(skyPosition(e), skyDrag));
     return;
   }
-  drag = { x: e.clientX, y: e.clientY, split: !spacePan && nearSplit(e.offsetX) };
+  const split = !spacePan && nearSplit(e.offsetX);
+  if (dustShown() && !spacePan && !split) {
+    const part = dustUnder(e)?.part;
+    dustDrag = { x: e.clientX, y: e.clientY, part: part === "radius" || part === "centre" ? part : null, moved: false };
+    if (dustDrag.part) return;
+  }
+  drag = { x: e.clientX, y: e.clientY, split };
 });
 canvas.addEventListener("pointermove", (e) => {
   canvas.style.cursor = spacePan ? "" : gradientTab === "sky" && panel.gradient.tool && !e.shiftKey ? "crosshair"
     : nearSplit(e.offsetX) ? "ew-resize" : "";
+  if (dustShown() && !spacePan && !canvas.style.cursor) {
+    const part = dustDrag?.part ?? dustUnder(e)?.part;
+    canvas.style.cursor = panel.dust.marking ? "crosshair" : part === "ring" ? "pointer" : part ? "move" : "";
+  }
+  if (dustDrag && Math.hypot(e.clientX - dustDrag.x, e.clientY - dustDrag.y) > 4) dustDrag.moved = true;
+  if (dustDrag?.part) {
+    if (dustDrag.moved) dragDust(e, false);
+    return;
+  }
   if (gradientTab === "sky" && panel.gradient.tracingPolygon && panel.gradient.polygonDraft.length) {
     const point = skyPosition(e);
     const anchor = spacePan || e.shiftKey ? null : polygonAnchor(point);
@@ -2357,6 +2667,11 @@ canvas.addEventListener("pointermove", (e) => {
   }
 });
 canvas.addEventListener("pointerup", (e) => {
+  if (dustDrag && !busy) {
+    if (!dustDrag.moved) clickDust(e);
+    else if (dustDrag.part) dragDust(e, true);
+  }
+  dustDrag = null;
   if (skyDrag) {
     const mark = skyDrag;
     skyDrag = null;
@@ -2371,11 +2686,14 @@ canvas.addEventListener("pointerleave", () => gradientOverlay.hover(null));
 canvas.addEventListener("pointercancel", () => {
   if (drag && !drag.split && viewer.mode === "canvas2d") scheduleDetail();
   drag = null;
+  dustNudged ||= !!dustDrag?.part && dustDrag.moved;
+  keepDustNudge();
+  dustDrag = null;
   skyDrag = null;
   gradientOverlay.mark(null);
 });
 canvas.addEventListener("dblclick", () => {
-  if (gradientTab === "sky" && panel.gradient.tool) return;
+  if (gradientTab === "sky" && panel.gradient.tool || dustShown()) return;
   viewer.fit();
   scheduleDetail();
 });
@@ -2453,10 +2771,23 @@ credits.addEventListener("toggle", async () => {
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}dependency-credits.json`);
     if (!response.ok) throw new Error(String(response.status));
-    const entries: { name: string; version: string; license: string | null; ecosystem: string }[] = await response.json();
+    const entries: { name: string; version: string; license: string | null; ecosystem: string; notice?: string }[] = await response.json();
     list.replaceChildren(...entries.map(entry => {
       const item = document.createElement("li");
-      item.textContent = `${entry.name} ${entry.version} (${entry.ecosystem}) · ${entry.license ?? t("ui.app.licenceUndeclared")}`;
+      const label = `${entry.name} ${entry.version} (${entry.ecosystem}) · ${entry.license ?? t("ui.app.licenceUndeclared")}`;
+      if (!entry.notice) {
+        item.textContent = label;
+        return item;
+      }
+      const details = document.createElement("details");
+      const summary = document.createElement("summary");
+      const text = document.createElement("pre");
+      summary.textContent = label;
+      text.textContent = entry.notice;
+      text.lang = "en";
+      text.tabIndex = 0;
+      details.append(summary, text);
+      item.append(details);
       return item;
     }));
     status.textContent = "";
@@ -2594,6 +2925,10 @@ window.addEventListener("keydown", (e) => {
   const editing = !!t.closest("input, textarea, select, [contenteditable=true]");
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z" && !modal && !editing && project) {
     e.preventDefault();
+    if (!e.shiftKey && dustShown() && panel.dust.view?.canUndo) {
+      if (!e.repeat && !busy) dustEdits.push({ type: "undo" });
+      return;
+    }
     if (!e.repeat && (e.shiftKey ? project.canRedo : project.canUndo)) void restoreHistory(undefined, !e.shiftKey);
     return;
   }
@@ -2616,6 +2951,17 @@ window.addEventListener("keydown", (e) => {
     noiseLoupe.setPicking(false);
     return;
   }
+  if (dustShown()) {
+    if (e.key === "Escape" && (panel.dust.marking || panel.dust.selected !== null)) {
+      if (panel.dust.marking) panel.dust.mark(false);
+      else panel.dust.select(null);
+      return;
+    }
+    const key = e.key.toLowerCase();
+    if (key === "h") toggleDustGuides();
+    if (key === "b") showDustAs(dustDisplay === "sky" ? "color" : "sky");
+    if (key === "n") showDustAs(dustDisplay === "mono" ? "color" : "mono");
+  }
   if (e.key === "f" || e.key === "F") toggleFull();
   if (e.key === "Escape") toggleFull(false);
   if ((e.key === "c" || e.key === "C") && !$<HTMLButtonElement>("compare").disabled) setCompare(viewer.split === null);
@@ -2627,9 +2973,10 @@ function loop(now: number) {
   meter.frame(now);
   viewer.draw();
   finishLabels.place(viewer.view, canvas.width / dpr(), canvas.height / dpr(), dpr(), viewer.split);
-  referenceOverlay.draw(viewer.view, canvas.width, canvas.height, dpr());
+  referenceOverlay.draw(viewer.view, viewer.imgW, viewer.imgH, canvas.width, canvas.height, dpr());
   cropOverlay.place(viewer.view, dpr());
   if (noiseLoupe.frame) noiseLoupe.place(viewer.view);
+  dustOverlay.draw(viewer.view, viewer.imgW, viewer.imgH, canvas.width, canvas.height, dpr());
   gradientOverlay.draw(viewer.view, viewer.imgW, viewer.imgH, canvas.width, canvas.height, dpr());
   if (viewer.split !== null) splitEl.style.left = `${viewer.split * 100}%`;
   requestAnimationFrame(loop);
@@ -3166,38 +3513,227 @@ async function autotestStarFinish(path:string,folder:string) {
 }
 
 /** HP_UI_CONTRACT avec un FITS vérifie la chaîne optique réelle, sans écrire sur la source. */
-// Test natif interactif. La validation passe par la vraie fenêtre ByeByeDonut.
-async function autotestDust(path: string, folder: string) {
-  const opened = await invoke<Opened>("open_image", {path});
-  const identity = opened.project.proposed;
-  if (!identity) throw new Error("Identification absente.");
-  await invoke("confirm_identification", {identity});
-  const start = await invoke<ProjectView>("skip_step", {step: 2});
-  setProject(start);
-  await showNextStep(2);
-  await refreshImage();
-  const button = panel.querySelector<HTMLButtonElement>("hp-action-button button");
-  if (current !== 12 || !button || button.disabled) throw new Error("Éditeur indisponible après le recadrage.");
-  await invoke("autotest_trace", {message:"Étape ByeByeDonut disponible."});
-  await new Promise(resolve => setTimeout(resolve, 1200));
-  button.click();
-  while (busy) await new Promise(resolve => setTimeout(resolve, 100));
-  const entry = project?.history.at(-1);
-  const zones = entry?.params?.zones;
-  if (entry?.step !== 12 || !Array.isArray(zones) || !zones.length || !project?.canCompare
-      || nextPendingStep(steps(), 12)?.number !== 11) {
-    throw new Error("Correction absente. " + (panel.querySelector(".err")?.textContent ?? ""));
+async function wait(condition: () => boolean, message: string, timeout = 120000): Promise<void> {
+  const until = performance.now() + timeout;
+  while (!condition() && performance.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
+  if (!condition()) throw new Error(message + " " + (panel.querySelector(".err")?.textContent ?? ""));
+}
+
+async function exportControl(folder: string, name: string): Promise<string[]> {
+  const base = await join(folder, name);
+  const result = await invoke<{files: string[]; project: ProjectView}>("export_image", {
+    base, formats: ["png", "fits"], jpegQuality: 92, recipe: true, finish: panel.finishOptions,
+  });
+  if (!result.files.some(file => file.endsWith(".png")) || !result.files.some(file => file.endsWith(".fits")))
+    throw new Error("Fichiers exportés manquants.");
+  setProject(result.project);
+  return result.files;
+}
+
+/**
+ * Étape des poussières dans la vraie fenêtre, par ses propres boutons et gestes.
+ * `HP_UI_DUST=reference` passe l’étape : l’image donnée est déjà corrigée par un autre moyen.
+ */
+async function autotestDust(path: string, folder: string, reference: boolean): Promise<string> {
+  const isProject = path.endsWith(".hellophotons");
+  if (isProject) await openProject(path);
+  else {
+    if (!await openWith("open_image", {path}) || !project?.proposed) throw new Error("Image de contrôle indisponible.");
+    await confirmIdentity(project.proposed);
+    await showStep(2);
+    await skipStep(2);
   }
+  await wait(() => !busy, "Étape précédente encore en cours.");
+  const finish = async (name: string) => {
+    if (!project?.stretched) {
+      const params = await invoke<Record<string, unknown>>("default_params", {step: 7});
+      setProject(await invoke<ProjectView>("run_step", {step: 7, params, reduceGreen: false, green: null, onProgress: new Channel<number>()}));
+    }
+    return exportControl(folder, name);
+  };
+  if (reference) {
+    if (steps().find(step => step.number === 12)?.state === "todo") await skipStep(12);
+    // L’étape suivante a lancé son aperçu : l’export n’attend que lui.
+    await stopAutomatic();
+    return JSON.stringify({passed: true, exported: [await exportControl(folder, "lineaire"), await finish("etiree")]}, null, 2);
+  }
+  const click = (selector: string) => {
+    const button = panel.querySelector<HTMLButtonElement>(selector);
+    if (!button || button.disabled || button.hidden) throw new Error("Commande indisponible " + selector);
+    button.click();
+  };
+  const ready = () => wait(() => !busy && !automaticPreview && dustShown(), "Recherche des poussières sans réponse.");
+  const settled = async () => { await dustEdits.idle(); await wait(() => !busy, "Réglage en cours."); };
+  const sample = async () => new Uint8Array(await invoke<ArrayBuffer>("render_view", {
+    after: true, raw: false, dustView: "color", x: 0, y: 0, w: viewer.imgW, h: viewer.imgH, outW: 1024, outH: 1024,
+  }));
+  const equal = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((value, i) => value === b[i]);
+  const started = performance.now();
+  if (current !== 12) await showStep(12);
+  await ready();
+  const searchMs = Math.round(performance.now() - started);
+  const found = structuredClone(panel.dust.view!);
+  await invoke("autotest_trace", {message: `Recherche en ${searchMs} ms · ${found.zones.length} points · ${$("compare").hasAttribute("disabled") ? "sans" : "avec"} comparaison`});
+  if (found.changed || found.canUndo || !found.zones.length || !canCompare()) throw new Error("Aperçu automatique incomplet.");
+  let start = await sample();
+
+  // Réglage au curseur, puis retour en arrière.
+  click(`[data-dust-select="${found.zones[0].id}"]`);
+  const slide = (selector: string, value: number, type: string) => {
+    const input = panel.querySelector<HTMLInputElement>(selector)!;
+    input.value = String(value);
+    input.dispatchEvent(new Event(type, {bubbles: true}));
+  };
+  const trials: number[] = [];
+  for (const power of [90, 70, 50, 30]) {
+    const before = performance.now();
+    slide("#dust-power", power, "input");
+    await settled();
+    trials.push(Math.round(performance.now() - before));
+  }
+  slide("#dust-power", 30, "change");
+  await settled();
+  if (!panel.dust.view!.changed || panel.dust.zone?.power !== 30 || equal(start, await sample())) throw new Error("Intensité sans effet.");
+  document.body.dispatchEvent(new KeyboardEvent("keydown", {key: "z", metaKey: true, bubbles: true}));
+  await settled();
+
+  // Un clic au centre d’un point retiré de la liste doit le retrouver.
+  click("[data-dust-mark]");
+  if (!panel.dust.marking || dustDisplay !== "sky" || imageBadge.textContent !== t("dust.step.markBadge")) throw new Error("Pointage indisponible.");
+  const target = found.zones[0];
+  const at = {
+    pointerId: 1, button: 0, bubbles: true,
+    clientX: canvas.getBoundingClientRect().left + (target.x - viewer.view.x) * viewer.view.scale / dpr(),
+    clientY: canvas.getBoundingClientRect().top + (target.y - viewer.view.y) * viewer.view.scale / dpr(),
+  };
+  const capture = canvas.setPointerCapture;
+  canvas.setPointerCapture = () => {};
+  canvas.dispatchEvent(new PointerEvent("pointerdown", at));
+  canvas.dispatchEvent(new PointerEvent("pointerup", at));
+  canvas.setPointerCapture = capture;
+  await settled();
+  if (panel.dust.marking || panel.dust.selected !== target.id || !panel.dust.message) throw new Error("Clic sur un anneau sans réponse.");
+  click("[data-dust-all]");
+  await settled();
+  if (!isProject && panel.querySelector<HTMLButtonElement>("hp-action-button button")?.disabled !== true) throw new Error("Une sélection vide reste applicable.");
+  while (panel.dust.view!.canUndo) { dustEdits.push({type: "undo"}); await settled(); }
+  if (!equal(start, await sample())) throw new Error("Le retour en arrière ne rend pas l’aperçu de départ.");
+  if (isProject) {
+    const shown = new Uint8Array(await invoke<ArrayBuffer>("render_view", {
+      after: true, raw: false, x: 0, y: 0, w: viewer.imgW, h: viewer.imgH, outW: 1024, outH: 1024,
+    }));
+    if (!equal(start, shown)) throw new Error("L’établi ne rend pas l’image du projet.");
+    return JSON.stringify({passed: true, searchMs, trials, points: found.zones.length, exported: [await exportControl(folder, "lineaire"), await finish("etiree")]}, null, 2);
+  }
+
+  // Les traces suggérées arrivent décochées. Les accepter change l’aperçu.
+  const suggested = panel.dust.zones.filter(zone => zone.suggested);
+  for (const zone of suggested) {
+    if (zone.enabled) throw new Error("Suggestion cochée d’office.");
+    click(`[data-dust-enable="${zone.id}"]`);
+    await settled();
+  }
+  if (panel.dust.zones.some(zone => zone.suggested)) throw new Error("Suggestion refusée.");
+  if (suggested.length) {
+    const next = await sample();
+    if (equal(start, next)) throw new Error("Suggestion sans effet.");
+    start = next;
+  }
+
+  // Quitter puis revenir garde les réglages ; appliquer rend l’aperçu.
+  await showStep(2);
+  await showStep(12);
+  await ready();
+  if (!equal(start, await sample())) throw new Error("Aperçu différent au retour sur l’étape.");
+  setCompare(true, false);
+  if ($("lblAfter").textContent !== t("steps.stepComparison.previewEngine", {engine: "ByeByeDonut"})) throw new Error("Légende de l’aperçu incorrecte.");
+  click("hp-action-button button");
+  await wait(() => !busy && project?.history.at(-1)?.step === 12, "Correction absente.");
+  await ready();
+  if (panel.dust.view!.changed || panel.hasUnappliedDraft || nextPendingStep(steps(), 12)?.number !== 11) throw new Error("État appliqué incorrect.");
+  if (!equal(start, await sample())) throw new Error("L’image appliquée diffère de l’aperçu.");
+  // Modifier, puis annuler les modifications.
+  click("[data-secondary]");
+  slide("#dust-power", 40, "change");
+  await settled();
+  if (panel.querySelector<HTMLElement>("[data-secondary]")?.dataset.a !== "discard") throw new Error("Annulation des modifications absente.");
+  click("[data-secondary]");
+  await wait(() => !panel.hasUnappliedDraft && !busy && !automaticPreview, "Modifications conservées.");
+  if (!equal(start, await sample())) throw new Error("Image modifiée après annulation.");
+
+  const shared = await autotestDustShare(click, slide, ready);
+  if (!equal(start, await sample())) throw new Error("Image modifiée par la demande de partage.");
+  const entry = project!.history.at(-1)!;
+
+  const files = [await exportControl(folder, "lineaire")];
   const saved = await join(folder, "ByeByeDonut.hellophotons");
-  await invoke("save_project", {path:saved, step:12, workspace:workspace()});
-  const [restored, step] = await invoke<[ProjectView, number]>("open_project", {path:saved});
-  if (step !== 12 || JSON.stringify(restored.history.at(-1)?.params) !== JSON.stringify(entry.params))
+  await invoke("save_project", {path: saved, step: 12, workspace: workspace()});
+  savedProjectState = projectFingerprint();
+  files.push(await finish("etiree"));
+  savedProjectState = projectFingerprint();
+  await openProject(saved);
+  await wait(() => !busy, "Projet en cours d’ouverture.");
+  if (current !== 12 || JSON.stringify([...project?.history ?? []].reverse().find(item => item.step === 12)?.params) !== JSON.stringify(entry.params))
     throw new Error("Sélection perdue à la réouverture.");
-  const before = await invoke<ProjectView>("restore_history", {previous:true});
-  const after = await invoke<ProjectView>("restore_history");
-  if (before.history.length !== start.history.length || after.history.at(-1)?.step !== 12)
-    throw new Error("Retour arrière ou rétablissement impossible.");
-  return JSON.stringify({passed:true, saved, signs:zones.map(z => z.sign)});
+  await ready();
+  if (panel.dust.view!.changed || !equal(start, await sample())) throw new Error("Points différents à la réouverture.");
+  files.push(await exportControl(folder, "lineaire-rouverte"), await finish("etiree-rouverte"));
+  return JSON.stringify({passed: true, searchMs, trials, points: found.zones, shared, exported: files, saved}, null, 2);
+}
+
+/** Refuse une première demande, puis partage la seconde avec le récepteur local configuré. */
+async function autotestDustShare(
+  click: (selector: string) => void, slide: (selector: string, value: number, type: string) => void, ready: () => Promise<void>,
+): Promise<unknown> {
+  const share = () => panel.dust.share;
+  if ((await invoke<ShareReply>("dust_share", {action: "offer"})).kind === "off") {
+    if (share()) throw new Error("Partage proposé sans serveur configuré.");
+    return null;
+  }
+  const apply = async (power: number) => {
+    click(`[data-dust-select="${panel.dust.zones[0].id}"]`);
+    slide("#dust-power", power, "change");
+    await dustEdits.idle();
+    if (share()) throw new Error("Demande conservée malgré un nouveau réglage.");
+    click("hp-action-button button");
+    await wait(() => !busy && !panel.dust.view?.changed, "Nouveaux réglages non appliqués.");
+    await ready();
+    await wait(() => !!share(), "Partage non proposé.");
+  };
+  const start = panel.dust.zones[0].power;
+  await apply(40);
+  const refusal = share();
+  if (refusal?.state === "closed") {
+    // De grands couples dépassent la taille d’un lot : la raison s’affiche et rien ne part.
+    if (refusal.thanks || !refusal.message) throw new Error("Refus du partage sans raison.");
+    await apply(start);
+    return {refused: refusal.message};
+  }
+  await new Promise(resolve => window.setTimeout(resolve, 2500));
+  click('[data-dust-share="decline"]');
+  if (share() || !panel.querySelector("[data-dust-enable]")) throw new Error("Refus sans effet.");
+  await showStep(12);
+  // La liste reste affichée : laisser d’abord partir la relecture automatique.
+  await new Promise(resolve => window.setTimeout(resolve, 500));
+  await ready();
+  if (share()) throw new Error("Demande répétée après un refus.");
+  await apply(start);
+  click('[data-dust-share="open"]');
+  await wait(() => share()?.state === "open", "Lot non préparé.");
+  const open = share();
+  if (open?.state !== "open" || panel.querySelector("[data-dust-enable]") || panel.querySelectorAll("[data-dust-select]").length !== panel.dust.found.length)
+    throw new Error("Contenu du partage incomplet.");
+  const {host, bytes, points} = open.parcel;
+  click(`[data-dust-select="${points[0].id}"]`);
+  await nextFrame();
+  await invoke("autotest_trace", {message: `Partage prêt · ${bytes} octets vers ${host}`});
+  await new Promise(resolve => window.setTimeout(resolve, 3000));
+  click('[data-dust-share="send"]');
+  await wait(() => share()?.state === "closed", "Envoi sans réponse.");
+  const end = share();
+  if (end?.state !== "closed" || !end.thanks) throw new Error("Envoi refusé.");
+  await new Promise(resolve => window.setTimeout(resolve, 1500));
+  return {host, bytes, points, message: end.message};
 }
 
 /** Parcours natif de l’ouverture au PNG/FITS, avec contrôle des liens d’aide en contexte. */
@@ -3211,11 +3747,6 @@ async function autotestWalkthrough(path: string, folder: string): Promise<string
     button.click();
     if ($("wiki-title").textContent?.trim() !== articlesById.get(id)?.title) throw new Error("Fiche absente pour " + id);
     closeFiche();
-  };
-  const wait = async (condition: () => boolean, message: string, timeout = 120000) => {
-    const until = performance.now() + timeout;
-    while (!condition() && performance.now() < until) await new Promise(resolve => setTimeout(resolve, 25));
-    if (!condition()) throw new Error(message + " " + (panel.querySelector(".err")?.textContent ?? ""));
   };
   await confirmIdentity(project.proposed);
   traversed.push({step: 1, state: "done"});
@@ -3269,16 +3800,7 @@ async function autotestWalkthrough(path: string, folder: string): Promise<string
   const options = panel.finishOptions;
   await previewFinish(options);
   if (!canCompare()) throw new Error("Aperçu de l’export manquant.");
-  const exportFiles = async (name: string) => {
-    const base = await join(folder, name);
-    const result = await invoke<{files: string[]; project: ProjectView}>("export_image", {
-      base, formats: ["png", "fits"], jpegQuality: 92, recipe: true, finish: panel.finishOptions,
-    });
-    if (!result.files.some(file => file.endsWith(".png")) || !result.files.some(file => file.endsWith(".fits")))
-      throw new Error("Fichiers exportés manquants.");
-    setProject(result.project);
-    return result.files;
-  };
+  const exportFiles = (name: string) => exportControl(folder, name);
   const exported = await exportFiles("image");
   const saved = await join(folder, "parcours.hellophotons");
   await invoke("save_project", {path: saved, step: 10, workspace: workspace()});
@@ -3310,14 +3832,14 @@ async function autotestOptics(path: string, folder: string) {
     if (!panel.nativeOptics) {
       const native = panel.querySelector<HTMLButtonElement>('[data-optics-engine="integrated"]');
       if (!native) throw new Error("Correction intégrée absente.");
-      if (automaticOptics || busy) throw new Error("BlurXTerminator a démarré sans clic.");
+      if (automaticPreview || busy) throw new Error("BlurXTerminator a démarré sans clic.");
       native.click();
     }
   };
 
   await enterOptics();
-  await waitFor(() => !!automaticOptics, "L’aperçu optique n’a pas démarré automatiquement.");
-  const operation = automaticOptics!;
+  await waitFor(() => !!automaticPreview, "L’aperçu optique n’a pas démarré automatiquement.");
+  const operation = automaticPreview!;
   if (canCompare() || !comparisonButton().disabled || !panel.querySelector('[data-a="skip"]')
     || !panel.querySelector('[data-a="next"]') || !panel.querySelector(".step-progress")) {
     throw new Error("Poursuite ou affichage incorrect pendant l’aperçu automatique.");
@@ -3328,7 +3850,7 @@ async function autotestOptics(path: string, folder: string) {
     document.querySelector<HTMLDialogElement>(".draft-dialog")!.close("continue");
   }
   await waitFor(() => Number(current) === 3 && !busy, "La suite n’a pas avancé après l’annulation.");
-  if (Number(current) !== 3 || busy || automaticOptics || !operation.cancellation.stopping
+  if (Number(current) !== 3 || busy || automaticPreview || !operation.cancellation.stopping
     || project?.revision !== start.revision || document.querySelector(".draft-dialog")) {
     throw new Error("La suite n’a pas attendu l’arrêt de l’aperçu automatique.");
   }
@@ -3340,14 +3862,14 @@ async function autotestOptics(path: string, folder: string) {
     panel.querySelector<HTMLButtonElement>('[data-optics-engine="bxt"]')!.click();
     await new Promise(resolve => setTimeout(resolve, 180));
     const action = panel.querySelector("hp-action-button[data-preview-action] button");
-    bxtWaitsForClick = !panel.nativeOptics && !busy && !automaticOptics && !opticsPreview && !!action;
+    bxtWaitsForClick = !panel.nativeOptics && !busy && !automaticPreview && !opticsPreview && !!action;
     if (!bxtWaitsForClick) throw new Error("BlurXTerminator ne reste pas en attente du clic.");
     panel.querySelector<HTMLButtonElement>('[data-optics-engine="integrated"]')!.click();
   }
-  await waitFor(() => !!automaticOptics || opticsPreview, "Aperçu absent au retour sur l’étape.");
+  await waitFor(() => !!automaticPreview || opticsPreview, "Aperçu absent au retour sur l’étape.");
   panel.querySelector<HTMLButtonElement>('[data-a="skip"]')!.click();
   await waitFor(() => Number(current) === 3 && !busy, "Passer n’a pas avancé après l’annulation.");
-  if (automaticOptics
+  if (automaticPreview
     || !project?.history.some(entry => entry.step === 11 && entry.action === "skipped")) {
     throw new Error("Passer n’a pas attendu l’arrêt de l’aperçu avant de changer d’étape.");
   }
@@ -3366,7 +3888,7 @@ async function autotestOptics(path: string, folder: string) {
   const previewStartedAt = performance.now();
   try {
     await enterOptics();
-    await waitFor(() => opticsPreview && !automaticOptics && !busy, "L’aperçu automatique n’est pas devenu disponible.");
+    await waitFor(() => opticsPreview && !automaticPreview && !busy, "L’aperçu automatique n’est pas devenu disponible.");
     memoryPeak = Math.max(memoryPeak, await invoke<number>("memory_mb"));
   } finally {
     window.clearInterval(timer);
@@ -3616,7 +4138,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;dust:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ file?: string;association:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   await initialStep;
   if (!cfg || cfg.association) {
     await receiveDocuments(!!cfg);
@@ -3648,13 +4170,14 @@ void invoke<{ file?: string;association:boolean;contract:boolean;walkthrough:boo
   if (cfg.file && (cfg.dust || cfg.contract && /\.fits?$/i.test(cfg.file))) {
     const recent = localStorage.getItem("hp.recentProjects");
     try {
-      const result = cfg.dust ? await autotestDust(cfg.file, cfg.folder)
+      const result = cfg.dust ? await autotestDust(cfg.file, cfg.folder, cfg.reference)
         : cfg.walkthrough ? await autotestWalkthrough(cfg.file, cfg.folder) : await autotestOptics(cfg.file,cfg.folder);
-      if (cfg.walkthrough) restoreTestRecents(recent);
+      if (cfg.walkthrough || cfg.dust) restoreTestRecents(recent);
       await invoke("finish_autotest",{report:result,passed:true});
     } catch (error) {
-      if (cfg.walkthrough) restoreTestRecents(recent);
-      await invoke("finish_autotest",{report:JSON.stringify({passed:false,error:errorText(error)}),passed:false});
+      if (cfg.walkthrough || cfg.dust) restoreTestRecents(recent);
+      const detail = error instanceof Error ? error.stack : JSON.stringify(error);
+      await invoke("finish_autotest",{report:JSON.stringify({passed:false,error:errorText(error),detail}),passed:false});
     }
     return;
   }

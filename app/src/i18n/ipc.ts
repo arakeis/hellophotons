@@ -10,7 +10,7 @@ const localisedCommands = new Set([
   "external_tools", "external_diagnostic", "graxpert_status", "separate_stars", "star_preview_ready", "graxpert_gradient",
   "external_optics_step", "preview_noise", "noise_preview_ready", "correct_optics", "optics_preview_ready",
   "prepare_sharp", "gradient_view", "color_view", "alternative_preview", "show_source", "run_step",
-  "skip_step", "restart_stretch", "recipe_json", "render_view",
+  "skip_step", "restart_stretch", "recipe_json", "render_view", "dust_search", "dust_edit", "dust_share",
 ]);
 
 /** La demande ne change que le format des rejets des commandes compatibles. */

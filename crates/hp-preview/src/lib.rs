@@ -13,5 +13,5 @@ mod stretch;
 
 pub use hp_core::stats::ChannelStats;
 pub use pyramid::Pyramid;
-pub use render::{Region, render, render_rgb_with, render_stretched_with, render_with};
+pub use render::{Region, render, render_pixels, render_rgb_with, render_stretched_with, render_with};
 pub use stretch::DisplayStretch;

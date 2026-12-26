@@ -6,6 +6,7 @@ members = [
     "crates/hp-analyze",
     "crates/hp-core",
     "crates/hp-dust",
+    "crates/hp-dust-detect",
     "crates/hp-external",
     "crates/hp-io",
     "crates/hp-preview",
@@ -20,12 +21,13 @@ members = [
 edition = "2024"
 license = "GPL-3.0-only"
 publish = false
-version = "0.1.0"
+version = "0.2.0"
 
 [workspace.dependencies]
 hp-analyze = { path = "crates/hp-analyze" }
 hp-core = { path = "crates/hp-core" }
 hp-dust = { path = "crates/hp-dust" }
+hp-dust-detect = { path = "crates/hp-dust-detect" }
 hp-external = { path = "crates/hp-external" }
 hp-io = { path = "crates/hp-io" }
 hp-preview = { path = "crates/hp-preview" }

@@ -28,11 +28,11 @@ Comment faire ressortir les parties les plus pâles de l’Iris sans brûler le 
 
 ## Essayer l’alpha
 
-La [version 0.1.0 du 24 décembre 2026](https://hellophotons.org/#alpha) est disponible pour **macOS sur Apple Silicon**, en français et en anglais. Ouvrez le DMG et glissez HelloPhotons dans Applications. L’outil de correction des poussières ByeByeDonut est inclus.
+La [version 0.2.0 du 26 décembre 2026](https://hellophotons.org/#alpha) est disponible pour **macOS sur Apple Silicon**, en français et en anglais. Ouvrez le DMG et glissez HelloPhotons dans Applications. L’outil de correction des poussières ByeByeDonut est inclus.
 
 > **Cette version est en alpha.** Gardez vos originaux et travaillez sur des copies. Certaines fonctions sont encore incomplètes. Apple n’a pas notarisé cette version et macOS peut en bloquer l’ouverture.
 
-Il n’y a pas encore d’[installeur pour Mac Intel, Windows ou Linux](docs/DISTRIBUTION.md). Le [dépôt GitHub](https://github.com/arakeis/hellophotons) est privé, mais vous pouvez télécharger le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-24/HelloPhotons-0.1.0-alpha-20261224-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-24/SHA256SUMS.txt) sans compte.
+Il n’y a pas encore d’[installeur pour Mac Intel, Windows ou Linux](docs/DISTRIBUTION.md). Le [dépôt GitHub](https://github.com/arakeis/hellophotons) est privé, mais vous pouvez télécharger le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-26/SHA256SUMS.txt) sans compte.
 
 ## Par où commencer ?
 
@@ -80,9 +80,11 @@ npm run tauri dev
 
 Au premier lancement, le [script Tauri](app/scripts/tauri.mjs) télécharge ASTAP CLI pour l’astrométrie et vérifie l’empreinte de l’archive. Utilisez `npm run tauri` pour que l’application trouve ce programme.
 
-Pour travailler sur la correction des poussières, [préparez ByeByeDonut avec Python 3.12](tools/dust-lab/INTEGRATION.md#construire-léditeur). Vous pouvez tester les autres étapes sans cet éditeur.
+La correction des poussières se teste comme les autres étapes, sans Python ni autre programme à préparer.
 
 Sur macOS, depuis `app/`, lancez `npm run tauri build -- --bundles app`. Le résultat se trouve dans `target/release/bundle/macos/` à la racine du dépôt. Le [guide de distribution](docs/DISTRIBUTION.md#construction-des-paquets) détaille la création et la vérification des installeurs.
+
+L’installeur Windows x64 se construit sous Windows ou, pour sa plus grande partie, depuis un Mac Apple Silicon. Il s’installe et s’ouvre dans une VM émulée, mais la réouverture d’un projet n’y a pas encore été validée. Aucune version Windows n’est donc proposée pour le moment. [Compiler et tester sous Windows](docs/DISTRIBUTION.md#compiler-et-tester-sous-windows)
 
 ## Vérifier les changements
 

@@ -14,6 +14,9 @@ import stackFr from "./fr/stack.json" with { type: "json" };
 import stackEn from "./en/stack.json" with { type: "json" };
 import wikiFr from "./fr/wiki.json" with { type: "json" };
 import wikiEn from "./en/wiki.json" with { type: "json" };
+import dustFr from "./fr/dust.json" with { type: "json" };
+import dustEn from "./en/dust.json" with { type: "json" };
+import { dustSchema } from "./dust-schema.ts";
 import { uiSchema } from "./ui-schema.ts";
 import { stepsSchema } from "./steps-schema.ts";
 import { stackSchema } from "./stack-schema.ts";
@@ -29,6 +32,7 @@ export const schema = {
   ...stepsSchema,
   ...stackSchema,
   ...wikiSchema,
+  ...dustSchema,
   "common.close": {},
   "common.unavailable": {},
   "common.percent": { value: "text" },
@@ -54,8 +58,8 @@ export const schema = {
 } as const;
 
 export const catalogs = {
-  fr: { ...commonFr, ...recipeFr, ...settingsFr, ...nativeFr, ...uiFr, ...stepsFr, ...stackFr, ...wikiFr },
-  en: { ...commonEn, ...recipeEn, ...settingsEn, ...nativeEn, ...uiEn, ...stepsEn, ...stackEn, ...wikiEn },
+  fr: { ...commonFr, ...recipeFr, ...settingsFr, ...nativeFr, ...uiFr, ...stepsFr, ...stackFr, ...wikiFr, ...dustFr },
+  en: { ...commonEn, ...recipeEn, ...settingsEn, ...nativeEn, ...uiEn, ...stepsEn, ...stackEn, ...wikiEn, ...dustEn },
 } satisfies Record<Language, Record<keyof typeof schema, unknown>>;
 
 export const translator = (language: Language) => createTranslator(language, schema, catalogs);

@@ -6,6 +6,7 @@ use rayon::prelude::*;
 /// Pour afficher l'image entière dans une fenêtre de 1 400 px, on lit un petit niveau
 /// (rapide) au lieu de parcourir les 6 000 px de large de l'original.
 /// Coût mémoire : environ un tiers de l'image en plus (1/4 + 1/16 + …).
+#[derive(Clone)]
 pub struct Pyramid {
     levels: Vec<Image>,
 }
@@ -22,6 +23,30 @@ impl Pyramid {
             levels.push(next);
         }
         Self { levels }
+    }
+
+    /// Modifie l'image sur place, puis refait les seuls blocs touchés des niveaux réduits.
+    /// `change` renvoie les rectangles modifiés `[x0, y0, x1, y1)`.
+    pub fn edit<E>(&mut self, change: impl FnOnce(&mut Image) -> Result<Vec<[usize; 4]>, E>) -> Result<(), E> {
+        for mut area in change(&mut self.levels[0])? {
+            for l in 1..self.levels.len() {
+                let (above, below) = self.levels.split_at_mut(l);
+                let out = &mut below[0];
+                let [x0, y0, x1, y1] = area;
+                // Une dernière ligne ou colonne impaire n'entre dans aucun bloc.
+                area = [
+                    x0 / 2,
+                    y0 / 2,
+                    x1.div_ceil(2).min(out.width()),
+                    y1.div_ceil(2).min(out.height()),
+                ];
+                if area[0] >= area[2] || area[1] >= area[3] {
+                    break;
+                }
+                average(&above[l - 1], out, area);
+            }
+        }
+        Ok(())
     }
 
     pub fn levels(&self) -> &[Image] {
@@ -49,19 +74,26 @@ impl Pyramid {
 /// Réduit de moitié : chaque pixel du résultat est la moyenne d'un carré de 2 × 2 pixels.
 fn half(src: &Image) -> Image {
     let (w, h) = (src.width() / 2, src.height() / 2);
-    let sw = src.width();
     let mut out = Image::black(w, h, src.channels()).expect("taille valide");
+    average(src, &mut out, [0, 0, w, h]);
+    out
+}
+
+/// Refait les pixels réduits de la zone `[x0, x1) × [y0, y1)`, donnée à l'échelle de `out`.
+fn average(src: &Image, out: &mut Image, [x0, y0, x1, y1]: [usize; 4]) {
+    let (w, sw) = (out.width(), src.width());
     for c in 0..src.channels() {
         let s = src.plane(c);
-        out.plane_mut(c).par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        let rows = &mut out.plane_mut(c)[y0 * w..y1 * w];
+        rows.par_chunks_mut(w).enumerate().for_each(|(row, line)| {
+            let y = y0 + row;
             let (r0, r1) = (2 * y * sw, (2 * y + 1) * sw);
-            for (x, px) in row.iter_mut().enumerate() {
-                let i = 2 * x;
+            for (x, px) in line[x0..x1].iter_mut().enumerate() {
+                let i = 2 * (x0 + x);
                 *px = 0.25 * (s[r0 + i] + s[r0 + i + 1] + s[r1 + i] + s[r1 + i + 1]);
             }
         });
     }
-    out
 }
 
 #[cfg(test)]
@@ -83,5 +115,26 @@ mod tests {
         let img = Image::from_planes(2, 2, 1, vec![0.0, 1.0, 1.0, 0.0]).unwrap();
         let p = Pyramid::build(img, 1);
         assert_eq!(p.levels()[1].data(), &[0.5]);
+    }
+    #[test]
+    fn a_local_edit_gives_the_levels_of_a_full_rebuild() {
+        let (w, h) = (101, 67);
+        let img = Image::from_planes(w, h, 3, (0..3 * w * h).map(|i| (i * 37 % 101) as f32).collect()).unwrap();
+        let mut p = Pyramid::build(img, 8);
+        for area in [[13, 7, 30, 22], [95, 60, w, h], [0, 0, 1, 1], [100, 0, 101, 67]] {
+            let change = |image: &mut Image| {
+                for c in 0..3 {
+                    for y in area[1]..area[3] {
+                        image.plane_mut(c)[y * w + area[0]..y * w + area[2]]
+                            .iter_mut()
+                            .for_each(|v| *v += 0.3);
+                    }
+                }
+                Ok::<_, ()>(vec![area])
+            };
+            p.edit(change).unwrap();
+            let fresh = Pyramid::build(p.full().clone(), 8);
+            assert!(p.levels() == fresh.levels(), "{area:?}");
+        }
     }
 }

@@ -1,11 +1,10 @@
-"""Messages structurés à la frontière du calcul, sans dépendance à Qt."""
+"""Messages des scripts d'étude, en français et en anglais."""
 
 import json
 import locale
 import logging
 import os
 import re
-import sys
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -31,18 +30,14 @@ def command_language():
     return resolve_language(None, locale.getlocale()[0])
 
 
-def resource_root():
-    if getattr(sys, "frozen", False):
-        return Path(sys._MEIPASS) / "i18n"
-    return Path(__file__).resolve().parents[2] / "app" / "src" / "i18n"
-
-
 @cache
 def catalog(language):
-    entries = {}
-    for domain in ("common", "settings", "dust"):
-        path = resource_root() / language / f"{domain}.json"
-        entries.update(json.loads(path.read_text(encoding="utf-8")))
+    """Les textes communs viennent de HelloPhotons, les autres de messages.json."""
+    here = Path(__file__).resolve()
+    shared = here.parents[2] / "app" / "src" / "i18n" / language
+    entries = json.loads(here.with_name("messages.json").read_text(encoding="utf-8"))[language]
+    for domain in ("common", "dust"):
+        entries.update(json.loads((shared / f"{domain}.json").read_text(encoding="utf-8")))
     return entries
 
 

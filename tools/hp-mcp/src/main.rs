@@ -1,11 +1,11 @@
 //! Serveur local hp-mcp. Seul le protocole MCP écrit sur stdout.
 mod diagnostics;
+mod dust;
 mod library;
 mod preview;
 mod processing;
 mod recipe;
 
-use hp_io::Format;
 use library::Library;
 use preview::{CompareInput, PreviewInput, ProcessingInput};
 use rmcp::{
@@ -19,17 +19,13 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::{
-    path::PathBuf,
-    process::{ExitCode, Stdio},
-    sync::Arc,
-    time::Duration,
-};
-use tokio::{process::Command, sync::Semaphore};
+use std::{path::PathBuf, process::ExitCode, sync::Arc};
+use tokio::sync::Semaphore;
 
 type ReadResult<T> = std::result::Result<T, &'static str>;
 
-const USAGE: &str = "hp-mcp --root DOSSIER_ABSOLU [--dust-helper EXÉCUTABLE_ABSOLU]\nServeur MCP local sur stdio, en lecture seule. Un dossier par instance.";
+const USAGE: &str =
+    "hp-mcp --root DOSSIER_ABSOLU\nServeur MCP local sur stdio, en lecture seule. Un dossier par instance.";
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -70,7 +66,6 @@ struct DustInput {
 #[derive(Clone)]
 struct Server {
     library: Arc<Library>,
-    detector: Option<PathBuf>,
     compute: Arc<Semaphore>,
     tool_router: ToolRouter<Self>,
 }
@@ -96,62 +91,6 @@ impl Server {
         .await
         .unwrap_or(Err("Lecture ou calcul interrompu."));
         answer(result)
-    }
-
-    async fn dust(&self, input: DustInput) -> ReadResult<Value> {
-        let _guard = self.compute.acquire().await.expect("sémaphore ouvert");
-        let (format, file) = self.library.open_image(&input.path)?;
-        let mut report = self.detect(format, file, input.diffuse, false).await?;
-        if let Some(fields) = report.as_object_mut() {
-            fields.remove("profiles");
-        }
-        report["path"] = Value::String(input.path);
-        Ok(report)
-    }
-
-    async fn detect(&self, format: Format, file: std::fs::File, diffuse: bool, profiles: bool) -> ReadResult<Value> {
-        let helper = self.detector.as_ref().ok_or(
-            "Détecteur ByeByeDonut V4 absent. Installer le compagnon hp-dust-detect ou préciser --dust-helper au démarrage.",
-        )?;
-        let format = match format {
-            Format::Fits => "fits",
-            Format::Xisf => "xisf",
-            Format::Tiff => return Err("ByeByeDonut attend un FITS ou un XISF linéaire."),
-        };
-        // L'exécutable est choisi localement au démarrage. Aucun chemin ou argument
-        // libre issu d'une requête ne franchit la frontière du processus.
-        let mut command = Command::new(helper);
-        command.arg(format);
-        if diffuse {
-            command.arg("--diffuse");
-        }
-        if profiles {
-            command.arg("--profiles");
-        }
-        let child = command
-            .env_remove("PYTHONPATH")
-            .stdin(Stdio::from(file))
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .spawn()
-            .map_err(|_| "Impossible de lancer hp-dust-detect.")?;
-        let output = tokio::time::timeout(Duration::from_secs(180), child.wait_with_output())
-            .await
-            .map_err(|_| "ByeByeDonut a dépassé trois minutes.")?
-            .map_err(|_| "Détection interrompue.")?;
-        if !output.status.success() {
-            return Err(if output.status.code() == Some(3) {
-                "Image incompatible. Vérifie le format et le fond de ciel positif avant étirement."
-            } else {
-                "Détection impossible. Vérifie l'installation de ByeByeDonut V4."
-            });
-        }
-        let report: Value = serde_json::from_slice(&output.stdout).map_err(|_| "Rapport de détection invalide.")?;
-        if report["model"] != "v4" || !report["zones"].is_array() {
-            return Err("Détecteur incompatible.");
-        }
-        Ok(report)
     }
 }
 
@@ -183,7 +122,13 @@ impl Server {
     /// Cherche les ombres et halos avec ByeByeDonut sur une image linéaire, y compris Bayer. Au plus 100 propositions à vérifier. Origine (0,0), rayons en pixels, score de classement. Aucune correction.
     #[tool(annotations(read_only_hint = true, destructive_hint = false, open_world_hint = false))]
     async fn detect_dust(&self, Parameters(p): Parameters<DustInput>) -> CallToolResult {
-        answer(self.dust(p).await)
+        self.run(move |lib| {
+            let (format, data) = lib.image(&p.path)?;
+            let mut report = dust::search(format, &diagnostics::decode(format, data)?, p.diffuse)?.report();
+            report["path"] = Value::String(p.path);
+            Ok(report)
+        })
+        .await
     }
 
     /// Consulte l'historique actif, les réglages principaux et les mesures enregistrées d'un .hellophotons ou .recette.json. Aucun rejeu.
@@ -235,16 +180,13 @@ impl ServerHandler for Server {
 fn configure() -> ReadResult<Option<Server>> {
     let mut args = std::env::args_os().skip(1);
     let mut root = None;
-    let mut detector = None;
     while let Some(arg) = args.next() {
         match arg.to_str() {
             Some("--root") if root.is_none() => root = Some(PathBuf::from(args.next().ok_or(USAGE)?)),
-            Some("--dust-helper") if detector.is_none() => {
-                let path = PathBuf::from(args.next().ok_or(USAGE)?);
-                if !path.is_absolute() || !path.is_file() {
-                    return Err("--dust-helper attend le chemin absolu de l’exécutable de détection.");
-                }
-                detector = Some(path);
+            // Ancien programme compagnon : une configuration existante doit continuer à démarrer.
+            Some("--dust-helper") => {
+                args.next().ok_or(USAGE)?;
+                eprintln!("--dust-helper est ignoré : la recherche des poussières est incluse dans hp-mcp.");
             }
             Some("-h" | "--help") => {
                 eprintln!("{USAGE}");
@@ -254,17 +196,8 @@ fn configure() -> ReadResult<Option<Server>> {
         }
     }
     let library = Library::new(&root.ok_or(USAGE)?)?;
-    let detector = detector.or_else(|| {
-        let exe = std::env::current_exe().ok()?;
-        let path = exe
-            .parent()?
-            .join("hp-dust-detect")
-            .join(format!("hp-dust-detect{}", std::env::consts::EXE_SUFFIX));
-        path.is_file().then_some(path)
-    });
     Ok(Some(Server {
         library: Arc::new(library),
-        detector,
         compute: Arc::new(Semaphore::new(1)),
         tool_router: Server::tool_router(),
     }))

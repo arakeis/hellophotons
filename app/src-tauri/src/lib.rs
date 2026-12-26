@@ -11,6 +11,7 @@ mod astrometry;
 pub mod batch;
 mod color_preview;
 mod dust;
+mod dust_share;
 mod finishing;
 mod gaia;
 mod graxpert;
@@ -63,6 +64,7 @@ struct AppState {
     graxpert_status: RwLock<graxpert::Status>,
     starnet: RwLock<Option<(PathBuf, String)>>,
     finishing: Arc<finishing::Cache>,
+    dust: dust::Shared,
     finish_revision: std::sync::atomic::AtomicU64,
     external_revision: std::sync::atomic::AtomicU64,
     external_runner: Arc<hp_external::Runner>,
@@ -82,6 +84,7 @@ impl Default for AppState {
             graxpert_status: RwLock::default(),
             starnet: RwLock::default(),
             finishing: Arc::default(),
+            dust: Arc::default(),
             finish_revision: Default::default(),
             external_revision: Default::default(),
             external_runner: Arc::default(),
@@ -808,12 +811,11 @@ async fn run_step_ipc(
     params: Params,
     reduce_green: Option<bool>,
     green: Option<u8>,
-    ui_language: Option<String>,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<ProjectView, tauri::ipc::InvokeError> {
-    native_messages.reply(run_step(step, params, reduce_green, green, ui_language, on_progress, state).await)
+    native_messages.reply(run_step(step, params, reduce_green, green, on_progress, state).await)
 }
 
 async fn run_step(
@@ -821,7 +823,6 @@ async fn run_step(
     params: Params,
     reduce_green: Option<bool>,
     green: Option<u8>,
-    ui_language: Option<String>,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
 ) -> Result<ProjectView, UiMessage> {
@@ -833,7 +834,7 @@ async fn run_step(
         ));
     }
     if step == hp_process::steps::DUST.number {
-        return dust::review(&state, on_progress, ui_language.as_deref()).await;
+        return dust::apply(&state).await;
     }
     if step == 6 {
         return noise_apply::apply(&state, params, on_progress).await;
@@ -1271,6 +1272,7 @@ async fn render_view_ipc(
     nxt_preview: Option<u8>,
     optics_preview: Option<bool>,
     native_optics: Option<bool>,
+    dust_view: Option<dust::Display>,
     sharp_preview: Option<rc_astro::Sharpen>,
     optics_options: Option<rc_astro::BlurOptions>,
     graxpert_gradient_preview: Option<bool>,
@@ -1309,6 +1311,7 @@ async fn render_view_ipc(
             nxt_preview,
             optics_preview,
             native_optics,
+            dust_view,
             sharp_preview,
             optics_options,
             graxpert_gradient_preview,
@@ -1350,6 +1353,7 @@ async fn render_view(
     nxt_preview: Option<u8>,
     optics_preview: Option<bool>,
     native_optics: Option<bool>,
+    dust_view: Option<dust::Display>,
     sharp_preview: Option<rc_astro::Sharpen>,
     optics_options: Option<rc_astro::BlurOptions>,
     graxpert_gradient_preview: Option<bool>,
@@ -1463,6 +1467,9 @@ async fn render_view(
     }
     if graxpert_gradient_preview == Some(true) {
         return graxpert::render_gradient(&state, after, raw, region).await;
+    }
+    if let Some(display) = dust_view {
+        return dust::render(&state, display, after, raw, region).await;
     }
     if optics_preview == Some(true) {
         return optics::render_preview(
@@ -1602,8 +1609,10 @@ async fn render_view(
                     (p.source(*step), Some(curve.clone()), (0, 0))
                 }
                 None => {
-                    let stretch = (shared_stretch == Some(true)).then(|| p.previous.as_ref())
-                        .flatten().map(|previous| previous.stretch.clone());
+                    let stretch = (shared_stretch == Some(true))
+                        .then(|| p.previous.as_ref())
+                        .flatten()
+                        .map(|previous| previous.stretch.clone());
                     (p.current.clone(), stretch, (0, 0))
                 }
             }
@@ -1675,6 +1684,7 @@ struct AutotestConfig {
     gaia: bool,
     graxpert: bool,
     dust: bool,
+    reference: bool,
     frames: bool,
     stacking: bool,
     review: bool,
@@ -1713,6 +1723,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         gaia,
         graxpert,
         dust,
+        reference: std::env::var("HP_UI_DUST").as_deref() == Ok("reference"),
         stacking,
         review: std::env::var("HP_UI_STACK").as_deref() == Ok("review"),
         separate: matches!(
@@ -1785,17 +1796,13 @@ pub fn run() {
             if std::env::var_os("HP_AUTOTEST").is_some(){
                 eprintln!("Test : page {:?} {}",payload.event(),payload.url());
                 let _=window.eval("setTimeout(()=>window.__TAURI_INTERNALS__.invoke('autotest_trace',{message:JSON.stringify({ready:document.readyState,body:document.body?.innerText.slice(0,900),scripts:[...document.scripts].map(s=>s.src)})}),2000)");
-                let _=window.eval("window.addEventListener('error', e => window.__TAURI_INTERNALS__.invoke('finish_autotest',{report:JSON.stringify({passed:false,error:String(e.message)}),passed:false}));window.addEventListener('unhandledrejection', e => window.__TAURI_INTERNALS__.invoke('finish_autotest',{report:JSON.stringify({passed:false,error:String(e.reason)}),passed:false}));");
+                let _=window.eval("window.addEventListener('error', e => window.__TAURI_INTERNALS__.invoke('finish_autotest',{report:JSON.stringify({passed:false,error:String(e.message)}),passed:false}));window.addEventListener('unhandledrejection', e => window.__TAURI_INTERNALS__.invoke('finish_autotest',{report:JSON.stringify({passed:false,error:e.reason instanceof Error?String(e.reason.stack):JSON.stringify(e.reason)}),passed:false}));");
             }
         })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             register_updater(app.handle())?;
-            #[cfg(target_os = "linux")]
-            if let Ok(dir) = app.path().resource_dir() {
-                let _ = dust::RESOURCES.set(dir);
-            }
             app.manage(AppState {
                 catalog_root: app.path().app_local_data_dir().ok().map(|dir| dir.join("astap")),
                 gaia_cache_root: app.path().app_cache_dir().ok().map(|dir| dir.join("gaia-fields-v1")),
@@ -1856,6 +1863,10 @@ pub fn run() {
             noise_preview::preview_noise_ipc,
             noise_preview::noise_preview_ready_ipc,
             optics::correct_optics_ipc,
+            dust::dust_search_ipc,
+            dust::dust_edit_ipc,
+            dust::dust_close,
+            dust_share::dust_share_ipc,
             optics::optics_preview_ready_ipc,
             sharp_preview::prepare_sharp_ipc,
             sharp_preview::render_sharp,

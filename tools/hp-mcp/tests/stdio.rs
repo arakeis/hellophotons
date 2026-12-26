@@ -372,3 +372,73 @@ fn odd_rgb_frames_keep_their_edges_and_channels_in_xisf_and_tiff() {
         );
     }
 }
+
+#[path = "../../../crates/hp-dust-detect/tests/common/mod.rs"]
+mod common;
+
+/// Les deux tests du compagnon Python, repris sur le serveur seul.
+#[test]
+fn dust_is_found_and_replayed_on_bayer_and_rgb_without_helper() {
+    let tmp = tempdir().unwrap();
+    let (w, h) = (common::W, common::H);
+    let (clean, dusty) = common::scene(&[(500.0, 440.0, 60.0, 0.09)]);
+    // Mosaïque RGGB lue dans la scène RVB.
+    let mosaic = (0..w * h)
+        .map(|i| dusty[[0, 1, 1, 2][(i / w % 2) * 2 + i % w % 2] * w * h + i])
+        .collect();
+    let mosaic = hp_core::Image::from_planes(w, h, 1, mosaic).unwrap();
+    let rgb = hp_core::Image::from_planes(w, h, 3, dusty.clone()).unwrap();
+    let write = |name: &str, image, keys: &[(&str, &str)]| {
+        let mut bytes = vec![];
+        if name.ends_with("xisf") {
+            let keys: Vec<_> = keys.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            hp_io::write_xisf(&mut bytes, image, &keys, Default::default()).unwrap();
+        } else {
+            hp_io::write_fits(&mut bytes, image, keys).unwrap();
+        }
+        fs::write(tmp.path().join(name), &bytes).unwrap();
+        bytes
+    };
+    let bayer = [("BAYERPAT", "'RGGB'")];
+    let before = write("bayer.fits", &mosaic, &bayer);
+    write("bayer.xisf", &mosaic, &bayer);
+    write("rvb.fits", &rgb, &bayer);
+    let mut client = Client::new(tmp.path());
+    for (path, pattern) in [
+        ("bayer.fits", json!("RGGB")),
+        ("bayer.xisf", json!("RGGB")),
+        ("rvb.fits", json!(null)),
+    ] {
+        let found = client.call("detect_dust", json!({"path":path}), false);
+        assert_eq!(
+            (&found["bayer"], &found["model"], &found["total"]),
+            (&pattern, &json!("v4"), &json!(1)),
+            "{found}"
+        );
+        let zone = &found["zones"][0];
+        assert_eq!(zone["sign"], "bright");
+        assert!((zone["x"].as_f64().unwrap() - 500.0).abs() < 3.0 && (zone["y"].as_f64().unwrap() - 440.0).abs() < 3.0);
+        assert!(!found.to_string().contains("profile"), "les profils restent internes");
+    }
+    let view = json!({"region":{"x":400,"y":340,"width":200,"height":200}});
+    let pair = json!({"path":"rvb.fits","b":{"dust":{"ids":[1]}},"view":view});
+    let (summary, _) = previews(&mut client, "compare_previews", pair);
+    assert!(
+        summary["displayDifference"]["changedPixels"].as_u64().unwrap() > 5000,
+        "{summary}"
+    );
+    client.call(
+        "preview_processing",
+        json!({"path":"rvb.fits","processing":{"dust":{"ids":[7]}}}),
+        true,
+    );
+    // Ciel négatif : refus clair, le serveur reste disponible.
+    let dark = clean.iter().map(|v| v - 0.5).collect();
+    write(
+        "negatif.fits",
+        &hp_core::Image::from_planes(w, h, 3, dark).unwrap(),
+        &[],
+    );
+    client.call("detect_dust", json!({"path":"negatif.fits"}), true);
+    assert_eq!(fs::read(tmp.path().join("bayer.fits")).unwrap(), before);
+}

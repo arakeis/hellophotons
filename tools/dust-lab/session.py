@@ -180,7 +180,7 @@ class Session:
         h, w = self.result.shape[-2:]
         x0, y0, x1, y1 = max(0, x0), max(0, y0), min(w, x1), min(h, y1)
         yy, xx = np.ogrid[y0:y1, x0:x1]
-        mask = np.hypot(xx - c["x"], yy - c["y"]) <= dust.support_radius(c)
+        mask = dust.covers(c, xx, yy)
         dest = self.result[..., y0:y1, x0:x1]
         np.copyto(dest, self.source.data[..., y0:y1, x0:x1], where=mask)
 

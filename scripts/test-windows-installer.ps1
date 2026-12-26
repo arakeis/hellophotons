@@ -1,6 +1,8 @@
 param(
     [Parameter(Mandatory)][string]$Installer,
-    [Parameter(Mandatory)][string]$Report
+    [Parameter(Mandatory)][string]$Report,
+    # Allonge les délais dans une VM émulée, sans changer les contrôles.
+    [ValidateRange(1, 20)][int]$TimeoutFactor = 1
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,7 +21,7 @@ $installDir = Join-Path $testDir 'application'
 $runtimeReport = Join-Path $testDir 'runtime.json'
 
 function Wait-TestProcess($process, [int]$seconds, [string]$operation) {
-    if (!$process.WaitForExit($seconds * 1000)) {
+    if (!$process.WaitForExit($seconds * $TimeoutFactor * 1000)) {
         $process.Kill($true)
         throw "Délai dépassé pendant $operation."
     }

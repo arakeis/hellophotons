@@ -160,7 +160,7 @@ pub const DUST: Step = Step {
         "Retirer les poussières",
         true,
         true,
-        "Examiner les poussières",
+        "Retirer les poussières",
         "Recherche les ombres et les halos clairs laissés par les poussières.",
     )
 };

@@ -1,10 +1,10 @@
-# HelloPhotons MCP · V2
+# HelloPhotons MCP · V2.1
 
 Ce serveur local permet à un assistant de consulter des images et des projets **en lecture seule**. Il fonctionne aussi quand HelloPhotons est fermé. La V2 ajoute des aperçus et des comparaisons A/B. Les trois nouveaux outils transmettent des images PNG au client MCP. Selon ses réglages, le client peut les envoyer à son fournisseur d’IA.
 
 ## Connexion sur Mac Apple Silicon
 
-1. Décompresse l’archive et garde le dossier `HelloPhotons-MCP` entier à un emplacement stable. Le détecteur ByeByeDonut et ses modèles sont déjà inclus. Cette version de test porte une signature locale et n’est pas notariée par Apple.
+1. Décompresse l’archive et garde le dossier `HelloPhotons-MCP` entier à un emplacement stable. Le détecteur ByeByeDonut est dans le serveur, sans autre programme à lancer. Cette version de test porte une signature locale et n’est pas notariée par Apple.
 2. Choisis un dossier de travail dédié aux images que tu veux partager. Le serveur pourra également consulter ses sous-dossiers.
 3. Dans un client MCP local, ajoute un serveur de type **stdio** nommé `hellophotons`. Utilise le chemin absolu de l’exécutable `hp-mcp` comme commande et deux arguments séparés, `--root` puis le chemin absolu du dossier de travail.
 
@@ -41,7 +41,7 @@ Le client lance automatiquement le serveur. Il communique par son entrée et sa 
 - Les pages contiennent 25 éléments par défaut, de 1 à 100. Tant que `nextOffset` est renseigné, reprends sa valeur dans `offset`. Les totaux d’exposition et médianes de `inspect_series` concernent **la page courante**. Compare des poses de même configuration. L’absence de flat sur une page ne permet pas de déduire la calibration de l’empilement.
 - Les distances sont exprimées en pixels de l’image, avec l’origine en haut à gauche, à partir de zéro. `outerRadiusPx` donne un **rayon**. Le bord intérieur peut être indéterminé. Le score classe les zones à vérifier. Les taches diffuses peuvent se confondre avec des nébuleuses.
 - Pour une mosaïque Bayer, le diagnostic général mesure les plans enregistrés. La détection des poussières tient compte du motif de la matrice. Une mesure indisponible peut valoir `null`.
-- Les calculs s’exécutent un à la fois. Pour les gros fichiers, prévois un délai suffisant côté client et de petites pages de brutes. Le compagnon ByeByeDonut est limité à trois minutes par appel.
+- Les calculs s’exécutent un à la fois. Pour les gros fichiers, prévois un délai suffisant côté client et de petites pages de brutes.
 
 ## Comparer des traitements
 
@@ -58,7 +58,7 @@ Chaque appel repart du fichier FITS, XISF ou TIFF. Les traitements intégrés à
 }
 ```
 
-Si `haloOffsetPx` est présent, la zone regroupe une ombre et son halo décalé. Ajouter ce vecteur [dx, dy] à (x, y) pour obtenir le second centre. Un seul identifiant applique les deux empreintes. Cadrer les deux anneaux pour les comparer. Cette extension de ByeByeDonut 4.1 utilise les mêmes poids V4 et nécessite de reconstruire le serveur et son compagnon ensemble.
+Si `haloOffsetPx` est présent, la zone regroupe une ombre et son halo décalé. Ajouter ce vecteur [dx, dy] à (x, y) pour obtenir le second centre. Un seul identifiant applique les deux empreintes. Cadrer les deux anneaux pour les comparer.
 
 **Vérifier une poussière** avec `compare_previews`. Commence par `detect_dust` sur ce fichier et reprends les identifiants et l’option `diffuse` de la recherche. Le serveur recalcule les profils sur la même image pour les deux variantes. L’exemple examine un carré de 400 pixels centré sur la zone 1 de notre empilement de NGC 6960.
 
@@ -113,16 +113,11 @@ Le serveur ne fournit aucune commande pour modifier, exporter ou empiler les ima
 
 ## Reconstruction et tests
 
-Depuis la racine des sources, avec Rust édition 2024 et Python 3.12 sur macOS Apple Silicon, les commandes suivantes reconstruisent le serveur et son compagnon dans `target/hp-mcp-build/HelloPhotons-MCP`.
+Depuis la racine des sources, avec Rust stable sur macOS Apple Silicon, ces commandes préparent le serveur dans `target/hp-mcp-build/HelloPhotons-MCP` et lancent ses tests.
 
 ```sh
-python3.12 -m venv target/env-hp-mcp
-. target/env-hp-mcp/bin/activate
-python -m pip install -r tools/dust-lab/requirements.txt pyinstaller==6.22.3
 sh tools/hp-mcp/build-macos.sh
 cargo test --locked -p hp-mcp -p hp-stack
-cargo build --locked --release -p hp-dust
-(cd tools/dust-lab && python -m unittest -q test_mcp_dust test_model test_session test_bayer test_xisf test_geometry)
 ```
 
-Pour utiliser le serveur seul, `cargo build --locked --release -p hp-mcp` produit `target/release/hp-mcp`. Le compagnon est nécessaire pour `detect_dust` et les essais avec `dust`. Le serveur cherche `hp-dust-detect/hp-dust-detect` à côté de son exécutable. Pour le développement, `--dust-helper` accepte le chemin absolu d’un exécutable de confiance au démarrage. Le compagnon reçoit le fichier déjà ouvert en lecture sur son entrée standard.
+`cargo build --locked --release -p hp-mcp` suffit pour produire `target/release/hp-mcp` seul. L’ancien argument `--dust-helper` est accepté et ignoré, pour ne pas casser une configuration existante.

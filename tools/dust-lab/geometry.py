@@ -231,9 +231,10 @@ def measure(original, zone, *, locked=False, rescale=False, report=None):
     return item
 
 
-def edge_shadow(original, zone):
-    """Recaler un profil saturé sur la perte mesurée dans chaque canal."""
-    profile = -np.asarray(zone["log_profile"])
+def edge_strength(original, zone):
+    """Recaler un profil saturé sur le contraste mesuré dans chaque canal."""
+    s = 1 if zone["sign"] == "bright" else -1
+    profile = s * np.asarray(zone["log_profile"])
     if profile.max() < 0.03999 or zone["radius"] < 60:
         return
     image, pattern = original
@@ -244,7 +245,7 @@ def edge_shadow(original, zone):
     yy, xx = np.ogrid[:roi.shape[-2], :roi.shape[-1]]
     r = np.hypot(xx + x0 - x, yy + y0 - y) / radius
     # Estimation indépendante du centre et des pics stellaires. Le canal
-    # le moins atténué limite le gain commun pour préserver les couleurs.
+    # le moins touché limite le gain commun pour préserver les couleurs.
     levels = []
     for band in ((r >= 0.5) & (r < 0.95), (r >= 1.35) & (r < 1.6)):
         pixels = planes[:, band]
@@ -252,14 +253,14 @@ def edge_shadow(original, zone):
         if valid.sum() < 0.85 * np.count_nonzero(band) or valid.sum() < 200:
             return
         levels.append(np.median(pixels[:, valid], axis=1).astype(float))
-    depth = np.log(levels[1] / levels[0])
+    depth = s * np.log(levels[0] / levels[1])
     if depth.min() < 0.06 or depth.max() > 1.5 * depth.min():
         return
     nominal = np.median(profile[5:10])
     if nominal < 0.5 * profile.max():
         return
     factor = min(0.9 * depth.min() / nominal, 0.18 / profile.max())
-    zone["log_profile"] = (-np.minimum(profile * factor, 0.18)).tolist()
+    zone["log_profile"] = (s * np.minimum(profile * factor, 0.18)).tolist()
 
 
 def sample_ellipse(original, zone, dx, dy):

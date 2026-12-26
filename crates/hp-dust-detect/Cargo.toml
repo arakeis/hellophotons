@@ -1,0 +1,17 @@
+[package]
+name = "hp-dust-detect"
+description = "Détection et mesure des poussières, portage Rust du moteur V4 de ByeByeDonut."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+version.workspace = true
+
+[dependencies]
+flate2 = "1"
+hp-dust.workspace = true
+libm = "0.2"
+rayon.workspace = true
+rustfft = "6"
+serde.workspace = true
+serde_json = { workspace = true, features = ["float_roundtrip"] }
+sha2 = "0.10"

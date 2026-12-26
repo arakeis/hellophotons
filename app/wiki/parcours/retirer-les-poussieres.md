@@ -7,8 +7,22 @@ mots: [ByeByeDonut, poussière, donut, ombre, halo, flat]
 
 Une poussière dans le chemin optique peut laisser un anneau sombre ou clair. Des flats adaptés à la séance préviennent ces traces. Après l’empilement, l’étape facultative **Retirer les poussières** permet de retoucher les anneaux qui restent.
 
-Clique sur **Examiner les poussières** pour ouvrir ByeByeDonut. Parcours la liste **Points** et contrôle chaque proposition sur l’image. Décoche une zone si l’anneau ressemble à un halo d’étoile ou recouvre une structure que tu veux préserver.
+La recherche commence à ton arrivée. ByeByeDonut renforce le fond de ciel et entoure chaque anneau trouvé. L’aperçu montre déjà l’image corrigée. Ton projet ne change pas encore.
 
-Pour ajouter une zone, active **Marquer un donut**, clique au centre de l’anneau, puis appuie sur **Échap**. Sélectionne le point **À vérifier**, ajuste sa position, son rayon et l’**Intensité**, puis clique sur **Garder la correction**. Compare les bords de l’anneau et le ciel voisin. Réduis l’intensité si un nouvel anneau apparaît.
+Parcours la liste **Points**. Un clic sur un point l’agrandit. Décoche-le si l’anneau ressemble à un halo d’étoile ou recouvre une structure que tu veux préserver. Si l’anneau reste visible, ou si un nouveau apparaît, règle son **Intensité**. Les **Réglages fins** changent le rayon et la douceur des bords.
 
-Clique sur **Appliquer à HelloPhotons** pour retrouver l’image corrigée dans HelloPhotons. Si le champ est propre, **Passer** poursuit le traitement.
+Un flat légèrement décalé laisse des couples : une ombre et son halo, toujours séparés du même déplacement. À partir d’un couple net, ByeByeDonut cherche les plus pâles. Ils arrivent décochés, avec la mention **à vérifier**. Regarde le fond de ciel, puis coche ceux que tu reconnais.
+
+Un anneau a été oublié ? Clique sur **Marquer un donut**, puis au centre de l’anneau. Il est mesuré aussitôt. Si la mesure n’est pas sûre, le point reste décoché. À toi de le régler.
+
+Compare avec **Avant / après**, puis clique sur **Retirer les poussières**. Tu peux y revenir avec **Modifier**. Si le champ est propre, **Passer** poursuit le traitement.
+
+## Quand les halos clairs sont partout
+
+Un halo clair est une poussière corrigée trop fort. S’il y en a sur tout le champ, et si les coins sont eux aussi trop clairs, la calibration est sans doute en cause : un niveau noir est resté dans les brutes, ou a été mal retiré des flats.
+
+Retoucher chaque anneau ne suffit pas. Le bon gain n’est alors pas le même sur le ciel et sur la nébuleuse. Vérifie les darks, les bias et les dark-flats, puis empile de nouveau.
+
+## Partager les points
+
+Si un serveur de contributions est configuré, une question apparaît après la correction. **Voir et partager** montre ce qui partirait : les cadres sur l’image, le statut de chaque point, le poids et la destination. Rien n’est envoyé avant ton accord. Le fichier complet, son nom et ses en-têtes restent sur ton ordinateur.

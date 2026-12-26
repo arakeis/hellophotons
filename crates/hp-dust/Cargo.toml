@@ -1,6 +1,6 @@
 [package]
 name = "hp-dust"
-description = "Correction linéaire commune à HelloPhotons et ByeByeDonut."
+description = "Correction linéaire des poussières, à partir des zones mesurées."
 edition.workspace = true
 license.workspace = true
 publish.workspace = true

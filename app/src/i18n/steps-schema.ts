@@ -392,7 +392,6 @@ export const stepsSchema = {
   "steps.stepPanel.returnToBeforeStretching": {},
   "steps.stepPanel.returnToTheSettingsWithoutApplying": {},
   "steps.stepPanel.revealFile": { location: "text" },
-  "steps.stepPanel.reviewTheAreasInByebyedonutYou": {},
   "steps.stepPanel.savedLayersRemainAvailableCheckThe": {},
   "steps.stepPanel.selectAtLeastOneFormat": {},
   "steps.stepPanel.sharpnessStrength": { strength: "text" },

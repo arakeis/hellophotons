@@ -20,6 +20,8 @@ import type { ActionButton, ButtonState } from "./action-button";
 import { type CropParams, CropForm, type Frame, type SideCut } from "./crop-form";
 import { type ExportOptions, type ExportWorkspace, ExportForm } from "./export-form";
 import { ADVANCED_SUMMARY, automaticSettingsButton, engineRow, picto, SPINNER } from "./icons";
+import { DustForm, type DustEdit, type DustSearch } from "./dust-form";
+import type { ShareAction } from "./dust-share";
 import { GradientForm, type GradientParams } from "./gradient-form";
 import { cornerChart, correctionHint, graxpertAdvice, suggestDivision, type CornerGaps } from "./graxpert-gradient";
 import type { Origin } from "./stack-model";
@@ -66,7 +68,11 @@ export type PanelEvent =
   | { type: "color" }
   | { type: "crop" }
   | { type: "gradient" }
-  | { type: "gradient-tool"; focusImage?: boolean };
+  | { type: "gradient-tool"; focusImage?: boolean }
+  | { type: "dust-edit"; edit: DustEdit }
+  | { type: "dust-search"; what: DustSearch }
+  | { type: "dust-share"; action: ShareAction }
+  | { type: "dust-focus" };
 
 import { nextPendingStep, stepNumber } from "./step-navigation";
 export { nextPendingStep, stepOrder, stepNumber } from "./step-navigation";
@@ -130,7 +136,7 @@ export class StepPanel extends HTMLElement {
   }
 
   #running = false;
-  #automaticOptics = false;
+  #automatic = false;
   opticsPreviewState: "idle" | "running" | "ready" = "idle";
   #progress = new OperationProgress();
   #showBlocks = false;
@@ -156,6 +162,7 @@ export class StepPanel extends HTMLElement {
   #colorChoice: "gaia" | "integrated" | null = null;
   readonly boost = new BoostForm();
   readonly noise = new NoiseForm();
+  readonly dust = new DustForm();
   /** Les fichiers du dernier export, montrés sous le bouton de l'étape 10. */
   #files: string[] = [];
 
@@ -204,6 +211,19 @@ export class StepPanel extends HTMLElement {
       this.render();
       this.emit({ type: "gradient-tool", focusImage });
     };
+    this.dust.onEdit = edit => {
+      this.updateButton();
+      this.emit({ type: "dust-edit", edit });
+    };
+    this.dust.onSearch = what => this.emit({ type: "dust-search", what });
+    this.dust.onShare = action => {
+      this.render();
+      this.emit({ type: "dust-share", action });
+    };
+    this.dust.onFocus = () => {
+      this.render();
+      this.emit({ type: "dust-focus" });
+    };
     this.#crop.onChange = () => {
       this.render();
       this.emit({ type: "crop" });
@@ -244,7 +264,8 @@ export class StepPanel extends HTMLElement {
     return !sameSettings(this.settings, this.#baseline)
       || (s.number === 1 && this.#identify.hasUnconfirmedObject)
       || (s.number === 3 && !this.graxpertGradient && this.gradient.polygonDraft.length > 0)
-      || (s.number === 9 && !!this.boost.params?.paletteReset && this.boost.dirty);
+      || (s.number === 9 && !!this.boost.params?.paletteReset && this.boost.dirty)
+      || (s.number === 12 && !!this.dust.view?.changed);
   }
 
   get hasUnappliedDraft(): boolean { return this.settingsChanged || this.#previewRequested; }
@@ -311,6 +332,8 @@ export class StepPanel extends HTMLElement {
         this.resetStarMix();
         this.#export.workspace = null;
         this.emit({type: "finish-preview", options: this.finishOptions});
+      } else if (s.number === 12) {
+        this.emit({type: "dust-search", what: {type: "automatic"}});
       } else if (s.number === 3 || s.number === 4 || s.number === 5) {
         const proposed = await invoke<Record<string, unknown>>("default_params", {step: s.number, automatic: true});
         if (!current()) return;
@@ -363,8 +386,9 @@ export class StepPanel extends HTMLElement {
   resetDrafts(): void {this.#drafts.clear();this.#draftSource="";}
   applied(): void {this.captureDraft();this.#draftSource="";this.#skipDraftRestore=true;}
   get pendingChanges(): boolean {
-    const s=this.#step;if(!s || !this.#project || s.number===10 || s.number===12)return false;
+    const s=this.#step;if(!s || !this.#project || s.number===10)return false;
     if(s.number===1)return this.#identify.dirty;
+    if (s.number === 12 && !this.dust.count) return this.hasUnappliedDraft;
     return s.state === "todo" && s.advice.level !== "unavailable" || this.hasUnappliedDraft;
   }
   private get longPreviewEvent(): PanelEvent | null {
@@ -416,6 +440,7 @@ export class StepPanel extends HTMLElement {
       this.starLayer = "object";
       this.starEngine = appliedStarEngine(project?.history ?? []) ?? (this.starEngines.sxt ? "sxt" : "starnet");
     }
+    if (step.number !== 12 || step.state !== "todo" && !step.adjustable) this.dust.reset();
     this.sharp = null;
     this.sharpDirty = false;
     this.#sharpBxt = step.number === 5 && params?.engine === "bxt";
@@ -423,7 +448,7 @@ export class StepPanel extends HTMLElement {
       this.#bxt = {engine: "bxt", stars: Number(params?.stars ?? 50), details: Number(params?.details ?? 50)};
       if (this.#sharpBxt) this.#params = {strength: 50, protectStars: true};
     }
-    this.#running = this.#automaticOptics = false;
+    this.#running = this.#automatic = false;
     this.opticsPreviewState = "idle";
     this.#progress.finish();
     this.#showBlocks = this.#cancellable = this.#cancelPending = this.#cancelled = false;
@@ -523,9 +548,9 @@ export class StepPanel extends HTMLElement {
     this.render();
   }
 
-  startCalculation(kind: "preview" | "apply", cancellable: boolean, showBlocks = true, automaticOptics = false): number {
+  startCalculation(kind: "preview" | "apply", cancellable: boolean, showBlocks = true, automatic = false): number {
     this.#running = true;
-    this.#automaticOptics = automaticOptics;
+    this.#automatic = automatic;
     this.#previewWork = kind === "preview";
     this.#cancellable = cancellable;
     this.#showBlocks = showBlocks;
@@ -537,7 +562,7 @@ export class StepPanel extends HTMLElement {
   }
 
   finishCalculation(): void {
-    this.#running = this.#automaticOptics = this.#solvingSky = this.#previewWork = this.#cancellable = false;
+    this.#running = this.#automatic = this.#solvingSky = this.#previewWork = this.#cancellable = false;
     this.#progress.finish();
     this.render();
   }
@@ -681,7 +706,7 @@ export class StepPanel extends HTMLElement {
   private get starEngineAvailable(): boolean { return this.starEngine === "sxt" ? this.starEngines.sxt : this.starEngines.starnet; }
 
   private blocked(s: StepView): boolean {
-    return (s.number === 8 && !this.starEngineAvailable) || (s.number === 11 && !this.nativeOptics && !this.bxtAvailable) || (s.number === 5 && !!this.sharpParams && (this.bxtSettings ? !this.bxtAvailable : !this.sharp?.reliable)) || (s.number === 6 && !this.noiseCanApply()) || this.gradientBlocked(s) || (s.number === 4 && !!this.color.params
+    return (s.number === 8 && !this.starEngineAvailable) || (s.number === 11 && !this.nativeOptics && !this.bxtAvailable) || (s.number === 12 && !this.dust.count) || (s.number === 5 && !!this.sharpParams && (this.bxtSettings ? !this.bxtAvailable : !this.sharp?.reliable)) || (s.number === 6 && !this.noiseCanApply()) || this.gradientBlocked(s) || (s.number === 4 && !!this.color.params
       && !this.colorUsesGaia && (this.color.pending || !this.color.view?.canApply));
   }
 
@@ -702,6 +727,11 @@ export class StepPanel extends HTMLElement {
     return projected || nextPendingStep(steps, s.number);
   }
 
+  /** Aucune poussière trouvée ni marquée : il ne reste qu’à poursuivre. */
+  private nothingToRemove(s: StepView): boolean {
+    return s.number === 12 && s.state === "todo" && this.dust.empty;
+  }
+
   private chooseSky(s: StepView): boolean {
     return s.number === 3 && !this.graxpertGradient && !this.#running && !this.gradient.pending
       && this.gradient.params?.mode === "automatic" && this.gradient.view?.analysis.degree === null
@@ -714,7 +744,10 @@ export class StepPanel extends HTMLElement {
       if (field) field.focus();
       else this.querySelector<HTMLButtonElement>('.pen[data-f="object"]')?.click();
     } else if (s.number === 12) {
-      this.emit({type: "run", step: s.number, params: null});
+      this.dust.foldShare(true);
+      const zone = this.dust.zone ?? this.dust.zones.find(item => item.enabled) ?? this.dust.zones[0];
+      if (zone && zone.id !== this.dust.selected) this.dust.select(zone.id);
+      this.querySelector<HTMLElement>("#dust-power")?.focus();
     } else if (this.isCrop(s)) {
       this.#crop.editing = true;
       this.render();
@@ -766,6 +799,11 @@ export class StepPanel extends HTMLElement {
     } else if (!running && this.chooseSky(s)) {
       state = "avail";
       label = t("steps.stepPanel.chooseWhereToSample");
+    } else if (!running && this.nothingToRemove(s)) {
+      state = "reco";
+      label = t("steps.stepPanel.skip");
+    } else if (!running && s.number === 12 && !applied) {
+      if (this.dust.count) state = "reco";
     } else if (!running && applied && !modifying && !preview) {
       label = s.number === 9 ? t("steps.stepPanel.objectEnhanced") : t("steps.stepPanel.stepDone", { step: stepName(s) });
     } else if (!running && (preview || modifying)) {
@@ -781,8 +819,8 @@ export class StepPanel extends HTMLElement {
     return stepStatus({
       applied, skipped: s.state === "skipped", pending: this.pendingChanges, running, cancellable: this.#cancellable,
       changed: this.settingsChanged, previewRequested: this.#previewRequested,
-      canModify: s.number === 1 ? !!this.#project?.analysis : s.adjustable && (s.number !== 12 || advice.level === "available"),
-      canSkip: !!this.#project && s.state === "todo" && (!running || this.#automaticOptics) && !(s.number === 4 && this.color.pending && !this.colorUsesGaia)
+      canModify: s.number === 1 ? !!this.#project?.analysis : s.adjustable && (s.number !== 12 || !!this.dust.zones.length),
+      canSkip: !!this.#project && s.state === "todo" && !this.nothingToRemove(s) && (!running || this.#automatic) && !(s.number === 4 && this.color.pending && !this.colorUsesGaia)
         && (this.chooseSky(s) || s.number === 8 && s.advice.level !== "unavailable"
           || advice.level !== "unavailable" && (s.optional || s.skippable && advice.level === "available")),
       state, label, engine, exportPreview: s.number === 10,
@@ -791,7 +829,8 @@ export class StepPanel extends HTMLElement {
         : this.chooseSky(s) ? "insufficient"
         : s.number === 3 && this.gradient.pending || s.number === 4 && this.color.pending && !this.colorUsesGaia
           || s.number === 5 && !!this.sharpParams && !this.bxtSettings && !this.sharp
-          || s.number === 6 && !!this.noise.params && !this.noise.preparation ? "measuring"
+          || s.number === 6 && !!this.noise.params && !this.noise.preparation
+          || s.number === 12 && !applied && s.advice.level === "available" && !this.dust.view ? "measuring"
         : !applied && s.advice.level === "unavailable" ? "unavailable" : "normal",
       previewWork: this.#previewWork || s.number === 6 && this.noise.previewing,
       recorded: applied && !s.adjustable,
@@ -843,10 +882,15 @@ export class StepPanel extends HTMLElement {
   }
 
   private advice(s: StepView) {
-    if (s.number === 12 && s.state === "todo" && s.advice.level === "available"
-        && (this.flatCoverage === "none" || this.flatCoverage === "mixed")) {
-      const title = this.flatCoverage === "none" ? t("steps.stepPanel.stackedWithoutFlats") : t("steps.stepPanel.someExposuresLackFlats");
-      return { ...adviceText(s.advice), title };
+    if (s.number === 12 && (s.state === "done" ? this.dust.view : s.state === "todo" && s.advice.level === "available" && (this.dust.view || !this.#error))) {
+      const { zones, found, view } = this.dust;
+      const flats = s.state === "done" ? "" : this.flatCoverage === "none" ? t("steps.stepPanel.stackedWithoutFlats")
+        : this.flatCoverage === "mixed" ? t("steps.stepPanel.someExposuresLackFlats") : "";
+      const title = !view ? t("dust.step.searching") : s.state === "done" ? t("dust.step.removed", { count: this.dust.count })
+        : zones.length ? t("dust.step.found", { count: found.length }) : t("dust.step.none");
+      const sentence = !view ? t("dust.step.searchingHint")
+        : zones.length ? this.dust.summary(s.state === "done") : t("dust.step.noneHint");
+      return {level: "available", title, sentence: [flats, sentence].filter(Boolean).join(" · ")} as const;
     }
     if (s.number === 8 && (s.state === "done" || s.advice.level !== "unavailable") && !this.starEngineAvailable) {
       return {level: "unavailable", title: t("steps.stepPanel.unavailable", { engine: String(this.starEngineName) }),
@@ -894,6 +938,7 @@ export class StepPanel extends HTMLElement {
     const s = this.#step;
     if (!s) return;
     const graxpertFocus = this.querySelector("#graxpert-correction:focus, #graxpert-smoothing:focus")?.id;
+    const dustFocus = this.querySelector<HTMLElement>("[data-dust-key]:focus")?.dataset.dustKey;
     const objectInput = this.querySelector<HTMLInputElement>("#objName");
     const objectSelection = objectInput && document.activeElement === objectInput
       ? [objectInput.selectionStart, objectInput.selectionEnd] as const : null;
@@ -914,9 +959,7 @@ export class StepPanel extends HTMLElement {
     const why = this.#error
       ? '<p class="why err" role="alert"></p>'
       : this.#running
-        ? s.number === 12
-          ? `<p class="why" role="status">${t("steps.stepPanel.reviewTheAreasInByebyedonutYou")}</p>`
-          : this.#solvingSky
+        ? this.#solvingSky
           ? `<p class="why sky-status" role="status">${this.#catalog ? escapeHtml(t("steps.stepPanel.checkingAstapCatalogue", { catalogue: this.#catalog })) : t("steps.stepPanel.plateSolvingWithAstap")}</p>`
           : this.opticsPreviewState === "running"
             ? `<p class="why" role="status">${escapeHtml(t("steps.stepPanel.fullImageCalculation", { engine: String(this.bxtSettings ? "BlurXTerminator" : this.opticsName), megapixels: project ? display.number(project.width * project.height / 1e6, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : "" }))}</p>`
@@ -949,7 +992,7 @@ export class StepPanel extends HTMLElement {
       <p class="lead">${lead}</p>
       ${project && s.number!==1 ? '<div class="processing-state" role="status" data-processing-state><strong></strong><small hidden></small></div>' : ""}
       ${s.optional && !done && s.number !== 12 ? `<p class="optnote">${t("steps.stepPanel.optionalStepYouCanApplyOr")}</p>` : ""}
-      ${isLoad ? this.loadInfo() : showingResult && !missingStars && s.number !== 10
+      ${isLoad ? this.loadInfo() : showingResult && !missingStars && s.number !== 10 && !(s.number === 12 && this.dust.view)
         ? (this.lastAppliedEntry ? '<div class="diag"><div><b data-applied-diagnostic></b></div></div>' : "")
         : project && (!done || s.adjustable || missingStars)
           ? `<div class="diag${vignette ? " vignette" : ""}"${s.number === 3 && this.flatCoverage ? ` data-flat-coverage="${this.flatCoverage}"` : ""}><div><b>${escapeHtml(loadingTitle ?? advice.title)}</b><small>${loadingTitle ? "" : escapeHtml(advice.sentence)}</small></div></div>` : ""}
@@ -1010,12 +1053,19 @@ export class StepPanel extends HTMLElement {
         ${s.number === 9 && this.boost.params?.paletteReset
           ? `<p class="why">${t("steps.stepPanel.theNaturalPaletteIsSuggestedFor")}</p>` : ""}
         ${localStorage.getItem(DRAFT_PREFERENCE)==="true" ? `<button class="wiki-help" type="button" data-a="draft-preference">${t("steps.stepPanel.askAgainBeforeLeavingAPreview")}</button>` : ""}
-        ${next && project && (!this.#running || this.#automaticOptics) ? `<button type="button" class="next" data-a="next">${picto(next.key, "")}<span></span></button>` : ""}
+        ${next && project && (!this.#running || this.#automatic) ? `<button type="button" class="next" data-a="next">${picto(next.key, "")}<span></span></button>` : ""}
       </div>
+      ${s.number === 12 ? this.dust.shareHtml(this.#running) : ""}
       ${project && s.state==="done" && !s.adjustable && variantPlan(project.history,project.restorable,s.number) ? `<button class="btn ghost" type="button" data-a="variant">${t("steps.stepPanel.adjustInAVariant")}</button>` : ""}
       ${helpArticle ? `<button class="wiki-help" type="button" data-wiki-article="${helpArticle}">${t("steps.stepPanel.learnMore")}</button>` : ""}
       ${this.advanced(s)}`;
 
+    if (s.number === 12) this.dust.bind(this);
+    if (dustFocus) {
+      const fallback = dustFocus.startsWith("share") ? ['[data-dust-key="share"]', ".next"] : [];
+      [`[data-dust-key="${dustFocus}"]:not(:disabled)`, ...fallback]
+        .map(selector => this.querySelector<HTMLElement>(selector)).find(Boolean)?.focus({preventScroll: true});
+    }
     if (graxpertFocus) this.querySelector<HTMLElement>("#" + graxpertFocus)?.focus({preventScroll: true});
     const btn = this.querySelector<ActionButton>("hp-action-button")!;
     this.updateActions(s);
@@ -1029,7 +1079,9 @@ export class StepPanel extends HTMLElement {
     const error = this.querySelector(".act .why.err");
     if (error) error.textContent = this.#error;
     btn.addEventListener("run", () => {
-      if (skipped) {
+      if (this.nothingToRemove(s)) {
+        this.emit({ type: "skip", step: s.number });
+      } else if (skipped) {
         if (resume) this.emit({ type: "variant", step: s.number });
       } else if (this.chooseSky(s)) {
         this.gradient.startManual();
@@ -1252,6 +1304,7 @@ export class StepPanel extends HTMLElement {
     if (s.number === 6) return this.noise.primaryHtml(this.#running);
     if (this.isStretch(s)) return `<div class="ghs-primary">${this.#stretch.html(this.#running, true)}</div>`;
     if (s.number === 9) return this.boost.primaryHtml(this.#running);
+    if (s.number === 12) return this.dust.html(this.#running, s.state === "done" && !this.adjusting(s));
     return "";
   }
 
@@ -1322,6 +1375,7 @@ export class StepPanel extends HTMLElement {
   private actionLabel(s: StepView): string {
     if (s.number === 4) return this.colorUsesGaia ? t("steps.stepPanel.calibrateColours")
       : this.color.narrowband ? t("steps.stepPanel.balanceChannels") : t("steps.stepPanel.balanceColours");
+    if (s.number === 12) return t("dust.step.action", { count: this.dust.count });
     const sky = this.gradient.view?.analysis;
     if (s.number === 3 && !this.graxpertGradient && sky?.possibleVignetting && sky.degree === 1) return t("steps.stepPanel.correctLinearGradient");
     return this.isStretch(s) && this.#stretch.params?.custom ? t("steps.stepPanel.applyStretch")
@@ -1374,6 +1428,7 @@ export class StepPanel extends HTMLElement {
     }
     if (s.number === 6) return this.noise.advancedHtml(this.#running);
     if (s.number === 9) return this.boost.html(this.#running);
+    if (s.number === 12 && (s.state === "todo" || this.adjusting(s))) return this.dust.advancedHtml(this.#running);
     if (this.isCrop(s)) return this.#crop.html(this.#running);
     return this.isStretch(s) ? `<div class="ghs">${this.#stretch.html(this.#running)}</div>` : "";
   }

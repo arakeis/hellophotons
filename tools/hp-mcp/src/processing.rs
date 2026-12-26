@@ -1,11 +1,11 @@
 //! Sous-ensemble local des traitements de l'application. Aucun nom de programme,
 //! profil provenant du client ou paramètre de rejeu libre.
-use crate::ReadResult;
+use crate::{ReadResult, dust::Found};
 use hp_core::{Context, Image, Job, Process};
 use hp_process::{color, deconvolution, denoise, dust, ghs, gradient};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
 #[derive(Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -88,7 +88,7 @@ impl Processing {
         &self,
         image: &Image,
         analysis: &hp_analyze::Analysis,
-        detector: Option<&Value>,
+        found: Option<&Found>,
         job: &Job,
     ) -> ReadResult<Option<Image>> {
         let ctx = Context {
@@ -99,7 +99,7 @@ impl Processing {
         // Chaque variante repart de la source. Une étape libère le résultat de la précédente.
         let mut result = None;
         if let Some(selection) = &self.dust {
-            let params = selection.params(image, detector.ok_or("Détection manquante.")?)?;
+            let params = found.ok_or("Détection manquante.")?.recipe(&selection.ids)?;
             result = Some(
                 dust::Dust
                     .run(image, &params, job)
@@ -159,34 +159,5 @@ impl Processing {
             );
         }
         Ok(result)
-    }
-}
-
-impl DustSelection {
-    fn params(&self, image: &Image, report: &Value) -> ReadResult<Value> {
-        if report["width"] != image.width() || report["height"] != image.height() || report["diffuse"] != self.diffuse {
-            return Err("Détection différente de l'image demandée.");
-        }
-        let profiles = report["profiles"]
-            .as_array()
-            .ok_or("Installe le compagnon ByeByeDonut fourni avec hp-mcp V2.")?;
-        let zones = self
-            .ids
-            .iter()
-            .map(|id| {
-                profiles
-                    .iter()
-                    .find(|z| z["id"] == *id)
-                    .ok_or("Zone introuvable. Relance detect_dust avec la même option diffuse.")
-            })
-            .collect::<ReadResult<Vec<_>>>()?;
-        let version = if zones.iter().any(|z| z.get("halo_offset").is_some()) {
-            3
-        } else {
-            2
-        };
-        Ok(
-            json!({"version":version,"width":image.width(),"height":image.height(),"channels":image.channels(),"zones":zones}),
-        )
     }
 }

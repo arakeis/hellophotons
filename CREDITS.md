@@ -19,6 +19,9 @@ L’AppImage Linux contient aussi des bibliothèques système, dont GTK 3 et Web
 
 - **JPEG** : l'export JPEG utilise la bibliothèque `jpeg-encoder`.
   *This software is based in part on the work of the Independent JPEG Group.*
+- **Ajustement des poussières** : l'algorithme de moindres carrés bornés de `crates/hp-dust-detect/src/fit.rs`
+  est adapté de [SciPy](https://github.com/scipy/scipy), © 2001-2002 Enthought, Inc. et 2003-2024 SciPy Developers,
+  sous [licence BSD à trois clauses](crates/hp-dust-detect/LICENSE-SCIPY.txt).
 - **Images de l'écran d'accueil** : NASA, ESA/Hubble et ESA/Webb. Crédits et conditions dans
   [`app/public/welcome/CREDITS.md`](app/public/welcome/CREDITS.md).
 - **Images de l'accueil de l'empilement** : nébuleuse de l'Iris (NGC 7023), © 2026 Arnaud de Villèle,

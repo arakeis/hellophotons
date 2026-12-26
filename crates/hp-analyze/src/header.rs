@@ -91,6 +91,61 @@ impl HeaderInfo {
     }
 }
 
+/// Motif de Bayer au premier pixel du tableau, décalages de la fenêtre du capteur compris.
+/// `Ok(None)` pour une image sans mosaïque, `Err` si les indications ne s'accordent pas.
+pub fn bayer_pattern(
+    channels: usize,
+    header: &[(String, String)],
+    properties: &[(String, String)],
+) -> Result<Option<[u8; 4]>, &'static str> {
+    // Un empilement RVB peut garder les mots-clés du capteur après dématriçage.
+    if channels != 1 {
+        return Ok(None);
+    }
+    let text = |list: &[(String, String)], name: &str| {
+        let found = list.iter().find(|(k, _)| k.eq_ignore_ascii_case(name));
+        found.map_or(String::new(), |(_, v)| {
+            clean(v).to_uppercase().split_whitespace().collect()
+        })
+    };
+    let known = |v: &str| <[u8; 4]>::try_from(v.as_bytes()).ok().filter(|p| PATTERNS.contains(&p));
+    let mut written = text(header, "BAYERPAT");
+    if written.is_empty() && known(&text(header, "COLORTYP")).is_some() {
+        written = text(header, "COLORTYP");
+    }
+    let sensor = match written.as_str() {
+        "" | "MONO" | "NONE" | "RGB" => None,
+        other => {
+            let pattern = known(other).ok_or("Motif de Bayer inconnu.")?;
+            let mut phase = 0;
+            for (name, bit) in [("XBAYROFF", 1), ("YBAYROFF", 2)] {
+                let value = text(header, name);
+                let offset = if value.is_empty() {
+                    Ok(0.0)
+                } else {
+                    value.parse::<f64>()
+                };
+                let offset = offset
+                    .ok()
+                    .filter(|v| v.fract() == 0.0)
+                    .ok_or("Décalage de Bayer invalide.")?;
+                phase |= if offset.rem_euclid(2.0) == 1.0 { bit } else { 0 };
+            }
+            Some(std::array::from_fn(|i| pattern[i ^ phase]))
+        }
+    };
+    let native = match text(properties, "ColorFilterArray:pattern").as_str() {
+        "" => return Ok(sensor),
+        other => known(other).ok_or("Matrice de couleur non prise en charge.")?,
+    };
+    if sensor.is_some_and(|pattern| pattern != native) {
+        return Err("Motifs de Bayer contradictoires.");
+    }
+    Ok(Some(native))
+}
+
+const PATTERNS: [&[u8; 4]; 4] = [b"RGGB", b"GRBG", b"GBRG", b"BGGR"];
+
 /// Retire les apostrophes d'une chaîne FITS et les espaces autour.
 fn clean(v: &str) -> String {
     let t = v.trim();
@@ -104,6 +159,30 @@ mod tests {
 
     fn kv(list: &[(&str, &str)]) -> Vec<(String, String)> {
         list.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn motif_de_bayer_au_premier_pixel() {
+        let read = |keys: &[(&str, &str)], cfa: &[(&str, &str)]| bayer_pattern(1, &kv(keys), &kv(cfa));
+        let cfa = |p| [("ColorFilterArray:pattern", p)];
+        assert_eq!(read(&[], &[]), Ok(None));
+        assert_eq!(read(&[("BAYERPAT", "'RGGB    '")], &[]), Ok(Some(*b"RGGB")));
+        assert_eq!(read(&[("COLORTYP", "GBRG")], &[]), Ok(Some(*b"GBRG")));
+        assert_eq!(read(&[("COLORTYP", "couleur")], &[]), Ok(None));
+        assert_eq!(
+            read(&[("BAYERPAT", "RGGB"), ("XBAYROFF", "1")], &[]),
+            Ok(Some(*b"GRBG"))
+        );
+        assert_eq!(
+            read(&[("BAYERPAT", "RGGB"), ("YBAYROFF", "-3.0")], &[]),
+            Ok(Some(*b"GBRG"))
+        );
+        assert_eq!(read(&[], &cfa("BGGR")), Ok(Some(*b"BGGR")));
+        assert_eq!(read(&[("BAYERPAT", "BGGR")], &cfa("BGGR")), Ok(Some(*b"BGGR")));
+        assert!(read(&[("BAYERPAT", "RGGB")], &cfa("BGGR")).is_err());
+        assert!(read(&[("BAYERPAT", "XTRANS")], &[]).is_err());
+        assert!(read(&[("BAYERPAT", "RGGB"), ("XBAYROFF", "0.5")], &[]).is_err());
+        assert_eq!(bayer_pattern(3, &kv(&[("BAYERPAT", "RGGB")]), &[]), Ok(None));
     }
 
     #[test]

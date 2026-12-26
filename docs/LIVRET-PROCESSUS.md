@@ -293,7 +293,7 @@ while ($pire = $this->bordLePlusAbime($cadre)) {   // null quand les 4 bords son
 
 ## 2 bis. Retirer les poussières
 
-Après le recadrage, **Examiner les poussières** ouvre l’éditeur ByeByeDonut lorsqu’il est disponible. Vérifie les ombres et halos, puis garde les zones qui améliorent le fond du ciel. [Fiche Retirer les poussières](../app/wiki/parcours/retirer-les-poussieres.md)
+Après le recadrage, ByeByeDonut cherche les poussières et montre l’image corrigée en aperçu. Vérifie les ombres et halos, puis garde les zones qui améliorent le fond du ciel. [Fiche Retirer les poussières](../app/wiki/parcours/retirer-les-poussieres.md)
 
 ## 2 ter. Corriger les aberrations
 

@@ -178,6 +178,8 @@ body.wiki .img .zoom, body.wiki .img .note { visibility: hidden; }
 .split span { position: absolute; top: 14px; font-size: 13px; background: rgba(11, 14, 20, .85); padding: 2px 8px; border-radius: 6px; white-space: nowrap; }
 .split span:first-child { right: 10px; text-align: right; }
 .split span:nth-child(2) { left: 10px; }
+/* Sous les onglets de vue quand l’étape en a. */
+.img:has(.view-controls .view-tabs:not([hidden], [hidden] *)) .split span { top: 64px; }
 .split b { display: block; font-weight: 500; }
 .split small { color: var(--mute); font-size: 11px; }
 .split small:not([hidden]) { display: block; }
@@ -362,7 +364,7 @@ dl.id dd.ed { padding: 2px 0; display: flex; align-items: center; }
 .view-tabs { display: flex; flex-wrap: wrap; max-width: 100%; pointer-events: auto; gap: 5px; background: #101523ed; padding: 4px; border: 1px solid var(--line); border-radius: 9px; }
 .view-tabs[hidden], .gradient-overlay[hidden], .gradient-legend[hidden] { display: none; }
 .view-tabs button, .gradient-tools button { background: #171d2a; border: 1px solid var(--line); border-radius: 6px; min-height: 32px; padding: 4px 8px; color: var(--mute); }
-.view-tabs button[aria-selected="true"], .wiki-tabs button[aria-pressed="true"], .gradient-tools button[aria-pressed="true"] { border-color: var(--reco); color: var(--reco); }
+.view-tabs button[aria-selected="true"], .view-tabs button[aria-pressed="true"], .wiki-tabs button[aria-pressed="true"], .gradient-tools button[aria-pressed="true"] { border-color: var(--reco); color: var(--reco); }
 .view-tabs button:disabled, .gradient-tools button:disabled { opacity: .48; }
 .gradient-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .gradient-legend { max-width: 100%; padding: 6px 9px; margin: 0; background: #101523eb; border-radius: 6px; color: var(--mute); font-size: 12px; pointer-events: none; }
@@ -586,6 +588,8 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .about-credits > summary { cursor: pointer; color: var(--ink); font-size: 14px; }
 .about-credits p { line-height: 1.65; }
 .about-credits a { color: var(--reco); }
+.about-credits li summary { cursor: pointer; }
+.about-credits pre { white-space: pre-wrap; font-size: 12px; line-height: 1.5; }
 @media (max-width: 560px) {
   .about-dialog { padding: 20px; }
   .about-hero { gap: 14px; }
@@ -657,6 +661,36 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .star-adjustments { border: 0; padding: 0; margin: 0; }
 [data-reset-settings] { width: auto; margin-bottom: 8px; }
 [data-primary-settings] { display: grid; gap: 8px; }
+
+/* Étape des poussières : la liste des points. */
+.dust-views { display: flex; flex-wrap: wrap; gap: 6px; max-width: 100%; }
+.dust-views[hidden] { display: none; }
+.dust-points { display: grid; gap: 10px; }
+.dust-points ul { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.dust-points li + li { border-top: 1px solid var(--line); }
+.dust-points li:has([aria-expanded="true"]) { background: var(--panel2); }
+.dust-points li.off .dust-row button { color: var(--mute); }
+.dust-head { display: flex; align-items: baseline; gap: 10px; }
+.dust-head span { flex: 1; color: var(--mute); font-size: 13px; }
+.dust-row { display: flex; align-items: stretch; }
+.dust-row label { display: grid; place-items: center; width: 44px; flex: none; cursor: pointer; }
+.dust-row input { width: 18px; height: 18px; accent-color: var(--reco); }
+.dust-row button { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 6px 12px 6px 0; background: none; border: 0; color: var(--ink); text-align: left; }
+.dust-row b { font-weight: 500; }
+.dust-row small { color: var(--mute); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.dust-detail { margin: 0; padding: 2px 14px 12px 44px; }
+.dust-fine[open] summary { margin-bottom: 4px; }
+.dust-detail .wiki-help { justify-self: start; }
+.dust-points .btn { border-style: dashed; }
+.dust-points .btn[aria-pressed="true"] { border-color: var(--reco); color: var(--reco); }
+.dust-points .why { margin: 0; }
+.dust-points .why:empty { display: none; }
+.dust-share { display: grid; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.dust-share b { font-weight: 600; }
+.dust-share .why { margin: 0; text-align: left; }
+.dust-share .dust-row button { padding-left: 12px; }
+.dust-share .dust-row button[aria-pressed="true"] { background: var(--panel2); }
+.dust-options .chk label { justify-content: flex-start; }
 
 /* Préférences : navigation fixe et panneaux conservés entre les onglets. */
 #external-tools { width: min(46rem, calc(100vw - 32px)); padding: 0; overflow: hidden; }

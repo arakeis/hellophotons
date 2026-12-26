@@ -1,6 +1,6 @@
 # Récepteur de contributions pour www.hellophotons.org
 
-Le seul point d’entrée est `POST https://www.hellophotons.org/v1/feedback`. Les deux applications l’utilisent après validation et accord explicite. Le protocole est celui de [ByeByeDonut](../dust-lab/CONTRIBUTIONS.md). PHP vérifie la reconstruction des extraits sans démon ni framework. Les originaux et leurs en-têtes restent chez l’utilisateur.
+Le seul point d’entrée est `POST https://www.hellophotons.org/v1/feedback`. HelloPhotons l’utilise après validation et accord explicite. Le protocole est celui de [ByeByeDonut](../dust-lab/CONTRIBUTIONS.md). PHP vérifie la reconstruction des extraits sans démon ni framework. Les originaux et leurs en-têtes restent chez l’utilisateur.
 
 ## Déploiement LWS avec protection Apache
 
@@ -63,7 +63,7 @@ Depuis un poste de confiance, créer un fichier neuf pour une installation. La c
 php bbd-private/issue-token.php "$HOME/feedback.json"
 ```
 
-Transmettre ce fichier en privé et le placer sur le Mac dans `~/Library/Application Support/ByeByeDonut/feedback.json`. Les deux applications le partagent. Pour les autres plateformes, voir le [guide du client](../dust-lab/CONTRIBUTIONS.md). Retirer l’empreinte pour révoquer un accès, en tenant compte du cache PHP. La liste vide bloque tous les envois. Ne jamais intégrer de jeton commun dans une application distribuée. Cette procédure manuelle vise un groupe pilote. Prévoir un mécanisme d’inscription pour une distribution large.
+Transmettre ce fichier en privé et le placer sur le Mac dans `~/Library/Application Support/ByeByeDonut/feedback.json`. HelloPhotons le lit à cet endroit. Pour les autres plateformes, voir le [guide du client](../dust-lab/CONTRIBUTIONS.md). Retirer l’empreinte pour révoquer un accès, en tenant compte du cache PHP. La liste vide bloque tous les envois. Ne jamais intégrer de jeton commun dans une application distribuée. Cette procédure manuelle vise un groupe pilote. Prévoir un mécanisme d’inscription pour une distribution large.
 
 ## Réception et coûts
 

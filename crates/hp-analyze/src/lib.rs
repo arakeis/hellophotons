@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 pub use catalog::{CatalogEntry, lookup};
 pub use channels::ChannelInfo;
 pub use edges::{Edges, Frame, Reason, SideCut};
-pub use header::HeaderInfo;
+pub use header::{HeaderInfo, bayer_pattern};
 pub use histogram::{Shape, histogram, shape};
 pub use image_type::{ImageType, Similarity, TypeGuess};
 

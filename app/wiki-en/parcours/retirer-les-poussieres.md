@@ -7,8 +7,22 @@ mots: ["ByeByeDonut", "dust", "donut", "doughnut", "shadow", "halo", "flat"]
 
 Dust in the optical path can leave a dark or bright ring. Flats that match your imaging session prevent these marks. After stacking, the optional **Remove dust spots** step lets you touch up any remaining rings.
 
-Select **Review dust spots** to open ByeByeDonut. Work through the **Points** list and check each suggestion on the image. Untick an area if the ring looks like a stellar halo or overlaps a structure you want to preserve.
+The search starts as soon as you arrive. ByeByeDonut enhances the sky background and outlines each ring it finds. The preview already shows the corrected image. Your project has not changed yet.
 
-To add an area, select **Mark a dust donut**, click the centre of the ring and press **Esc**. Select the point marked **Needs review**, adjust its position, radius and **Strength**, then select **Keep correction**. Compare the edges of the ring with the neighbouring sky. Reduce the strength if a new ring appears.
+Work through the **Points** list. Click a point to zoom in on it. Untick it if the ring looks like a stellar halo or overlaps a structure you want to preserve. If the ring is still visible, or a new one appears, adjust its **Strength**. **Fine adjustments** change the radius and edge softness.
 
-Select **Apply to HelloPhotons** to return to HelloPhotons with the corrected image. If the field is already clean, select **Skip** to continue processing.
+A slightly shifted flat leaves couples: a shadow and its halo, always offset by the same amount. Starting from one clear couple, ByeByeDonut looks for the fainter ones. They arrive unticked and marked **to check**. Look at the sky background, then tick the ones you recognise.
+
+Was a ring missed? Select **Mark a dust donut**, then click the centre of the ring. It is measured straight away. If the measurement is unreliable, the point stays unticked for you to adjust.
+
+Compare with **Before / after**, then select **Remove dust spots**. You can come back to it with **Edit**. If the field is already clean, select **Skip** to continue processing.
+
+## When bright halos are everywhere
+
+A bright halo is a dust shadow that has been corrected too strongly. If they appear all over the field, and the corners are too bright as well, the calibration is probably at fault: a black level was left in the lights, or was not removed correctly from the flats.
+
+Touching up each ring is not enough. The right gain is then different on the sky and on the nebula. Check the darks, bias frames and dark flats, then stack again.
+
+## Sharing the points
+
+If a contribution server is configured, a question appears after the correction. **Review and share** shows what would be sent: the frames on the image, the status of each point, the size and the destination. Nothing is sent before you agree. The full file, its name and its headers stay on your computer.

@@ -1,12 +1,12 @@
 # Partager les points de ByeByeDonut
 
-Quand un serveur est configuré, la fenêtre de partage s’ouvre une seule fois après **Appliquer à HelloPhotons** ou après vérification de la copie dans l’application autonome. Elle présente la version du modèle, la liste finale, la destination et le volume estimé. **Voir les extraits** montre le fond de ciel avant et après sur la ligne choisie. Le même réglage de contraste sert aux deux vues.
+Dans HelloPhotons, la demande se fait dans le panneau de l’étape 2 bis, une fois la correction appliquée. **Voir et partager** montre les cadres des extraits sur l’image, le statut de chaque point, la destination et le volume exact. Le lot est calculé à ce moment, sans connexion. C’est ce même lot qui part à l’accord. Tout nouveau réglage retire la demande.
 
-**Partager** transmet tous les points en une seule demande. **Non merci**, Échap ou la fermeture de la fenêtre laissent tout sur l’ordinateur. Aucune note de satisfaction n’est demandée. La validation du traitement est déjà acquise. Un échec du partage n’annule rien et ne déclenche aucun nouvel envoi automatique.
+**Partager** transmet tous les points en une seule demande. **Non merci** laisse tout sur l’ordinateur. Aucune note de satisfaction n’est demandée. La validation du traitement est déjà acquise. Un échec du partage n’annule rien et ne déclenche aucun nouvel envoi automatique.
 
 ## Interpréter la liste
 
-Les repères au statut « À vérifier » restent locaux. La lettre affichée dans la liste et la fenêtre de partage ne quitte pas l’ordinateur. Après une mesure réussie, une zone créée avec le bouton « Marquer un donut » suit les mêmes règles de partage que les autres ajouts manuels. Pour cette mesure à rayon imposé, le score indique la fraction des secteurs exploitables qui confirment le contraste. Le détecteur automatique n’a attribué aucune probabilité à cette nouvelle zone.
+Les repères au statut « À vérifier » restent locaux. La lettre affichée dans la liste ne quitte pas l’ordinateur. Après une mesure réussie, une zone créée avec le bouton « Marquer un donut » suit les mêmes règles de partage que les autres ajouts manuels. Pour cette mesure à rayon imposé, le score indique la fraction des secteurs exploitables qui confirment le contraste. Le détecteur automatique n’a attribué aucune probabilité à cette nouvelle zone.
 
 | Statut | État à la validation | Valeur transmise |
 | --- | --- | --- |
@@ -14,7 +14,7 @@ Les repères au statut « À vérifier » restent locaux. La lettre affichée da
 | Créé | Point ajouté à la main et gardé coché | `created` |
 | Invalidé | Point décoché | `invalidated` |
 
-L’origine `automatic` ou `manual` reste disponible pour chaque point. Une création décochée est invalidée, mais ne constitue pas un faux positif du détecteur. Les ajouts annulés et les croix refusées qui ne figurent pas dans la liste sont exclus. Un point décoché puis recoché reprend son statut d’après son origine. Quand tout est décoché, l’éditeur ne propose aucune correction à appliquer. Passer l’étape ou annuler ne déclenche aucun partage.
+L’origine `automatic` ou `manual` reste disponible pour chaque point. Une création décochée est invalidée, mais ne constitue pas un faux positif du détecteur. Les ajouts annulés et les croix refusées qui ne figurent pas dans la liste sont exclus. Un point décoché puis recoché reprend son statut d’après son origine. Quand tout est décoché, l’étape ne propose aucune correction à appliquer. Passer l’étape ou annuler ne déclenche aucun partage.
 
 Les statuts décrivent les choix finaux. Une proposition cochée par défaut peut n’avoir jamais été examinée. Pour entraîner le modèle, vérifier les exemples, tenir compte des ajustements et éviter de traiter tous les choix comme des annotations certaines.
 
@@ -30,9 +30,9 @@ Le client limite chaque extrait à 1 024 pixels par côté et au quart de la sur
 
 ## Réduire le volume partagé
 
-La fenêtre estime le volume sur un échantillon de lignes. Les extraits sont à pleine résolution, en flottants 32 bits par canal. La compression est sans perte à cette précision. Une source autonome en 64 bits est convertie en 32 bits pour le partage uniquement.
+HelloPhotons annonce le volume exact. Les extraits sont à pleine résolution, en flottants 32 bits par canal. La compression est sans perte à cette précision.
 
-Pour chaque point, le client applique la recette à l’extrait d’origine et compare les octets au résultat validé. Dans HelloPhotons, les pixels appliqués par Rust servent de référence. Si le résultat est identique, le client envoie l’avant compressé, les paramètres et l’empreinte SHA-256 de l’après. Un point décoché peut ainsi partager une seule copie si l’extrait n’a pas changé. Pour un profil directionnel actif, un voisin qui modifie l’extrait ou le moindre écart de calcul, les deux extraits sont transmis ensemble. Le format brut reste disponible si la compression augmente le volume.
+Pour chaque point, le client applique la recette à l’extrait d’origine et compare les octets au résultat validé. Les pixels appliqués au projet servent de référence. Si le résultat est identique, le client envoie l’avant compressé, les paramètres et l’empreinte SHA-256 de l’après. Un point décoché peut ainsi partager une seule copie si l’extrait n’a pas changé. Pour un profil directionnel actif, un voisin qui modifie l’extrait ou le moindre écart de calcul, les deux extraits sont transmis ensemble. Le format brut reste disponible si la compression augmente le volume.
 
 Le serveur vérifie l’empreinte de l’après reconstruit avant d’accepter le lot. S’il ne connaît pas la recette ou si l’empreinte diffère, **Réessayer** permet de transmettre les deux versions de tous les points. Aucun renvoi automatique. Le récepteur PHP conserve les blocs compressés et vérifie à nouveau les deux empreintes lors de l’export. Le récepteur local SQLite décompresse le lot à la réception.
 
@@ -40,7 +40,7 @@ Sur les quatre points de NGC 6960 (point 2 décoché), le lot de 24 472 917 octe
 
 ## Essayer sur un seul ordinateur
 
-Le récepteur nécessite Python 3.12 et les deux fichiers `feedback_server.py` et `feedback_format.py`. Il utilise uniquement la bibliothèque standard. L’application graphique nécessite aussi les dépendances décrites dans le [guide de construction](README.md#application-autonome).
+Le récepteur nécessite Python 3.12 et les deux fichiers `feedback_server.py` et `feedback_format.py`. Il utilise uniquement la bibliothèque standard.
 
 Dans un terminal macOS ou Linux, depuis `tools/dust-lab`, lancer le récepteur limité à la machine locale. Il crée un jeton aléatoire au premier lancement. Conserver le répertoire et son contenu hors Git.
 
@@ -51,16 +51,16 @@ mkdir -p "$dir"
 python3.12 feedback_server.py --db "$dir/retours.sqlite3" local --config "$dir/feedback.json"
 ```
 
-Dans un autre terminal, depuis le même dossier, lancer la version en développement.
+Dans un autre terminal, depuis `app`, lancer HelloPhotons en développement.
 
 ```sh
 export BBD_FEEDBACK_CONFIG="$HOME/.byebyedonut-test/feedback.json"
-.venv/bin/python desktop.py
+npm run tauri dev
 ```
 
-Ouvrir une image, vérifier la liste et enregistrer une nouvelle copie. Choisir **Non merci** pour un premier essai, puis enregistrer une autre copie et choisir **Partager**. Seule la deuxième opération doit créer des lignes. Arrêter le serveur avec Ctrl+C.
+Ouvrir une image, aller à l’étape 2 bis et retirer les poussières. Choisir **Non merci** pour un premier essai, puis modifier un réglage, appliquer de nouveau et choisir **Voir et partager**. Seule la deuxième opération doit créer des lignes. Arrêter le serveur avec Ctrl+C.
 
-Pour une utilisation par les deux applications, le fichier client peut aussi se trouver à l’emplacement habituel de la plateforme. Une variable `BBD_FEEDBACK_CONFIG` définie au lancement désigne un autre fichier. En l’absence de fichier, le partage est désactivé et aucune connexion n’est tentée.
+Le fichier client peut aussi se trouver à l’emplacement habituel de la plateforme. Une variable `BBD_FEEDBACK_CONFIG` définie au lancement désigne un autre fichier. En l’absence de fichier, le partage est désactivé et aucune connexion n’est tentée.
 
 | Plateforme | Fichier de configuration |
 | --- | --- |

@@ -1,5 +1,5 @@
 /** Le premier retour de progression confirme que Rust a enregistré cette tâche. */
-export class OpticsPreviewCancellation {
+export class PreviewCancellation {
   stopping = false;
   #started = false;
   #finished = false;

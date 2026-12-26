@@ -1,6 +1,6 @@
 //! Aperçus sans état. Un fichier ouvert une fois par requête et une seule
 //! courbe d'affichage pour les deux variantes, même sur une petite zone.
-use crate::{ReadResult, Server, answer, diagnostics, library, processing::Processing};
+use crate::{ReadResult, Server, answer, diagnostics, dust, library, processing::Processing};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hp_analyze::Frame;
 use hp_core::{Image, Job};
@@ -13,7 +13,6 @@ use rmcp::{
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::io::Seek;
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -157,20 +156,14 @@ impl Server {
     async fn calculate(&self, mut req: Request, job: Job) -> ReadResult<CallToolResult> {
         let diffuse = req.validate()?;
         let guard = self.compute.clone().acquire_owned().await.expect("sémaphore ouvert");
-        let (format, mut file) = self.library.open_image(&req.path)?;
-        let detector = if let Some(option) = diffuse {
-            // Le clone partage le curseur. Revenir au début après lecture du compagnon.
-            let handle = file.try_clone().map_err(|_| "Lecture des poussières impossible.")?;
-            let report = self.detect(format, handle, option, true).await?;
-            file.rewind().map_err(|_| "Relecture de l'image impossible.")?;
-            Some(report)
-        } else {
-            None
-        };
+        let (format, file) = self.library.open_image(&req.path)?;
         tokio::task::spawn_blocking(move || {
             let _guard = guard;
             let source = diagnostics::decode(format, library::read_bytes(file)?)?;
-            req.render(source, detector.as_ref(), &job)
+            let found = diffuse
+                .map(|option| dust::search(format, &source, option))
+                .transpose()?;
+            req.render(source, found.as_ref(), &job)
         })
         .await
         .map_err(|_| "Calcul de l'aperçu interrompu.")?
@@ -204,7 +197,7 @@ impl Request {
         Ok(diffuse)
     }
 
-    fn render(self, source: hp_io::ImageFile, detector: Option<&Value>, job: &Job) -> ReadResult<CallToolResult> {
+    fn render(self, source: hp_io::ImageFile, found: Option<&dust::Found>, job: &Job) -> ReadResult<CallToolResult> {
         let img = &source.image;
         let frame = self.view.frame(img)?;
         let longest = frame.width.max(frame.height);
@@ -236,7 +229,7 @@ impl Request {
             if job.is_cancelled() {
                 return Err("Aperçu annulé.");
             }
-            let processed = variant.apply(img, &analysis, detector, job)?;
+            let processed = variant.apply(img, &analysis, found, job)?;
             let tile = match processed {
                 Some(image) if frame == Frame::full(img) => image,
                 image => hp_process::denoise::extract(image.as_ref().unwrap_or(img), frame),

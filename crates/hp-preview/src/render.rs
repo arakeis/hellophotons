@@ -67,7 +67,7 @@ pub fn render_stretched_with(
 }
 
 /// Échantillonne la zone et demande la couleur affichée de chaque pixel.
-fn render_pixels(pyr: &Pyramid, r: Region, color: impl Fn(f64, f64, [f32; 3]) -> [u8; 3] + Sync) -> Vec<u8> {
+pub fn render_pixels(pyr: &Pyramid, r: Region, color: impl Fn(f64, f64, [f32; 3]) -> [u8; 3] + Sync) -> Vec<u8> {
     let step = (r.w / r.out_w as f64).max(r.h / r.out_h as f64);
     let lvl = pyr.level_for(step);
     let img = &pyr.levels()[lvl];

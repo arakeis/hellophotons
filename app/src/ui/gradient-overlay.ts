@@ -1,11 +1,8 @@
 import type { Frame } from "./crop-form";
 import type { GradientParams, GradientTab, GradientView, SkyPoint } from "./gradient-form";
+import { drawReticle, ImageOverlay, type Painter } from "./image-overlay";
 
-type Camera = { x: number; y: number; scale: number };
-
-export class GradientOverlay {
-  readonly element = document.createElement("canvas");
-  private readonly context = this.element.getContext("2d")!;
+export class GradientOverlay extends ImageOverlay {
   private readonly model = document.createElement("canvas");
   private view: GradientView | null = null;
   private params: GradientParams | null = null;
@@ -14,16 +11,6 @@ export class GradientOverlay {
   private polygonDraft: readonly SkyPoint[] = [];
   private cursor: SkyPoint | null = null;
   private reticle: SkyPoint | null = null;
-  private dirty = true;
-  private lastView: Camera | null = null;
-  private lastSize = "";
-
-  constructor(container: HTMLElement) {
-    this.element.className = "gradient-overlay";
-    this.element.setAttribute("aria-hidden", "true");
-    this.element.hidden = true;
-    container.append(this.element);
-  }
 
   show(tab: GradientTab, view: GradientView | null, params: GradientParams | null, polygon: readonly SkyPoint[]): void {
     this.tab = tab;
@@ -56,36 +43,24 @@ export class GradientOverlay {
     this.dirty = true;
   }
 
-  draw(camera: Camera, imageW: number, imageH: number, w: number, h: number, dpr: number): void {
-    if (this.element.hidden) return;
-    const size = `${w}:${h}:${dpr}:${imageW}:${imageH}`;
-    const last = this.lastView;
-    if (!this.dirty && this.lastSize === size && last?.x === camera.x && last.y === camera.y && last.scale === camera.scale) return;
-    this.lastView = { ...camera };
-    this.lastSize = size;
-    this.dirty = false;
-    if (this.element.width !== w) this.element.width = w;
-    if (this.element.height !== h) this.element.height = h;
-    const c = this.context;
-    c.clearRect(0, 0, w, h);
-    const x = (n: number) => (n - camera.x) * camera.scale;
-    const y = (n: number) => (n - camera.y) * camera.scale;
+  protected paint(painter: Painter): void {
+    const { c, x, y, scale, dpr, w, h, imageW, imageH } = painter;
     if (this.tab === "model" && this.view?.preview.length) {
       c.fillStyle = "#04060a";
       c.fillRect(0, 0, w, h);
-      c.drawImage(this.model, x(0), y(0), imageW * camera.scale, imageH * camera.scale);
+      c.drawImage(this.model, x(0), y(0), imageW * scale, imageH * scale);
       return;
     }
     if (this.tab !== "sky") return;
     c.save();
     c.beginPath();
-    c.rect(x(0), y(0), imageW * camera.scale, imageH * camera.scale);
+    c.rect(x(0), y(0), imageW * scale, imageH * scale);
     c.clip();
     const rect = (r: Frame, color: string, dashed = false) => {
       c.strokeStyle = color;
       c.lineWidth = dpr * (dashed ? 2 : 1);
       c.setLineDash(dashed ? [5 * dpr, 3 * dpr] : []);
-      c.strokeRect(x(r.x), y(r.y), r.width * camera.scale, r.height * camera.scale);
+      c.strokeRect(x(r.x), y(r.y), r.width * scale, r.height * scale);
     };
     for (const sample of this.view?.analysis.samples ?? []) {
       if (sample.manual || !sample.accepted) continue;
@@ -180,21 +155,7 @@ export class GradientOverlay {
       }
     }
     if (this.draft) rect(this.draft, "#fff", true);
-    if (this.reticle) {
-      const px = x(this.reticle.x), py = y(this.reticle.y), arm = 8 * dpr;
-      c.beginPath();
-      c.moveTo(px - arm, py);
-      c.lineTo(px + arm, py);
-      c.moveTo(px, py - arm);
-      c.lineTo(px, py + arm);
-      c.setLineDash([]);
-      c.strokeStyle = "#10141c";
-      c.lineWidth = 4 * dpr;
-      c.stroke();
-      c.strokeStyle = "#fff";
-      c.lineWidth = 1.5 * dpr;
-      c.stroke();
-    }
+    if (this.reticle) drawReticle(painter, this.reticle);
     c.restore();
   }
 }

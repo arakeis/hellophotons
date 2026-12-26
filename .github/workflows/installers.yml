@@ -59,18 +59,6 @@ jobs:
       - name: Dépendances de l’interface
         working-directory: app
         run: npm ci
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: tools/dust-lab/requirements*.txt
-      - name: Construire l’éditeur ByeByeDonut pour cette plateforme
-        working-directory: tools/dust-lab
-        run: |
-          python -m pip install -r requirements-build.txt
-          cargo build --locked --release -p hp-dust
-          python -m unittest -q test_editor test_native
-          python -m PyInstaller --noconfirm --distpath ../../target/hp-dust/dist --workpath ../../target/hp-dust/build ByeByeDonut.spec -- --editor
       - name: Construire un installeur de test
         if: github.event_name != 'workflow_dispatch' || !inputs.signed
         working-directory: app

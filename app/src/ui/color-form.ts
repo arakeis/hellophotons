@@ -2,6 +2,7 @@ import { display, errorText, escapeHtml, sessionLanguage, t } from "../i18n/sess
 import { invoke } from "../i18n/ipc.ts";
 import type { Advice, HeaderInfo } from "../types";
 import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
+import { ImageOverlay, type Painter } from "./image-overlay";
 
 const filters = [
   ["broadband", t("steps.colorForm.noneBroadband")],
@@ -225,55 +226,42 @@ export class ColorForm {
   }
 }
 
-export class ReferenceOverlay {
-  private readonly canvas = document.createElement("canvas");
+export class ReferenceOverlay extends ImageOverlay {
   private stars: ReferenceStar[] = [];
   private colors: GaiaColor[] = [];
   private mouse: { x: number; y: number } | null = null;
-  private previous: number[] = [];
   private readonly caption = document.createElement("p");
 
   constructor(parent: HTMLElement, controls: HTMLElement, image: HTMLCanvasElement) {
-    this.canvas.className = "gradient-overlay";
-    this.canvas.hidden = true;
-    this.canvas.setAttribute("aria-hidden", "true");
-    parent.append(this.canvas);
+    super(parent);
     this.caption.className = "gradient-legend";
     this.caption.hidden = true;
     controls.append(this.caption);
     image.addEventListener("pointermove", e => {
       this.mouse = { x: e.offsetX, y: e.offsetY };
-      this.previous = [];
+      this.dirty = true;
     });
     image.addEventListener("pointerleave", () => {
       this.mouse = null;
-      this.previous = [];
+      this.dirty = true;
     });
   }
 
   show(stars: ReferenceStar[], colors: GaiaColor[] = []) {
     this.stars = stars;
     this.colors = colors;
-    this.canvas.hidden = this.caption.hidden = stars.length === 0;
-    this.previous = [];
+    this.element.hidden = this.caption.hidden = stars.length === 0;
+    this.dirty = true;
   }
 
-  draw(view: { x: number; y: number; scale: number }, width: number, height: number, dpr: number) {
-    if (this.canvas.hidden) return;
-    const signature = [view.x, view.y, view.scale, width, height, dpr];
-    if (signature.every((v, i) => v === this.previous[i])) return;
-    this.previous = signature;
-    if (this.canvas.width !== width) this.canvas.width = width;
-    if (this.canvas.height !== height) this.canvas.height = height;
-    const ctx = this.canvas.getContext("2d")!;
-    ctx.clearRect(0, 0, width, height);
+  protected paint({c: ctx, x: toX, y: toY, scale, w: width, h: height, dpr}: Painter): void {
     let hovered: ReferenceStar | undefined;
     let hoveredColor: GaiaColor | undefined;
     let distance = 10 * dpr;
     for (const [index, star] of this.stars.entries()) {
-      const x = (star.x - view.x) * view.scale, y = (star.y - view.y) * view.scale;
+      const x = toX(star.x), y = toY(star.y);
       if (x < 0 || y < 0 || x > width || y > height) continue;
-      const r = Math.max(5 * dpr, star.fwhm * view.scale);
+      const r = Math.max(5 * dpr, star.fwhm * scale);
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.lineWidth = 2.5 * dpr;

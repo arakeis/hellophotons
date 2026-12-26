@@ -74,15 +74,14 @@ def settings(base):
     return dict(power=100, soft=25, inner=base.get("inner_radius") or 0., sign=base["sign"])
 
 
-def limit_for(base, sign):
+def limit_for(base):
     # Plafonds de hp_dust::Zone::valid_for, en logarithme.
-    return .18 if base.get("clipped") and base.get("manual") and sign == "dark" else .05
+    return .18 if base.get("clipped") and base.get("manual") else .05
 
 
-def max_power(base, sign):
+def max_power(base):
     peak = max(map(abs, base["log_profile"]))
-    # Changer de signe peut imposer de normaliser le profil à une limite plus basse.
-    return max(100, min(150, int(100 * limit_for(base, sign) / max(peak, 1e-12))))
+    return max(100, min(150, int(100 * limit_for(base) / max(peak, 1e-12))))
 
 
 def adjust(base, power, soft, inner, sign):
@@ -103,7 +102,7 @@ def adjust(base, power, soft, inner, sign):
         level = level.max() * ring(inner / base["radius"], soft)
     if "halo_offset" in base and sign != "dark":
         raise DustValueError("dust.error.pairSign")
-    limit = limit_for(item, sign)
+    limit = limit_for(item)
     factor = min(power / 100, limit / max(float(level.max()), 1e-12))
     profile = np.minimum(level * factor, limit)
     item["log_profile"] = (-profile if sign == "dark" else profile).tolist()
