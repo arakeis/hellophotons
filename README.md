@@ -32,7 +32,7 @@ La [version 0.2.0 du 26 décembre 2026](https://hellophotons.org/#alpha) est dis
 
 > **Cette version est en alpha.** Gardez vos originaux et travaillez sur des copies. Certaines fonctions sont encore incomplètes. Apple n’a pas notarisé cette version et macOS peut en bloquer l’ouverture.
 
-Il n’y a pas encore d’[installeur pour Mac Intel, Windows ou Linux](docs/DISTRIBUTION.md). Le [dépôt GitHub](https://github.com/arakeis/hellophotons) est privé, mais vous pouvez télécharger le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-26/SHA256SUMS.txt) sans compte.
+Un [installeur pour Windows x64](https://hellophotons.org/#alpha) est aussi proposé. Il n’est pas signé et Windows peut afficher un avertissement. Il n’y a pas encore d’[installeur pour Mac Intel ou Linux](docs/DISTRIBUTION.md). Le [dépôt GitHub](https://github.com/arakeis/hellophotons) est privé, mais vous pouvez télécharger le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-26/SHA256SUMS.txt) sans compte.
 
 ## Par où commencer ?
 
@@ -84,7 +84,7 @@ La correction des poussières se teste comme les autres étapes, sans Python ni 
 
 Sur macOS, depuis `app/`, lancez `npm run tauri build -- --bundles app`. Le résultat se trouve dans `target/release/bundle/macos/` à la racine du dépôt. Le [guide de distribution](docs/DISTRIBUTION.md#construction-des-paquets) détaille la création et la vérification des installeurs.
 
-L’installeur Windows x64 se construit sous Windows ou, pour sa plus grande partie, depuis un Mac Apple Silicon. Il s’installe et s’ouvre dans une VM émulée, mais la réouverture d’un projet n’y a pas encore été validée. Aucune version Windows n’est donc proposée pour le moment. [Compiler et tester sous Windows](docs/DISTRIBUTION.md#compiler-et-tester-sous-windows)
+L’installeur Windows x64 se construit sous Windows ou, pour sa plus grande partie, depuis un Mac Apple Silicon. L’installeur 0.2.0 a été construit de cette façon. Il s’installe et se lance sur un vrai PC. Le scénario automatique de réouverture d’un projet reste à valider sous Windows. [Compiler et tester sous Windows](docs/DISTRIBUTION.md#compiler-et-tester-sous-windows)
 
 ## Vérifier les changements
 

@@ -2,13 +2,14 @@
 
 ## Alpha proposée sur le site · 26 décembre 2026
 
-La page bilingue de [hellophotons.org](https://www.hellophotons.org/) propose le DMG **0.2.0 alpha du 26 décembre 2026 pour macOS Apple Silicon**. La signature est locale ; le paquet n’est pas notarisé par Apple. Ces limites et le conseil de travailler sur des copies figurent près du téléchargement. Il n’y a pas d’installeur Intel, Windows ou Linux pour cette version. [Notes de version](ROADMAP.md#020)
+La page bilingue de [hellophotons.org](https://www.hellophotons.org/) propose la version **0.2.0 alpha du 26 décembre 2026**, en DMG pour macOS Apple Silicon et en installeur pour Windows x64. La signature du DMG est locale ; il n’est pas notarisé par Apple. L’installeur Windows n’est pas signé. Un premier essai sur un vrai PC est concluant : il s’installe et l’application se lance. Ces limites et le conseil de travailler sur des copies figurent près du téléchargement. Il n’y a pas d’installeur pour Mac Intel ni pour Linux. [Notes de version](ROADMAP.md#020)
 
 Les fichiers publics se trouvent dans `/downloads/alpha-2026-12-26/` :
 
 - `HelloPhotons-0.2.0-alpha-20261226-macos-arm64.dmg`
+- `HelloPhotons-0.2.0-alpha-20261226-windows-x64-setup.exe`
 - `HelloPhotons-0.2.0-alpha-20261226-source.tar.gz`
-- `SHA256SUMS.txt`, les empreintes des deux premiers
+- `SHA256SUMS.txt`, les empreintes des trois premiers
 
 L’archive des sources contient le code, les modèles et les instructions de construction. Elle est accessible sans compte GitHub, le dépôt étant privé. Les fichiers de la version 0.1.0 restent dans `/downloads/alpha-2026-12-24/`, sans lien depuis la page.
 
@@ -156,6 +157,8 @@ Le paramètre `-TimeoutFactor` du script de test multiplie ses délais (de 1 à 
 Cet installeur contenait encore l’ancien éditeur ByeByeDonut en Python, retiré depuis.
 
 Installeur refait le même jour sans Python ni Qt : 20 Mo, SHA-256 `c43f1f5073b9a7f5aae1bac972a15343d44bee6f3c562ac80b61f18bd2b2037c`. Compilé, **jamais lancé sous Windows**, donc à ne pas publier non plus. Il se trouve dans `target/diagnostics/windows-0.1.0-sans-python-non-valide/`.
+
+Installeur 0.2.0 du 26 décembre : 21,4 Mo, SHA-256 `067ff5e379cc292a389ae45777c2ef00bda75e6854392472511a033a82560a43`, compilé depuis les sources de la 0.2.0 publiée (`eeb9e45`). Publié sur le site à la demande d’Arnaud, qui l’a ensuite essayé sur un vrai PC : installation et lancement réussis, premier essai concluant. Le test automatique ci-dessus n’a pas encore abouti sous Windows. Le fichier et son journal de compilation sont dans `target/diagnostics/windows-0.2.0/`.
 
 Reprendre ce test sur un PC Windows x64 réel, ou dans GitHub Actions une fois la facturation débloquée. L’installeur et les journaux de ces essais sont conservés localement dans `target/diagnostics/windows-0.1.0-non-valide/`.
 

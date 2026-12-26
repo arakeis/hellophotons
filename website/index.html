@@ -83,7 +83,7 @@ figure{min-width:0}.photo{aspect-ratio:1064/760;overflow:hidden;--pct:37%}
 .outro h2 span{display:block}.outro .pitch{max-width:485px}
 .dl{border-left:1px solid #344057;padding-left:clamp(45px,5.5vw,86px)}
 .dl h3{font-size:21px;letter-spacing:-.035em;font-weight:600;margin:0 0 15px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.dl .cta{font-size:15px;min-height:50px}
+.dl .cta{font-size:15px;min-height:50px}.dl .cta.second{margin-top:20px;background:transparent;color:var(--hp-text);border:1px solid #4a5a75}.dl .cta.second:hover{background:#1a2333}
 .dl p,.info{font-size:13px;line-height:1.55;color:var(--hp-copy);max-width:490px}
 .dl p{margin:14px 0}.dl p strong{color:var(--hp-gold);font-weight:600}
 .dl .meta{margin-top:11px;font-size:12px}
@@ -169,7 +169,7 @@ html[lang=en] .hero h1{font-size:clamp(35px,4.7vw,73px)}
       <a class="cta" href="#alpha"><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Download the alpha">Télécharger l’alpha</span></a>
       <a class="plain" href="#parcours"><span data-en="See an example">Voir un exemple</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 13l7 7 7-7"/></svg></a>
     </div>
-    <div class="meta">macOS · Apple Silicon · 0.2.0</div>
+    <div class="meta">macOS · Windows · 0.2.0</div>
   </div>
   <div class="caption">
     <div><strong><span data-en="Iris Nebula">Nébuleuse de l’Iris</span></strong><small aria-live="polite" id="hours">NGC 7023 · 7 h 24</small></div>
@@ -230,11 +230,13 @@ html[lang=en] .hero h1{font-size:clamp(35px,4.7vw,73px)}
     <h3><span data-en="Download the alpha">Télécharger la version alpha</span></h3>
     <a class="cta" id="dmg" aria-describedby="alpha-warning" href="/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-macos-arm64.dmg" download><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Download for macOS">Télécharger pour macOS</span></a>
     <div class="meta">Apple Silicon · 0.2.0 alpha · DMG · <span data-en="26 December 2026">26 décembre 2026</span></div>
+    <a class="cta second" id="windows" aria-describedby="alpha-warning" href="/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-windows-x64-setup.exe" download><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Download for Windows">Télécharger pour Windows</span></a>
+    <div class="meta">Windows x64 · 0.2.0 alpha · EXE · <span data-en="26 December 2026">26 décembre 2026</span></div>
     <p id="alpha-warning"><strong><span data-en="HelloPhotons is still in alpha.">HelloPhotons est encore en alpha.</span></strong> <span data-en="Some features are unfinished and you may run into bugs. Try it on copies of your images and keep the originals safe.">Certaines fonctions sont incomplètes et des bugs restent possibles. Faites vos essais sur des copies et gardez vos originaux.</span></p>
-    <p><span data-en="This build was tested on Apple silicon. Apple hasn’t notarised it, so macOS may prevent it from opening.">Cette version a été testée sur Apple Silicon. Comme elle n’est pas notarisée par Apple, macOS peut en bloquer l’ouverture.</span></p>
-    <p><span data-en="There’s no installer yet for Intel Macs, Windows x64 or Linux x64.">Il n’y a pas encore d’installeur pour les Mac Intel, Windows x64 ou Linux x64.</span></p>
+    <p><span data-en="The macOS version was tested on Apple silicon. Apple hasn’t notarised it, so macOS may prevent it from opening.">La version macOS a été testée sur Apple Silicon. Comme elle n’est pas notarisée par Apple, macOS peut en bloquer l’ouverture.</span></p>
+    <p><span data-en="There’s no installer yet for Intel Macs or Linux.">Il n’y a pas encore d’installeur pour les Mac Intel ni pour Linux.</span></p>
     <details class="info"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><span data-en="Installation, source code and checksums">Installation, sources et empreintes</span></summary>
-    <p><span data-en="Open the DMG and drag HelloPhotons into Applications. ByeByeDonut is included. This build was tested on macOS 27.2.1 in English and French.">Ouvrez le DMG et glissez HelloPhotons dans Applications. ByeByeDonut est intégré. Cette version a été testée sur macOS 27.2.1, en français et en anglais.</span></p>
+    <p><span data-en="On a Mac, open the DMG and drag HelloPhotons into Applications. On Windows, run the installer. ByeByeDonut is included. The macOS version was tested on macOS 27.2.1 in English and French.">Sur Mac, ouvrez le DMG et glissez HelloPhotons dans Applications. Sous Windows, lancez l’installeur. ByeByeDonut est intégré. La version macOS a été testée sur macOS 27.2.1, en français et en anglais.</span></p>
     <a href="/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-source.tar.gz" download><span data-en="Source code and licences">Code source et licences</span></a> · <a href="/downloads/alpha-2026-12-26/SHA256SUMS.txt" target="_blank" rel="noopener"><span data-en="SHA-256 checksums">Empreintes SHA-256</span></a>
     </details>
   </div>
