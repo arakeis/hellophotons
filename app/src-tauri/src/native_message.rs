@@ -33,6 +33,71 @@ impl NativeMessages {
     }
 }
 
+pub fn serialize_advice<S: serde::Serializer>(advice: &hp_core::Advice, serializer: S) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    struct AdviceView<'a> {
+        #[serde(flatten)]
+        advice: &'a hp_core::Advice,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        title_message: Option<&'a UiMessage>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sentence_message: Option<&'a UiMessage>,
+    }
+
+    AdviceView {
+        advice,
+        title_message: advice.title_message.as_ref(),
+        sentence_message: advice.sentence_message.as_ref(),
+    }
+    .serialize(serializer)
+}
+
+pub fn serialize_color<S: serde::Serializer>(
+    report: &hp_process::color::ColorAnalysis,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+    color_view(report)
+        .map_err(serde::ser::Error::custom)?
+        .serialize(serializer)
+}
+
+pub fn color_view(report: &hp_process::color::ColorAnalysis) -> serde_json::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(report)?;
+    value["advice"] = serialize_advice(&report.advice, serde_json::value::Serializer)?;
+    Ok(value)
+}
+
+pub fn serialize_analysis<S: serde::Serializer>(
+    analysis: &Option<hp_analyze::Analysis>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    use serde::Serialize;
+
+    let mut value = serde_json::to_value(analysis).map_err(serde::ser::Error::custom)?;
+    if let Some(message) = analysis
+        .as_ref()
+        .and_then(|analysis| analysis.image_type.reason_message.as_ref())
+    {
+        value["imageType"]["reasonMessage"] = serde_json::to_value(message).map_err(serde::ser::Error::custom)?;
+    }
+    if let Some(object) = analysis.as_ref().and_then(|analysis| analysis.object.as_ref()) {
+        value["object"] = object_view(object).map_err(serde::ser::Error::custom)?;
+    }
+    value.serialize(serializer)
+}
+
+pub fn object_view(object: &hp_analyze::ObjectMatch) -> serde_json::Result<serde_json::Value> {
+    let mut value = serde_json::to_value(object)?;
+    if let Some(entry) = hp_analyze::lookup(&object.designation) {
+        value["natureMessage"] = serde_json::to_value(UiMessage::new(entry.nature.message_code(), &object.nature))?;
+    }
+    Ok(value)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -107,69 +172,4 @@ mod tests {
         let view = serialize_advice(&advice, serde_json::value::Serializer).unwrap();
         assert_eq!(view["titleMessage"], json!({"code": "advice.example", "args": {}}));
     }
-}
-
-pub fn serialize_advice<S: serde::Serializer>(advice: &hp_core::Advice, serializer: S) -> Result<S::Ok, S::Error> {
-    use serde::Serialize;
-
-    #[derive(Serialize)]
-    #[serde(rename_all = "camelCase")]
-    struct AdviceView<'a> {
-        #[serde(flatten)]
-        advice: &'a hp_core::Advice,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        title_message: Option<&'a UiMessage>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        sentence_message: Option<&'a UiMessage>,
-    }
-
-    AdviceView {
-        advice,
-        title_message: advice.title_message.as_ref(),
-        sentence_message: advice.sentence_message.as_ref(),
-    }
-    .serialize(serializer)
-}
-
-pub fn serialize_color<S: serde::Serializer>(
-    report: &hp_process::color::ColorAnalysis,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    use serde::Serialize;
-    color_view(report)
-        .map_err(serde::ser::Error::custom)?
-        .serialize(serializer)
-}
-
-pub fn color_view(report: &hp_process::color::ColorAnalysis) -> serde_json::Result<serde_json::Value> {
-    let mut value = serde_json::to_value(report)?;
-    value["advice"] = serialize_advice(&report.advice, serde_json::value::Serializer)?;
-    Ok(value)
-}
-
-pub fn serialize_analysis<S: serde::Serializer>(
-    analysis: &Option<hp_analyze::Analysis>,
-    serializer: S,
-) -> Result<S::Ok, S::Error> {
-    use serde::Serialize;
-
-    let mut value = serde_json::to_value(analysis).map_err(serde::ser::Error::custom)?;
-    if let Some(message) = analysis
-        .as_ref()
-        .and_then(|analysis| analysis.image_type.reason_message.as_ref())
-    {
-        value["imageType"]["reasonMessage"] = serde_json::to_value(message).map_err(serde::ser::Error::custom)?;
-    }
-    if let Some(object) = analysis.as_ref().and_then(|analysis| analysis.object.as_ref()) {
-        value["object"] = object_view(object).map_err(serde::ser::Error::custom)?;
-    }
-    value.serialize(serializer)
-}
-
-pub fn object_view(object: &hp_analyze::ObjectMatch) -> serde_json::Result<serde_json::Value> {
-    let mut value = serde_json::to_value(object)?;
-    if let Some(entry) = hp_analyze::lookup(&object.designation) {
-        value["natureMessage"] = serde_json::to_value(UiMessage::new(entry.nature.message_code(), &object.nature))?;
-    }
-    Ok(value)
 }

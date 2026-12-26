@@ -1609,9 +1609,10 @@ async fn render_view(
                     (p.source(*step), Some(curve.clone()), (0, 0))
                 }
                 None => {
-                    let stretch = (shared_stretch == Some(true))
-                        .then(|| p.previous.as_ref())
-                        .flatten()
+                    let stretch = p
+                        .previous
+                        .as_ref()
+                        .filter(|_| shared_stretch == Some(true))
                         .map(|previous| previous.stretch.clone());
                     (p.current.clone(), stretch, (0, 0))
                 }

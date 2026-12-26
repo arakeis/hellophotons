@@ -259,7 +259,7 @@ fn run_starnet(img: &Image, path: &std::path::Path, job: &Job, runner: &Runner) 
             let _ = job.step(value);
         }
     })
-        .map_err(failed)?;
+    .map_err(failed)?;
     exchange.read_result().map_err(failed)
 }
 
@@ -531,7 +531,8 @@ mod tests {
             serde_json::to_vec(&serde_json::json!({
                 "schema": "starnetastro.cli.progress.v1", "event": event, "stage": "inference",
                 "current": current, "total": total,
-            })).unwrap()
+            }))
+            .unwrap()
         };
         assert_eq!(starnet_progress(&line("progress", 3, 12)), Some(0.25));
         assert_eq!(starnet_progress(&line("progress", 12, 12)), Some(1.0));

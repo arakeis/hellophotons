@@ -272,6 +272,7 @@ async fn preview_noise(
 }
 
 #[tauri::command(rename = "render_noise")]
+#[allow(clippy::too_many_arguments)] // Une commande Tauri reçoit ses paramètres un par un.
 pub async fn render_noise_ipc(
     frame: Frame,
     params: NoiseParams,

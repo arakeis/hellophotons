@@ -338,7 +338,7 @@ impl Plan {
             let target = &catalogs[reference].stars;
             let mut results = vec![];
             for (i, c) in catalogs.iter().enumerate() {
-                progress(ProgressEvent::frame(Stage::Align, i, count, &frames[i]))?;
+                progress(ProgressEvent::frame(Stage::Align, i, count, frames[i]))?;
                 results.push(if i == reference {
                     Ok(Registration::reference(target.len()))
                 } else if c.stars.len() < MIN_STARS {
@@ -1482,7 +1482,15 @@ impl Plan {
             Stage::Project,
             count,
             count,
-            UiMessage::new("stack.progress.projected", if count == 1 { "1 pose alignée".into() } else { format!("{count} poses alignées") }).arg("count", count),
+            UiMessage::new(
+                "stack.progress.projected",
+                if count == 1 {
+                    "1 pose alignée".into()
+                } else {
+                    format!("{count} poses alignées")
+                },
+            )
+            .arg("count", count),
         ))?;
         // Un fichier entier ne peut pas être moins bruité que son arrondi.
         let steps: Vec<_> = frames
