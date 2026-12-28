@@ -4221,6 +4221,14 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   await showStep(1, false);
   ensure(project?.analysis && project.proposed, "Analyse et proposition présentes");
   const original = JSON.stringify(project!.analysis!.header);
+  const xisf = /\.xisf$/i.test(file);
+  const raw = xisf ? "ANTLIA_tri band" : "Antlia Tri-Band";
+  const proposed = project!.proposed!.filterChoice;
+  ensure(project!.analysis!.header.filter === raw && proposed?.raw === raw &&
+    proposed.kind === "multiband" && !proposed.confirmed, "Nom Antlia ambigu conservé sans présumer du modèle");
+  const first = "Antlia Triband RGB Ultra", second = first + " II";
+  const details = panel.querySelector("[data-filter-details]")?.textContent;
+  ensure(details?.includes(first + " · " + second), "Les deux générations Antlia sont proposées");
   const before = new Uint8Array(await invoke<ArrayBuffer>("render_view", {after:true,raw:true,x:0,y:0,w:project!.width,h:project!.height,outW:128,outH:96}));
   const button = (selector: string) => { const el=panel.querySelector<HTMLButtonElement>(selector); if (!el) throw Error("Bouton absent : "+selector); el.click(); };
   button("[data-filter-edit]");
@@ -4228,13 +4236,43 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   const input = panel.querySelector<HTMLInputElement>("[data-filter-name]")!;
   input.value="Modification annulée";
   input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
-  ensure(!panel.querySelector("[data-filter-name]") && panel.textContent?.includes("Antlia Tri-Band"), "Échap conserve le nom source");
+  ensure(!panel.querySelector("[data-filter-name]") && panel.textContent?.includes(raw), "Échap conserve le nom source");
+  button("hp-action-button button");
+  await wait(() => !!project?.identity && !busy, "Poursuite sans précision impossible");
+  const ambiguous = await invoke<{filter:string}>("default_params", {step:4});
+  ensure(!project!.identity!.filterChoice?.confirmed && ambiguous.filter === "multiband" &&
+    !(await invoke<{canApply:boolean}>("color_view", {params:ambiguous})).canApply,
+    "Poursuite sans choix possible, sans équilibrage automatique ni attribution Hα/OIII");
+  await showStep(1, false);
+  button("[data-filter-edit]");
+  const antlia = panel.querySelector<HTMLInputElement>("[data-filter-name]")!;
+  antlia.value = second;
+  antlia.dispatchEvent(new Event("input"));
+  ensure(panel.querySelector<HTMLSelectElement>("[data-filter-kind]")?.value === "light-pollution" &&
+    panel.querySelector(".filter-details b")?.textContent === second, "Fiche et catégorie du Triband RGB Ultra II");
+  button("[data-filter-save]");
+  button("hp-action-button button");
+  await wait(() => project?.identity?.filterChoice?.name === second && !busy, "Choix Antlia non confirmé");
+  const choice = project!.identity!.filterChoice!;
+  ensure(choice.confirmed && choice.raw === raw && choice.kind === "light-pollution" &&
+    project!.identity!.imageType === "osc", "Choix Antlia confirmé sans modifier le nom acquis");
+  const path=await join(folder,"Filtre.hellophotons");
+  await invoke("save_project",{path,step:1,workspace:workspace()});
+  const [reopened]=await invoke<[ProjectView,number,Workspace]>("open_project",{path});
+  ensure(JSON.stringify(reopened.identity?.filterChoice)===JSON.stringify(project!.identity!.filterChoice),"Choix du filtre restauré à la réouverture");
+  ensure((await invoke<{filter:string}>("default_params", {step:4})).filter === "light-pollution",
+    "Catégorie antipollution restaurée côté moteur");
+  ensure(JSON.stringify(reopened.analysis!.header)===original,"En-tête source inchangé");
+  const after=new Uint8Array(await invoke<ArrayBuffer>("render_view",{after:true,raw:true,x:0,y:0,w:reopened.width,h:reopened.height,outW:128,outH:96}));
+  ensure(before.length===after.length&&before.every((v,i)=>v===after[i]),"Pixels affichés identiques après identification et réouverture");
+  setProject(reopened);
+  await showStep(1,false);
   button("[data-filter-edit]");
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.value="SVBONY SV220 7nm SII OIII";
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.dispatchEvent(new Event("input"));
   button("[data-filter-save]");
   button("hp-action-button button");
-  await wait(()=>!!project?.identity?.filterChoice?.confirmed && !busy,"Identification non confirmée");
+  await wait(()=>project?.identity?.filterChoice?.name === "SVBONY SV220 7nm SII OIII" && !busy,"Identification non confirmée");
   ensure(project!.identity!.filterChoice!.kind==="multiband", "SII/OIII ne devient pas Hα/OIII");
   const unknown=await invoke<{filter:string}>("default_params",{step:4});
   ensure(unknown.filter==="multiband", "Catégorie multibande conservée côté moteur");
@@ -4245,15 +4283,6 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   ensure(panel.color.unresolved && !panel.colorUsesGaia && panel.color.view?.canApply === false,
     "Aucune calibration automatique proposée dans le panneau Couleurs");
   await showStep(1, false);
-  const path=await join(folder,"Filtre.hellophotons");
-  await invoke("save_project",{path,step:1,workspace:workspace()});
-  const [reopened]=await invoke<[ProjectView,number,Workspace]>("open_project",{path});
-  ensure(JSON.stringify(reopened.identity?.filterChoice)===JSON.stringify(project!.identity!.filterChoice),"Choix du filtre restauré à la réouverture");
-  ensure(JSON.stringify(reopened.analysis!.header)===original,"En-tête source inchangé");
-  const after=new Uint8Array(await invoke<ArrayBuffer>("render_view",{after:true,raw:true,x:0,y:0,w:reopened.width,h:reopened.height,outW:128,outH:96}));
-  ensure(before.length===after.length&&before.every((v,i)=>v===after[i]),"Pixels affichés identiques après identification et réouverture");
-  setProject(reopened);
-  await showStep(1,false);
   button("[data-filter-edit]");
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.value="ZWO Duo-Band";
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.dispatchEvent(new Event("input"));
@@ -4274,9 +4303,10 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   ensure(panel.color.params?.filter === "dual-band" && !panel.colorUsesGaia,
     "Retour aux couleurs avec la nouvelle catégorie et sans Gaia");
   await wait(() => !panel.color.pending, "Mesure bi-bande non terminée");
-  const stacking = await stack.smokeFilters(file,folder);
-  checks.push("Formulaire d’empilement et choix restaurés depuis .hpstack, noms de regroupement inchangés");
-  return JSON.stringify({passed:true,file,path,stacking,language:sessionLanguage,checks},null,2);
+  // L’inventaire d’empilement lit les poses FITS uniquement.
+  const stacking = xisf ? null : await stack.smokeFilters(file, folder);
+  if (stacking) checks.push("Choix Antlia de première génération restauré depuis .hpstack, regroupement inchangé");
+  return JSON.stringify({passed:true,file,path,proposed,choice,stacking,language:sessionLanguage,checks},null,2);
 }
 
 // Lancement automatique (variable d'environnement HP_AUTOTEST) : utile pour les mesures sans clic.

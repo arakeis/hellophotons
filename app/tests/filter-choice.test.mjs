@@ -20,6 +20,21 @@ test("la reconnaissance ne confond pas modèles, raies et nom commercial incompl
     assert.equal(classifyFilter(fullName), r.processingKind, fullName);
   }
 });
+test("simulation Antlia #6 : l’alias incomplet laisse le choix entre les deux générations", () => {
+  const names = ["Antlia Triband RGB Ultra", "Antlia Triband RGB Ultra II"];
+  for (const raw of ["Antlia Tri-Band", "ANTLIA_tri band"]) {
+    assert.deepEqual(matchFilters(raw).map(r => r.manufacturer + " " + r.model).sort(), names);
+    assert.equal(classifyFilter(raw), "multiband");
+  }
+  for (const name of names) {
+    assert.equal(classifyFilter(name), "light-pollution");
+    const identity = { imageType: "biband" };
+    applyFilterChoice(identity, { raw: "Antlia Tri-Band", name, kind: classifyFilter(name), confirmed: true });
+    assert.equal(identity.imageType, "osc");
+    assert.equal(identity.filterChoice.raw, "Antlia Tri-Band");
+  }
+  assert.equal(classifyFilter("Antlia Tri-Band perso"), "unknown");
+});
 test("un choix de filtre respecte le mono et ne propage pas une ancienne identification bi-bande", () => {
   const identity = {imageType:"mono"};
   const choice = {raw:"SV220", name:"ZWO Duo-Band", kind:"dual-band", confirmed:true};

@@ -2890,9 +2890,13 @@ export class Stacking {
     this.selectedIds = new Set(this.p.frames.map(f => f.hash));
     this.navigate(1);
     const original = JSON.stringify(this.p.frames.map(f=>[f.hash,f.filter]));
+    const raw = "Antlia Tri-Band", name = "Antlia Triband RGB Ultra";
+    if (this.p.frames.some(f => f.filter !== raw)) throw Error("Nom Antlia absent de l’inventaire.");
     this.dialog.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
     const input=this.dialog.querySelector<HTMLInputElement>("[data-filter-name]")!;
-    input.value="SVBONY SV220 3nm Ha OIII";
+    if (input.value !== raw || this.dialog.querySelector<HTMLSelectElement>("[data-filter-kind]")?.value !== "multiband")
+      throw Error("Le choix du projet de traitement a été repris dans l’inventaire.");
+    input.value = name;
     input.dispatchEvent(new Event("input"));
     this.dialog.querySelector<HTMLButtonElement>("[data-filter-save]")!.click();
     if(JSON.stringify(this.p.frames.map(f=>[f.hash,f.filter]))!==original)throw Error("Nom de regroupement modifié.");
@@ -2901,7 +2905,8 @@ export class Stacking {
     const reopened=await this.task<StackProject>("load",{path});
     for (const {hash} of this.p.frames) {
       const choice = reopened.filterChoices?.[hash];
-      if (!choice?.confirmed || choice.kind !== "dual-band" || !sameFilterChoice(choice, this.p.filterChoices?.[hash]))
+      if (!choice?.confirmed || choice.kind !== "light-pollution" || choice.name !== name ||
+          choice.raw !== raw || !sameFilterChoice(choice, this.p.filterChoices?.[hash]))
         throw Error("Choix du filtre d’empilement perdu.");
     }
     validateProject(reopened);
