@@ -1688,6 +1688,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tempfile",
  "tokio",
+ "uuid",
  "zip",
 ]
 

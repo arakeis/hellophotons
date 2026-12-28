@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { applyFilterChoice, classifyFilter, matchFilters, validFilterChoice, filterCatalogue } from "../src/ui/filter-model.ts";
+import { normalizeFilter, applyFilterChoice, classifyFilter, matchFilters, validFilterChoice, filterCatalogue } from "../src/ui/filter-model.ts";
 import { FilterForm } from "../src/ui/filter-form.ts";
 import { emptyProject, reportFilterChoice, rehash } from "../src/ui/stack-model.ts";
 
@@ -83,4 +83,34 @@ test("les choix par empreinte persistent sans changer les noms de regroupement",
   assert.ok(validFilterChoice(c));
   assert.ok(!validFilterChoice({...c,kind:"invented"}));
   assert.ok(!validFilterChoice({...c,name:"a\nheader"}));
+});
+
+test("la bibliothèque distingue les conflits, les alias répétés et les catégories réservées", async () => {
+  const {validateEntry} = await import("../src/ui/filter-picker.ts");
+  const fields = {model:"Jardin",manufacturer:"",physicalKind:"unknown",aliases:[]};
+  const validate = (...aliases) => validateEntry({...fields,aliases});
+  assert.notEqual(normalizeFilter("Jardin 3.5nm"),normalizeFilter("Jardin 35nm"));
+  assert.equal(normalizeFilter("Jardin 3.5nm"),normalizeFilter("Jardin 3,5 nm"));
+  assert.equal(validate("SV220").conflicts.length,1);
+  assert.match(validate("SV220").conflicts[0],/SII OIII/);
+  assert.match(validate("SV220").conflicts[0],/3nm/);
+  assert.ok(validate("ROUE-3","roue 3").aliasError);
+  assert.ok(validate("Jardin").aliasError);
+  assert.ok(validate("H-O-O").aliasError);
+  assert.ok(validate("sans filtre").aliasError);
+  assert.ok(validateEntry({...fields,model:" "}).nameError);
+  assert.deepEqual(validate("slot 2"),{nameError:"",aliasError:"",conflicts:[]});
+});
+
+test("une fiche sélectionnée conserve sa référence, sans emprunter celle d’une autre révision", async () => {
+  const {selectFilter,sameFilterChoice} = await import("../src/ui/filter-model.ts");
+  const a=selectFilter("Antlia Tri-Band",matchFilters("Antlia Tri-Band")[0]);
+  const b={...a,record:{...a.record,revision:a.record.revision+1}};
+  assert.ok(validFilterChoice(a));
+  assert.ok(!validFilterChoice({...a,record:{id:"malformé",revision:0}}));
+  assert.ok(!sameFilterChoice(a,b));
+  const form=new FilterForm();
+  form.load("p",b.raw,b,"Image");
+  assert.doesNotMatch(form.html(),/Caractéristiques du filtre/);
+  assert.match(form.html(),/Antlia Triband RGB Ultra/);
 });

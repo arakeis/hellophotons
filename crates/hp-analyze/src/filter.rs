@@ -23,60 +23,202 @@ pub struct FilterChoice {
     pub kind: FilterKind,
     #[serde(default)]
     pub confirmed: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<Reference>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Reference {
+    pub id: String,
+    pub revision: u32,
 }
 
 pub fn normalize(name: &str) -> String {
-    name.to_lowercase()
-        .replace('α', "a")
-        .chars()
-        .filter(|c| c.is_alphanumeric())
-        .collect()
+    // Garder les décimales des références (3.5 nm et 35 nm sont distincts).
+    let lower = name.to_lowercase().replace('α', "a");
+    let mut chars = lower.chars().peekable();
+    let mut key = String::new();
+    let mut digit = false;
+    while let Some(c) = chars.next() {
+        if c.is_alphanumeric() {
+            key.push(c);
+        } else if digit && matches!(c, '.' | ',') && chars.peek().is_some_and(char::is_ascii_digit) {
+            key.push('.');
+        }
+        digit = c.is_ascii_digit();
+    }
+    key
 }
 
-/// Règles partagées avec le formulaire. Ce n'est pas un catalogue spectral.
-pub fn classify(name: Option<&str>) -> FilterKind {
-    static RULES: LazyLock<BTreeMap<String, Vec<String>>> =
-        LazyLock::new(|| serde_json::from_str(include_str!("filter-rules.json")).expect("règles de filtre embarquées"));
-    let key = normalize(name.unwrap_or_default());
-    if key.is_empty() {
-        return FilterKind::Unknown;
-    }
-    let candidates: Vec<_> = catalogue()
-        .iter()
-        .filter(|r| r.names().any(|name| normalize(&name) == key))
-        .collect();
-    if candidates.len() > 1 {
-        return FilterKind::Multiband;
-    }
-    if let Some(record) = candidates.first() {
-        return record.processing_kind;
-    }
-    // Un suffixe inconnu n'est pas supprimé : il peut désigner d'autres bandes.
-    RULES
-        .iter()
-        .find(|(_, names)| names.contains(&key))
-        .map_or(FilterKind::Unknown, |(k, _)| {
-            serde_json::from_value(serde_json::Value::String(k.clone())).expect("catégorie embarquée")
-        })
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PhysicalKind {
+    Unknown,
+    Broadband,
+    UvIr,
+    LightPollution,
+    Single,
+    Dual,
+    Tri,
+    Quad,
+    Multi,
 }
 
-#[derive(Deserialize)]
+impl PhysicalKind {
+    /// Le nombre de fenêtres ne prouve jamais la présence de Hα et OIII.
+    pub fn processing(self) -> FilterKind {
+        match self {
+            Self::Unknown | Self::Single => FilterKind::Unknown,
+            Self::Broadband => FilterKind::Broadband,
+            Self::UvIr => FilterKind::UvIr,
+            Self::LightPollution => FilterKind::LightPollution,
+            Self::Dual | Self::Tri | Self::Quad | Self::Multi => FilterKind::Multiband,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Origin {
+    BuiltIn,
+    User,
+}
+
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FilterRecord {
+    pub id: String,
+    pub revision: u32,
+    pub origin: Origin,
     pub manufacturer: String,
     pub model: String,
+    pub physical_kind: PhysicalKind,
     pub processing_kind: FilterKind,
     pub aliases: Vec<String>,
 }
 impl FilterRecord {
-    fn names(&self) -> impl Iterator<Item = String> + '_ {
-        std::iter::once(format!("{} {}", self.manufacturer, self.model)).chain(
+    pub fn title(&self) -> String {
+        format!("{} {}", self.manufacturer, self.model).trim().to_owned()
+    }
+    pub fn names(&self) -> impl Iterator<Item = String> + '_ {
+        let brand = normalize(&self.manufacturer);
+        std::iter::once(self.title()).chain(self.aliases.iter().cloned()).chain(
             self.aliases
                 .iter()
-                .flat_map(|a| [a.clone(), format!("{} {}", self.manufacturer, a)]),
+                .filter(move |a| self.origin == Origin::BuiltIn && !normalize(a).starts_with(&brand))
+                .map(|a| format!("{} {}", self.manufacturer, a)),
         )
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Status {
+    Absent,
+    Unknown,
+    Generic,
+    Composition,
+    Unique,
+    Ambiguous,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct Resolution {
+    pub status: Status,
+    pub kind: FilterKind,
+    pub ids: Vec<String>,
+}
+
+impl Resolution {
+    fn new(status: Status, kind: FilterKind) -> Self {
+        Self {
+            status,
+            kind,
+            ids: Vec::new(),
+        }
+    }
+}
+
+/// Index de correspondances exactes. Les deux écrans reçoivent la même table via Tauri.
+#[derive(Clone, Debug, Serialize)]
+#[serde(transparent)]
+pub struct Resolver(BTreeMap<String, Resolution>);
+
+impl Resolver {
+    pub fn builtins() -> &'static Self {
+        static INDEX: LazyLock<Resolver> = LazyLock::new(|| {
+            let rules: BTreeMap<String, Vec<String>> =
+                serde_json::from_str(include_str!("filter-rules.json")).expect("règles de filtre embarquées");
+            let mut index = Resolver(BTreeMap::new());
+            for (kind, names) in rules {
+                let kind = serde_json::from_value(serde_json::Value::String(kind)).expect("catégorie embarquée");
+                for key in names {
+                    index.0.insert(key, Resolution::new(Status::Generic, kind));
+                }
+            }
+            for key in ["sho", "hoo"] {
+                index
+                    .0
+                    .insert(key.into(), Resolution::new(Status::Composition, FilterKind::Unknown));
+            }
+            for record in catalogue() {
+                index.add(record);
+            }
+            index
+        });
+        &INDEX
+    }
+
+    pub fn with_personal(records: &[FilterRecord]) -> Self {
+        let mut index = Self::builtins().clone();
+        for record in records {
+            index.add(record);
+        }
+        index
+    }
+
+    fn add(&mut self, record: &FilterRecord) {
+        for name in record.names() {
+            let entry = self
+                .0
+                .entry(normalize(&name))
+                .or_insert_with(|| Resolution::new(Status::Unique, record.processing_kind));
+            if entry.ids.contains(&record.id) {
+                continue;
+            }
+            if entry.ids.is_empty() {
+                entry.status = Status::Unique;
+                entry.kind = record.processing_kind;
+            } else {
+                entry.status = Status::Ambiguous;
+                // Compatibilité #6 des familles multibandes connues. Une collision
+                // personnelle, même avec un bi-bande confirmé, ne prouve rien.
+                entry.kind = if record.origin == Origin::BuiltIn {
+                    FilterKind::Multiband
+                } else {
+                    FilterKind::Unknown
+                };
+            }
+            entry.ids.push(record.id.clone());
+        }
+    }
+
+    pub fn resolve(&self, raw: Option<&str>) -> Resolution {
+        let raw = raw.unwrap_or_default();
+        if raw.trim().is_empty() {
+            return Resolution::new(Status::Absent, FilterKind::Unknown);
+        }
+        self.0
+            .get(&normalize(raw))
+            .cloned()
+            .unwrap_or_else(|| Resolution::new(Status::Unknown, FilterKind::Unknown))
+    }
+}
+
+pub fn classify(name: Option<&str>) -> FilterKind {
+    Resolver::builtins().resolve(name).kind
+}
+
 pub fn catalogue() -> &'static [FilterRecord] {
     static CATALOGUE: LazyLock<Vec<FilterRecord>> =
         LazyLock::new(|| serde_json::from_str(include_str!("filter-catalogue.json")).expect("catalogue embarqué"));
@@ -86,6 +228,32 @@ pub fn catalogue() -> &'static [FilterRecord] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn explicit_candidates_preserve_variants_and_absence() {
+        assert_ne!(normalize("Test 3.5nm"), normalize("Test 35nm"));
+        assert_eq!(normalize("Test 3.5nm"), normalize("Test 3,5 nm"));
+        let r = Resolver::builtins();
+        for (raw, status, count) in [
+            (" ", Status::Absent, 0),
+            ("???", Status::Unknown, 0),
+            ("H-O-O", Status::Composition, 0),
+            ("L", Status::Generic, 0),
+            ("Antlia Antlia Tri-Band", Status::Unknown, 0),
+            ("SV220", Status::Ambiguous, 3),
+            ("SV220 7nm", Status::Ambiguous, 2),
+            ("ZWO Duo_Band", Status::Unique, 1),
+            ("L-eXtreme F2", Status::Unique, 1),
+        ] {
+            let got = r.resolve(Some(raw));
+            assert_eq!((got.status, got.ids.len()), (status, count), "{raw}");
+        }
+        for item in catalogue() {
+            assert_eq!(r.resolve(Some(&item.title())).ids, [item.id.clone()]);
+            assert_eq!(item.origin, Origin::BuiltIn);
+        }
+        assert_eq!(PhysicalKind::Dual.processing(), FilterKind::Multiband);
+    }
+
     #[test]
     fn name_does_not_invent_transmitted_lines() {
         assert_eq!(classify(None), FilterKind::Unknown);

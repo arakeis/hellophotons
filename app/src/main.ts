@@ -10,7 +10,7 @@ import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
 import { Stacking } from "./ui/stacking";
-import { applyFilterChoice } from "./ui/filter-model";
+import { applyFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
 import { installNaming, suggestedStem } from "./ui/project-name";
 import { listen } from "@tauri-apps/api/event";
@@ -61,6 +61,7 @@ import type { StepTile } from "./ui/step-tile";
 import "./ui/step-tile";
 import { Viewer, type Rect, type Side, type ViewPosition } from "./viewer";
 
+const filtersReady = loadFilters();
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 translateWindow(document);
 installSprite();
@@ -1203,6 +1204,7 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
   const t0 = performance.now();
   let solveOnOpen = false;
   try {
+    await filtersReady;
     const o = await invoke<Opened>(cmd, args);
     await forgetDust();
     stack.resetLink();
@@ -4213,6 +4215,82 @@ async function autotestGhs(file: string): Promise<string> {
     shift, identicalPixels: before.length / 4, draftRestored: true, limits: true, recipe: true});
 }
 
+/** Deux lancements, même dossier de rapports isolé. Ne jamais toucher à la bibliothèque réelle. */
+async function autotestLibrary(file:string,folder:string,create:boolean):Promise<string> {
+  const checks:string[]=[];
+  const ensure=(ok:unknown,label:string)=>{if(!ok)throw Error(label);checks.push(label)};
+  const picker=()=>document.querySelector<HTMLDialogElement>(".filter-picker[open]")!;
+  const click=(selector:string)=>{
+    const target=picker()?.querySelector<HTMLButtonElement>(selector);
+    if(!target)throw Error(selector+" · "+picker()?.innerText);
+    target.click();
+  };
+  const action=(key:string)=>click(`[data-picker="${key}"]`);
+  const edit=(key:string,value:string)=>{
+    const el=picker().querySelector<HTMLInputElement>(`[name="${key}"]`)!;
+    el.value=value;el.dispatchEvent(new Event("input",{bubbles:true}));
+  };
+  const submit=async()=>{
+    click("[type=submit]");
+    await wait(()=>!!picker().querySelector("[data-picker=use]")||!!picker().querySelector("[data-error]")?.textContent,"Enregistrement",10000);
+    if(picker().querySelector("[data-error]")?.textContent)throw Error(picker().querySelector("[data-error]")!.textContent!);
+  };
+  const open=()=>panel.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
+  ensure(!library.readOnly && !library.recovered,"Bibliothèque accessible");
+  ensure(await openWith("open_image",{path:file}),"Image ouverte");
+  await showStep(1,false);
+  open();
+  await nextFrame();
+  ensure(document.activeElement?.matches("[data-search]")&&picker().scrollWidth<=picker().clientWidth,"Volet et focus clavier");
+  if(create) {
+    ensure(!library.records.length,"Bibliothèque initialement vide");
+    const search=picker().querySelector<HTMLInputElement>("[data-search]")!;
+    search.value="SV220";search.dispatchEvent(new Event("input"));
+    ensure(picker().querySelectorAll(".fp-item").length===3,"Recherche SV220 sans sélection automatique");
+    click('[data-tab="suggested"]');
+    click('[data-id="antlia-triband-rgb-ultra"]');
+    picker().dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+    await nextFrame();
+    ensure(document.activeElement?.matches('[data-id="antlia-triband-rgb-ultra"]'),"Échap rend le focus au modèle");
+    click('[data-id="antlia-triband-rgb-ultra-ii"]');
+    action("copy");
+    ensure(!picker().querySelector<HTMLInputElement>("[name=aliases]")!.value,"Copie sans alias implicite");
+    edit("model","Jardin");edit("manufacturer","");edit("physicalKind","unknown");
+    edit("aliases","Roue 3, ROUE-3");
+    click("[type=submit]");
+    ensure(picker().querySelector("[data-alias-error]")!.textContent&& !library.records.length,"Doublon refusé");
+    edit("aliases","Roue 3");action("alias");
+    click("[type=submit]");
+    ensure(picker().querySelector("[data-conflicts]")?.textContent?.includes("Ultra II")&&!library.records.length,"Collision visible et bloquée");
+    await nextFrame();
+    click("[name=shared]");await submit();
+    ensure(!project?.identity?.filterChoice?.confirmed,"Aucun choix implicite");
+    action("edit");edit("model","Jardin II");click("[name=shared]");await submit();
+    ensure(library.records[0].revision===2 && matchFilters("Roue 3")[0]?.model==="Jardin II","Révision et alias");
+    action("close");
+    return JSON.stringify({passed:true,language:sessionLanguage,id:library.records[0].id,checks});
+  }
+  const r=library.records[0];
+  ensure(r?.revision===2 && r.model==="Jardin II" && matchFilters("roue-3").length===1,"Fiche retrouvée après redémarrage");
+  ensure(picker().querySelectorAll(".fp-item").length===3 && project?.proposed?.filterChoice?.kind==="unknown","Trois candidats, aucune attribution");
+  const select=()=>click(`[data-id="${r.id}"]`);
+  select();action("use");
+  panel.querySelector<HTMLButtonElement>("hp-action-button button")!.click();
+  await wait(()=>!!project?.identity && !busy,"Identification du filtre personnel");
+  ensure(project?.identity?.filterChoice?.record?.id===r.id && project.identity.filterChoice.raw==="Antlia Tri-Band","Choix personnel dans l’identification");
+  ensure((await invoke<{filter:string}>("default_params",{step:4})).filter==="unknown","Aucune méthode spectrale inventée");
+  await stack.smokeFilters(file,folder,r.id);
+  checks.push("Même fiche dans l’inventaire et après réouverture .hpstack");
+  await showStep(1,false);
+  open();click('[data-tab="mine"]');select();action("remove");action("back");
+  ensure(library.records.length===1,"Annulation de la suppression");
+  action("remove");action("delete");
+  await wait(()=>!library.records.length,"Suppression",10000);
+  action("close");
+  ensure(project?.identity?.filterChoice?.name==="Jardin II"&&matchFilters("Antlia Tri-Band").length===2,"Projet et modèles intégrés intacts");
+  return JSON.stringify({passed:true,language:sessionLanguage,id:r.id,checks});
+}
+
 /** HP_UI_FILTERS : formulaire réel, choix persisté et garde des couleurs. */
 async function autotestFilters(file: string, folder: string): Promise<string> {
   const checks: string[] = [];
@@ -4232,6 +4310,7 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   const before = new Uint8Array(await invoke<ArrayBuffer>("render_view", {after:true,raw:true,x:0,y:0,w:project!.width,h:project!.height,outW:128,outH:96}));
   const button = (selector: string) => { const el=panel.querySelector<HTMLButtonElement>(selector); if (!el) throw Error("Bouton absent : "+selector); el.click(); };
   button("[data-filter-edit]");
+  document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="manual"]')!.click();
   ensure(document.activeElement?.matches("[data-filter-name]"), "Focus dans le nom du filtre");
   const input = panel.querySelector<HTMLInputElement>("[data-filter-name]")!;
   input.value="Modification annulée";
@@ -4245,6 +4324,7 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
     "Poursuite sans choix possible, sans équilibrage automatique ni attribution Hα/OIII");
   await showStep(1, false);
   button("[data-filter-edit]");
+  document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="manual"]')!.click();
   const antlia = panel.querySelector<HTMLInputElement>("[data-filter-name]")!;
   antlia.value = second;
   antlia.dispatchEvent(new Event("input"));
@@ -4268,6 +4348,7 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   setProject(reopened);
   await showStep(1,false);
   button("[data-filter-edit]");
+  document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="manual"]')!.click();
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.value="SVBONY SV220 7nm SII OIII";
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.dispatchEvent(new Event("input"));
   button("[data-filter-save]");
@@ -4284,6 +4365,7 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
     "Aucune calibration automatique proposée dans le panneau Couleurs");
   await showStep(1, false);
   button("[data-filter-edit]");
+  document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="manual"]')!.click();
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.value="ZWO Duo-Band";
   panel.querySelector<HTMLInputElement>("[data-filter-name]")!.dispatchEvent(new Event("input"));
   const model = panel.querySelector<HTMLInputElement>("[data-filter-name]")!;
@@ -4315,8 +4397,8 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;filters:boolean;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
-  await initialStep;
+void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  await Promise.all([initialStep,filtersReady]);
   if (!cfg || cfg.association) {
     await receiveDocuments(!!cfg);
     return;
@@ -4328,7 +4410,12 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;wal
     return;
   }
   if (cfg.filters && cfg.file) {
-    try { await invoke("finish_autotest", {report:await autotestFilters(cfg.file,cfg.folder),passed:true}); }
+    try {
+      const report=cfg.filters.startsWith("library-")
+        ?await autotestLibrary(cfg.file,cfg.folder,cfg.filters==="library-create")
+        :await autotestFilters(cfg.file,cfg.folder);
+      await invoke("finish_autotest",{report,passed:true});
+    }
     catch (error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false}); }
     return;
   }

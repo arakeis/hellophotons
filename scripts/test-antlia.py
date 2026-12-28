@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import struct
 import subprocess
+import sys
 import tempfile
 
 
@@ -41,6 +42,7 @@ def scenarios(source, folder):
         f.write(header + b" " * (-len(header) % 2880))
         f.write(pixels)
         f.write(bytes(-size % 2880))
+    yield fits
 
     # Métadonnée native XISF seule, sans mot-clé FITS de secours.
     xml = f"""<xisf version="1.0" xmlns="http://www.pixinsight.com/xisf">
@@ -52,7 +54,7 @@ def scenarios(source, folder):
     with xisf.open("xb") as f:
         f.write((b"XISF0100" + struct.pack("<II", len(xml), 0) + xml).ljust(4096, b"\0"))
         f.write(pixels)
-    return fits, xisf
+    yield xisf
 
 
 def digest(path):
@@ -60,10 +62,34 @@ def digest(path):
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def check_library(app, folder, image):
+    """Deux processus indépendants partagent seulement la bibliothèque de test du dossier neuf."""
+    initial = digest(image)
+    saved_id = None
+    for phase, language in [("create", "fr"), ("reopen", "en")]:
+        report = folder / f"library-{phase}.json"
+        env = dict(os.environ, HP_AUTOTEST=str(report), HP_UI_FILTERS=f"library-{phase}", HP_FILE=str(image))
+        cmd = [app.resolve()]
+        if sys.platform == "darwin":
+            cmd.extend(["-AppleLanguages", f"({language})"])
+        subprocess.run(cmd, env=env, timeout=180, check=True)
+        result = json.loads(report.read_text())
+        if not result["passed"] or digest(image) != initial:
+            raise RuntimeError(f"Vérifier le rapport {report}")
+        if saved_id and saved_id != result["id"]:
+            raise RuntimeError("Identifiant différent après redémarrage")
+        saved_id = result["id"]
+        print(phase, result["language"], len(result["checks"]), "contrôles réussis", flush=True)
+    data = json.loads((folder / "test-filters" / "filters.json").read_text())
+    if data["records"]:
+        raise RuntimeError("Suppression non enregistrée")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path)
     parser.add_argument("--app", type=Path, default=Path("target/debug/hellophotons"))
+    parser.add_argument("--library", action="store_true", help="Tester Mes filtres après redémarrage (#7)")
     args = parser.parse_args()
     base = Path("target/diagnostics/filters")
     base.mkdir(parents=True, exist_ok=True)
@@ -71,6 +97,9 @@ def main():
     print(folder, flush=True)
     original = digest(args.source)
     for image in scenarios(args.source, folder):
+        if args.library:
+            check_library(args.app, folder, image)
+            break
         report = folder / (image.suffix[1:] + ".json")
         before = digest(image)
         env = dict(os.environ, HP_AUTOTEST=str(report), HP_UI_FILTERS="1", HP_FILE=str(image))

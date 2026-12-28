@@ -12,6 +12,7 @@ pub mod batch;
 mod color_preview;
 mod dust;
 mod dust_share;
+mod filters;
 mod finishing;
 mod gaia;
 mod graxpert;
@@ -50,6 +51,7 @@ use tauri::{Manager, PhysicalPosition, PhysicalSize, State, WebviewWindow};
 
 /// État partagé entre les commandes.
 struct AppState {
+    filters: filters::Library,
     catalog_root: Option<PathBuf>,
     gaia_cache_root: Option<PathBuf>,
     registry: Registry,
@@ -73,6 +75,7 @@ struct AppState {
 impl Default for AppState {
     fn default() -> Self {
         Self {
+            filters: filters::Library::default(),
             catalog_root: None,
             gaia_cache_root: None,
             registry: Registry::new(),
@@ -274,6 +277,7 @@ async fn open_with(
     })
     .await
     .map_err(|e| e.to_string())??;
+    state.filters.propose(&mut project);
     let solve_on_open =
         try_astrometry && project.wcs.is_none() && (astrometry::bundled().is_some() || astrometry::locate().is_some());
     let mut guard = state.project.write().expect("verrou");
@@ -1747,7 +1751,7 @@ struct AutotestConfig {
     gaia: bool,
     graxpert: bool,
     dust: bool,
-    filters: bool,
+    filters: Option<String>,
     reference: bool,
     frames: bool,
     stacking: bool,
@@ -1791,7 +1795,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         dust,
         reference: std::env::var("HP_UI_DUST").as_deref() == Ok("reference"),
         stacking,
-        filters,
+        filters: std::env::var("HP_UI_FILTERS").ok(),
         review: std::env::var("HP_UI_STACK").as_deref() == Ok("review"),
         separate: matches!(
             std::env::var("HP_UI_STACK").as_deref(),
@@ -1870,7 +1874,12 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .setup(|app| {
             register_updater(app.handle())?;
+            let filter_dir = match std::env::var_os("HP_AUTOTEST") {
+                Some(report) => PathBuf::from(report).parent().map(|dir| dir.join("test-filters")),
+                None => app.path().app_local_data_dir().ok().map(|dir| dir.join("filters")),
+            };
             app.manage(AppState {
+                filters: filters::Library::open(filter_dir),
                 catalog_root: app.path().app_local_data_dir().ok().map(|dir| dir.join("astap")),
                 gaia_cache_root: app.path().app_cache_dir().ok().map(|dir| dir.join("gaia-fields-v1")),
                 ..AppState::default()
@@ -1888,6 +1897,8 @@ pub fn run() {
         .manage(project_files::LaunchProjects::from_args())
         .manage(stacking::StackState::default())
         .invoke_handler(tauri::generate_handler![
+            filters::filter_library,
+            filters::change_filter,
             stacking::stack_task_ipc,
             stacking::stack_cancel,
             stacking::stack_space,

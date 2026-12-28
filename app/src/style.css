@@ -780,3 +780,40 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .filter-choice .filter-warning {color:var(--run);font-size:13px;}
 .filter-buttons {display:flex;gap:9px;flex-wrap:wrap;}.filter-buttons .btn {flex:1;min-width:100px;padding:8px;min-height:44px;}
 .filter-choice .filter-error {color:var(--err);font-size:13px;}
+
+/* Filtres · volet commun de la maquette 44 */
+.filter-picker {
+  inset: 0 0 0 auto; margin: 0; width: min(440px,100%); max-width: 100%; height: 100%; max-height: 100%;
+  border: 0; border-left: 1px solid var(--line); background: var(--panel); color: var(--ink);
+  padding: 22px; font-size: 14px; overflow-wrap: anywhere; overscroll-behavior: contain;
+}
+.filter-picker[open], .filter-picker fieldset, .filter-picker footer {display:flex;flex-direction:column;gap:14px}
+.filter-picker::backdrop {background:#02060c55}
+.filter-picker h2 {font-size:21px;line-height:1.25;outline:none}
+.filter-picker p, .filter-picker fieldset {margin:0;border:0;padding:0}
+.filter-picker :is(p,[data-conflicts]):empty,.filter-picker [hidden] {display:none}
+.filter-picker fieldset {min-width:0}
+.filter-picker small, .filter-picker p {color:var(--mute);font-size:13px}
+.filter-picker .fp-warning {color:var(--run)}
+.filter-picker [role=alert], .filter-picker .filter-link.fp-danger {color:var(--err)}
+.filter-picker .fp-row,.filter-picker .fp-tabs {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.filter-picker :is(.fp-tabs button,.fp-item,.filter-link) {border:0;background:none;color:var(--reco);padding:4px 0;min-height:38px;text-align:left}
+.filter-picker .filter-link {align-self:flex-start;max-width:100%;overflow-wrap:anywhere}
+.filter-picker .filter-link:hover {text-decoration:underline}
+.filter-picker .fp-row .filter-link {flex:none}
+.filter-picker .fp-source {display:grid;gap:4px;border-left:2px solid var(--faint);padding-left:12px}
+.filter-picker label {display:grid;gap:6px;font-size:13px}
+.filter-picker input:not([type=checkbox]), .filter-picker select {width:100%;font:inherit;min-height:44px;background:var(--bg);color:var(--ink);border:1px solid var(--faint);border-radius:8px;padding:8px 10px}
+.filter-picker .fp-tabs {justify-content:start;flex-wrap:wrap;border-bottom:1px solid var(--line);gap:12px}
+.filter-picker .fp-tabs button {color:var(--mute);font-size:13px;border-bottom:2px solid transparent}
+.filter-picker .fp-tabs button[aria-pressed=true] {border-color:var(--reco);color:var(--reco)}
+.filter-picker .fp-list {overflow:auto;min-height:110px;max-height:46%;padding:4px}
+.filter-picker .fp-item {display:grid;grid-template-columns:1fr 16px;align-items:center;gap:4px;width:100%;padding:12px 5px;color:var(--ink)}
+.filter-picker .fp-item+.fp-item {border-top:1px solid var(--line)}
+.filter-picker .fp-item:hover {background:var(--panel2)}
+.filter-picker .fp-item span {grid-column:2;grid-row:1/3;color:var(--reco);font-size:22px}
+.filter-picker .fp-check {display:flex;gap:8px;align-items:center;margin-top:8px}
+.filter-picker .fp-check input {width:18px;height:18px;flex:none}
+.filter-picker footer {margin-top:auto;gap:9px}
+.filter-picker .filter-details {border-block:1px solid var(--line);padding-block:12px}
+.filter-picker .filter-details p {margin:8px 0}

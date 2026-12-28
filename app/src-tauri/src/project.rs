@@ -280,6 +280,7 @@ pub struct Project {
     pub finish_preview: Option<Arc<Pyramid>>,
     /// Ce que la pré-analyse a trouvé à l'ouverture.
     pub analysis: Option<Analysis>,
+    pub filter_proposal: Option<hp_analyze::filter::FilterChoice>,
     /// L'identification validée par l'utilisateur (étape 1 faite).
     pub identity: Option<Identity>,
     /// Aperçu en direct d'un étirement (étape, courbe) : la courbe remplace l'éclaircissement d'écran,
@@ -333,6 +334,7 @@ impl Identity {
                     .collect(),
                 kind: hp_analyze::filter::classify(a.header.filter.as_deref()),
                 confirmed: false,
+                record: None,
             }),
         }
     }
@@ -497,6 +499,7 @@ impl Project {
             star_layers: None,
             finish_preview: None,
             analysis: None,
+            filter_proposal: None,
             identity: None,
             preview: None,
             before_stretch: None,
@@ -776,7 +779,13 @@ impl Project {
                 && self.green_intensity == 0
                 && self.can_suggest_green(),
             analysis: self.analysis.clone(),
-            proposed: self.analysis.as_ref().map(Identity::proposed),
+            proposed: self.analysis.as_ref().map(|analysis| {
+                let mut identity = Identity::proposed(analysis);
+                if let Some(choice) = &self.filter_proposal {
+                    identity.filter_choice = Some(choice.clone());
+                }
+                identity
+            }),
             identity: self.identity.clone(),
             steps,
             history,
@@ -1115,6 +1124,11 @@ impl Project {
                     _ => {}
                 }
             }
+            return Filter::from_kind(choice.kind);
+        }
+        if self.identity.is_none()
+            && let Some(choice) = &self.filter_proposal
+        {
             return Filter::from_kind(choice.kind);
         }
         Filter::from_header(
@@ -1587,6 +1601,7 @@ mod tests {
             name: "ZWO Duo-Band".into(),
             kind: hp_analyze::filter::FilterKind::DualBand,
             confirmed: true,
+            record: None,
         });
         p.confirm(identity.clone());
         assert_eq!(p.current.image(), &original);

@@ -2878,7 +2878,7 @@ export class Stacking {
     }
   }
   /** Contrôle du formulaire et de sa persistance sans lancer d’empilement. */
-  async smokeFilters(file: string, folder: string) {
+  async smokeFilters(file: string, folder: string, personalId?:string) {
     this.testing = true;
     this.library = [];
     this.p = emptyProject();
@@ -2890,22 +2890,29 @@ export class Stacking {
     this.selectedIds = new Set(this.p.frames.map(f => f.hash));
     this.navigate(1);
     const original = JSON.stringify(this.p.frames.map(f=>[f.hash,f.filter]));
-    const raw = "Antlia Tri-Band", name = "Antlia Triband RGB Ultra";
+    const raw = "Antlia Tri-Band", name = personalId ? "Jardin II" : "Antlia Triband RGB Ultra";
     if (this.p.frames.some(f => f.filter !== raw)) throw Error("Nom Antlia absent de l’inventaire.");
     this.dialog.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
-    const input=this.dialog.querySelector<HTMLInputElement>("[data-filter-name]")!;
-    if (input.value !== raw || this.dialog.querySelector<HTMLSelectElement>("[data-filter-kind]")?.value !== "multiband")
-      throw Error("Le choix du projet de traitement a été repris dans l’inventaire.");
-    input.value = name;
-    input.dispatchEvent(new Event("input"));
-    this.dialog.querySelector<HTMLButtonElement>("[data-filter-save]")!.click();
+    if (personalId) {
+      document.querySelector<HTMLButtonElement>(`.filter-picker [data-id="${personalId}"]`)!.click();
+      document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="use"]')!.click();
+    } else {
+      document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="manual"]')!.click();
+      const input=this.dialog.querySelector<HTMLInputElement>("[data-filter-name]")!;
+      if (input.value !== raw || this.dialog.querySelector<HTMLSelectElement>("[data-filter-kind]")?.value !== "multiband")
+        throw Error("Le choix du projet de traitement a été repris dans l’inventaire.");
+      input.value = name;
+      input.dispatchEvent(new Event("input"));
+      this.dialog.querySelector<HTMLButtonElement>("[data-filter-save]")!.click();
+    }
     if(JSON.stringify(this.p.frames.map(f=>[f.hash,f.filter]))!==original)throw Error("Nom de regroupement modifié.");
     const path=await join(folder,"Filtre.hpstack");
     await this.saveProject(false,path);
     const reopened=await this.task<StackProject>("load",{path});
     for (const {hash} of this.p.frames) {
       const choice = reopened.filterChoices?.[hash];
-      if (!choice?.confirmed || choice.kind !== "light-pollution" || choice.name !== name ||
+      if (!choice?.confirmed || choice.kind !== (personalId?"unknown":"light-pollution") || choice.name !== name ||
+          choice.record?.id !== personalId ||
           choice.raw !== raw || !sameFilterChoice(choice, this.p.filterChoices?.[hash]))
         throw Error("Choix du filtre d’empilement perdu.");
     }

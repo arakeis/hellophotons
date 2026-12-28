@@ -1,6 +1,8 @@
 [
   {
     "id": "optolong-l-extreme",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "L-eXtreme",
@@ -37,6 +39,8 @@
   },
   {
     "id": "optolong-l-extreme-f2",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "L-eXtreme F2",
@@ -73,6 +77,8 @@
   },
   {
     "id": "optolong-l-ultimate",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "L-Ultimate",
@@ -109,6 +115,8 @@
   },
   {
     "id": "optolong-l-enhance",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "L-eNhance",
@@ -145,6 +153,8 @@
   },
   {
     "id": "optolong-l-pro",
+    "origin": "built-in",
+    "physicalKind": "light-pollution",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "L-Pro",
@@ -167,6 +177,8 @@
   },
   {
     "id": "optolong-l-para",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "L-Para",
@@ -204,6 +216,8 @@
   },
   {
     "id": "antlia-alpt-5-ha-oiii",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Antlia",
     "model": "ALP-T 5nm Ha OIII",
@@ -243,6 +257,8 @@
   },
   {
     "id": "antlia-alpt-5-sii-hb",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Antlia",
     "model": "ALP-T 5nm SII Hb",
@@ -282,6 +298,8 @@
   },
   {
     "id": "antlia-triband-rgb-ultra",
+    "origin": "built-in",
+    "physicalKind": "tri",
     "revision": 1,
     "manufacturer": "Antlia",
     "model": "Triband RGB Ultra",
@@ -304,6 +322,8 @@
   },
   {
     "id": "antlia-triband-rgb-ultra-ii",
+    "origin": "built-in",
+    "physicalKind": "tri",
     "revision": 1,
     "manufacturer": "Antlia",
     "model": "Triband RGB Ultra II",
@@ -348,6 +368,8 @@
   },
   {
     "id": "askar-c1",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Askar",
     "model": "Colour Magic C1",
@@ -385,6 +407,8 @@
   },
   {
     "id": "askar-c2",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Askar",
     "model": "Colour Magic C2",
@@ -422,6 +446,8 @@
   },
   {
     "id": "askar-super-d1",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Askar",
     "model": "Colour Magic Super D1",
@@ -460,6 +486,8 @@
   },
   {
     "id": "askar-super-d2",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "Askar",
     "model": "Colour Magic Super D2",
@@ -498,6 +526,8 @@
   },
   {
     "id": "idas-nbz-ii",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "IDAS",
     "model": "NBZ-II",
@@ -536,6 +566,8 @@
   },
   {
     "id": "idas-nbz",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "IDAS",
     "model": "NBZ",
@@ -572,6 +604,8 @@
   },
   {
     "id": "idas-heuib-ii",
+    "origin": "built-in",
+    "physicalKind": "uv-ir",
     "revision": 1,
     "manufacturer": "IDAS",
     "model": "HEUIB-II",
@@ -594,6 +628,8 @@
   },
   {
     "id": "astronomik-l1",
+    "origin": "built-in",
+    "physicalKind": "uv-ir",
     "revision": 1,
     "manufacturer": "Astronomik",
     "model": "L-1 UV-IR Block",
@@ -616,6 +652,8 @@
   },
   {
     "id": "astronomik-l2",
+    "origin": "built-in",
+    "physicalKind": "uv-ir",
     "revision": 1,
     "manufacturer": "Astronomik",
     "model": "L-2 UV-IR Block",
@@ -638,6 +676,8 @@
   },
   {
     "id": "astronomik-l3",
+    "origin": "built-in",
+    "physicalKind": "uv-ir",
     "revision": 1,
     "manufacturer": "Astronomik",
     "model": "L-3 UV-IR Block",
@@ -660,6 +700,8 @@
   },
   {
     "id": "astronomik-cls-ccd",
+    "origin": "built-in",
+    "physicalKind": "light-pollution",
     "revision": 1,
     "manufacturer": "Astronomik",
     "model": "CLS-CCD",
@@ -702,6 +744,8 @@
   },
   {
     "id": "baader-uvir-cmos",
+    "origin": "built-in",
+    "physicalKind": "uv-ir",
     "revision": 1,
     "manufacturer": "Baader",
     "model": "UV/IR-Cut L CMOS",
@@ -735,6 +779,8 @@
   },
   {
     "id": "baader-neodymium",
+    "origin": "built-in",
+    "physicalKind": "light-pollution",
     "revision": 1,
     "manufacturer": "Baader",
     "model": "Neodymium Moon Skyglow",
@@ -757,6 +803,8 @@
   },
   {
     "id": "zwo-duo-band",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "ZWO",
     "model": "Duo-Band",
@@ -794,6 +842,8 @@
   },
   {
     "id": "zwo-uvir-cut",
+    "origin": "built-in",
+    "physicalKind": "uv-ir",
     "revision": 1,
     "manufacturer": "ZWO",
     "model": "UV IR CUT",
@@ -816,6 +866,8 @@
   },
   {
     "id": "svbony-sv220-ha-oiii-7",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "SVBONY",
     "model": "SV220 7nm Ha OIII",
@@ -855,6 +907,8 @@
   },
   {
     "id": "svbony-sv220-ha-oiii-3",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "SVBONY",
     "model": "SV220 3nm Ha OIII",
@@ -894,6 +948,8 @@
   },
   {
     "id": "svbony-sv220-sii-oiii-7",
+    "origin": "built-in",
+    "physicalKind": "dual",
     "revision": 1,
     "manufacturer": "SVBONY",
     "model": "SV220 7nm SII OIII",
@@ -933,6 +989,8 @@
   },
   {
     "id": "svbony-sv240",
+    "origin": "built-in",
+    "physicalKind": "multi",
     "revision": 1,
     "manufacturer": "SVBONY",
     "model": "SV240",
@@ -954,6 +1012,8 @@
   },
   {
     "id": "svbony-sv260",
+    "origin": "built-in",
+    "physicalKind": "light-pollution",
     "revision": 1,
     "manufacturer": "SVBONY",
     "model": "SV260",
@@ -975,6 +1035,8 @@
   },
   {
     "id": "optolong-l-quad",
+    "origin": "built-in",
+    "physicalKind": "quad",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "L-Quad Enhance",
@@ -997,6 +1059,8 @@
   },
   {
     "id": "optolong-uvir",
+    "origin": "built-in",
+    "physicalKind": "uv-ir",
     "revision": 1,
     "manufacturer": "Optolong",
     "model": "UV/IR Cut",
