@@ -689,7 +689,7 @@ export class StepPanel extends HTMLElement {
   private get gaiaAvailable(): boolean {
     const p = this.#project;
     return this.#step?.number === 4 && !!this.color.params && !!p?.sky && p.channels === 3
-      && !p.stretched && p.identity?.imageType === "osc" && !this.color.narrowband;
+      && !p.stretched && p.identity?.imageType === "osc" && !this.color.narrowband && !this.color.unresolved;
   }
 
   get colorUsesGaia(): boolean {
@@ -1266,7 +1266,7 @@ export class StepPanel extends HTMLElement {
     if (s.number === 4 && this.color.params && this.#project?.identity?.imageType === "osc") return engineRow("color-method", [
       {key: "integrated", label: "HelloPhotons", selected: !this.colorUsesGaia},
       {key: "gaia", label: "Gaia DR3", selected: this.colorUsesGaia,
-        reason: this.gaiaAvailable ? undefined : this.#project.sky
+        reason: this.gaiaAvailable ? undefined : this.color.unresolved ? t("steps.filter.colorTitle") : this.#project.sky
           ? t("steps.stepPanel.availableForLinearBroadbandColourImages") : t("steps.stepPanel.solveTheFieldInStep")},
     ], running);
     if (s.number === 5 && this.sharpParams || s.number === 11 && (s.state === "todo" || s.adjustable)) {

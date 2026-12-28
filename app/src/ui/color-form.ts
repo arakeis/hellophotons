@@ -5,6 +5,8 @@ import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import { ImageOverlay, type Painter } from "./image-overlay";
 
 const filters = [
+  ["unknown", t("steps.filter.kind.unknown")],
+  ["multiband", t("steps.filter.kind.multiband")],
   ["broadband", t("steps.colorForm.noneBroadband")],
   ["uv-ir", t("steps.colorForm.uvIrCut")],
   ["light-pollution", t("steps.colorForm.broadbandLightPollutionFilter")],
@@ -122,6 +124,8 @@ export class ColorForm {
     } catch { /* Le profil reste utilisable pour cette image. */ }
   }
 
+  get unresolved() { return this.params?.filter === "unknown" || this.params?.filter === "multiband"; }
+
   get narrowband() {
     return this.params
       ? ["dual-band", "sho", "hoo"].includes(this.params.filter)
@@ -143,7 +147,7 @@ export class ColorForm {
   primaryHtml(running: boolean): string {
     const p = this.params;
     if (!p) return "";
-    return `<label class="color-neutral"><input data-color-sky type="checkbox" ${p.neutralize ? "checked" : ""} ${running ? "disabled" : ""}> ${t("steps.colorForm.neutraliseTheSkyBackground")}</label>`;
+    return `${this.unresolved ? `<p class="filter-warning">${escapeHtml(t("steps.filter.colorUnknown"))}</p>` : ""}<label class="color-neutral"><input data-color-sky type="checkbox" ${p.neutralize ? "checked" : ""} ${running ? "disabled" : ""}> ${t("steps.colorForm.neutraliseTheSkyBackground")}</label>`;
   }
 
   html(running: boolean, gaiaAvailable: boolean): string {

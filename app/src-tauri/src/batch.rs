@@ -234,6 +234,10 @@ fn run_pipeline(
                         None
                     }
                 }
+            } else if step == 4 && p.color_settings(&params)?.filter.unresolved() {
+                println!("Filtre à préciser. Équilibrage automatique passé, image conservée.");
+                p.skip(4)?;
+                None
             } else if step == 4 {
                 let settings = p.color_settings(&params)?;
                 let (image, report) = color::run(p.current.image(), &settings, &work)?;

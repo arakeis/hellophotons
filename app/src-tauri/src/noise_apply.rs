@@ -255,6 +255,7 @@ mod tests {
     fn start() -> Project {
         let mut p = Project::open("Essai".to_owned(), genfits::generate(128, 128));
         p.confirm(Identity {
+            filter_choice: None,
             object: "M51".into(),
             object_kind: ObjectKind::Galaxy,
             image_type: hp_analyze::ImageType::Osc,

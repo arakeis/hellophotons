@@ -116,6 +116,13 @@ pub fn decide(sim: Similarity, filter: Option<&str>) -> TypeGuess {
         reason_message: Some(reason),
         similarity: Some(sim),
     };
+    if filter.is_some_and(|name| crate::filter::normalize(name) == "hoo") {
+        return with(
+            ImageType::BiBand,
+            true,
+            hp_core::UiMessage::new("identify.imageType.hoo", "Le fichier indique une composition HOO."),
+        );
+    }
     if let Some(f) = filter.filter(|f| is_dual_band(f)) {
         return with(
             ImageType::BiBand,
@@ -161,25 +168,7 @@ pub fn decide(sim: Similarity, filter: Option<&str>) -> TypeGuess {
 
 /// Vrai si le nom du filtre désigne un filtre bi-bande connu.
 pub fn is_dual_band(filter: &str) -> bool {
-    let f = filter
-        .to_lowercase()
-        .replace('α', "a")
-        .replace(['-', '_', ' ', '+', '/'], "");
-    const NAMES: [&str; 12] = [
-        "lextreme",
-        "lenhance",
-        "lultimate",
-        "alpt",
-        "duo",
-        "dual",
-        "nbz",
-        "hoo",
-        "haoiii",
-        "oiiiha",
-        "quadband",
-        "triband",
-    ];
-    NAMES.iter().any(|n| f.contains(n))
+    crate::filter::classify(Some(filter)) == crate::filter::FilterKind::DualBand
 }
 
 /// Réduit un canal par moyenne de blocs carrés, jusqu'à `REDUCED` pixels de côté au plus.
@@ -281,7 +270,8 @@ mod tests {
         assert!(g.sure);
         assert!(!is_dual_band("L"));
         assert!(!is_dual_band("UV/IR cut"));
-        assert!(is_dual_band("ALP-T 5nm"));
+        assert!(!is_dual_band("ALP-T 5nm"));
+        assert!(is_dual_band("ALP-T 5nm Ha OIII"));
         assert!(is_dual_band("Hα + OIII"));
     }
 

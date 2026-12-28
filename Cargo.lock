@@ -1710,6 +1710,7 @@ dependencies = [
  "genfits",
  "hp-core",
  "serde",
+ "serde_json",
 ]
 
 [[package]]

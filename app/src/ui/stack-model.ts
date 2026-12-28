@@ -1,3 +1,4 @@
+import { sameFilterChoice, type FilterChoice } from "./filter-model.ts";
 import { st, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { locales } from "../i18n/language.ts";
 import type { NativeMessage } from "../i18n/native.ts";
@@ -165,6 +166,7 @@ export interface Report {
   };
 }
 export interface Origin {
+  filterChoice?: FilterChoice;
   path: string;
   hash: string;
   project: string | null;
@@ -202,6 +204,8 @@ export interface Recipe {
   flats?: "yes" | "no";
 }
 export interface StackProject {
+  /** Interprétation locale par empreinte, sans modifier les en-têtes ou les groupes. */
+  filterChoices?: Record<string, FilterChoice>;
   /** Périmètre choisi avant le tri. Les autres poses ne sont pas des rejets. */
   scope?: { hashes: string[]; mode: "together" | "one" | "separate" };
   /** Un classement proposé ne vaut jamais accord de calibration. */
@@ -386,6 +390,7 @@ export function mainTarget(p: StackProject) {
 /** Suit des fichiers dont le contenu a changé sans perdre les choix du projet. */
 export function rehash(p: StackProject, changed: Map<string, string>) {
   const swap = (h: string) => changed.get(h) ?? h;
+  if (p.filterChoices) p.filterChoices = Object.fromEntries(Object.entries(p.filterChoices).map(([hash, c]) => [swap(hash), c]));
   if (p.scope) p.scope.hashes = p.scope.hashes.map(swap);
   if (p.inferredDarks) p.inferredDarks = p.inferredDarks.map(swap);
   p.excluded = p.excluded.map(swap);
@@ -461,6 +466,7 @@ export function merge(p: StackProject, frames: Frame[], issues: Issue[]) {
 export function forgetMissing(p: StackProject, lost: Frame[]) {
   const gone = new Set(lost.filter((f) => f.missing).map((f) => f.hash));
   p.frames = p.frames.filter((f) => !gone.has(f.hash));
+  for (const hash of gone) if (p.filterChoices) delete p.filterChoices[hash];
   for (const h of gone) delete p.originals[h];
   if (p.scope) p.scope.hashes = p.scope.hashes.filter((h) => !gone.has(h));
   if (p.inferredDarks) p.inferredDarks = p.inferredDarks.filter((h) => !gone.has(h));
@@ -742,4 +748,13 @@ export function weights(prep: Prep, s: Settings) {
   });
   const mean = values.reduce((a, b) => a + b, 0) / values.length;
   return values.map((v) => v / mean);
+}
+
+/** Ne transmettre un choix explicite que si toutes les poses retenues portent le même choix. */
+export function reportFilterChoice(p: StackProject, r: Report): FilterChoice | undefined {
+  const kept = r.preparation.frames;
+  if (!kept.length) return undefined;
+  const first = p.filterChoices?.[kept[0].hash];
+  if (!first?.confirmed || !kept.every(f => sameFilterChoice(p.filterChoices?.[f.hash], first))) return undefined;
+  return { ...first };
 }

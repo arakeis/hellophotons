@@ -304,6 +304,8 @@ pub struct Identity {
     pub object: String,
     pub object_kind: ObjectKind,
     pub image_type: ImageType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter_choice: Option<hp_analyze::filter::FilterChoice>,
 }
 
 impl Identity {
@@ -318,6 +320,20 @@ impl Identity {
                 .unwrap_or_default(),
             object_kind: a.object_kind,
             image_type: a.image_type.kind,
+            filter_choice: Some(hp_analyze::filter::FilterChoice {
+                raw: a.header.filter.clone().unwrap_or_default(),
+                // Le nom éditable a une limite FITS, la valeur source reste intégrale.
+                name: a
+                    .header
+                    .filter
+                    .as_deref()
+                    .unwrap_or_default()
+                    .chars()
+                    .take(66)
+                    .collect(),
+                kind: hp_analyze::filter::classify(a.header.filter.as_deref()),
+                confirmed: false,
+            }),
         }
     }
 
@@ -1089,14 +1105,31 @@ impl Project {
             .or_else(|| self.analysis.as_ref().map(|analysis| analysis.image_type.kind))
     }
 
+    fn project_filter(&self) -> Filter {
+        if let Some(choice) = self.identity.as_ref().and_then(|id| id.filter_choice.as_ref()) {
+            // Une composition déjà décrite par le fichier garde son mode couleur.
+            if !choice.confirmed {
+                match hp_analyze::filter::normalize(&choice.raw).as_str() {
+                    "sho" => return Filter::Sho,
+                    "hoo" => return Filter::Hoo,
+                    _ => {}
+                }
+            }
+            return Filter::from_kind(choice.kind);
+        }
+        Filter::from_header(
+            self.analysis.as_ref().and_then(|a| a.header.filter.as_deref()),
+            self.identity
+                .as_ref()
+                .is_some_and(|id| id.image_type == ImageType::BiBand),
+        )
+    }
+
     pub fn color_settings(&self, params: &Params) -> Result<ColorParams, ProcessError> {
         let header = self.analysis.as_ref().map(|analysis| &analysis.header);
         let mut settings = ColorParams::parse(params)?;
         if params.get("filter").is_none() {
-            settings.filter = Filter::from_header(
-                header.and_then(|h| h.filter.as_deref()),
-                self.image_type() == Some(ImageType::BiBand),
-            );
+            settings.filter = self.project_filter();
         }
         settings.camera = header.and_then(|h| h.camera.clone());
         Ok(settings)
@@ -1118,10 +1151,9 @@ impl Project {
             .find(|e| e.step == 4 && e.action == Action::Applied)
             .and_then(|e| ColorParams::parse(&e.params).ok())
             .map(|p| p.filter);
-        let header = self.analysis.as_ref().and_then(|a| a.header.filter.as_deref());
         let filter = from_recipe
             .filter(|f| !narrowband || matches!(f, Filter::Sho | Filter::Hoo | Filter::DualBand))
-            .unwrap_or_else(|| Filter::from_header(header, narrowband));
+            .unwrap_or_else(|| self.project_filter());
         match filter {
             Filter::DualBand => Bands::Dual,
             Filter::Sho => Bands::Sho,
@@ -1517,6 +1549,67 @@ mod tests {
     }
 
     #[test]
+    fn filter_estimate_cannot_invent_a_palette_or_replace_a_composition() {
+        for (raw, expected) in [
+            ("S-H-O", Filter::Sho),
+            ("HOO", Filter::Hoo),
+            ("Antlia Tri-Band", Filter::Multiband),
+            ("Inédit", Filter::Unknown),
+        ] {
+            let mut p = Project::open("test.fits".into(), Image::black(32, 32, 3).unwrap());
+            p.analysis = Some(hp_analyze::analyze(
+                p.current.image(),
+                &[("FILTER".into(), raw.into())],
+                &[],
+            ));
+            let mut identity = Identity::proposed(p.analysis.as_ref().unwrap());
+            identity.image_type = ImageType::BiBand;
+            p.confirm(identity);
+            assert!(p.color_settings(&Params::Null).unwrap().filter == expected);
+            if expected.unresolved() {
+                assert!(p.boost_bands() == Bands::Broadband);
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_filter_choice_survives_recipe_without_touching_pixels_or_legacy_params() {
+        let mut p = project();
+        p.analysis = Some(hp_analyze::analyze(
+            p.current.image(),
+            &[("FILTER".into(), "Antlia Tri-Band".into())],
+            &[],
+        ));
+        let original = p.current.image().clone();
+        let mut identity = Identity::proposed(p.analysis.as_ref().unwrap());
+        identity.filter_choice = Some(hp_analyze::filter::FilterChoice {
+            raw: "Antlia Tri-Band".into(),
+            name: "ZWO Duo-Band".into(),
+            kind: hp_analyze::filter::FilterKind::DualBand,
+            confirmed: true,
+        });
+        p.confirm(identity.clone());
+        assert_eq!(p.current.image(), &original);
+        assert_eq!(
+            serde_json::from_value::<Identity>(p.recipe.entries().last().unwrap().params.clone()).unwrap(),
+            identity
+        );
+        assert!(p.color_settings(&Params::Null).unwrap().filter == Filter::DualBand);
+        // A saved explicit choice of colour method wins over a newly interpreted header.
+        assert!(
+            p.color_settings(&serde_json::json!({"filter":"broadband"}))
+                .unwrap()
+                .filter
+                == Filter::Broadband
+        );
+        let legacy: Identity =
+            serde_json::from_value(serde_json::json!({"object":"M51","objectKind":"galaxy","imageType":"osc"}))
+                .unwrap();
+        assert!(legacy.filter_choice.is_none());
+        assert!(serde_json::to_value(legacy).unwrap().get("filterChoice").is_none());
+    }
+
+    #[test]
     fn legacy_gaia_settings_keep_the_capture_filter_and_camera() {
         let mut p = project();
         p.analysis = Some(hp_analyze::analyze(
@@ -1645,6 +1738,7 @@ mod tests {
         let process = registry.for_step(DUST.number).unwrap();
         let mut p = project();
         p.confirm(Identity {
+            filter_choice: None,
             object: "IC 443".into(),
             object_kind: ObjectKind::Nebula,
             image_type: ImageType::Mono,
@@ -1690,6 +1784,7 @@ mod tests {
         let registry = Registry::new();
         let mut p = project();
         p.confirm(Identity {
+            filter_choice: None,
             object: "NGC 7000".into(),
             object_kind: ObjectKind::Nebula,
             image_type: ImageType::Osc,
@@ -1874,6 +1969,7 @@ mod tests {
         p.apply(9, "boost.objet", "Objet sublimé", Params::Null, out, 0);
         p.exported(&[], &[], 0);
         p.confirm(Identity {
+            filter_choice: None,
             object: "NGC 7000".into(),
             object_kind: ObjectKind::Nebula,
             image_type: ImageType::Mono,
@@ -1908,6 +2004,7 @@ mod tests {
         let before = p.source(7);
         assert_eq!(before.image(), original.image());
         p.confirm(Identity {
+            filter_choice: None,
             object: "NGC 7000".into(),
             object_kind: ObjectKind::Nebula,
             image_type: ImageType::Mono,
@@ -1932,6 +2029,7 @@ mod tests {
         let img = Image::black(80, 80, 3).unwrap();
         let mut p = Project::open("couleurs.fits".into(), img.clone());
         p.confirm(Identity {
+            filter_choice: None,
             object: "NGC 7000".into(),
             object_kind: ObjectKind::Nebula,
             image_type: ImageType::BiBand,
@@ -1965,6 +2063,7 @@ mod tests {
         );
 
         p.confirm(Identity {
+            filter_choice: None,
             object: "NGC 7000".into(),
             object_kind: ObjectKind::Nebula,
             image_type: ImageType::Osc,

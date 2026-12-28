@@ -452,6 +452,7 @@ export const nativeSchema = {
   "history.stretch": {},
   "history.unknown": {},
   "history.unnamedObject": {},
+  "identify.imageType.hoo": {},
   "identify.imageType.dualFilter": {"filter": "text"},
   "identify.imageType.dualSignal": {},
   "identify.imageType.identical": {},
@@ -544,4 +545,7 @@ export const nativeSchema = {
   "step.9.action": {},
   "step.9.lead": {},
   "step.9.name": {},
+  "advice.colour.filter.title": {},
+  "advice.colour.filter.sentence": {},
+  "error.filter.name": {},
 } as const;

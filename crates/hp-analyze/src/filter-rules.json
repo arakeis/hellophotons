@@ -1,0 +1,52 @@
+{
+  "none": [
+    "none",
+    "nofilter",
+    "sansfiltre"
+  ],
+  "broadband": [
+    "l",
+    "luminance",
+    "rgb",
+    "broadband",
+    "largebande",
+    "clear"
+  ],
+  "uv-ir": [
+    "uvir",
+    "uvircut"
+  ],
+  "light-pollution": [
+    "lpro",
+    "optolonglpro",
+    "cls",
+    "uhc",
+    "lps",
+    "antipollution"
+  ],
+  "dual-band": [
+    "lextreme",
+    "optolonglextreme",
+    "lultimate",
+    "optolonglultimate",
+    "nbz",
+    "idasnbz",
+    "haoiii",
+    "oiiiha"
+  ],
+  "multiband": [
+    "triband",
+    "quadband",
+    "antliatriband",
+    "antliaquadband",
+    "lenhance",
+    "optolonglenhance",
+    "dual",
+    "duo",
+    "dualband",
+    "alpt",
+    "alpt5nm",
+    "antliaalpt",
+    "antliaalpt5nm"
+  ]
+}

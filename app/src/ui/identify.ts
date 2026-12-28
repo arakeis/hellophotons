@@ -1,8 +1,10 @@
+import { applyFilterChoice } from "./filter-model.ts";
+import { FilterForm } from "./filter-form.ts";
 import { display, escapeHtml, native, rich, sessionLanguage, t } from "../i18n/session.ts";
 // Étape 1 · « Voici ce que j'ai trouvé » : la proposition de l'appli, modifiable au crayon.
 //
 // Seules les lignes que l'utilisateur peut corriger ont un crayon : l'objet, le type d'objet et
-// le type d'image. Les autres (capteur, filtre, pose, champ) sont lues dans le fichier.
+// le type d'image. Le filtre a son propre formulaire et garde le nom lu dans le fichier.
 // Parallèle PHP : un petit formulaire pré-rempli, dont on garde le brouillon tant qu'il n'est pas validé.
 
 import { invoke } from "../i18n/ipc.ts";
@@ -48,6 +50,7 @@ export function duration(s: number): string {
 }
 
 export class IdentifyForm {
+  #filter = new FilterForm();
   #project: ProjectView | null = null;
   #draft: Identity | null = null;
   #match: ObjectMatch | null = null;
@@ -57,7 +60,17 @@ export class IdentifyForm {
   onChange: () => void = () => {};
   onDraftInput: () => void = () => {};
 
+  constructor() {
+    this.#filter.onChange = () => this.onChange();
+    this.#filter.onSave = choice => {
+      if (!this.#draft) return;
+      applyFilterChoice(this.#draft, choice);
+      this.onChange();
+    };
+  }
+
   reset(): void {
+    this.#filter.reset();
     this.#project = null;
     this.#draft = null;
     this.#match = null;
@@ -96,7 +109,7 @@ export class IdentifyForm {
   }
 
   get hasUnconfirmedObject(): boolean {
-    return this.#editing === "object" && this.#objectText.trim() !== this.#draft?.object;
+    return this.#filter.pending || (this.#editing === "object" && this.#objectText.trim() !== this.#draft?.object);
   }
 
   /** Vrai tant que le brouillon n'est pas celui que le moteur a enregistré. */
@@ -109,6 +122,7 @@ export class IdentifyForm {
     const a = p?.analysis;
     const d = this.#draft;
     if (!p || !a || !d) return "";
+    this.#filter.load(p.name, d.filterChoice?.raw ?? a.header.filter, d.filterChoice, t("steps.filter.scopeImage"));
     return `<div class="found">
       <h3>${t("steps.identify.hereSWhatIFound")}</h3>
       <p class="hint">${t("steps.identify.checkTheDetailsUseThePencil")}</p>
@@ -117,17 +131,18 @@ export class IdentifyForm {
         ${this.row(t("steps.identify.objectType"), this.kindValue(d), "kind")}
         ${this.row(t("steps.identify.imageType"), this.typeValue(a, d), "type")}
         ${this.row(t("steps.identify.sensor"), this.read(a.header.camera))}
-        ${this.row(t("steps.colorForm.filter"), this.read(a.header.filter))}
         ${this.exposure(a)}
         ${this.row(wikiHtml(rich(wikiTerm(true), "steps.identify.field")), this.field(a))}
         ${p.sky ? this.row(t("steps.identify.solvedField"), t("steps.identify.solvedCoordinates", { ra: display.number(p.sky.center[0], { minimumFractionDigits: 4, maximumFractionDigits: 4, useGrouping: false }), dec: display.number(p.sky.center[1], { minimumFractionDigits: 4, maximumFractionDigits: 4, useGrouping: false }), scale: display.number(p.sky.scale, { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false }), rotation: display.number(p.sky.rotation, { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false }) })) : ""}
       </dl>
+      ${this.#filter.html()}
       <p class="adapt">${ADAPT[d.objectKind]}</p>
     </div>`;
   }
 
   /** Branche les crayons et les choix, après que le panneau a inséré `html()`. */
   bind(root: HTMLElement): void {
+    this.#filter.bind(root);
     root.querySelectorAll<HTMLButtonElement>(".found .pen").forEach((b) =>
       b.addEventListener("click", () => {
         const f = b.dataset.f as Field;

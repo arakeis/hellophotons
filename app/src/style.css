@@ -758,3 +758,25 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
  .settings-tabs button { flex: 1; padding: 8px 3px; font-size: 10px; }
  .settings-content { padding: 12px; }
 }
+
+/* Filtre acquis et interprétation locale : maquette 42 validée. */
+.filter-choice { border:1px solid var(--line);border-radius:10px;padding:14px;display:grid;gap:11px;margin:12px 0;font-size:14px; }
+.filter-choice p { margin:0;color:var(--mute);overflow-wrap:anywhere; }
+.filter-heading {display:flex;align-items:center;gap:9px;}
+.filter-symbol {width:22px;height:22px;border:1px solid var(--run);color:var(--run);border-radius:5px;display:grid;place-items:center;flex:none;font-size:13px;}
+.filter-symbol.resolved {border-color:var(--mute);color:var(--mute);border-radius:50%;}
+.filter-choice small {display:block;color:var(--mute);font-size:12px;}
+.filter-raw strong {font-weight:500;color:var(--ink);}
+.filter-heading .filter-link {margin-left:auto;}
+.filter-choice [data-filter-details]:empty, .filter-error:empty {display:none;}
+.filter-details {overflow-wrap:anywhere;}
+.filter-details summary {cursor:pointer;color:var(--reco);}
+.filter-details ul {padding-left:18px;margin:6px 0;}
+.filter-details small {margin-top:8px;}
+.filter-choice .filter-link {border:0;background:none;color:var(--reco);padding:4px;min-height:36px;font-size:13px;}
+.filter-editor {display:grid;gap:12px;border-top:1px solid var(--line);padding-top:12px;}
+.filter-editor label {display:grid;gap:5px;font-size:13px;}
+.filter-editor input,.filter-editor select {width:100%;min-height:44px;background:var(--bg);color:var(--ink);border:1px solid var(--faint);border-radius:7px;padding:8px;}
+.filter-choice .filter-warning {color:var(--run);font-size:13px;}
+.filter-buttons {display:flex;gap:9px;flex-wrap:wrap;}.filter-buttons .btn {flex:1;min-width:100px;padding:8px;min-height:44px;}
+.filter-choice .filter-error {color:var(--err);font-size:13px;}

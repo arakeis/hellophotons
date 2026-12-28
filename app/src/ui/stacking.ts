@@ -1,6 +1,9 @@
+import { FilterForm } from "./filter-form.ts";
+import { sameFilterChoice, validFilterChoice } from "./filter-model.ts";
+import { reportFilterChoice } from "./stack-model.ts";
 import { st, sh, errorText, reasonText, reasonDetail, nightDate, nightTitle, stackCount, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { catalogueObjectLabel } from "../wiki/sky-names.ts";
-import { native, display, sessionLanguage } from "../i18n/session.ts";
+import { native, display, sessionLanguage, t } from "../i18n/session.ts";
 import { nativeInvokeOptions } from "../i18n/native.ts";
 import { parseDecimal } from "../i18n/format.ts";
 import { locales } from "../i18n/language.ts";
@@ -223,6 +226,8 @@ function validateProject(p: StackProject) {
     p.frames.some((f) => !Object.hasOwn(kinds, f.kind) || !/^[a-f0-9]{64}$/.test(f.hash) || typeof f.path !== "string")
   )
     throw Error(st("stack.workflow.incompleteProject"));
+  if (p.filterChoices && (typeof p.filterChoices !== "object" || Array.isArray(p.filterChoices) || Object.values(p.filterChoices).some(c => !validFilterChoice(c))))
+    throw Error(st("stack.workflow.incompleteProject"));
   p.reports.forEach(validateReport);
   if (p.scope && (!Array.isArray(p.scope.hashes) || !["one","separate","together"].includes(p.scope.mode)))
     throw Error(st("stack.workflow.unreadableExposureSelection"));
@@ -232,6 +237,7 @@ function validateProject(p: StackProject) {
 export class Stacking {
   private dialog = document.querySelector<HTMLDialogElement>("#stacking")!;
   private p = emptyProject();
+  private filterForm = new FilterForm();
   private path: string | null = null;
   private library = paths("hp.stack.library");
   private recent = paths("hp.stack.recent");
@@ -888,6 +894,7 @@ export class Stacking {
       ${status ? `<div role="status" class="${this.note ? "warn" : ""}">${e(status)}</div>${this.noteDetail ? `<details><summary>${sh("stack.calibration.originalReason")}</summary><p>${e(this.noteDetail)}</p></details>` : ""}` : ""}</footer>
       </div>`;
     this.dialog.querySelectorAll<HTMLElement>("[data-comparator]").forEach(bindComparison);
+    this.filterForm.bind(this.dialog);
     this.dialog.querySelector(".sk-body")!.scrollTop = top;
     const visible = new Set([...this.dialog.querySelectorAll<HTMLElement>("[data-tile]")].map((el) => el.dataset.tile));
     this.visibleTiles = this.p.frames.filter((f) => visible.has(f.hash));
@@ -1323,6 +1330,18 @@ export class Stacking {
       picked = this.chosen(),
       first = picked[0],
       changes = this.changes;
+    const raw = (f: Frame) => p.originals[f.hash]?.filter ?? f.filter;
+    const saved = first && p.filterChoices?.[first.hash];
+    const mixed = picked.some(f => raw(f) !== raw(first) || !sameFilterChoice(saved, p.filterChoices?.[f.hash]));
+    this.filterForm.load("stack:" + picked.map(f => f.hash).join(":"), first && !mixed ? raw(first) : "",
+      mixed ? null : saved, picked.length === 1 ? t("steps.filter.scopeFrame") : t("steps.filter.scopeFrames", { count: picked.length }),
+      mixed);
+    this.filterForm.onChange = () => this.render();
+    this.filterForm.onSave = c => {
+      for (const f of this.chosen()) (p.filterChoices ??= {})[f.hash] = { ...c, raw: raw(f) };
+      this.dirty = true;
+      this.render();
+    };
     const groups = this.inventoryGroups();
     const proposals = probableDarks(p);
     const light = selected(p)[0];
@@ -1364,7 +1383,7 @@ export class Stacking {
       <div class="sk-line">
       ${select("kind", st("stack.workflow.type"), [["", st("stack.workflow.keep")], ...(Object.entries(kinds) as [string, string][])], "")}
 
-      ${select("filterChoice", st("stack.workflow.filter"), [["", st("stack.workflow.keep")], ["?", st("stack.import.unspecified")], ...filterChoices.map((x) => [x, filterLabel(x)] as [string, string]), ["*", st("stack.workflow.otherFilter2")]], "")}
+      ${select("filterChoice", t("steps.filter.groupLabel"), [["", st("stack.workflow.keep")], ["?", st("stack.import.unspecified")], ...filterChoices.map((x) => [x, filterLabel(x)] as [string, string]), ["*", st("stack.workflow.otherFilter2")]], "")}
       <input hidden data-filter-custom aria-label="${sh("stack.workflow.otherFilter")}" maxlength="66" placeholder="${sh("stack.workflow.filterModel")}"></div>
       <details><summary>${sh("stack.workflow.targetAndCaptureSoftware")}</summary><div class="sk-line">${fields.map(([id, text]) => `<label>${text}<input data-edit="${id}" placeholder="${sh("stack.workflow.keep")}" maxlength="66"></label>`).join("")}</div></details>
       <div class="sk-line">${h("edit", st("stack.workflow.applyToProject"), true)}${picked.some((f) => p.originals[f.hash]) ? h("reset", st("stack.workflow.undoCorrections")) : ""}</div>
@@ -1374,7 +1393,8 @@ export class Stacking {
       <p>${sh("stack.workflow.mastersAndTheLibraryAreExcludedA")}</p>
       ${changes.length ? `<table><thead><tr><th>${sh("stack.workflow.file")}</th><th>${sh("stack.workflow.keyword")}</th><th>${sh("stack.workflow.before")}</th><th>${sh("stack.workflow.after")}</th></tr></thead><tbody>${changes.map((c) => c.cards.map(([k, a, b]) => `<tr><td>${e(c.path)}</td><td>${e(k)}</td><td>${e(a)}</td><td>${e(b)}</td></tr>`).join("")).join("")}</tbody></table>${h("apply", st("stack.workflow.confirmWriting"))}` : h("changes", st("stack.workflow.previewChanges"))}</details>`
           : ""
-      }</article>`
+      }
+      ${this.filterForm.html()}</article>`
       : "";
     const discarded = discardedFlats(p);
     const bad = discarded.flat().length;
@@ -1971,7 +1991,7 @@ export class Stacking {
     info.innerHTML = `<article><h2>${sh("stack.workflow.openingAndAnalysingTheFits")}</h2><progress></progress></article>`;
     this.dialog.append(info);
     try {
-      const origin: Origin = { path: r.path, hash: r.hash, project: this.path, flatCoverage: flatCoverage(r) };
+      const origin: Origin = { path: r.path, hash: r.hash, project: this.path, flatCoverage: flatCoverage(r), filterChoice: reportFilterChoice(this.p, r) };
       if (await this.handoff(r.fits, origin, stackInput(r))) this.dialog.close();
     } finally {
       this.locked = false;
@@ -1993,6 +2013,7 @@ export class Stacking {
         target = targetKey(f),
         group = groupKey(f);
       if (reset) {
+        if (p.filterChoices) delete p.filterChoices[f.hash];
         if (p.originals[f.hash]) Object.assign(f, p.originals[f.hash]);
       } else {
         const edits: Partial<Labels> = {};
@@ -2003,6 +2024,7 @@ export class Stacking {
         const filter = this.dialog.querySelector<HTMLSelectElement>('[data-field="filterChoice"]')!.value;
         const custom = this.dialog.querySelector<HTMLInputElement>("[data-filter-custom]")!.value.trim();
         if (filter === "*" && !custom) throw Error(st("stack.workflow.specifyTheFilterModel"));
+        if (filter && p.filterChoices) delete p.filterChoices[f.hash];
         if (filter) edits.filter = filter === "?" ? "" : filter === "*" ? custom : filter;
         if (kind && !f.master && f.kind !== "result") edits.kind = kind;
         Object.assign(f, edits);
@@ -2855,6 +2877,38 @@ export class Stacking {
       if (panel.open || !this.dialog.open) throw Error("Fermeture du détail impossible.");
     }
   }
+  /** Contrôle du formulaire et de sa persistance sans lancer d’empilement. */
+  async smokeFilters(file: string, folder: string) {
+    this.testing = true;
+    this.library = [];
+    this.p = emptyProject();
+    this.recent = [];
+    this.show();
+    this.p.folder = folder;
+    await this.scan([file]);
+    if (!this.p.frames.length) throw Error("Aucun FITS dans le scénario filtre.");
+    this.selectedIds = new Set(this.p.frames.map(f => f.hash));
+    this.navigate(1);
+    const original = JSON.stringify(this.p.frames.map(f=>[f.hash,f.filter]));
+    this.dialog.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
+    const input=this.dialog.querySelector<HTMLInputElement>("[data-filter-name]")!;
+    input.value="SVBONY SV220 3nm Ha OIII";
+    input.dispatchEvent(new Event("input"));
+    this.dialog.querySelector<HTMLButtonElement>("[data-filter-save]")!.click();
+    if(JSON.stringify(this.p.frames.map(f=>[f.hash,f.filter]))!==original)throw Error("Nom de regroupement modifié.");
+    const path=await join(folder,"Filtre.hpstack");
+    await this.saveProject(false,path);
+    const reopened=await this.task<StackProject>("load",{path});
+    for (const {hash} of this.p.frames) {
+      const choice = reopened.filterChoices?.[hash];
+      if (!choice?.confirmed || choice.kind !== "dual-band" || !sameFilterChoice(choice, this.p.filterChoices?.[hash]))
+        throw Error("Choix du filtre d’empilement perdu.");
+    }
+    validateProject(reopened);
+    this.dialog.close();
+    return {path,choices:reopened.filterChoices,original};
+  }
+
   /** Scénario HP_UI_STACK=review, sur une série avec traînée, darks et deux lots de flats exclus. */
   private async smokeReview() {
     const all = selected(this.p);

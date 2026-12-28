@@ -1,8 +1,8 @@
 //! Équilibrage des couleurs sur une image linéaire.
 
 use crate::color_profile::ResponseProfile;
+use hp_analyze::filter::{FilterKind, classify};
 use hp_analyze::{
-    image_type::is_dual_band,
     sky,
     stars::{self, Star},
 };
@@ -12,11 +12,13 @@ use serde::{Deserialize, Serialize};
 
 const MIN_STARS: usize = 6;
 
-#[derive(Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Filter {
     #[default]
     Broadband,
+    Unknown,
+    Multiband,
     UvIr,
     LightPollution,
     DualBand,
@@ -26,24 +28,31 @@ pub enum Filter {
 
 impl Filter {
     pub fn from_header(filter: Option<&str>, narrowband: bool) -> Self {
-        let name = filter.unwrap_or_default().to_lowercase();
-        let key = name.replace([' ', '-', '_', '/', '+'], "");
+        let key = hp_analyze::filter::normalize(filter.unwrap_or_default());
         if key == "sho" {
             Self::Sho
         } else if key == "hoo" {
             Self::Hoo
-        } else if narrowband || is_dual_band(&name) {
+        } else if narrowband {
             Self::DualBand
-        } else if key.contains("uvir") || key.contains("luminance") {
-            Self::UvIr
-        } else if ["lpro", "cls", "uhc", "lps", "antipollution"]
-            .iter()
-            .any(|tag| key.contains(tag))
-        {
-            Self::LightPollution
         } else {
-            Self::Broadband
+            Self::from_kind(classify(filter))
         }
+    }
+
+    pub fn from_kind(kind: FilterKind) -> Self {
+        match kind {
+            FilterKind::Unknown => Self::Unknown,
+            FilterKind::Multiband => Self::Multiband,
+            FilterKind::Broadband | FilterKind::None => Self::Broadband,
+            FilterKind::UvIr => Self::UvIr,
+            FilterKind::LightPollution => Self::LightPollution,
+            FilterKind::DualBand => Self::DualBand,
+        }
+    }
+
+    pub fn unresolved(self) -> bool {
+        matches!(self, Self::Unknown | Self::Multiband)
     }
 
     fn narrowband(self) -> bool {
@@ -193,6 +202,27 @@ pub fn analyze(img: &Image, params: &ColorParams, job: &Job) -> Result<ColorAnal
             "L’image est monochrome. Elle n’a pas de couleurs à équilibrer.",
         )));
     }
+    if params.filter.unresolved() {
+        return Ok(ColorAnalysis {
+            stars: Vec::new(),
+            gaia_colors: Vec::new(),
+            gaia_profile: None,
+            gaia_solar: None,
+            fwhm: None,
+            sky: None,
+            gains: [1.0; 3],
+            narrowband: false,
+            can_apply: false,
+            advice: Advice::localized(
+                Level::Recommended,
+                UiMessage::new("advice.colour.filter.title", "Filtre à préciser"),
+                UiMessage::new(
+                    "advice.colour.filter.sentence",
+                    "Précise le filtre dans l’identification ou choisis une catégorie dans les options avancées.",
+                ),
+            ),
+        });
+    }
     let sky = sky_levels(img, job)?;
     let narrowband = params.filter.narrowband();
     let stars = if narrowband {
@@ -296,7 +326,7 @@ pub fn analyze(img: &Image, params: &ColorParams, job: &Job) -> Result<ColorAnal
 }
 
 pub fn apply(img: &Image, settings: &ColorParams, report: &ColorAnalysis, job: &Job) -> Result<Image, ProcessError> {
-    if !report.can_apply {
+    if settings.filter.unresolved() || !report.can_apply {
         return Err(ProcessError::Failed(hp_core::UiMessage::new(
             "error.colour.referencesInsufficient",
             "Aucune référence fiable pour équilibrer cette image.",
@@ -378,6 +408,30 @@ impl Process for Color {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unknown_and_non_haoiii_filters_require_an_explicit_choice() {
+        for name in [
+            None,
+            Some("Unknown"),
+            Some("Antlia Tri-Band"),
+            Some("SV220"),
+            Some("SVBONY SV220 7nm SII OIII"),
+        ] {
+            let settings = ColorParams {
+                filter: Filter::from_header(name, false),
+                ..ColorParams::default()
+            };
+            assert!(settings.filter.unresolved());
+            let img = Image::from_planes(2, 2, 3, vec![0.1; 12]).unwrap();
+            let report = analyze(&img, &settings, &Job::new()).unwrap();
+            assert!(!report.can_apply);
+            assert!(report.stars.is_empty());
+            assert!(apply(&img, &settings, &report, &Job::new()).is_err());
+        }
+        assert_eq!(Filter::from_header(Some("Sans filtre"), false), Filter::Broadband);
+        assert_eq!(Filter::from_header(Some("ZWO Duo-Band"), false), Filter::DualBand);
+    }
 
     const W: usize = 240;
     const H: usize = 192;

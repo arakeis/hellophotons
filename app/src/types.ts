@@ -1,3 +1,4 @@
+import type { FilterChoice } from "./ui/filter-model.ts";
 // Types échangés avec le moteur (miroir des structures Rust de `project.rs`).
 
 export type Level = "recommended" | "available" | "unavailable";
@@ -86,6 +87,7 @@ export interface Analysis {
 
 /** L'identification : proposée par l'appli, validée par l'utilisateur. */
 export interface Identity {
+  filterChoice?: FilterChoice | null;
   object: string;
   objectKind: ObjectKind;
   imageType: ImageType;

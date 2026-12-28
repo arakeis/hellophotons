@@ -1,0 +1,1019 @@
+[
+  {
+    "id": "optolong-l-extreme",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "L-eXtreme",
+    "processingKind": "dual-band",
+    "aliases": [
+      "L-eXtreme"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.3,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.optolong.com/index.php/cms/document/detail/id/131.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Version standard, distincte de F2.",
+      "en": "Standard version; distinct from F2."
+    }
+  },
+  {
+    "id": "optolong-l-extreme-f2",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "L-eXtreme F2",
+    "processingKind": "dual-band",
+    "aliases": [
+      "L-eXtreme F2"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.28,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://optolong.com/cms/document/detail/id/276.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Version pour f/2 à f/3,3 annoncée par le fabricant.",
+      "en": "Manufacturer specifies f/2 to f/3.3 optics."
+    }
+  },
+  {
+    "id": "optolong-l-ultimate",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "L-Ultimate",
+    "processingKind": "dual-band",
+    "aliases": [
+      "L-Ultimate"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.3,
+        "fwhmNm": 3,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 3,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://optolong.com/cms/document/detail/id/250.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Le fabricant déconseille les optiques rapides.",
+      "en": "Manufacturer advises against fast optics."
+    }
+  },
+  {
+    "id": "optolong-l-enhance",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "L-eNhance",
+    "processingKind": "multiband",
+    "aliases": [
+      "L-eNhance"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": null,
+        "fwhmNm": 10,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "Hβ + OIII",
+        "centerNm": null,
+        "fwhmNm": 24,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.optolong.com/index.php/cms/document/detail/id/131.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Deux fenêtres transmettent trois raies : Hα, Hβ et OIII. Pas une transmission Hα/OIII seule.",
+      "en": "Two windows pass three lines: Hα, Hβ and OIII. Not an Hα/OIII-only filter."
+    }
+  },
+  {
+    "id": "optolong-l-pro",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "L-Pro",
+    "processingKind": "light-pollution",
+    "aliases": [
+      "L-Pro",
+      "L Pro"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.optolong.com/index.php/cms/document/detail/id/13.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Filtre antipollution à bandes larges ; largeurs numériques non renseignées dans la fiche consultée.",
+      "en": "Broadband light-pollution filter; numerical widths not specified in the reviewed sheet."
+    }
+  },
+  {
+    "id": "optolong-l-para",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "L-Para",
+    "processingKind": "dual-band",
+    "aliases": [
+      "L-Para",
+      "L-Parallels"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.3,
+        "fwhmNm": 10,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 10,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://optolong.com/cms/document/detail/id/392.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Modèle annoncé compatible avec les optiques rapides, dont f/2.",
+      "en": "Model advertised for fast optics, including f/2."
+    }
+  },
+  {
+    "id": "antlia-alpt-5-ha-oiii",
+    "revision": 1,
+    "manufacturer": "Antlia",
+    "model": "ALP-T 5nm Ha OIII",
+    "processingKind": "dual-band",
+    "aliases": [
+      "ALP-T 5nm Ha OIII",
+      "ALP-T Ha OIII 5nm",
+      "ALP-T",
+      "ALP-T 5nm"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": null,
+        "fwhmNm": 5,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": null,
+        "fwhmNm": 5,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.antliafilter.com/pd.jsp?id=138"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Version Hα/OIII standard ; ne pas confondre avec SII/Hβ ou Highspeed. Les centres ne sont pas chiffrés ici sans lecture de la table fabricant.",
+      "en": "Standard Hα/OIII; distinct from SII/Hβ and Highspeed. Centres left unset pending full manufacturer table review."
+    }
+  },
+  {
+    "id": "antlia-alpt-5-sii-hb",
+    "revision": 1,
+    "manufacturer": "Antlia",
+    "model": "ALP-T 5nm SII Hb",
+    "processingKind": "multiband",
+    "aliases": [
+      "ALP-T 5nm SII Hb",
+      "ALP-T SII Hβ 5nm",
+      "ALP-T",
+      "ALP-T 5nm"
+    ],
+    "passbands": [
+      {
+        "lines": "SII",
+        "centerNm": 672.4,
+        "fwhmNm": 5,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "Hβ",
+        "centerNm": 486.1,
+        "fwhmNm": 5,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://shop.antliafilter.com/products/antlia-alp-t-dual-band-5nm-sii-h-beta-filter-2-inch-mounted"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Deux raies SII/Hβ ; le parcours Hα/OIII ne convient pas.",
+      "en": "SII/Hβ lines; the Hα/OIII workflow does not apply."
+    }
+  },
+  {
+    "id": "antlia-triband-rgb-ultra",
+    "revision": 1,
+    "manufacturer": "Antlia",
+    "model": "Triband RGB Ultra",
+    "processingKind": "light-pollution",
+    "aliases": [
+      "Triband RGB Ultra",
+      "Antlia Tri-Band"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.antliafilter.com/pd.jsp?id=136"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Première génération RGB à bandes larges. La fiche actuelle décrit surtout la génération II : largeurs et centres laissés inconnus.",
+      "en": "Original broadband RGB generation. Current sheet mainly describes generation II; widths and centres remain unknown."
+    }
+  },
+  {
+    "id": "antlia-triband-rgb-ultra-ii",
+    "revision": 1,
+    "manufacturer": "Antlia",
+    "model": "Triband RGB Ultra II",
+    "processingKind": "light-pollution",
+    "aliases": [
+      "Triband RGB Ultra II",
+      "Antlia Tri-Band"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα + NII + SII",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "Hβ + bleu",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.antliafilter.com/pd.jsp?id=136"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "RGB antipollution à bandes larges, Hβ ajouté à la génération II. Le fabricant ne chiffre pas la FWHM ; utilisable dès f/2 selon sa fiche.",
+      "en": "Broadband RGB light-pollution filter; generation II adds Hβ. FWHM not specified; manufacturer rates it from f/2."
+    }
+  },
+  {
+    "id": "askar-c1",
+    "revision": 1,
+    "manufacturer": "Askar",
+    "model": "Colour Magic C1",
+    "processingKind": "dual-band",
+    "aliases": [
+      "Askar C1",
+      "ColourMagic C1"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.6,
+        "fwhmNm": 15,
+        "rangeNm": null,
+        "toleranceNm": 3
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 35,
+        "rangeNm": null,
+        "toleranceNm": 5
+      }
+    ],
+    "sourceUrls": [
+      "https://www.sharpstar-optics.com/Products_1/98.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Valeurs nominales du fabricant, dont le centre Hα publié à 656,6 nm.",
+      "en": "Manufacturer nominal values, including Hα centre published as 656.6 nm."
+    }
+  },
+  {
+    "id": "askar-c2",
+    "revision": 1,
+    "manufacturer": "Askar",
+    "model": "Colour Magic C2",
+    "processingKind": "multiband",
+    "aliases": [
+      "Askar C2",
+      "ColourMagic C2"
+    ],
+    "passbands": [
+      {
+        "lines": "SII",
+        "centerNm": 672,
+        "fwhmNm": 15,
+        "rangeNm": null,
+        "toleranceNm": 3
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 35,
+        "rangeNm": null,
+        "toleranceNm": 5
+      }
+    ],
+    "sourceUrls": [
+      "https://www.sharpstar-optics.com/Products_1/99.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "SII/OIII ; aucun parcours Hα/OIII déduit.",
+      "en": "SII/OIII; no inferred Hα/OIII workflow."
+    }
+  },
+  {
+    "id": "askar-super-d1",
+    "revision": 1,
+    "manufacturer": "Askar",
+    "model": "Colour Magic Super D1",
+    "processingKind": "dual-band",
+    "aliases": [
+      "Askar D1",
+      "Askar Super D1",
+      "ColourMagic Super D1"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": null,
+        "fwhmNm": 8.5,
+        "rangeNm": null,
+        "toleranceNm": 0.5
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 6.5,
+        "rangeNm": null,
+        "toleranceNm": 0.5
+      }
+    ],
+    "sourceUrls": [
+      "https://www.sharpstar-optics.com/Products_1/30.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "La fiche donne 656,3 nm dans le texte et 656,6 nm dans la table : centre Hα laissé inconnu.",
+      "en": "Sheet gives 656.3 nm in prose and 656.6 nm in table: Hα centre left unknown."
+    }
+  },
+  {
+    "id": "askar-super-d2",
+    "revision": 1,
+    "manufacturer": "Askar",
+    "model": "Colour Magic Super D2",
+    "processingKind": "multiband",
+    "aliases": [
+      "Askar D2",
+      "Askar Super D2",
+      "ColourMagic Super D2"
+    ],
+    "passbands": [
+      {
+        "lines": "SII",
+        "centerNm": null,
+        "fwhmNm": 8.5,
+        "rangeNm": null,
+        "toleranceNm": 0.5
+      },
+      {
+        "lines": "OIII",
+        "centerNm": null,
+        "fwhmNm": 6.5,
+        "rangeNm": null,
+        "toleranceNm": 0.5
+      }
+    ],
+    "sourceUrls": [
+      "https://gb.sharpstar-optics.com/Products_1/16.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "SII/OIII ; largeurs de la fiche fabricant.",
+      "en": "SII/OIII; widths from manufacturer sheet."
+    }
+  },
+  {
+    "id": "idas-nbz-ii",
+    "revision": 1,
+    "manufacturer": "IDAS",
+    "model": "NBZ-II",
+    "processingKind": "dual-band",
+    "aliases": [
+      "NBZ-II",
+      "NBZ2",
+      "IDAS NBZ2"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.3,
+        "fwhmNm": 9.5,
+        "rangeNm": null,
+        "toleranceNm": 0.4
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 8,
+        "rangeNm": null,
+        "toleranceNm": 0.4
+      }
+    ],
+    "sourceUrls": [
+      "https://www.idasfilters.com/en/products/nbz-ii.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Données nominales. IDAS propose aussi des mesures propres à chaque numéro de série.",
+      "en": "Nominal data. IDAS also offers measurements for individual serial numbers."
+    }
+  },
+  {
+    "id": "idas-nbz",
+    "revision": 1,
+    "manufacturer": "IDAS",
+    "model": "NBZ",
+    "processingKind": "dual-band",
+    "aliases": [
+      "NBZ"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.idasfilters.com/en/products/nbz-ii.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Ancienne génération citée par IDAS ; ne pas lui attribuer les largeurs du NBZ-II.",
+      "en": "Previous generation referenced by IDAS; NBZ-II widths are not assigned to it."
+    }
+  },
+  {
+    "id": "idas-heuib-ii",
+    "revision": 1,
+    "manufacturer": "IDAS",
+    "model": "HEUIB-II",
+    "processingKind": "uv-ir",
+    "aliases": [
+      "HEUIB-II",
+      "HEUIB2"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.idasfilters.com/en/products/heuib-ii.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Coupe UV/IR avec transmission Hα. Largeurs non chiffrées ici.",
+      "en": "UV/IR blocking with Hα transmission. Widths not quantified here."
+    }
+  },
+  {
+    "id": "astronomik-l1",
+    "revision": 1,
+    "manufacturer": "Astronomik",
+    "model": "L-1 UV-IR Block",
+    "processingKind": "uv-ir",
+    "aliases": [
+      "Astronomik L-1",
+      "L-1 UV-IR Block"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.astronomik.com/en/"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Fenêtre la plus large. Limites numériques non publiées dans le texte consulté.",
+      "en": "Widest window. Numerical limits not given in reviewed text."
+    }
+  },
+  {
+    "id": "astronomik-l2",
+    "revision": 1,
+    "manufacturer": "Astronomik",
+    "model": "L-2 UV-IR Block",
+    "processingKind": "uv-ir",
+    "aliases": [
+      "Astronomik L-2",
+      "L-2 UV-IR Block"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.astronomik.com/en/"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Fenêtre standard. Limites numériques non publiées dans le texte consulté.",
+      "en": "Standard window. Numerical limits not given in reviewed text."
+    }
+  },
+  {
+    "id": "astronomik-l3",
+    "revision": 1,
+    "manufacturer": "Astronomik",
+    "model": "L-3 UV-IR Block",
+    "processingKind": "uv-ir",
+    "aliases": [
+      "Astronomik L-3",
+      "L-3 UV-IR Block"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.astronomik.com/en/"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Fenêtre la plus étroite. Limites numériques non publiées dans le texte consulté.",
+      "en": "Narrowest window. Numerical limits not given in reviewed text."
+    }
+  },
+  {
+    "id": "astronomik-cls-ccd",
+    "revision": 1,
+    "manufacturer": "Astronomik",
+    "model": "CLS-CCD",
+    "processingKind": "light-pollution",
+    "aliases": [
+      "CLS-CCD"
+    ],
+    "passbands": [
+      {
+        "lines": "bleu-vert / blue-green",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": [
+          450,
+          520
+        ],
+        "toleranceNm": null
+      },
+      {
+        "lines": "rouge / red",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": [
+          640,
+          690
+        ],
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.astronomik.com/en/Light-Pollution/CLS-CCD/"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Antipollution avec blocage IR intégré.",
+      "en": "Light-pollution filter with integrated IR blocking."
+    }
+  },
+  {
+    "id": "baader-uvir-cmos",
+    "revision": 1,
+    "manufacturer": "Baader",
+    "model": "UV/IR-Cut L CMOS",
+    "processingKind": "uv-ir",
+    "aliases": [
+      "Baader UV IR Cut CMOS",
+      "Baader UV/IR-Cut L"
+    ],
+    "passbands": [
+      {
+        "lines": "visible",
+        "centerNm": null,
+        "fwhmNm": null,
+        "rangeNm": [
+          420,
+          685
+        ],
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.baader-planetarium.com/en/baader-uv-ir-cut-l-filter-cmos-optimized.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Version optimisée CMOS, f/1,8 à f/15 annoncés.",
+      "en": "CMOS-optimised version; manufacturer rates f/1.8 to f/15."
+    }
+  },
+  {
+    "id": "baader-neodymium",
+    "revision": 1,
+    "manufacturer": "Baader",
+    "model": "Neodymium Moon Skyglow",
+    "processingKind": "light-pollution",
+    "aliases": [
+      "Baader Neodymium",
+      "Baader Moon Skyglow"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.baader-planetarium.com/en/baader-neodymium-%28moon-and-skyglow%29-filter.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Antipollution au néodyme avec coupures UV sous 400 nm et IR au-dessus de 700 nm. Ne pas traiter cela comme une transmission uniforme.",
+      "en": "Neodymium light-pollution filter, UV blocked below 400 nm and IR above 700 nm; not a flat transmission window."
+    }
+  },
+  {
+    "id": "zwo-duo-band",
+    "revision": 1,
+    "manufacturer": "ZWO",
+    "model": "Duo-Band",
+    "processingKind": "dual-band",
+    "aliases": [
+      "ZWO Duo-Band",
+      "ZWO DuoBand"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.3,
+        "fwhmNm": 15,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 35,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.zwoastro.com/product/duo-band-filters/"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Modèle pour caméras couleur ASI ; verre de 1,85 mm.",
+      "en": "Model for colour ASI cameras; 1.85 mm glass."
+    }
+  },
+  {
+    "id": "zwo-uvir-cut",
+    "revision": 1,
+    "manufacturer": "ZWO",
+    "model": "UV IR CUT",
+    "processingKind": "uv-ir",
+    "aliases": [
+      "ZWO UV/IR Cut",
+      "ZWO IR UV Cut"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://us.zwoastro.com/products/ircut-filters"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Coupe UV/IR. Les limites numériques et la FWHM ne sont pas chiffrées dans la fiche consultée.",
+      "en": "UV/IR cut. Numerical limits and FWHM are not given in the reviewed sheet."
+    }
+  },
+  {
+    "id": "svbony-sv220-ha-oiii-7",
+    "revision": 1,
+    "manufacturer": "SVBONY",
+    "model": "SV220 7nm Ha OIII",
+    "processingKind": "dual-band",
+    "aliases": [
+      "SV220 7nm Ha OIII",
+      "SV220 Ha OIII 7nm",
+      "SV220",
+      "SV220 7nm"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": 656.3,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.svbony.com/products/sv220-dual-band-7nm-nebula-filter"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Version Hα/OIII 7 nm. Le fabricant déconseille les rapports inférieurs à f/4.",
+      "en": "Hα/OIII 7 nm version. Manufacturer advises against focal ratios below f/4."
+    }
+  },
+  {
+    "id": "svbony-sv220-ha-oiii-3",
+    "revision": 1,
+    "manufacturer": "SVBONY",
+    "model": "SV220 3nm Ha OIII",
+    "processingKind": "dual-band",
+    "aliases": [
+      "SV220 3nm Ha OIII",
+      "SV220 Ha OIII 3nm",
+      "SV220 3nm",
+      "SV220"
+    ],
+    "passbands": [
+      {
+        "lines": "Hα",
+        "centerNm": null,
+        "fwhmNm": 3,
+        "rangeNm": null,
+        "toleranceNm": 1
+      },
+      {
+        "lines": "OIII",
+        "centerNm": null,
+        "fwhmNm": 3,
+        "rangeNm": null,
+        "toleranceNm": 1
+      }
+    ],
+    "sourceUrls": [
+      "https://www.svbony.com/products/sv220-3nm-filter"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Version 3 ± 1 nm ; blocage OD5 annoncé de 300 à 1 050 nm.",
+      "en": "3 ± 1 nm version; OD5 blocking advertised from 300 to 1050 nm."
+    }
+  },
+  {
+    "id": "svbony-sv220-sii-oiii-7",
+    "revision": 1,
+    "manufacturer": "SVBONY",
+    "model": "SV220 7nm SII OIII",
+    "processingKind": "multiband",
+    "aliases": [
+      "SV220 7nm SII OIII",
+      "SV220 SII OIII 7nm",
+      "SV220",
+      "SV220 7nm"
+    ],
+    "passbands": [
+      {
+        "lines": "SII",
+        "centerNm": 672,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      },
+      {
+        "lines": "OIII",
+        "centerNm": 500.7,
+        "fwhmNm": 7,
+        "rangeNm": null,
+        "toleranceNm": null
+      }
+    ],
+    "sourceUrls": [
+      "https://www.svbony.com/products/7nm-oiii-sii-duo-band-filter"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Version SII/OIII, distincte de Hα/OIII malgré le même nom SV220.",
+      "en": "SII/OIII version, distinct from Hα/OIII despite sharing the SV220 name."
+    }
+  },
+  {
+    "id": "svbony-sv240",
+    "revision": 1,
+    "manufacturer": "SVBONY",
+    "model": "SV240",
+    "processingKind": "multiband",
+    "aliases": [
+      "SV240"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.svbony.com/products/sv240-multi-narrowband-filter"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Multibande transmettant aussi le proche infrarouge ; risque de halos signalé par le fabricant. Largeurs non attribuées ici sans table non ambiguë.",
+      "en": "Multi-band with near-IR transmission; manufacturer notes potential halos. Widths not assigned without an unambiguous table."
+    }
+  },
+  {
+    "id": "svbony-sv260",
+    "revision": 1,
+    "manufacturer": "SVBONY",
+    "model": "SV260",
+    "processingKind": "light-pollution",
+    "aliases": [
+      "SV260"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://www.svbony.com/products/sv260-multi-broadband-filter"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Antipollution à cinq fenêtres larges. Les limites 300–1000 nm sont le domaine de travail, pas une bande transmise uniforme.",
+      "en": "Five-window broadband light-pollution filter. 300–1000 nm is the working domain, not a flat passband."
+    }
+  },
+  {
+    "id": "optolong-l-quad",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "L-Quad Enhance",
+    "processingKind": "light-pollution",
+    "aliases": [
+      "L-QEF",
+      "L-Quad Enhance"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://optolong.com/cms/document/detail/id/286.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Quatre fenêtres larges antipollution ; la fiche ne chiffre pas leurs FWHM.",
+      "en": "Four broadband light-pollution windows; sheet does not quantify their FWHM."
+    }
+  },
+  {
+    "id": "optolong-uvir",
+    "revision": 1,
+    "manufacturer": "Optolong",
+    "model": "UV/IR Cut",
+    "processingKind": "uv-ir",
+    "aliases": [
+      "Optolong UV/IR Cut"
+    ],
+    "passbands": [],
+    "sourceUrls": [
+      "https://optolong.com/cms/document/detail/id/146.html"
+    ],
+    "reviewedAt": "2026-12-28",
+    "dataStatus": "manufacturer-specification",
+    "transmissionCurve": null,
+    "notes": {
+      "fr": "Coupe UV/IR ; limites numériques laissées inconnues ici.",
+      "en": "UV/IR blocking; numerical limits left unknown here."
+    }
+  }
+]

@@ -728,6 +728,7 @@ pub(crate) mod tests {
         let image = Image::from_planes(W, H, 3, dusty).unwrap();
         let mut project = Project::open("NGC 6960".into(), image);
         project.confirm(Identity {
+            filter_choice: None,
             object: "NGC 6960".into(),
             object_kind: ObjectKind::Nebula,
             image_type: ImageType::Osc,

@@ -390,10 +390,12 @@ async fn calibrate_gaia(
             ));
         }
         let settings = p.color_settings(&params).map_err(UiMessage::from)?;
-        if matches!(
-            settings.filter,
-            color::Filter::DualBand | color::Filter::Sho | color::Filter::Hoo
-        ) {
+        if settings.filter.unresolved()
+            || matches!(
+                settings.filter,
+                color::Filter::DualBand | color::Filter::Sho | color::Filter::Hoo
+            )
+        {
             return Err(UiMessage::new(
                 "error.gaia.broadbandFilter",
                 "Choisis un filtre large bande pour utiliser Gaia.",

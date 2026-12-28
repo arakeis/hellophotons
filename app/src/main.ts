@@ -10,6 +10,7 @@ import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
 import { Stacking } from "./ui/stacking";
+import { applyFilterChoice } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
 import { installNaming, suggestedStem } from "./ui/project-name";
 import { listen } from "@tauri-apps/api/event";
@@ -402,7 +403,11 @@ async function showStep(n: number, previewStretch = true, discard = false) {
   if (selection !== stepSelection) return;
   const sourceKey=project && (!saved || n===1)?await invoke<string>("draft_source_key",{step:n}).catch(()=>""):"";
   if(selection!==stepSelection)return;
-  panel.show(project, s, params, previewStretch,sourceKey);
+  // Deux interprétations du même fichier ne partagent pas leurs brouillons couleur.
+  const draftKey = n === 4 && sourceKey && project?.identity
+    ? JSON.stringify([sourceKey, project.identity.imageType, project.identity.filterChoice])
+    : sourceKey;
+  panel.show(project, s, params, previewStretch, draftKey);
   updateDustViews();
   if(n===7){greenDraft=panel.greenComparisonDraft;updateGreenSuggestion();}
   if (!canCompare()) setCompare(false, false);
@@ -1223,6 +1228,7 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
     panel.starsAmount = 100;
     panel.starsSize = 100;
     panel.starsV2={brightness:100,saturation:100};
+    if (origin?.filterChoice && o.project.proposed) applyFilterChoice(o.project.proposed, origin.filterChoice);
     setProject(o.project);
     void syncOpticsStep();
     viewer.setImage(o.project.width, o.project.height);
@@ -4207,13 +4213,79 @@ async function autotestGhs(file: string): Promise<string> {
     shift, identicalPixels: before.length / 4, draftRestored: true, limits: true, recipe: true});
 }
 
+/** HP_UI_FILTERS : formulaire réel, choix persisté et garde des couleurs. */
+async function autotestFilters(file: string, folder: string): Promise<string> {
+  const checks: string[] = [];
+  const ensure = (value: unknown, label: string) => { if (!value) throw Error(label); checks.push(label); };
+  ensure(await openWith("open_image", { path: file }), "Image réelle ouverte");
+  await showStep(1, false);
+  ensure(project?.analysis && project.proposed, "Analyse et proposition présentes");
+  const original = JSON.stringify(project!.analysis!.header);
+  const before = new Uint8Array(await invoke<ArrayBuffer>("render_view", {after:true,raw:true,x:0,y:0,w:project!.width,h:project!.height,outW:128,outH:96}));
+  const button = (selector: string) => { const el=panel.querySelector<HTMLButtonElement>(selector); if (!el) throw Error("Bouton absent : "+selector); el.click(); };
+  button("[data-filter-edit]");
+  ensure(document.activeElement?.matches("[data-filter-name]"), "Focus dans le nom du filtre");
+  const input = panel.querySelector<HTMLInputElement>("[data-filter-name]")!;
+  input.value="Modification annulée";
+  input.dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true}));
+  ensure(!panel.querySelector("[data-filter-name]") && panel.textContent?.includes("Antlia Tri-Band"), "Échap conserve le nom source");
+  button("[data-filter-edit]");
+  panel.querySelector<HTMLInputElement>("[data-filter-name]")!.value="SVBONY SV220 7nm SII OIII";
+  panel.querySelector<HTMLInputElement>("[data-filter-name]")!.dispatchEvent(new Event("input"));
+  button("[data-filter-save]");
+  button("hp-action-button button");
+  await wait(()=>!!project?.identity?.filterChoice?.confirmed && !busy,"Identification non confirmée");
+  ensure(project!.identity!.filterChoice!.kind==="multiband", "SII/OIII ne devient pas Hα/OIII");
+  const unknown=await invoke<{filter:string}>("default_params",{step:4});
+  ensure(unknown.filter==="multiband", "Catégorie multibande conservée côté moteur");
+  const blocked=await invoke<{canApply:boolean}>("color_view",{params:unknown});
+  ensure(!blocked.canApply, "Équilibrage automatique non applicable sans méthode adaptée");
+  await showStep(4, false);
+  await wait(() => !panel.color.pending, "Mesure couleur non terminée");
+  ensure(panel.color.unresolved && !panel.colorUsesGaia && panel.color.view?.canApply === false,
+    "Aucune calibration automatique proposée dans le panneau Couleurs");
+  await showStep(1, false);
+  const path=await join(folder,"Filtre.hellophotons");
+  await invoke("save_project",{path,step:1,workspace:workspace()});
+  const [reopened]=await invoke<[ProjectView,number,Workspace]>("open_project",{path});
+  ensure(JSON.stringify(reopened.identity?.filterChoice)===JSON.stringify(project!.identity!.filterChoice),"Choix du filtre restauré à la réouverture");
+  ensure(JSON.stringify(reopened.analysis!.header)===original,"En-tête source inchangé");
+  const after=new Uint8Array(await invoke<ArrayBuffer>("render_view",{after:true,raw:true,x:0,y:0,w:reopened.width,h:reopened.height,outW:128,outH:96}));
+  ensure(before.length===after.length&&before.every((v,i)=>v===after[i]),"Pixels affichés identiques après identification et réouverture");
+  setProject(reopened);
+  await showStep(1,false);
+  button("[data-filter-edit]");
+  panel.querySelector<HTMLInputElement>("[data-filter-name]")!.value="ZWO Duo-Band";
+  panel.querySelector<HTMLInputElement>("[data-filter-name]")!.dispatchEvent(new Event("input"));
+  const model = panel.querySelector<HTMLInputElement>("[data-filter-name]")!;
+  const kind = panel.querySelector<HTMLSelectElement>("[data-filter-kind]")!;
+  ensure(kind.value === "dual-band", "ZWO Duo-Band reconnu en cours de saisie");
+  model.value = "SV220";
+  model.dispatchEvent(new Event("input"));
+  ensure(kind.value === "multiband", "Le nom ambigu ne reprend pas le choix bi-bande précédent");
+  model.value = "ZWO Duo-Band";
+  model.dispatchEvent(new Event("input"));
+  button("[data-filter-save]");
+  button("hp-action-button button");
+  await wait(()=>project?.identity?.filterChoice?.kind==="dual-band"&&!busy,"Choix Hα/OIII non confirmé");
+  ensure(project!.identity!.imageType==="biband","Choix Hα/OIII explicite transmis au type d’image");
+  ensure((await invoke<{filter:string}>("default_params",{step:4})).filter==="dual-band","Choix confirmé transmis aux couleurs");
+  await showStep(4, false);
+  ensure(panel.color.params?.filter === "dual-band" && !panel.colorUsesGaia,
+    "Retour aux couleurs avec la nouvelle catégorie et sans Gaia");
+  await wait(() => !panel.color.pending, "Mesure bi-bande non terminée");
+  const stacking = await stack.smokeFilters(file,folder);
+  checks.push("Formulaire d’empilement et choix restaurés depuis .hpstack, noms de regroupement inchangés");
+  return JSON.stringify({passed:true,file,path,stacking,language:sessionLanguage,checks},null,2);
+}
+
 // Lancement automatique (variable d'environnement HP_AUTOTEST) : utile pour les mesures sans clic.
 function restoreTestRecents(recent: string | null): void {
   if (recent === null) localStorage.removeItem("hp.recentProjects");
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;filters:boolean;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   await initialStep;
   if (!cfg || cfg.association) {
     await receiveDocuments(!!cfg);
@@ -4222,6 +4294,11 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;wal
   await startupTools;
   if (cfg.ghs && cfg.file) {
     try { await invoke("finish_autotest", {report:await autotestGhs(cfg.file),passed:true}); }
+    catch (error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false}); }
+    return;
+  }
+  if (cfg.filters && cfg.file) {
+    try { await invoke("finish_autotest", {report:await autotestFilters(cfg.file,cfg.folder),passed:true}); }
     catch (error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false}); }
     return;
   }

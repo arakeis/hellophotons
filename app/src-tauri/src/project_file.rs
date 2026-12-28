@@ -987,6 +987,7 @@ mod tests {
         let mut timeline = Timeline::default();
         timeline.record(&p);
         p.confirm(Identity {
+            filter_choice: None,
             object: "Test".into(),
             object_kind: hp_core::ObjectKind::Galaxy,
             image_type: hp_analyze::ImageType::Osc,

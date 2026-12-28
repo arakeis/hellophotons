@@ -485,6 +485,17 @@ fn confirm_identification_ipc(
 }
 
 fn confirm_identification(identity: Identity, state: State<'_, AppState>) -> Result<ProjectView, UiMessage> {
+    if identity
+        .filter_choice
+        .as_ref()
+        .is_some_and(|c| c.confirmed && (c.name.chars().count() > 66 || c.name.chars().any(char::is_control)))
+    {
+        return Err(UiMessage::new(
+            "error.filter.name",
+            "Utilise au plus 66 caractères, sans caractère de contrôle.",
+        ));
+    }
+
     let mut guard = state.project.write().expect("verrou");
     let project = guard
         .as_mut()
@@ -1736,6 +1747,7 @@ struct AutotestConfig {
     gaia: bool,
     graxpert: bool,
     dust: bool,
+    filters: bool,
     reference: bool,
     frames: bool,
     stacking: bool,
@@ -1757,7 +1769,8 @@ fn autotest_config() -> Option<AutotestConfig> {
     let graxpert = std::env::var_os("HP_UI_GRAXPERT").is_some();
     let dust = std::env::var_os("HP_UI_DUST").is_some();
     let stacking = std::env::var_os("HP_UI_STACK").is_some();
-    if stars || contract || gaia || graxpert || dust || stacking {
+    let filters = std::env::var_os("HP_UI_FILTERS").is_some();
+    if stars || contract || gaia || graxpert || dust || stacking || filters {
         // Un dossier neuf par scénario, aucun projet existant ne peut être remplacé.
         let dir = tempfile::Builder::new()
             .prefix("hp-verification-")
@@ -1778,6 +1791,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         dust,
         reference: std::env::var("HP_UI_DUST").as_deref() == Ok("reference"),
         stacking,
+        filters,
         review: std::env::var("HP_UI_STACK").as_deref() == Ok("review"),
         separate: matches!(
             std::env::var("HP_UI_STACK").as_deref(),

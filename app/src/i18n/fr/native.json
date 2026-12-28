@@ -466,6 +466,7 @@
   "history.stretch": "Image étirée",
   "history.unknown": "Action de l’historique",
   "history.unnamedObject": "objet sans nom",
+  "identify.imageType.hoo": "Le fichier indique une composition HOO.",
   "identify.imageType.dualFilter": "Le filtre « {filter} » est un filtre bi-bande.",
   "identify.imageType.dualSignal": "Le vert et le bleu se ressemblent, le rouge montre d'autres formes : cela ressemble à un filtre bi-bande.",
   "identify.imageType.identical": "Les trois canaux sont identiques : c'est une image mono enregistrée en couleur.",
@@ -571,5 +572,8 @@
   "step.8.name": "Séparer les étoiles",
   "step.9.action": "Sublimer l'objet",
   "step.9.lead": "Renforce le contraste et les couleurs de l'objet.",
-  "step.9.name": "Sublimer l'objet"
+  "step.9.name": "Sublimer l'objet",
+  "advice.colour.filter.title": "Filtre à préciser",
+  "advice.colour.filter.sentence": "Précise le filtre dans l’identification ou choisis une catégorie dans les options avancées.",
+  "error.filter.name": "Utilise au plus 66 caractères, sans caractère de contrôle."
 }

@@ -80,6 +80,7 @@
 #stacking select:disabled {
   opacity: 0.48;
 }
+#stacking .filter-choice .btn.reco,
 #stacking button.primary {
   color: #081426;
   background: var(--reco);

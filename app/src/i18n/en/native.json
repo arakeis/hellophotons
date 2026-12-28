@@ -465,6 +465,7 @@
   "history.stretch": "Image stretched",
   "history.unknown": "History action",
   "history.unnamedObject": "unnamed object",
+  "identify.imageType.hoo": "The file specifies an HOO composition.",
   "identify.imageType.dualFilter": "The “{filter}” filter is a dual-band filter.",
   "identify.imageType.dualSignal": "Green and blue look alike and red shows different shapes. This suggests a dual-band filter.",
   "identify.imageType.identical": "All three channels are identical. This is a monochrome image saved as colour.",
@@ -569,5 +570,8 @@
   "step.8.name": "Separate stars",
   "step.9.action": "Enhance the target",
   "step.9.lead": "Strengthen the contrast and colours of the object.",
-  "step.9.name": "Enhance the target"
+  "step.9.name": "Enhance the target",
+  "advice.colour.filter.title": "Specify the filter",
+  "advice.colour.filter.sentence": "Specify the filter during identification or choose a category in the advanced options.",
+  "error.filter.name": "Use no more than 66 characters, without control characters."
 }
