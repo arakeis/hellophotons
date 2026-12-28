@@ -245,6 +245,7 @@ def private():
     assert "</script><b>" not in page and any(r["origin"] == "</script><b>" for r in data["all"])
     assert sum(int(r["n"]) for r in data["counts"]) == int(sql("SELECT COUNT(*) FROM suivi_events"))
     assert {r["action"] for r in data["d"]} == {"macos", "windows"}
+    assert {(r["action"], r["version"]) for r in data["counts"]} == {("visit", ""), ("macos", "0.2.0"), ("windows", "0.2.0")}
     sql("UPDATE suivi_events SET origin='' WHERE LENGTH(ip)=16")
     status, headers, _ = call(p, "POST", body="logout=1", Cookie=session, Content_Type="application/x-www-form-urlencoded")
     assert status == 303 and "expires=Thu, 01" in headers["set-cookie"].lower().replace("thu", "Thu")
