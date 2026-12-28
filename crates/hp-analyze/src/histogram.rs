@@ -63,7 +63,8 @@ pub fn shape(hist: &[u32]) -> Shape {
     // Second pic : après le sommet, la courbe redescend puis remonte nettement (× 1,5 au moins).
     let mut lowest = f64::INFINITY;
     let mut second_peak = false;
-    for &v in &smooth[(peak + 3).min(n - 1)..=end] {
+    // Quand le point noir coupe presque tout, la zone à examiner peut être vide.
+    for &v in smooth.iter().take(end + 1).skip(peak + 3) {
         lowest = lowest.min(v);
         if v - lowest > 1.5f64.ln() {
             second_peak = true;
@@ -125,6 +126,13 @@ mod tests {
         let s = shape(&h);
         assert!((s.peak - 50.0 / 255.0).abs() < 1e-6);
         assert!(s.straightness > 0.99, "{s:?}");
+        assert!(!s.second_peak);
+    }
+
+    #[test]
+    fn point_noir_au_dela_du_fond() {
+        let s = shape(&[999, 0, 0, 0, 1]);
+        assert_eq!(s.peak, 0.0);
         assert!(!s.second_peak);
     }
 

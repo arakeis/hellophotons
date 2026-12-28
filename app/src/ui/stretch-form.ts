@@ -1,11 +1,14 @@
 import { displayPercent, display, errorText, rich, t } from "../i18n/session.ts";
-// Étape 7 · l'histogramme et les réglages de l'étirement GHS (mockup 7).
+// Étape 7 · l'histogramme et les réglages de l'étirement GHS (maquettes 7 et 43).
 //
 // Les réglages trouvés automatiquement par le moteur sont affichés dans « Options avancées ».
 // Chaque mouvement de curseur demande un aperçu au moteur : il renvoie la courbe et les
 // histogrammes, et l'image à l'écran est redessinée avec la nouvelle courbe (sans recalcul).
 // Parallèle PHP : un formulaire dont chaque champ déclenche une requête AJAX d'aperçu.
 
+import { bindFineSlider, fineSliderButtons } from "./fine-slider.ts";
+import { adjustStretch, stretchValue, type StretchKey } from "./stretch-adjustment.ts";
+import { sameSettings } from "./step-status.ts";
 import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import { invoke } from "../i18n/ipc.ts";
 import { wikiHtml, wikiTerm } from "./wiki-text.ts";
@@ -25,16 +28,15 @@ export interface GhsParams {
 
 interface CurvePreview {
   skyReference: number | null;
+  blackFraction: number | null;
   curve: number[];
   before: number[];
   after: number[];
   shape: { peak: number; straightness: number; secondPeak: boolean };
 }
 
-type Key = "stretch" | "sp" | "black" | "b" | "lp" | "hp";
-
 interface Slider {
-  key: Key;
+  key: StretchKey;
   label: string;
   min: (p: GhsParams) => number;
   max: (p: GhsParams) => number;
@@ -47,24 +49,27 @@ interface Slider {
 const fine = (v: number) => Math.max(0.02, Math.ceil(v * 400) / 100);
 
 const SLIDERS: Slider[] = [
+  { key: "black", label: t("steps.stretchForm.blackPoint"), min: () => 0, max: (p) => Math.min(.99, fine(p.channels[0].black)), step: 0.0001, digits: 4, perChannel: true },
   { key: "stretch", label: t("steps.stretchForm.stretchStrengthD"), min: () => 0, max: () => 12, step: 0.05, digits: 2, perChannel: true },
-  { key: "sp", label: t("steps.stretchForm.symmetryPointSp"), min: () => 0, max: (p) => fine(p.channels[0].sp), step: 0.0001, digits: 4, perChannel: true },
+  { key: "sp", label: t("steps.stretchForm.symmetryPointSp"), min: () => 0, max: (p) => Math.min(1, fine(p.channels[0].sp)), step: 0.0001, digits: 4, perChannel: true },
   { key: "b", label: t("steps.stretchForm.concentrationAroundThePointB"), min: () => -3, max: () => 15, step: 0.5, digits: 1, perChannel: false },
-  { key: "lp", label: t("steps.stretchForm.shadowProtectionLp"), min: () => 0, max: (p) => fine(p.channels[0].sp), step: 0.0001, digits: 4, perChannel: false },
+  { key: "lp", label: t("steps.stretchForm.shadowProtectionLp"), min: () => 0, max: (p) => Math.min(1, fine(p.channels[0].sp)), step: 0.0001, digits: 4, perChannel: false },
   { key: "hp", label: t("steps.stretchForm.highlightProtectionHp"), min: () => 0, max: () => 1, step: 0.01, digits: 2, perChannel: false },
-  { key: "black", label: t("steps.stretchForm.blackPoint"), min: () => 0, max: (p) => fine(p.channels[0].black), step: 0.0001, digits: 4, perChannel: true },
 ];
 
 const num = (v: number, d: number) => display.number(v, { minimumFractionDigits: d, maximumFractionDigits: d });
 
 export class StretchForm {
   #params: GhsParams | null = null;
+  #origin: GhsParams | null = null;
+  #bindings = new AbortController();
   #preview: CurvePreview | null = null;
   displayReady = false;
   #channels = 3;
   #skyReference: number | null = null;
   #disabled = false;
   #timer = 0;
+  #runningPreview: Promise<void> = Promise.resolve();
   #seq = 0;
   #root: HTMLElement | null = null;
   #open = false;
@@ -78,10 +83,14 @@ export class StretchForm {
   /** Appelé quand l'aperçu à l'écran a changé : l'application redessine l'image. */
   onPreview: () => void = () => {};
 
-  /** Nouveaux réglages par défaut (à l'arrivée sur l'étape, ou après « Réglages automatiques »). */
-  load(params: GhsParams, channels: number, display = true): void {
+  /** Référence précise conservée avec le brouillon, jamais dans la recette. */
+  get origin(): GhsParams | null { return this.#origin; }
+
+  load(params: GhsParams, channels: number, display = true, origin?: GhsParams | null): void {
+    this.#bindings.abort();
     this.#params = structuredClone(params);
     this.#params.extra ??= [];
+    this.#origin = structuredClone(origin ?? this.#params);
     this.dirty = false;
     this.#channels = channels;
     this.#preview = null;
@@ -112,6 +121,8 @@ export class StretchForm {
   }
 
   unload(): void {
+    this.#bindings.abort();
+    this.#origin = null;
     clearTimeout(this.#timer);
     this.#seq++;
     this.displayReady = false;
@@ -134,9 +145,15 @@ export class StretchForm {
     const sky = p.sky?.level ?? this.#skyReference;
     const sliders = SLIDERS.filter((s) => p.linked || !s.perChannel)
       .map((s) => {
-        const v = this.value(s.key);
-        return `<label for="g-${s.key}"><span>${s.label}</span><output id="o-${s.key}">${num(v, s.digits)}</output></label>
-          <input id="g-${s.key}" data-k="${s.key}" type="range" min="${s.min(p)}" max="${Math.max(s.max(p), v)}" step="${s.step}" value="${v}" ${disabled ? "disabled" : ""} />`;
+        const v = stretchValue(p, s.key);
+        const origin = this.#origin!;
+        const max = Math.max(s.max(origin), stretchValue(origin, s.key), v);
+        const buttons = fineSliderButtons(s.key, s.label, num(s.step, s.digits), num(v, s.digits), disabled);
+        return `<div class="fine-slider">
+          <div class="fine-head"><label for="g-${s.key}">${s.label}</label>${buttons}</div>
+          <div class="fine-track"><input id="g-${s.key}" data-k="${s.key}" type="range" min="${s.min(origin)}" max="${max}" step="${s.step}" value="${v}" aria-valuetext="${num(v, s.digits)}" ${disabled ? "disabled" : ""} /></div>
+          ${s.key === "black" ? `<p class="hint black-estimate" role="status" title="${t("steps.stretchForm.blackSample")}"></p>` : ""}
+        </div>`;
       })
       .join("");
     if (primary) return `<div class="sky-brightness">
@@ -156,6 +173,7 @@ export class StretchForm {
           ${automaticSettingsButton(disabled)}
           <p class="hint">${wikiHtml(rich(wikiTerm(true), "steps.stretchForm.ghsSettings"))} <span data-ghs-mode>${p.custom ? t("steps.stretchForm.customSettings") : t("steps.stretchForm.automaticSettings")}</span>${p.extra.length ? " " + t("steps.stretchForm.aSecondPassIsAdded") : ""}</p>
           ${sliders}
+          <p class="hint">${t("steps.fineSlider.hint")}</p>
           ${p.linked ? "" : `<p class="hint">${t("steps.stretchForm.strengthSymmetryPointAndBlackPoint")}</p>`}
           ${this.#channels === 3 ? `<label class="chk"><input type="checkbox" id="g-sep" ${p.linked ? "" : "checked"} ${disabled ? "disabled" : ""}/> ${t("steps.stretchForm.stretchEachColourSeparatelyDualBand")}</label>` : ""}
           ${this.#greenApplied === null ? "" : `<div class="green-options" role="group" aria-labelledby="green-title">
@@ -170,6 +188,9 @@ export class StretchForm {
   /** Branche les curseurs, après que le panneau a inséré `html()`. */
   bind(root: HTMLElement): void {
     this.#root = root;
+    this.#bindings.abort();
+    this.#bindings = new AbortController();
+    this.updateBlackEstimate();
     const sky = root.querySelector<HTMLInputElement>("#g-sky");
     sky?.addEventListener("input", () => {
       const p = this.#params;
@@ -194,16 +215,26 @@ export class StretchForm {
     root.querySelector<HTMLDetailsElement>("#ghsAdv")?.addEventListener("toggle", (e) => {
       this.#open = (e.target as HTMLDetailsElement).open;
     });
-    root.querySelectorAll<HTMLInputElement>('input[type="range"][data-k]').forEach((input) =>
+    root.querySelectorAll<HTMLInputElement>('input[type="range"][data-k]').forEach((input) => {
+      const s = SLIDERS.find((x) => x.key === input.dataset.k)!;
+      bindFineSlider(input, this.#bindings.signal);
       input.addEventListener("input", () => {
-        const s = SLIDERS.find((x) => x.key === input.dataset.k)!;
-        this.set(s.key, Number(input.value));
-        if (this.#params) this.#params.custom = true;
-        this.changed();
-        root.querySelector(`#o-${s.key}`)!.textContent = num(Number(input.value), s.digits);
-        this.schedule(60);
-      }),
-    );
+        const p = this.#params, origin = this.#origin;
+        if (!p || !origin || input.disabled) return;
+        this.keepSlidersStill(() => {
+          adjustStretch(p, origin, s.key, input.valueAsNumber, Number(input.min), Number(input.max), s.step);
+          // Un aller-retour complet retrouve aussi le mode automatique éventuel.
+          if (origin.custom === undefined) delete p.custom;
+          else p.custom = origin.custom;
+          if (!sameSettings(p, origin)) p.custom = true;
+          const text = num(stretchValue(p, s.key), s.digits);
+          root.querySelector(`#o-${s.key}`)!.textContent = text;
+          input.setAttribute("aria-valuetext", text);
+          this.changed();
+          this.schedule(60);
+        });
+      }, { signal: this.#bindings.signal });
+    });
     root.querySelector<HTMLInputElement>("#g-sep")?.addEventListener("change", (e) =>
       void this.reset(!(e.target as HTMLInputElement).checked),
     );
@@ -245,28 +276,39 @@ export class StretchForm {
     this.onChange();
   }
 
-  private value(k: Key): number {
-    const p = this.#params!;
-    if (k === "stretch" || k === "sp" || k === "black") return p.channels[0][k];
-    return p[k];
+  /** Les messages au-dessus des réglages peuvent changer de hauteur après un clic ou un aperçu. */
+  private keepSlidersStill(update: () => void): void {
+    const root = this.#root;
+    const anchor = root?.querySelector<HTMLElement>("#ghsAdv[open] .fine-slider");
+    if (!root || !anchor) return update();
+    const before = anchor.getBoundingClientRect().top;
+    update();
+    const shift = anchor.getBoundingClientRect().top - before;
+    if (shift && anchor.isConnected) root.scrollTop += shift / (root.getBoundingClientRect().width / root.offsetWidth || 1);
   }
 
-  private set(k: Key, v: number): void {
-    const p = this.#params!;
-    if (k === "black") {
-      // Chaque canal a son point noir (fond neutre) : le curseur les décale tous ensemble.
-      const delta = v - p.channels[0].black;
-      p.channels.forEach((c) => (c.black = Math.min(0.99, Math.max(0, c.black + delta))));
-    } else if (k === "stretch" || k === "sp") p.channels.forEach((c) => (c[k] = v));
-    else p[k] = v;
+  private updateBlackEstimate(): void {
+    const row = this.#root?.querySelector<HTMLElement>(".black-estimate");
+    if (!row) return;
+    const fraction = this.#preview?.blackFraction;
+    const warning = fraction != null && fraction >= .001;
+    row.classList.toggle("warning", warning);
+    const label = warning ? t("steps.stretchForm.clippedShadows") : t("steps.stretchForm.blackPixels");
+    const rate = fraction == null ? "—" : fraction > 0 && fraction < .0001
+      ? "< " + displayPercent(.01, 2) : "≈ " + displayPercent(100 * fraction, 2);
+    row.textContent = (warning ? "⚠ " : "") + label + " · " + rate;
   }
 
-  /** Demande un aperçu au moteur, au plus une fois toutes les `ms` millisecondes. */
+  /** Regroupe les clics rapprochés. Une seule requête native à la fois, même en appui long. */
   private schedule(ms: number, display = true): void {
     this.displayReady = false;
     clearTimeout(this.#timer);
     const seq = ++this.#seq;
-    this.#timer = window.setTimeout(() => void this.fetch(display, seq), ms);
+    this.#timer = window.setTimeout(() => {
+      this.#runningPreview = this.#runningPreview.then(() => {
+        if (seq === this.#seq) return this.fetch(display, seq);
+      });
+    }, ms);
   }
 
   private async fetch(display: boolean, seq: number): Promise<void> {
@@ -285,13 +327,20 @@ export class StretchForm {
       }
       this.draw();
       const shape = this.#root?.querySelector("#shape");
-      if (shape) shape.textContent = this.shapeText();
+      this.keepSlidersStill(() => {
+        if (shape) shape.textContent = this.shapeText();
+        this.updateBlackEstimate();
+      });
       this.displayReady = display;
       if (display) this.onPreview();
     } catch (e) {
       if (seq !== this.#seq) return;
       const shape = this.#root?.querySelector("#shape");
-      if (shape) shape.textContent = t("steps.stretchForm.couldNotPreview", { detail: errorText(e) });
+      this.#preview = null;
+      this.keepSlidersStill(() => {
+        if (shape) shape.textContent = t("steps.stretchForm.couldNotPreview", { detail: errorText(e) });
+        this.updateBlackEstimate();
+      });
     }
   }
 

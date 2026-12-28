@@ -378,7 +378,7 @@ export class StepPanel extends HTMLElement {
       noise:this.noise.params,noiseDirty:this.noise.dirty,noiseDrafts:this.noise.drafts,
       colorVariants:this.#colorVariants,color:this.color.params,colorDirty:this.color.dirty,colorChoice:this.#colorChoice,
       crop:this.#crop.params,cropDirty:this.#crop.dirty,cropEditing:this.#crop.editing,
-      greenDraft:this.#stretch.greenDraft,stretch:this.#stretch.params,stretchDirty:this.#stretch.dirty,
+      greenDraft:this.#stretch.greenDraft,stretch:this.#stretch.params,stretchOrigin:this.#stretch.origin,stretchDirty:this.#stretch.dirty,
       boost:this.boost.params,boostDirty:this.boost.dirty,starDirty:this.starDirty,starEngine:this.starEngine };
   }
   private captureDraft(): void {if(this.#draftSource)this.#drafts.set(this.#draftSource,this.snapshot());}
@@ -505,7 +505,7 @@ export class StepPanel extends HTMLElement {
         if(step.number===4) {this.color.load(d.color,!!d.color,capture??null,false);this.color.dirty=d.colorDirty;this.#colorChoice=d.colorChoice;}
         if(step.number===6) {this.noise.params=d.noise;this.noise.dirty=d.noiseDirty;}
         if(step.number===2 && d.crop) {this.#crop.load(d.crop,d.cropEditing);this.#crop.dirty=d.cropDirty;}
-        if(step.number===7 && d.stretch) {this.#stretch.load(d.stretch,project?.channels??3,step.state === "todo" || !sameSettings(d.stretch, this.#stretch.params));this.#stretch.dirty=d.stretchDirty;this.#stretch.greenDraft=d.greenDraft;}
+        if(step.number===7 && d.stretch) {this.#stretch.load(d.stretch,project?.channels??3,step.state === "todo" || !sameSettings(d.stretch, this.#stretch.params), d.stretchOrigin);this.#stretch.dirty=d.stretchDirty;this.#stretch.greenDraft=d.greenDraft;}
         if(step.number===9) {this.boost.load(d.boost);this.boost.dirty=d.boostDirty;}
         if(step.number===8){this.starEngine=d.starEngine;this.starDirty=d.starDirty;}
       }

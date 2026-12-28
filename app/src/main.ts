@@ -4132,19 +4132,99 @@ async function receiveDocuments(check: boolean) {
 
 const initialStep = showStep(1);
 
+/** HP_UI_CONTRACT=ghs sur un FITS linéaire en couleurs liées, sans écriture de projet. */
+async function autotestGhs(file: string): Promise<string> {
+  const opened = await invoke<Opened>("open_image", {path: file});
+  const identity = opened.project.proposed;
+  if (!identity) throw Error("Identification absente.");
+  const source = await invoke<ProjectView>("confirm_identification", {identity});
+  setProject(source);
+  viewer.setImage(source.width, source.height);
+  await showStep(7);
+  const settle = () => wait(() => panel.stretchPreviewReady, "Aperçu GHS indisponible.", 15000);
+  const pixels = async () => new Uint8Array(await invoke<ArrayBuffer>("render_view", {
+    after: true, raw: false, x: 0, y: 0, w: source.width, h: source.height, outW: 320, outH: 220,
+  }));
+  const black = () => panel.querySelector<HTMLInputElement>("#g-black")!;
+  const button = (direction: number) => panel.querySelector<HTMLButtonElement>(`[aria-controls="g-black"][data-step="${direction}"]`)!;
+  const draft = () => JSON.stringify(panel.stretchComparisonDraft);
+  const status = () => panel.querySelector(".black-estimate")?.textContent;
+  await settle();
+  const details = panel.querySelector<HTMLDetailsElement>("#ghsAdv")!;
+  details.open = true;
+  await nextFrame();
+  details.scrollIntoView({block: "start"});
+  await nextFrame();
+  const sliders = [...panel.querySelectorAll<HTMLInputElement>("#ghsAdv input[data-k]")];
+  const original = draft();
+  if (sliders.length !== 6 || panel.scrollWidth > panel.clientWidth + 1) throw Error("Disposition des curseurs GHS incorrecte.");
+  for (const input of sliders) {
+    const pair = panel.querySelectorAll<HTMLButtonElement>(`button[aria-controls="${input.id}"]`);
+    if (pair.length !== 2 || [...pair].some(b => !b.getAttribute("aria-label"))) throw Error("Boutons GHS incomplets.");
+    const first = pair[1].disabled ? 0 : 1;
+    const start = input.valueAsNumber;
+    pair[first].click();
+    if (Math.abs(Math.abs(input.valueAsNumber - start) - Number(input.step)) > 1e-9) throw Error("Pas incorrect pour " + input.id);
+    pair[1 - first].click();
+    if (input.valueAsNumber !== start) throw Error("Retour impossible pour " + input.id);
+  }
+  await settle();
+  const initial = draft(), before = await pixels(), estimate = status();
+  if (original !== initial) throw Error("Valeurs initiales GHS perdues après un aller-retour.");
+  const top = black().getBoundingClientRect().top;
+  button(1).click();
+  button(1).click();
+  await settle();
+  const after = await pixels(), adjusted = draft(), nextEstimate = status();
+  const shift = black().getBoundingClientRect().top - top;
+  if (Math.abs(shift) > 1 || !estimate || estimate.includes("—") || !after.some((v,i) => v !== before[i])) {
+    throw Error(JSON.stringify({shift, estimate, nextEstimate, changed: adjusted !== initial}));
+  }
+  await showStep(9);
+  await showStep(7);
+  await settle();
+  if (draft() !== adjusted) throw Error("Brouillon GHS perdu.");
+  button(-1).click();
+  button(-1).click();
+  await settle();
+  if (draft() !== initial || (await pixels()).some((v,i) => v !== before[i])) throw Error("Dérive du point noir.");
+  for (const value of [black().max, black().min]) {
+    black().value = value;
+    black().dispatchEvent(new Event("input", {bubbles: true}));
+    await settle();
+    if (!button(value === black().min ? -1 : 1).disabled) throw Error("Borne GHS ignorée.");
+  }
+  black().value = String(JSON.parse(adjusted).channels[0].black);
+  black().dispatchEvent(new Event("input", {bubbles: true}));
+  await settle();
+  if (draft() !== adjusted) throw Error("Réglage différent après passage aux bornes.");
+  await runStep(7, panel.stretchComparisonDraft);
+  const recipe = JSON.parse(await invoke<string>("recipe_json"));
+  const applied = recipe.entries.findLast((e: {process: string}) => e.process === "stretch.ghs");
+  if (!applied || !JSON.parse(adjusted).channels.every((c: {black: number}, i: number) =>
+    c.black === applied.params.channels[i].black)) throw Error("Point noir différent dans la recette.");
+  return JSON.stringify({passed: true, language: sessionLanguage, sliders: sliders.length, estimate, nextEstimate,
+    shift, identicalPixels: before.length / 4, draftRestored: true, limits: true, recipe: true});
+}
+
 // Lancement automatique (variable d'environnement HP_AUTOTEST) : utile pour les mesures sans clic.
 function restoreTestRecents(recent: string | null): void {
   if (recent === null) localStorage.removeItem("hp.recentProjects");
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   await initialStep;
   if (!cfg || cfg.association) {
     await receiveDocuments(!!cfg);
     return;
   }
   await startupTools;
+  if (cfg.ghs && cfg.file) {
+    try { await invoke("finish_autotest", {report:await autotestGhs(cfg.file),passed:true}); }
+    catch (error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false}); }
+    return;
+  }
   if (cfg.stacking && cfg.file) {
     try {
       const result = await stack.smoke(cfg.file,cfg.folder,cfg.separate,cfg.auto,cfg.review);

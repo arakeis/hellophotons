@@ -320,6 +320,38 @@ dl.id dd.ed { padding: 2px 0; display: flex; align-items: center; }
 .adv .chk label { display: inline; cursor: pointer; }
 .btn.small { min-height: 36px; font-size: 13px; }
 .ghs { display: grid; gap: 14px; }
+.fine-slider { display: grid; gap: 1px; color: var(--ink); }
+.fine-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; }
+.fine-head label { line-height: 1.3; font-weight: 500; }
+.fine-buttons {
+  display: grid; flex: none; align-items: center; grid-template-columns: 34px 70px 34px;
+  background: #0d121d; border: 1px solid #37445d; border-radius: 8px; overflow: hidden;
+}
+.fine-buttons output { text-align: center; font-weight: 550; font-variant-numeric: tabular-nums; }
+.fine-buttons button {
+  padding: 0; height: 34px; background: #202b3e; border: 0; color: #bfdcff;
+  font: 20px/1 system-ui; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.fine-buttons button:disabled { opacity: .42; }
+.fine-buttons button:enabled:hover { background: #304463; color: white; }
+.fine-buttons button:enabled:active { background: var(--reco); color: var(--bg); }
+.fine-buttons button:focus-visible { outline-offset: -3px; }
+.fine-slider:focus-within .fine-buttons { border-color: var(--reco); }
+.fine-track { position: relative; }
+.fine-track::before {
+  content: ""; position: absolute; top: calc(50% - 2px); left: 8px; right: 8px; height: 4px; border-radius: 4px;
+  background: linear-gradient(to right, var(--reco) var(--progress), #394359 var(--progress));
+}
+.fine-track input { display: block; position: relative; appearance: none; background: transparent; margin: 0; cursor: pointer; }
+.fine-track input::-webkit-slider-thumb {
+  appearance: none; width: 16px; height: 16px; border: 2px solid #aad5ff; background: var(--reco); border-radius: 50%;
+}
+.fine-track input::-moz-range-thumb { width: 12px; height: 12px; border: 2px solid #aad5ff; background: var(--reco); border-radius: 50%; }
+.fine-track:has(:disabled) { opacity: .5; }
+.fine-track input:disabled { cursor: default; }
+.fine-slider:has(.black-estimate) { padding-bottom: 10px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+.black-estimate.hint { color: var(--mute); min-height: 22px; font-variant-numeric: tabular-nums; }
+.black-estimate.warning { color: #ffca66; }
 .sky-brightness { display: grid; gap: 8px; }
 .sky-brightness label { display: flex; justify-content: space-between; gap: 8px; }
 .sky-brightness input { width: 100%; }

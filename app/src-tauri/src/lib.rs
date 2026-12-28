@@ -559,6 +559,8 @@ struct CurvePreview {
     /// Forme de l'histogramme après : sommet, droiture de la pente, second pic.
     shape: hp_analyze::Shape,
     sky_reference: Option<f64>,
+    /// Part des pixels de l’échantillon au noir sur tous les canaux, avant quantification.
+    black_fraction: Option<f64>,
 }
 
 /// Aperçu en direct : la courbe de l'étape est appliquée à l'affichage, sans recalculer l'image.
@@ -596,7 +598,13 @@ async fn preview_step(
                 "error.preview.liveUnavailable",
                 "cette étape n'a pas d'aperçu en direct",
             ))?;
-        let mut preview = curve_preview(img, &curves);
+        // Les réglages ont déjà été validés par le moteur lors du calcul des courbes.
+        let ghs = if step == 7 {
+            Some(hp_process::ghs::GhsParams::deserialize(&params).map_err(|e| e.to_string())?)
+        } else {
+            None
+        };
+        let mut preview = curve_preview(img, &curves, ghs.as_ref());
         if step == 7 {
             preview.sky_reference = hp_process::ghs::sky_reference(img, &params);
         }
@@ -621,28 +629,70 @@ async fn preview_step(
 }
 
 /// Courbe moyenne et histogrammes avant/après, sur environ 250 000 pixels.
-fn curve_preview(img: &hp_core::Image, curves: &[Vec<f32>]) -> CurvePreview {
+fn curve_preview(img: &hp_core::Image, curves: &[Vec<f32>], ghs: Option<&hp_process::ghs::GhsParams>) -> CurvePreview {
     let n = img.channels();
     let len = img.width() * img.height();
     let stride = len.div_ceil(250_000).max(1);
     let last = (hp_core::CURVE_SAMPLES - 1) as f32;
     let at = |c: usize, v: f32| curves[c][(v.clamp(0.0, 1.0) * last).round() as usize];
-    let before = (0..len)
-        .step_by(stride)
-        .map(|i| (0..n).map(|c| img.plane(c)[i]).sum::<f32>() / n as f32);
+    // La première case de l'histogramme contient aussi des tons sombres non coupés.
+    // Mesurer sur les valeurs linéaires, sans relire toute l'image à chaque clic.
+    let mut valid = 0u32;
+    let mut black = 0u32;
+    let before = (0..len).step_by(stride).map(|i| {
+        let mut sum = 0.0;
+        let mut clipped = true;
+        for c in 0..n {
+            let value = img.plane(c)[i];
+            sum += value;
+            if let Some(p) = ghs {
+                clipped &= f64::from(value) <= p.channels[c.min(p.channels.len() - 1)].black;
+            }
+        }
+        if sum.is_finite() {
+            valid += 1;
+            black += u32::from(clipped);
+        }
+        sum / n as f32
+    });
+    let before = hp_analyze::histogram(before, 256);
     let after = (0..len)
         .step_by(stride)
         .map(|i| (0..n).map(|c| at(c, img.plane(c)[i])).sum::<f32>() / n as f32);
     let after = hp_analyze::histogram(after, 256);
     CurvePreview {
         sky_reference: None,
+        black_fraction: ghs.filter(|_| valid > 0).map(|_| f64::from(black) / f64::from(valid)),
         curve: (0..256)
             .map(|i| (0..n).map(|c| at(c, i as f32 / 255.0)).sum::<f32>() / n as f32)
             .collect(),
-        before: hp_analyze::histogram(before, 256),
+        before,
         shape: hp_analyze::shape(&after),
         after,
     }
+}
+
+#[test]
+fn ghs_black_fraction_uses_linear_pixels_and_all_channels() {
+    let curves = vec![vec![0.0; hp_core::CURVE_SAMPLES]; 3];
+    let mut params: hp_process::ghs::GhsParams = serde_json::from_value(serde_json::json!({
+        "linked": true, "b": 6, "lp": 0, "hp": 1, "target": 0.2, "extra": [],
+        "channels": ([0.125, 0.25, 0.0].map(|black| serde_json::json!({"black":black,"sp":0,"stretch":1})))
+    }))
+    .unwrap();
+    let rgb = hp_core::Image::from_planes(
+        3,
+        1,
+        3,
+        vec![0.125, 0.125, f32::NAN, 0.25, 0.25, 0.0, 0.0, 0.000001, 0.0],
+    )
+    .unwrap();
+    assert_eq!(curve_preview(&rgb, &curves, Some(&params)).black_fraction, Some(0.5));
+    params.channels.truncate(1);
+    assert_eq!(curve_preview(&rgb, &curves, Some(&params)).black_fraction, Some(0.0));
+    let mono = hp_core::Image::from_planes(2, 1, 1, vec![0.125, 0.125001]).unwrap();
+    assert_eq!(curve_preview(&mono, &curves, Some(&params)).black_fraction, Some(0.5));
+    assert_eq!(curve_preview(&mono, &curves, None).black_fraction, None);
 }
 
 /// Retire l'aperçu en direct (on quitte l'étape, ou on revient aux réglages de départ).
@@ -1678,6 +1728,7 @@ fn memory_mb() -> f64 {
 #[derive(Serialize)]
 struct AutotestConfig {
     association: bool,
+    ghs: bool,
     file: Option<String>,
     contract: bool,
     walkthrough: bool,
@@ -1717,6 +1768,7 @@ fn autotest_config() -> Option<AutotestConfig> {
     }
     Some(AutotestConfig {
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),
+        ghs: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("ghs"),
         file: std::env::var("HP_FILE").ok(),
         contract,
         walkthrough,
