@@ -1,0 +1,6 @@
+# La page se vérifie à chaque ouverture : une mise à jour est visible tout de suite.
+<IfModule mod_headers.c>
+    <FilesMatch "\.html$">
+        Header set Cache-Control "no-cache"
+    </FilesMatch>
+</IfModule>

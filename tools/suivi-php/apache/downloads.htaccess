@@ -1,0 +1,10 @@
+Options -Indexes
+RewriteEngine On
+# Compter le début d'un téléchargement, pas ses reprises. Sans compteur, le fichier part directement.
+RewriteCond %{REQUEST_METHOD} =GET
+RewriteCond %{QUERY_STRING} !^fichier=1$
+RewriteCond %{HTTP:Range} ^$ [OR]
+RewriteCond %{HTTP:Range} ^bytes=0-
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteCond %{DOCUMENT_ROOT}/compteur/telechargement.php -f
+RewriteRule \.(dmg|exe)$ /compteur/telechargement.php [END]
