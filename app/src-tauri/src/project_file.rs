@@ -18,6 +18,10 @@ use super::{BeforeStretch, HistoryLine, Identity, NoiseCheckpoint, Project, Proj
 use crate::{AppState, star_layers::Layers};
 
 const SIGNATURE: &[u8; 8] = b"HPROJ\x01\0\0";
+// Le bloc de métadonnées des grands historiques spectraux est compressé.
+// Les blocs XISF et les aperçus ont la même disposition dans les deux versions.
+const COMPRESSED_SIGNATURE: &[u8; 8] = b"HPROJ\x02\0\0";
+const MAX_EXPANDED: u64 = 64 * 1024 * 1024;
 const HISTORY_LIMIT: usize = 14;
 const DEFAULT_CACHE_MIB: usize = 1024;
 const MIB: usize = 1024 * 1024;
@@ -545,15 +549,40 @@ pub(crate) fn save(
         }
         states.push(state);
     }
-    let meta = serde_json::to_vec(&Manifest {
+    let manifest = Manifest {
         preview_count: previews.len(),
         states,
         cursor: past.len(),
         count: frames.0.len(),
         step,
         workspace,
-    })
-    .map_err(err)?;
+    };
+    let mut meta = serde_json::to_vec(&manifest).map_err(err)?;
+    let mut signature = SIGNATURE;
+    // Un CSV peut apparaître dans la proposition, l’identité et la recette
+    // de chacun des 14 états. Garder le format historique dès qu’il suffit.
+    if meta.len() as u64 > MAX_MANIFEST
+        && meta.len() as u64 <= MAX_EXPANDED
+        && manifest.states.iter().any(|state| {
+            state
+                .filter_proposal
+                .as_ref()
+                .into_iter()
+                .chain(state.identity.as_ref().and_then(|i| i.filter_choice.as_ref()))
+                .any(|c| {
+                    c.snapshot
+                        .as_ref()
+                        .and_then(|s| s.definition.as_ref())
+                        .is_some_and(|d| d.record.spectrum.is_some())
+                })
+        })
+    {
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&meta).map_err(err)?;
+        meta = encoder.finish().map_err(err)?;
+        signature = COMPRESSED_SIGNATURE;
+    }
+    drop(manifest);
     if meta.len() as u64 > MAX_MANIFEST {
         return Err(UiMessage::new(
             "error.project.historyTooLarge",
@@ -567,7 +596,7 @@ pub(crate) fn save(
     let mut temporary = tempfile::NamedTempFile::new_in(dir).map_err(err)?;
     {
         let mut out = BufWriter::new(temporary.as_file_mut());
-        out.write_all(SIGNATURE).map_err(err)?;
+        out.write_all(signature).map_err(err)?;
         out.write_all(&(meta.len() as u64).to_le_bytes()).map_err(err)?;
         out.write_all(&meta).map_err(err)?;
         for shown in frames.0 {
@@ -610,21 +639,40 @@ fn read_size(reader: &mut impl Read, max: u64) -> Result<usize, UiMessage> {
     usize::try_from(size).map_err(UiMessage::unknown)
 }
 
-pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), UiMessage> {
-    let file = File::open(path).map_err(err)?;
-    let total = file.metadata().map_err(err)?.len();
-    let mut input = BufReader::new(file);
+pub(crate) fn read_manifest(input: &mut impl Read, total: u64) -> Result<Vec<u8>, UiMessage> {
     let mut signature = [0; 8];
     input.read_exact(&mut signature).map_err(err)?;
-    if &signature != SIGNATURE {
+    if &signature != SIGNATURE && &signature != COMPRESSED_SIGNATURE {
         return Err(UiMessage::new(
             "error.project.incompatibleFormat",
             "Format ou version de projet incompatible.",
         ));
     }
-    let json_size = read_size(&mut input, MAX_MANIFEST.min(total.saturating_sub(16)))?;
+    let json_size = read_size(input, MAX_MANIFEST.min(total.saturating_sub(16)))?;
     let mut meta = vec![0; json_size];
     input.read_exact(&mut meta).map_err(err)?;
+    if &signature == COMPRESSED_SIGNATURE {
+        let mut expanded = Vec::new();
+        flate2::read::ZlibDecoder::new(meta.as_slice())
+            .take(MAX_EXPANDED + 1)
+            .read_to_end(&mut expanded)
+            .map_err(err)?;
+        if expanded.len() as u64 > MAX_EXPANDED {
+            return Err(UiMessage::new(
+                "error.project.historyTooLarge",
+                "Historique trop volumineux pour ce projet.",
+            ));
+        }
+        return Ok(expanded);
+    }
+    Ok(meta)
+}
+
+pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), UiMessage> {
+    let file = File::open(path).map_err(err)?;
+    let total = file.metadata().map_err(err)?.len();
+    let mut input = BufReader::new(file);
+    let meta = read_manifest(&mut input, total)?;
     let mut manifest: Manifest = serde_json::from_slice(&meta).map_err(err)?;
     if manifest.cursor == 0
         || manifest.cursor > manifest.states.len()
@@ -1118,6 +1166,48 @@ mod tests {
         save(&path, &[project], &[], 4, None).unwrap();
         let (timeline, _, _) = load(&path).unwrap();
         assert_eq!(timeline.past.last().unwrap().current.image(), &image);
+    }
+
+    #[test]
+    fn large_filter_curve_preserves_a_full_timeline() {
+        use hp_analyze::filter::{FilterChoice, FilterRecord, Resolver};
+        let raw = "Courbe de contrôle";
+        let points: Vec<_> = (0..20_000)
+            .map(|i| [400. + i as f64 * 0.013, (i as f64 * 0.02).sin().abs()])
+            .collect();
+        let source = serde_json::json!({"quality":"unverified", "source":"Test", "conditions":""});
+        let record: FilterRecord = serde_json::from_value(serde_json::json!({
+            "id":"user-10", "model":raw, "manufacturer":"", "revision":1, "origin":"user",
+            "physicalKind":"unknown", "processingKind":"unknown", "aliases":[],
+            "spectrum":{"bands":[], "provenance":source, "curve":{
+                "unit":"fraction", "file":"test.csv", "points":points, "provenance":source
+            }}
+        }))
+        .unwrap();
+        let records = [record];
+        let resolved = Resolver::with_personal(&records).resolve(Some(raw));
+        let choice = FilterChoice::from_metadata(raw, &resolved, &records);
+        let image = genfits::generate(128, 96);
+        let mut p = Project::open("spectre.fits".into(), image.clone());
+        p.analysis = Some(hp_analyze::analyze(&image, &p.header, &[]));
+        let mut identity = Identity::proposed(p.analysis.as_ref().unwrap());
+        identity.filter_choice = Some(choice.clone());
+        p.filter_proposal = Some(choice.clone());
+        p.confirm(identity);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("courbe.hellophotons");
+        save(&path, &vec![p.clone(); HISTORY_LIMIT], &[], 1, None).unwrap();
+        let mut signature = [0; 8];
+        File::open(&path).unwrap().read_exact(&mut signature).unwrap();
+        assert_eq!(&signature, COMPRESSED_SIGNATURE);
+        let (timeline, _, _) = load(&path).unwrap();
+        assert_eq!(timeline.past.len(), HISTORY_LIMIT);
+        for state in timeline.past {
+            assert_eq!(state.filter_proposal.as_ref(), Some(&choice));
+            assert_eq!(state.identity, p.identity);
+            assert_eq!(state.recipe, p.recipe);
+            assert_eq!(state.current.image(), &image);
+        }
     }
 
     #[test]

@@ -14,6 +14,10 @@ pub struct Calibrations {
     pub confirm_setup: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dark_gain_override: Option<DarkGainOverride>,
+    /// Fiches des brutes et des flats, par identifiant et révision. Conservées
+    /// dans le bilan même si une pose est écartée, sans usage dans les calculs.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub filter_spectra: BTreeMap<String, hp_analyze::filter_spectrum::Spectrum>,
 }
 
 /// Accord explicite sur un seul couple de lots, indépendant du chemin des fichiers.

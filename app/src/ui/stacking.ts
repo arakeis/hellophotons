@@ -1,6 +1,7 @@
+import { compactPlan, compactProject, restorePlan, restoreSpectra } from "./stack-spectra.ts";
 import { gainActions, gainOptions, gainSheet, type GainStage } from "./stack-gain";
 import { FilterForm } from "./filter-form.ts";
-import { sameFilterChoice, validFilterChoice } from "./filter-model.ts";
+import { isPersonal, sameFilterChoice, validFilterChoice } from "./filter-model.ts";
 import { st, sh, errorText, reasonText, reasonDetail, nightDate, nightTitle, stackCount, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { catalogueObjectLabel } from "../wiki/sky-names.ts";
 import { native, display, sessionLanguage, t } from "../i18n/session.ts";
@@ -210,6 +211,7 @@ function order(frames: Frame[]) {
 }
 function validateReport(r: Report) {
   if (
+    !r.plan || !restorePlan(r.plan) ||
     !/^[a-f0-9]{64}$/.test(r.hash) ||
     !r.path ||
     !r.fits ||
@@ -235,6 +237,7 @@ function validateProject(p: StackProject) {
     p.frames.some((f) => !Object.hasOwn(kinds, f.kind) || !/^[a-f0-9]{64}$/.test(f.hash) || typeof f.path !== "string")
   )
     throw Error(st("stack.workflow.incompleteProject"));
+  if (!restoreSpectra(p, Object.values(p.filterChoices ?? {}))) throw Error(st("stack.workflow.incompleteProject"));
   if (p.filterChoices && (typeof p.filterChoices !== "object" || Array.isArray(p.filterChoices) || Object.values(p.filterChoices).some(c => !validFilterChoice(c))))
     throw Error(st("stack.workflow.incompleteProject"));
   bindFrameFilters(p);
@@ -1842,7 +1845,7 @@ export class Stacking {
   private async prepare() {
     const ready: Preview[] = [];
     for (const plan of plans(this.p, this.economic)) {
-      const prep = await this.task<Prep>("prepare", { plan });
+      const prep = await this.task<Prep>("prepare", { plan: compactPlan(plan) });
       ready.push({ plan: withoutAsides(plan, prep), prep });
       this.free = prep.free;
     }
@@ -1869,7 +1872,7 @@ export class Stacking {
             ? st("stack.workflow.currentBatch", { index: i + 1, total: pending.length, filter: filterLabel(allLights(plan)[0].filter) || st("stack.calibration.unknownFilter"), nights: unique(allLights(plan).map((f) => f.night)).map(night => nightDate(night)).join(" + ") })
             : "";
         try {
-          const report = await this.task<Report>("run", { plan });
+          const report = await this.task<Report>("run", { plan: compactPlan(plan) });
           validateReport(report);
           done[i] = this.p.reports.push(report) - 1;
           this.dirty = true;
@@ -1904,7 +1907,7 @@ export class Stacking {
     if (!path.endsWith(".hpstack")) path += ".hpstack";
     // Une seule copie par empreinte dans l’inventaire. Chaque bilan garde sa propre version.
     const frames = this.p.frames.map(({ filterChoice: _, ...frame }) => frame);
-    await this.task("save", { path, project: { ...this.p, frames, activeReport: this.version } });
+    await this.task("save", { path, project: { ...compactProject(this.p), frames, activeReport: this.version } });
     this.path = path;
     this.remember(path);
     this.dirty = false;
@@ -2129,7 +2132,7 @@ export class Stacking {
   private async overlay() {
     const view = this.prepared[this.output];
     this.pair = undefined;
-    this.pair = await this.task<Pair>("alignment", { ...view, index: this.index, zone: this.zone });
+    this.pair = await this.task<Pair>("alignment", { ...view, plan: compactPlan(view.plan), index: this.index, zone: this.zone });
     this.render();
   }
   private async change(id: string, el: HTMLInputElement) {
@@ -2973,6 +2976,11 @@ export class Stacking {
     this.dialog.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
     if (personalId) {
       document.querySelector<HTMLButtonElement>(`.filter-picker [data-id="${personalId}"]`)!.click();
+      document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="edit"]')!.click();
+      if (document.querySelectorAll(".filter-picker [data-band]").length !== 2 ||
+          document.querySelector(".filter-picker .sp-graph")?.getAttribute("aria-valuemax") !== "5")
+        throw Error("Spectre absent de l’éditeur d’empilement.");
+      document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="back"]')!.click();
       document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="use"]')!.click();
     } else {
       document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="manual"]')!.click();
@@ -2987,14 +2995,17 @@ export class Stacking {
     const path=await join(folder,"Filtre.hpstack");
     await this.saveProject(false,path);
     const reopened=await this.task<StackProject>("load",{path});
+    validateProject(reopened);
     for (const {hash} of this.p.frames) {
       const choice = reopened.filterChoices?.[hash];
+      const definition = choice?.snapshot?.definition;
+      if (personalId && (!definition || !isPersonal(definition) || definition.spectrum?.curve?.points[2][1] !== 0.955))
+        throw Error("Spectre perdu après réouverture de la pile.");
       if (!choice?.confirmed || choice.kind !== (personalId?"unknown":"light-pollution") || choice.name !== name ||
           (personalId ? choice.record?.id !== personalId : !choice.snapshot?.definition) ||
           choice.raw !== raw || !sameFilterChoice(choice, this.p.filterChoices?.[hash]))
         throw Error("Choix du filtre d’empilement perdu.");
     }
-    validateProject(reopened);
     this.dialog.close();
     return {path,choices:reopened.filterChoices,original};
   }

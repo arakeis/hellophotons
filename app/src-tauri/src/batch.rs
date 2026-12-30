@@ -13,7 +13,7 @@ use hp_process::{Registry, color, deconvolution, denoise, gradient};
 use serde_json::json;
 use std::{
     fs::{self, File},
-    io::{BufReader, BufWriter, Read},
+    io::{BufReader, BufWriter},
     path::Path,
     sync::Arc,
     time::Instant,
@@ -29,18 +29,8 @@ fn job(step: u8) -> Job {
 }
 fn identity(path: &Path) -> Result<Identity, Error> {
     let mut file = BufReader::new(File::open(path)?);
-    let mut b = [0; 8];
-    file.read_exact(&mut b)?;
-    if &b != b"HPROJ\x01\0\0" {
-        return Err("Projet source inconnu".into());
-    }
-    file.read_exact(&mut b)?;
-    let n = u64::from_le_bytes(b);
-    if n > 16 * 1024 * 1024 {
-        return Err("Manifeste trop volumineux".into());
-    }
-    let mut bytes = vec![0; n as usize];
-    file.read_exact(&mut bytes)?;
+    let total = file.get_ref().metadata()?.len();
+    let bytes = file::read_manifest(&mut file, total)?;
     let meta: serde_json::Value = serde_json::from_slice(&bytes)?;
     let cursor = meta["cursor"].as_u64().ok_or("Curseur absent")? as usize;
     Ok(serde_json::from_value(meta["states"][cursor - 1]["identity"].clone())?)

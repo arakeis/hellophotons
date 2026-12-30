@@ -1,3 +1,4 @@
+import { bindSaved, spectrumSummary } from "./spectrum-editor.ts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { escapeHtml as e, t, sessionLanguage, display } from "../i18n/session.ts";
 import {
@@ -74,7 +75,9 @@ export class FilterForm {
   get pending() {
     return this.editing;
   }
+  private displayed?: Entry;
   html(): string {
+    this.displayed = undefined;
     const c = this.saved ?? this.proposal ?? filterChoice(this.raw);
     const draft = this.draft ?? c;
     const resolved = filterResolved(c.kind);
@@ -85,6 +88,8 @@ export class FilterForm {
       : c.record
         ? entries().filter((r) => r.id === c.record!.id && r.revision === c.record!.revision)
         : filterCatalogue.filter((r) => title(r) === c.name && r.processingKind === c.kind);
+    const displayed = this.editing ? matchFilters(draft.name) : records;
+    if (displayed.length === 1) this.displayed = displayed[0];
     const candidates = c.snapshot?.candidates ?? [];
     const personal = records.length === 1 && isPersonal(records[0]);
     const knownMulti = c.kind === "multiband" && records.length === 1;
@@ -125,7 +130,7 @@ export class FilterForm {
             ? `<button type="button" class="btn reco" data-filter-edit>${e(t("steps.filter.specify"))}</button>`
             : ""
       }
-      <div data-filter-details>${!this.editing && candidates.length ? this.candidates(candidates) : this.details(draft.name, this.editing ? undefined : records)}</div>
+      <div data-filter-details>${!this.editing && candidates.length ? this.candidates(candidates) : this.details(draft.name, displayed)}</div>
       <small>${e(this.scope)}</small>${!resolved && !composition && (!knownMulti || this.saved) ? `<p class="filter-warning">${e(t(knownMulti ? "steps.filter.description.unsupported" : "steps.filter.canContinue"))}</p>` : ""}
     </section>`;
   }
@@ -137,7 +142,10 @@ export class FilterForm {
     if (records.length > 1) return this.candidates(records.map(title));
     const r = records[0],
       number = (v: number) => display.number(v, { maximumFractionDigits: 2 });
-    if (isPersonal(r)) return `<p>${e(physical(r))} · ${e(t("steps.library.noSpectrum"))}</p>`;
+    if (isPersonal(r))
+      return r.spectrum
+        ? `<p>${e(physical(r))}</p>${spectrumSummary(r.spectrum)}`
+        : `<p>${e(physical(r))} · ${e(t("steps.library.noSpectrum"))}</p>`;
     return `<details class="filter-details"><summary>${e(t("steps.filter.characteristics"))}</summary><b>${e(r.manufacturer + " " + r.model)}</b>
       ${r.passbands.length ? `<ul>${r.passbands.map((b) => `<li>${e(b.lines)}${b.centerNm !== null ? " · " + number(b.centerNm) + " nm" : ""}${b.fwhmNm !== null ? " · FWHM " + number(b.fwhmNm) + (b.toleranceNm !== null ? " ± " + number(b.toleranceNm) : "") + " nm" : ""}${b.rangeNm ? " · " + b.rangeNm.map(number).join("–") + " nm" : ""}</li>`).join("")}</ul>` : ""}
       <p>${e(r.notes[sessionLanguage])}</p><small>${e(t("steps.filter.dataLimits"))}</small>
@@ -149,6 +157,7 @@ export class FilterForm {
     );
   }
   bind(root: HTMLElement) {
+    if (this.displayed && isPersonal(this.displayed)) bindSaved(root, this.displayed.spectrum);
     const close = () => {
       this.reset();
       this.onChange();
@@ -190,7 +199,10 @@ export class FilterForm {
       this.draft.name = input.value;
       kind.value = classifyFilter(input.value);
       updateKind();
-      root.querySelector("[data-filter-details]")!.innerHTML = this.details(input.value);
+      const records = matchFilters(input.value);
+      const details = root.querySelector<HTMLElement>("[data-filter-details]")!;
+      details.innerHTML = this.details(input.value, records);
+      if (records.length === 1 && isPersonal(records[0])) bindSaved(details, records[0].spectrum);
     });
     root.querySelector("[data-filter-details]")?.addEventListener("click", (event) => {
       const button = (event.target as Element).closest<HTMLButtonElement>("[data-filter-source]");

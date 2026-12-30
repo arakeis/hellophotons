@@ -1,3 +1,4 @@
+import type { SpectralData } from "./stack-spectra.ts";
 import { filterChoice, resolveBuiltIn, sameFilterChoice, type FilterChoice } from "./filter-model.ts";
 import { st, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { locales } from "../i18n/language.ts";
@@ -86,7 +87,7 @@ export interface DarkGainOverride {
   lights: string[];
   darks: string[];
 }
-export type Calibration = Record<Role, Frame[]> & { confirmSetup: boolean; darkGainOverride?: DarkGainOverride };
+export type Calibration = SpectralData & Record<Role, Frame[]> & { confirmSetup: boolean; darkGainOverride?: DarkGainOverride };
 export interface Group {
   lights: Frame[];
   calibration: Calibration;
@@ -213,7 +214,7 @@ export interface Recipe {
   /** Réponse sur des flats d’une autre session. */
   flats?: "yes" | "no";
 }
-export interface StackProject {
+export interface StackProject extends SpectralData {
   /** Interprétation locale par empreinte. Les en-têtes restent intacts. */
   filterChoices?: Record<string, FilterChoice>;
   /** Périmètre choisi avant le tri. Les autres poses ne sont pas des rejets. */
@@ -357,9 +358,13 @@ export function sameOptics(a: Frame, b: Frame) {
 
 /** Reconnaître uniquement les nouvelles acquisitions. Une relecture conserve les choix par empreinte. */
 export function bindFrameFilters(p: StackProject, fresh: Set<string> = new Set()) {
+  const freshChoices = new Map<string, FilterChoice>();
   for (const f of p.frames) {
     if (fresh.has(f.hash) && !p.filterChoices?.[f.hash] && (f.kind === "flat" || f.kind === "light")) {
-      (p.filterChoices ??= {})[f.hash] = filterChoice(p.originals[f.hash]?.filter ?? f.filter);
+      const raw = p.originals[f.hash]?.filter ?? f.filter;
+      const selection = freshChoices.get(raw) ?? filterChoice(raw);
+      freshChoices.set(raw, selection);
+      (p.filterChoices ??= {})[f.hash] = { ...selection };
     }
     const c = p.filterChoices?.[f.hash];
     if (!c || f.filterChoice === c) continue;

@@ -1,0 +1,189 @@
+.filter-picker:has(.sp-editor, .sp-saved) {
+  width: min(516px, 100%);
+}
+.sp-editor,
+.sp-saved {
+  border-block: 1px solid var(--line);
+  padding-block: 12px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sp-editor summary,
+.sp-saved summary {
+  color: var(--reco);
+  font-size: 13px;
+  padding: 5px 0;
+  cursor: pointer;
+}
+.sp-editor > summary,
+.sp-saved > summary {
+  font-size: 15px;
+  font-weight: 600;
+}
+.sp-editor [data-content],
+.sp-editor [data-importer],
+.sp-editor [data-current],
+.sp-origin label,
+.sp-saved[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.sp-editor [data-content],
+.sp-editor [data-importer],
+.sp-origin label {
+  margin-top: 10px;
+}
+.sp-editor [data-current] {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+.sp-editor :is(label, input, select, textarea, div) {
+  min-width: 0;
+}
+.sp-editor textarea {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--faint);
+  border-radius: 8px;
+  resize: vertical;
+  font: 13px/1.5 monospace;
+  padding: 10px;
+}
+.sp-editor [data-band] {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+.sp-editor .sp-fields,
+.sp-editor .sp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)) 32px;
+  gap: 8px;
+  align-items: end;
+}
+.sp-editor .sp-pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.filter-picker .sp-fields [data-drop] {
+  align-self: end;
+  text-align: center;
+  min-height: 44px;
+  font-size: 21px;
+}
+.sp-editor .sp-actions,
+.sp-chart .fp-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sp-editor small,
+.sp-saved small,
+.sp-chart small {
+  display: block;
+  line-height: 1.45;
+  color: var(--mute);
+  font-size: 13px;
+}
+.sp-editor > small {
+  margin-top: 12px;
+}
+.filter-picker .sp-editor input[aria-invalid="true"] {
+  border-color: var(--err);
+}
+.sp-chart {
+  padding: 12px;
+  background: #0b101a;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  font-size: 14px;
+}
+.sp-chart .sp-tools {
+  display: flex;
+  gap: 2px;
+}
+.sp-chart [hidden],
+.sp-editor [hidden],
+.filter-picker footer[hidden] {
+  display: none;
+}
+.sp-chart .sp-tools button.filter-link {
+  color: var(--reco);
+  border: 0;
+  background: transparent;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 6px;
+}
+.sp-chart .sp-tools button:hover {
+  background: var(--panel2);
+}
+.sp-chart .sp-tools button:disabled {
+  opacity: 0.35;
+}
+.sp-tools svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  width: 18px;
+  height: 18px;
+}
+.sp-graph {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  margin-block: 6px;
+}
+.sp-graph[role="slider"] {
+  cursor: crosshair;
+}
+.sp-graph text {
+  font: 12px system-ui;
+  fill: var(--mute);
+  dominant-baseline: middle;
+}
+.sp-graph .band {
+  fill: #ffd084;
+  paint-order: stroke;
+  stroke: #0b101a;
+  stroke-width: 3px;
+}
+.sp-chart [data-meter] {
+  font-variant-numeric: tabular-nums;
+}
+.sp-chart [data-meter]:not(:empty)::before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 7px;
+  background: var(--point);
+}
+.sp-chart [data-reading] {
+  margin-top: 6px;
+}
+.sp-saved p {
+  margin: 0;
+  color: var(--mute);
+}
+@media (max-width: 410px) {
+  .filter-picker:has(.sp-editor, .sp-saved) {
+    padding: 12px;
+  }
+  .sp-editor .sp-fields {
+    grid-template-columns: 1fr 1fr 32px;
+  }
+  .sp-fields label:first-child {
+    grid-column: span 2;
+  }
+  .sp-fields [data-drop] {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}

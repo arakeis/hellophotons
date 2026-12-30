@@ -219,6 +219,7 @@ fn dark_flat_bias_and_master_reuse() {
         bias: vec![],
         confirm_setup: true,
         dark_gain_override: None,
+        filter_spectra: Default::default(),
     };
     let root = out.join("masters");
     let mut pool = Default::default();

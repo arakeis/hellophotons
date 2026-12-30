@@ -1,3 +1,4 @@
+import { bindSaved, mountSpectrumEditor } from "./spectrum-editor.ts";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { escapeHtml as e, t } from "../i18n/session.ts";
 import {
@@ -88,6 +89,7 @@ export function openFilterPicker(opts: Options) {
   dialog.className = "filter-picker";
   dialog.setAttribute("aria-labelledby", "filter-title");
   const find = <T extends HTMLElement = HTMLElement>(s: string) => dialog.querySelector<T>(s)!;
+  let editor: ReturnType<typeof mountSpectrumEditor> | undefined;
   let page: Page = "list",
     active: Entry | undefined,
     query = "",
@@ -103,6 +105,7 @@ export function openFilterPicker(opts: Options) {
       ? `<p class="fp-warning" role="status">${e(t(library.readOnly ? "steps.library.readOnly" : "steps.library.recovered"))}</p>`
       : "";
   function show(content: string, focus = "#filter-title") {
+    editor = undefined;
     dialog.innerHTML = content;
     dialog.scrollTop = 0;
     if (dialog.open) (find(focus) ?? find("#filter-title")).focus();
@@ -173,8 +176,10 @@ export function openFilterPicker(opts: Options) {
             : button("copy", t("steps.library.copy"))
       }
       <footer><small>${e(opts.scope)}</small>${button("use", t("steps.filter.use"), "btn reco")}</footer>`);
+    if (isPersonal(r)) bindSaved(dialog, r.spectrum);
   }
   function back() {
+    if (editor?.cancelImport()) return;
     if (pending) return;
     if (page === "list") finish();
     else if (page === "detail") list(active?.id);
@@ -239,6 +244,7 @@ export function openFilterPicker(opts: Options) {
       ${field("aliases", t("steps.library.aliases"), personal?.aliases.join(", ") ?? "", 2176)}
       <p role="alert" data-alias-error></p><small>${e(t("steps.library.aliasHint"))}</small>
       ${opts.raw ? button("alias", t("steps.library.addRaw", { name: opts.raw })) : ""}
+      <section data-spectrum></section>
       <div data-conflicts aria-live="polite"></div>
       <p role="alert" tabindex="-1" data-error></p>
       <footer><small>${e(t("steps.library.saveHint"))}</small>
@@ -246,6 +252,7 @@ export function openFilterPicker(opts: Options) {
         ${button("back", t("steps.filter.cancel"))}</footer></fieldset></form>`,
       "[name=model]",
     );
+    editor = mountSpectrumEditor(find("[data-spectrum]"), personal?.spectrum);
     const input = (key: string) => find<HTMLInputElement>(`[name=${key}]`);
     const fields = (): PersonalFields => ({
       manufacturer: input("manufacturer").value.trim(),
@@ -285,6 +292,8 @@ export function openFilterPicker(opts: Options) {
       };
     form.onsubmit = (ev) => {
       ev.preventDefault();
+      const spectrum = editor!.read();
+      if (spectrum === false) return;
       const shared = input("shared")?.checked ?? false;
       const invalid = validate();
       if (invalid) {
@@ -296,7 +305,7 @@ export function openFilterPicker(opts: Options) {
         input("shared").focus();
         return;
       }
-      void commit({ action: "save", ...fields(), id: personal?.id, shared });
+      void commit({ action: "save", ...fields(), id: personal?.id, shared, spectrum });
     };
     if (model) validate();
   }

@@ -9,6 +9,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 
 def digest(path):
@@ -18,10 +19,19 @@ def digest(path):
 
 def manifest(path):
     with path.open("rb") as stream:
-        if stream.read(8) != b"HPROJ\x01\0\0":
+        signature = stream.read(8)
+        if signature not in (b"HPROJ\x01\0\0", b"HPROJ\x02\0\0"):
             raise ValueError(f"Signature de projet incorrecte dans {path}")
         length, = struct.unpack("<Q", stream.read(8))
-        return json.loads(stream.read(length))
+        if length > 16 * 1024 * 1024:
+            raise ValueError("Manifeste trop volumineux")
+        data = stream.read(length)
+        if signature[5] == 2:
+            decoder = zlib.decompressobj()
+            data = decoder.decompress(data, 64 * 1024 * 1024 + 1)
+            if not decoder.eof or len(data) > 64 * 1024 * 1024:
+                raise ValueError("Manifeste compressé invalide")
+        return json.loads(data)
 
 
 def main():

@@ -1,3 +1,4 @@
+import { validSpectrum, type Spectrum } from "./filter-spectrum.ts";
 import type { Identity } from "../types";
 import { invoke } from "../i18n/ipc.ts";
 import catalogueData from "../../../crates/hp-analyze/src/filter-catalogue.json" with { type: "json" };
@@ -53,6 +54,7 @@ export interface PersonalFields {
   manufacturer: string;
   model: string;
   physicalKind: Physical;
+  spectrum?: Spectrum;
   aliases: string[];
 }
 export interface Personal extends PersonalFields {
@@ -160,9 +162,10 @@ function validSnapshot(c: FilterChoice) {
     r.aliases.some((a) => typeof a !== "string")
   )
     return false;
-  if (isPersonal(r)) return true;
+  if (isPersonal(r)) return r.spectrum === undefined || validSpectrum(r.spectrum);
   return (
     r.origin === "built-in" &&
+    !("spectrum" in r) &&
     Array.isArray(r.sourceUrls) &&
     r.sourceUrls.every((url) => typeof url === "string" && /^https?:\/\//i.test(url)) &&
     typeof r.notes?.fr === "string" &&

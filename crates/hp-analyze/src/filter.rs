@@ -126,6 +126,10 @@ impl FilterChoice {
                     && reference.revision > 0
                     && !reference.id.is_empty()
                     && self.kind == d.record.processing_kind
+                    && d.record
+                        .spectrum
+                        .as_ref()
+                        .is_none_or(|s| d.record.origin == Origin::User && s.valid())
                     && self.name == d.record.title()
                     && (d.record.origin == Origin::BuiltIn || self.kind == d.record.physical_kind.processing())
             }
@@ -197,6 +201,8 @@ pub struct FilterRecord {
     pub physical_kind: PhysicalKind,
     pub processing_kind: FilterKind,
     pub aliases: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spectrum: Option<Box<crate::filter_spectrum::Spectrum>>,
 }
 impl FilterRecord {
     pub fn title(&self) -> String {

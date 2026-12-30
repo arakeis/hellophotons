@@ -10,7 +10,7 @@ import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
 import { Stacking } from "./ui/stacking";
-import { changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
+import { isPersonal, changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
 import { installNaming, suggestedStem } from "./ui/project-name";
 import { listen } from "@tauri-apps/api/event";
@@ -4251,6 +4251,10 @@ async function autotestLibrary(file:string,folder:string,create:boolean):Promise
   await nextFrame();
   ensure(document.activeElement?.matches("[data-search]")&&picker().scrollWidth<=picker().clientWidth,"Volet et focus clavier");
   if(create) {
+    const sample = async () => new Uint8Array(await invoke<ArrayBuffer>("render_view", {
+      after:true,raw:true,x:0,y:0,w:project!.width,h:project!.height,outW:256,outH:192
+    }));
+    const before = await sample();
     ensure(!library.records.length,"Bibliothèque initialement vide");
     const search=picker().querySelector<HTMLInputElement>("[data-search]")!;
     search.value="SV220";search.dispatchEvent(new Event("input"));
@@ -4264,6 +4268,47 @@ async function autotestLibrary(file:string,folder:string,create:boolean):Promise
     action("copy");
     ensure(!picker().querySelector<HTMLInputElement>("[name=aliases]")!.value,"Copie sans alias implicite");
     edit("model","Jardin");edit("manufacturer","");edit("physicalKind","unknown");
+    const section = picker().querySelector<HTMLDetailsElement>(".sp-editor")!;
+    section.open=true;
+    const set=(selector:string,value:string,event="input")=>{
+      const el=section.querySelector<HTMLInputElement>(selector)!;
+      el.value=value;el.dispatchEvent(new Event(event,{bubbles:true}));
+    };
+    click("[data-add-band]");
+    set("[data-field=label]","Hα + [S II]");
+    set("[data-field=center]","-3");
+    click("[type=submit]");
+    ensure(document.activeElement?.matches("[data-field=center][aria-invalid=true]"),"Centre invalide, focus sur le champ");
+    set("[data-field=center]","660,5");
+    set("[data-field=width]","22.5");
+    set("[data-field=low]","640");
+    set("[data-field=high]","680");
+    click("[data-add-band]");
+    set("[data-band]:last-child [data-field=label]","[O III]");
+    ensure(!section.querySelector("[data-guide]"),"Aucune transmission déduite des bandes");
+    click("[data-import]");
+    const transfer=new DataTransfer();
+    transfer.items.add(new File(["nm;transmission\n640;0\n655;0,2\n656,3;0,955\n658;0,1\n670;0"],"essai.csv"));
+    const file=section.querySelector<HTMLInputElement>("[data-file]")!;
+    file.files=transfer.files;file.dispatchEvent(new Event("change"));
+    await wait(()=>!!section.querySelector("[data-problem]")!.textContent,"Lecture du CSV");
+    ensure(section.querySelector<HTMLButtonElement>("[data-apply]")!.disabled,"Unité obligatoire");
+    set("[data-unit]","fraction","change");
+    const graph=section.querySelector<SVGElement>("[data-preview] [role=slider]")!;
+    graph.focus();
+    graph.dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}));
+    ensure(graph.getAttribute("aria-valuenow")==="4","Lecture au clavier");
+    click("[data-preview] [data-zoom=in]");
+    ensure(!section.querySelector<HTMLButtonElement>("[data-preview] [data-zoom=all]")!.disabled,"Zoom local");
+    click("[data-preview] [data-zoom=all]");
+    set("[data-importer] [data-field=source]","Contrôle local");
+    click("[data-apply]");
+    click("[data-import]");
+    set("[data-csv]","nm,transmission\n400,1\n400,2");
+    set("[data-unit]","percent","change");
+    ensure(section.querySelector("[data-problem]")!.textContent?.includes("3")&&section.querySelector<HTMLButtonElement>("[data-apply]")!.disabled,"Doublon signalé à la ligne 3");
+    picker().dispatchEvent(new KeyboardEvent("keydown",{key:"Escape",bubbles:true,cancelable:true}));
+    ensure(section.querySelector("[data-current]")!.textContent?.includes("essai.csv") && picker().scrollWidth<=picker().clientWidth,"Remplacement annulé, volet sans débordement");
     edit("aliases","Roue 3, ROUE-3");
     click("[type=submit]");
     ensure(picker().querySelector("[data-alias-error]")!.textContent&& !library.records.length,"Doublon refusé");
@@ -4274,6 +4319,8 @@ async function autotestLibrary(file:string,folder:string,create:boolean):Promise
     click("[name=shared]");await submit();
     ensure(!project?.identity?.filterChoice?.confirmed,"Aucun choix implicite");
     action("edit");edit("model","Jardin II");click("[name=shared]");await submit();
+    const after = await sample();
+    ensure(before.length>0 && before.length===after.length && before.every((v,i)=>v===after[i]),"Rendu intact après modification de la fiche");
     ensure(library.records[0].revision===2 && matchFilters("Roue 3")[0]?.model==="Jardin II","Révision et alias");
     action("close");
     return JSON.stringify({passed:true,language:sessionLanguage,id:library.records[0].id,checks});
@@ -4282,7 +4329,13 @@ async function autotestLibrary(file:string,folder:string,create:boolean):Promise
   ensure(r?.revision===2 && r.model==="Jardin II" && matchFilters("roue-3").length===1,"Fiche retrouvée après redémarrage");
   ensure(picker().querySelectorAll(".fp-item").length===3 && project?.proposed?.filterChoice?.kind==="unknown","Trois candidats, aucune attribution");
   const select=()=>click(`[data-id="${r.id}"]`);
-  select();action("use");
+  ensure(r.spectrum?.bands[0].rangeNm?.[1]===680 && r.spectrum.bands[0].centerNm===660.5 && r.spectrum.bands[1].centerNm===null
+    && r.spectrum.curve?.points[2][1]===0.955 && r.spectrum.curve.provenance.source==="Contrôle local","Bandes et courbe retrouvées");
+  select();click(".sp-saved summary");
+  await wait(()=>!!picker().querySelector(".sp-graph[role=slider]"),"Graphique rouvert");
+  action("edit");click("[data-remove-curve]");click("[data-yes]");action("back");
+  ensure(library.records[0].spectrum?.curve?.file==="essai.csv","Retrait annulé");
+  action("use");
   panel.querySelector<HTMLButtonElement>("hp-action-button button")!.click();
   await wait(()=>!!project?.identity && !busy,"Identification du filtre personnel");
   ensure(project?.identity?.filterChoice?.record?.id===r.id && project.identity.filterChoice.raw==="Antlia Tri-Band","Choix personnel dans l’identification");
@@ -4307,7 +4360,11 @@ async function autotestFilterProject(file: string, folder: string, mode: string)
   let path = file;
   if (create) {
     const fields = { manufacturer: "", model: "Filtre de contrôle", physicalKind: "unknown", shared: false } as const;
-    await changeFilter({ action: "save", ...fields, aliases: ["Roue 8"] });
+    const provenance = {quality:"unverified",source:"Contrôle",conditions:""} as const;
+    await changeFilter({ action: "save", ...fields, aliases: ["Roue 8"], spectrum: {
+      provenance, bands:[{label:"Hα",centerNm:656.3,fwhmNm:null,rangeNm:null}],
+      curve:{file:"test.csv",unit:"percent",points:[[655,0],[656.3,96],[657,0]],provenance}
+    } });
     const id = library.records[0].id;
     const result = await stack.smoke(file, folder, false, false, false, id);
     path = result.path;
@@ -4322,6 +4379,9 @@ async function autotestFilterProject(file: string, folder: string, mode: string)
   }
   const stackChoice = create ? stackOrigin?.filterChoice : await stack.smokeSavedFilter(path);
   if (!stackChoice || library.records.length) throw Error("Choix absent ou suppression non enregistrée");
+  const frozen = stackChoice.snapshot?.definition;
+  if (!legacy && (!frozen || !isPersonal(frozen) || frozen.spectrum?.curve?.points[1][1] !== 96))
+    throw Error("Spectre absent du bilan d’empilement");
   const sample = async (p: ProjectView) => {
     const buffer = await invoke<ArrayBuffer>("render_view", {after:true,raw:true,x:0,y:0,w:p.width,h:p.height,outW:256,outH:192});
     return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer))).map(n=>n.toString(16).padStart(2,"0")).join("");
@@ -4337,6 +4397,7 @@ async function autotestFilterProject(file: string, folder: string, mode: string)
   const c = reopened.identity?.filterChoice;
   if (!c || c.raw !== stackChoice.raw) throw Error("Nom source perdu");
   if (!legacy && (!sameFilterChoice(c,stackChoice) || c.snapshot?.definition?.model !== "Filtre de contrôle"
+      || !isPersonal(c.snapshot.definition) || c.snapshot.definition.spectrum?.curve?.points[1][1] !== 96
       || c.snapshot.definition.aliases[0] !== "Roue 8" || !sameFilterChoice(c,saved.stackOrigin?.filterChoice)
       || !saved.stackOrigin?.filterSources?.includes(c.raw))) throw Error("Fiche ou provenance perdue");
   const pixels = await sample(reopened);

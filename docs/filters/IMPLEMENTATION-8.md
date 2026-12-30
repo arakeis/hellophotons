@@ -14,7 +14,7 @@ Dans l’inventaire ou dans « Charger et identifier », utilise le [volet valid
 
 ## Données conservées
 
-Le [choix du filtre](../../crates/hp-analyze/src/filter.rs) garde le nom brut, le nom retenu, la catégorie de traitement et, le cas échéant, l’identifiant et la révision. La copie versionnée `snapshot` précise l’origine du choix (métadonnées, sélection ou saisie), son état de résolution et la définition connue. Une fiche intégrée conserve ses bandes, ses références et ses notes. Les données inconnues restent inconnues.
+Le [choix du filtre](../../crates/hp-analyze/src/filter.rs) garde le nom brut, le nom retenu, la catégorie de traitement et, le cas échéant, l’identifiant et la révision. La copie versionnée `snapshot` précise l’origine du choix (métadonnées, sélection ou saisie), son état de résolution et la définition connue. Une fiche intégrée conserve ses bandes, ses références et ses notes. Une [fiche personnelle avec spectre](IMPLEMENTATION-9-10.md) conserve les bandes, les points importés, les unités et les sources. Les données inconnues restent inconnues.
 
 - Dans un [projet d’empilement](../../app/src/ui/stack-model.ts), les associations sont indexées par empreinte. Les poses et les flats du plan calculé gardent leur propre copie dans le bilan. Modifier l’inventaire ne réécrit pas les anciens bilans.
 - Dans un [projet de traitement](../../app/src-tauri/src/project_file.rs), la proposition survit à un enregistrement avant confirmation. L’identification validée et la recette conservent le choix effectif. Le lien avec l’empilement garde aussi les noms sources. Les anciens formats restent lisibles. Une ancienne révision absente du projet et de la bibliothèque ne peut pas être reconstituée.

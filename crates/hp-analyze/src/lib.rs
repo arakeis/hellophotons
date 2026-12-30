@@ -14,6 +14,7 @@ pub mod catalog;
 pub mod channels;
 pub mod edges;
 pub mod filter;
+pub mod filter_spectrum;
 pub mod header;
 pub mod histogram;
 pub mod image_type;

@@ -92,7 +92,7 @@ pub enum Request {
         changes: Vec<headers::Change>,
     },
     Calibration {
-        frame: Frame,
+        frame: Box<Frame>,
         calibration: Calibrations,
         folder: PathBuf,
     },

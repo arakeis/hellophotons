@@ -11,7 +11,7 @@ use std::{
 };
 use uuid::Uuid;
 
-const LIMIT: u64 = 4 * 1024 * 1024;
+const LIMIT: u64 = 32 * 1024 * 1024;
 const FILE: &str = "filters.json";
 const BACKUP: &str = "filters.backup.json";
 type Result<T> = std::result::Result<T, &'static str>;
@@ -44,6 +44,7 @@ pub(super) enum Change {
         aliases: Vec<String>,
         #[serde(rename = "physicalKind")]
         physical_kind: PhysicalKind,
+        spectrum: Option<Box<hp_analyze::filter_spectrum::Spectrum>>,
         shared: bool,
     },
     Delete {
@@ -58,6 +59,7 @@ fn valid_name(s: &str) -> bool {
 fn validate(record: &FilterRecord) -> Result<()> {
     if record.origin != Origin::User
         || record.revision == 0
+        || record.spectrum.as_ref().is_some_and(|s| !s.valid())
         || record.processing_kind != record.physical_kind.processing()
         || !record
             .id
@@ -107,7 +109,7 @@ fn read(path: &Path) -> Result<Option<Data>> {
         version: u64,
     }
     let format: Format = serde_json::from_slice(&bytes).map_err(|_| "invalid")?;
-    if format.version != 1 {
+    if !matches!(format.version, 1 | 2) {
         return Err("version");
     }
     let data: Data = serde_json::from_slice(&bytes).map_err(|_| "invalid")?;
@@ -122,7 +124,7 @@ fn read(path: &Path) -> Result<Option<Data>> {
 }
 
 fn write(dir: &Path, file: &str, data: &Data) -> Result<()> {
-    let bytes = serde_json::to_vec_pretty(data).map_err(|_| "invalid")?;
+    let bytes = serde_json::to_vec(data).map_err(|_| "invalid")?;
     if bytes.len() as u64 > LIMIT {
         return Err("limit");
     }
@@ -177,6 +179,7 @@ impl Snapshot {
                 model,
                 aliases,
                 physical_kind,
+                spectrum,
                 shared,
             } => {
                 let (id, revision) = if let Some(id) = id {
@@ -195,6 +198,7 @@ impl Snapshot {
                     aliases,
                     physical_kind,
                     processing_kind: physical_kind.processing(),
+                    spectrum,
                 };
                 validate(&record)?;
                 if !shared
@@ -206,6 +210,10 @@ impl Snapshot {
                 }
                 rows.push(record);
             }
+        }
+        // Les versions antérieures ignoreraient les courbes lors d’une réécriture.
+        if rows.iter().any(|r| r.spectrum.is_some()) {
+            next.version = 2;
         }
         Ok(next)
     }
@@ -301,6 +309,7 @@ mod tests {
             model: model.into(),
             aliases: aliases.iter().map(|s| s.to_string()).collect(),
             physical_kind: PhysicalKind::Unknown,
+            spectrum: None,
             shared,
         }
     }
@@ -412,7 +421,7 @@ mod tests {
         let dir = d.path();
         let lib = open(dir);
         lib.update(&token(&lib), save(None, "Avant", &[], false)).unwrap();
-        let future = br#"{"version":2,"newFormat":[]}"#;
+        let future = br#"{"version":3,"newFormat":[]}"#;
         fs::write(dir.join(FILE), future).unwrap();
         let next = open(dir);
         assert_eq!(
@@ -453,5 +462,61 @@ mod tests {
             "readOnly"
         );
         assert_eq!(fs::read(dir.join(FILE)).unwrap(), b"{");
+    }
+
+    #[test]
+    fn spectrum_survives_migration_and_reopen_and_invalid_replacements_are_atomic() {
+        let d = tempfile::tempdir().unwrap();
+        let dir = d.path();
+        let lib = open(dir);
+        let first = lib.update(&token(&lib), save(None, "Jardin", &[], false)).unwrap();
+        assert_eq!(first.data.version, 1);
+        let id = first.data.records[0].id.clone();
+        let provenance = serde_json::json!({"quality":"unverified","source":"Banc","conditions":"f/4"});
+        let mut data = serde_json::json!({
+            "bands":[{"label":"OIII","centerNm":500.7,"fwhmNm":7,"rangeNm":[490,510]},
+                     {"label":"Hα + NII","centerNm":null,"fwhmNm":null,"rangeNm":null}],
+            "provenance":provenance,
+            "curve":{"file":"mesure.csv","points":[[490,0],[500.7,92.4],[510,0]],"unit":"percent","provenance":provenance}
+        });
+        let replace = |s: &serde_json::Value| {
+            let mut action = save(Some(id.clone()), "Jardin", &[], false);
+            if let Change::Save { spectrum, .. } = &mut action {
+                *spectrum = Some(serde_json::from_value(s.clone()).unwrap());
+            }
+            action
+        };
+        let saved = lib.update(&first.token, replace(&data)).unwrap();
+        assert_eq!(saved.data.version, 2);
+        let reopened = open(dir);
+        assert_eq!(reopened.current.lock().unwrap().data, saved.data);
+        let meta = FilterChoice::from_metadata("Jardin", &saved.index.resolve(Some("Jardin")), &saved.data.records);
+        assert!(meta.valid_snapshot());
+        let serialized = serde_json::to_value(&meta).unwrap();
+        assert_eq!(
+            serialized["snapshot"]["definition"]["spectrum"]["curve"]["points"][1][1],
+            92.4
+        );
+        let decoded: FilterChoice = serde_json::from_value(serialized.clone()).unwrap();
+        assert_eq!(decoded, meta);
+        let before = fs::read(dir.join(FILE)).unwrap();
+        for (path, bad) in [
+            ("/bands/0/fwhmNm", 0.),
+            ("/bands/0/rangeNm/1", 480.),
+            ("/curve/points/1/1", 101.),
+            ("/curve/points/1/0", 490.),
+        ] {
+            let mut broken = data.clone();
+            *broken.pointer_mut(path).unwrap() = bad.into();
+            assert_eq!(
+                reopened.update(&token(&reopened), replace(&broken)).unwrap_err(),
+                "invalid"
+            );
+        }
+        assert_eq!(fs::read(dir.join(FILE)).unwrap(), before);
+        data["curve"]["points"][1][1] = 81.0.into();
+        let edited = reopened.update(&token(&reopened), replace(&data)).unwrap();
+        assert_eq!(edited.data.records[0].revision, 3);
+        assert_eq!(serde_json::to_value(&decoded).unwrap(), serialized);
     }
 }
