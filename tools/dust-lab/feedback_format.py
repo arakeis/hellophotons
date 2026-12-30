@@ -131,7 +131,7 @@ def validate(m, length):
         type(m["version"]) is str
         and re.fullmatch(r"[0-9]{1,3}(\.[0-9]{1,3}){1,2}", m["version"])
     )
-    check(m["detector"] in ("v1", "v2", "v3", "v4"))
+    check(m["detector"] in ("v1", "v2", "v3", "v4", "v5"))
     check(type(m["weights"]) is str and re.fullmatch(r"[a-f0-9]{64}", m["weights"]))
     check(m["mode"] in ("auto", "missing", "residual"))
     check(type(m["diffuse"]) is bool and type(m["paired"]) is bool)

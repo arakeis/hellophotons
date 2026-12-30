@@ -82,7 +82,7 @@ function parseHeader(string $json, int $pixelBytes): \stdClass
     demand(in_array($m->client, ['HelloPhotons','ByeByeDonut'], true));
     demand(is_string($m->version) && preg_match('/^[0-9]{1,3}(\.[0-9]{1,3}){1,2}$/D', $m->version));
     demand(is_string($m->weights) && preg_match('/^[a-f0-9]{64}$/D', $m->weights));
-    demand(in_array($m->detector, ['v1','v2','v3','v4'], true));
+    demand(in_array($m->detector, ['v1','v2','v3','v4','v5'], true));
     demand(in_array($m->mode, ['auto','missing','residual'], true));
     demand(is_bool($m->diffuse) && is_bool($m->paired));
     demand(in_array($m->channels, [1,3], true));
