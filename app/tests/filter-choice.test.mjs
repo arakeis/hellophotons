@@ -60,7 +60,7 @@ test("les états du formulaire ne prétendent pas un choix humain avant sa confi
   assert.match(form.html(), /Antlia Tri-Band/);
   form.load("p", "SVBONY SV220 7nm SII OIII", null, "Image");
   assert.match(form.html(), /Modèle reconnu/);
-  assert.match(form.html(), /672 nm/);
+  assert.match(form.html(), /<td>672<\/td>/);
   assert.doesNotMatch(form.html(), /modèle exact reste à préciser/);
   form.load("stack:a:b", "", null, "2", true);
   assert.match(form.html(), /Plusieurs valeurs/);

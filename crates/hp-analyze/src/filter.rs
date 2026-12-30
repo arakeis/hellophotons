@@ -349,6 +349,8 @@ mod tests {
             ("Antlia Antlia Tri-Band", Status::Unknown, 0),
             ("SV220", Status::Ambiguous, 3),
             ("SV220 7nm", Status::Ambiguous, 2),
+            ("SV240", Status::Ambiguous, 2),
+            ("SVBONY SV240", Status::Ambiguous, 2),
             ("ZWO Duo_Band", Status::Unique, 1),
             ("L-eXtreme F2", Status::Unique, 1),
         ] {
@@ -420,19 +422,95 @@ mod tests {
         let mut ids = std::collections::HashSet::new();
         for row in data.as_array().unwrap() {
             assert!(ids.insert(row["id"].as_str().unwrap()));
-            assert!(
-                row["sourceUrls"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .all(|u| u.as_str().unwrap().starts_with("https://"))
-            );
+            let sources = row["sourceUrls"].as_array().unwrap();
+            assert!(!sources.is_empty());
+            assert!(sources.iter().all(|u| u.as_str().unwrap().starts_with("https://")));
+            for lang in ["fr", "en"] {
+                assert!(!row["notes"][lang].as_str().unwrap().trim().is_empty());
+            }
             assert!(row["transmissionCurve"].is_null());
             for b in row["passbands"].as_array().unwrap() {
+                for key in ["centerNm", "fwhmNm", "toleranceNm", "rangeNm"] {
+                    assert!(b.get(key).is_some(), "{} · {key}", row["id"]);
+                }
+                if let Some(t) = b["toleranceNm"].as_f64() {
+                    assert!(t > 0.0 && t < b["fwhmNm"].as_f64().unwrap());
+                } else {
+                    assert!(b["toleranceNm"].is_null());
+                }
                 for key in ["centerNm", "fwhmNm"] {
                     assert!(b[key].is_null() || b[key].as_f64().unwrap() > 0.0);
                 }
+                if !b["rangeNm"].is_null() {
+                    let [lo, hi]: [f64; 2] = serde_json::from_value(b["rangeNm"].clone()).unwrap();
+                    assert!(0.0 < lo && lo < hi);
+                }
             }
         }
+    }
+
+    #[test]
+    fn nominal_bands_stay_with_their_model_and_generation() {
+        let resolver = Resolver::builtins();
+        let bands = |raw: &str| {
+            let choice = FilterChoice::from_metadata(raw, &resolver.resolve(Some(raw)), &[]);
+            assert!(choice.valid_snapshot(), "{raw}");
+            let d = choice.snapshot.unwrap().definition.unwrap();
+            d.properties["passbands"].clone()
+        };
+        let nbz = bands("IDAS NBZ");
+        for (i, line) in ["Hα", "OIII"].iter().enumerate() {
+            assert_eq!(nbz[i]["lines"], *line);
+            assert!(nbz[i]["centerNm"].is_null());
+            assert_eq!(nbz[i]["fwhmNm"], 12);
+            assert_eq!(nbz[i]["toleranceNm"], 0.4);
+        }
+        let second = bands("IDAS NBZ-II");
+        assert_eq!(second[0]["fwhmNm"], 9.5);
+        assert_eq!(second[1]["fwhmNm"], 8);
+        let d2 = bands("Askar Colour Magic Super D2");
+        assert_eq!(d2[0]["lines"], "SII");
+        assert_eq!(d2[0]["centerNm"], 672);
+        assert_eq!(d2[1]["centerNm"], 500.7);
+        let d1 = bands("Askar Colour Magic Super D1");
+        assert_eq!(d1[0]["lines"], "Hα");
+        assert_eq!(d1[0]["centerNm"], 656.6);
+        assert_eq!(d1[1]["centerNm"], 500.7);
+        let enhance = bands("L-eNhance");
+        assert_eq!(enhance[0]["lines"], "Hα");
+        assert_eq!(enhance[1]["lines"], "Hβ + OIII");
+        assert!(enhance.as_array().unwrap().iter().all(|b| b["fwhmNm"].is_null()));
+        let alpt = bands("Antlia ALP-T 5nm Ha OIII");
+        assert_eq!(alpt[0]["centerNm"], 656.3);
+        assert_eq!(alpt[1]["centerNm"], 500.7);
+        assert_eq!(bands("Antlia ALP-T 5nm SII Hb")[1]["centerNm"], 486.1);
+    }
+
+    #[test]
+    fn sv240_requires_a_size_or_sku_and_keeps_unassigned_widths_out_of_bands() {
+        let resolver = Resolver::builtins();
+        let generic = resolver.resolve(Some("SV240"));
+        assert_eq!(generic.kind, FilterKind::Multiband);
+        assert_eq!(generic.ids, ["svbony-sv240-w9191a", "svbony-sv240-w9191b"]);
+        let proposal = FilterChoice::from_metadata("SV240", &generic, &[]);
+        assert!(proposal.record.is_none() && proposal.valid_snapshot());
+        for (i, names) in [
+            ["SV240 2″", "SVBONY SV240 2 inch", "W9191A"],
+            ["SV240 1,25″", "SVBONY SV240 1.25 inch", "W9191B"],
+        ]
+        .iter()
+        .enumerate()
+        {
+            for name in names {
+                let result = resolver.resolve(Some(name));
+                assert_eq!(result.ids, [generic.ids[i].clone()]);
+                let choice = FilterChoice::from_metadata(name, &result, &[]);
+                assert!(choice.valid_snapshot());
+                let def = choice.snapshot.unwrap().definition.unwrap();
+                assert!(def.properties["passbands"].as_array().unwrap().is_empty());
+                assert_eq!(def.record.processing_kind, FilterKind::Multiband);
+            }
+        }
+        assert_eq!(resolver.resolve(Some("SV240 125")).status, Status::Unknown);
     }
 }

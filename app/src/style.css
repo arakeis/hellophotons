@@ -1,3 +1,4 @@
+@import "./ui/filter-characteristics.css";
 @import "./ui/spectrum.css";
 /* HelloPhotons · styles repris des mockups validés (bloc 4). */
 
@@ -772,8 +773,6 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .filter-choice [data-filter-details]:empty, .filter-error:empty {display:none;}
 .filter-details {overflow-wrap:anywhere;}
 .filter-details summary {cursor:pointer;color:var(--reco);}
-.filter-details ul {padding-left:18px;margin:6px 0;}
-.filter-details small {margin-top:8px;}
 .filter-choice .filter-link {border:0;background:none;color:var(--reco);padding:4px;min-height:36px;font-size:13px;}
 .filter-editor {display:grid;gap:12px;border-top:1px solid var(--line);padding-top:12px;}
 .filter-editor label {display:grid;gap:5px;font-size:13px;}
@@ -816,5 +815,3 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .filter-picker .fp-check {display:flex;gap:8px;align-items:center;margin-top:8px}
 .filter-picker .fp-check input {width:18px;height:18px;flex:none}
 .filter-picker footer {margin-top:auto;gap:9px}
-.filter-picker .filter-details {border-block:1px solid var(--line);padding-block:12px}
-.filter-picker .filter-details p {margin:8px 0}

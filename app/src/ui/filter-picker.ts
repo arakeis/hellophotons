@@ -1,9 +1,10 @@
 import { bindSaved, mountSpectrumEditor } from "./spectrum-editor.ts";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { candidateDiagram, characteristics, handleCharacteristics } from "./filter-characteristics.ts";
 import { escapeHtml as e, t } from "../i18n/session.ts";
 import {
   changeFilter,
   entries,
+  filterCatalogue,
   isPersonal,
   library,
   matchFilters,
@@ -128,7 +129,8 @@ export function openFilterPicker(opts: Options) {
       rows
         .map(
           (r) => `<button type="button" class="fp-item" data-id="${e(r.id)}">
-      <b>${e(title(r))}</b><small>${e(origin(r))} · ${e(physical(r))}</small><span aria-hidden="true">›</span></button>`,
+      <b>${e(title(r))}</b><small>${e(origin(r))} · ${e(physical(r))}</small><span aria-hidden="true">›</span>
+      ${tab === "suggested" && rows.length > 1 && !isPersonal(r) ? candidateDiagram(r) : ""}</button>`,
         )
         .join("") ||
       `<p role="status">${e(t(tab === "mine" && !library.records.length ? "steps.library.empty" : "steps.library.searchEmpty"))}</p>`;
@@ -153,7 +155,7 @@ export function openFilterPicker(opts: Options) {
       "[data-search]",
     );
     renderRows();
-    if (restore) find(`[data-id="${CSS.escape(restore)}"]`)?.focus();
+    if (restore) (find(`[data-id="${CSS.escape(restore)}"]`) ?? find("[data-search]")).focus();
     find<HTMLInputElement>("[data-search]").oninput = (event) => {
       query = (event.target as HTMLInputElement).value;
       if (query && tab === "suggested") tab = "all";
@@ -163,6 +165,16 @@ export function openFilterPicker(opts: Options) {
   function detail(r: Entry, saved = false) {
     page = "detail";
     active = r;
+    if (!isPersonal(r)) {
+      show(`<div class="fp-row">${backButton}${button("close", t("common.close"))}</div>
+        <div class="fc-raw">${e(t("steps.filter.raw"))} · <strong>${e(opts.rawLabel)}</strong></div>
+        <header><span>${e(r.manufacturer)} · ${e(physical(r))}</span><h2 id="filter-title" tabindex="-1">${e(r.model)}</h2></header>
+        ${characteristics(r, true)}
+        ${r.aliases.length ? `<details class="fc-aliases"><summary>${e(t("steps.catalogue.aliases"))}</summary>${e(r.aliases.join(" · "))}</details>` : ""}
+        ${library.readOnly ? "" : button("copy", t("steps.library.copy"))}
+        <footer><small>${e(opts.scope)}</small>${button("use", t("steps.filter.use"), "btn reco")}</footer>`);
+      return;
+    }
     show(`${header(title(r))}<div class="fp-row">${backButton}<small>${e(origin(r))} · ${e(physical(r))}</small></div>
       ${saved ? `<p role="status">${e(t("steps.library.saved"))}</p>` : ""}${source}
       ${opts.details(r)}
@@ -170,13 +182,11 @@ export function openFilterPicker(opts: Options) {
       ${
         library.readOnly
           ? ""
-          : isPersonal(r)
-            ? `<div class="fp-row">${button("edit", t("steps.library.edit"))}
+          : `<div class="fp-row">${button("edit", t("steps.library.edit"))}
         ${button("remove", t("steps.library.remove"), "filter-link fp-danger")}</div>`
-            : button("copy", t("steps.library.copy"))
       }
       <footer><small>${e(opts.scope)}</small>${button("use", t("steps.filter.use"), "btn reco")}</footer>`);
-    if (isPersonal(r)) bindSaved(dialog, r.spectrum);
+    bindSaved(dialog, r.spectrum);
   }
   function back() {
     if (editor?.cancelImport()) return;
@@ -312,11 +322,16 @@ export function openFilterPicker(opts: Options) {
   dialog.onclick = (ev) => {
     const b = (ev.target as Element).closest<HTMLButtonElement>("button");
     if (!b || pending) return;
-    if (b.dataset.filterSource) {
-      const url = b.dataset.filterSource;
-      void openUrl(url).catch(() => {
-        b.textContent = url;
-      });
+    if (b.dataset.variant) {
+      const variant = filterCatalogue.find(r => r.id === b.dataset.variant);
+      if (variant && variant !== active) {
+        detail(variant);
+        find(`[data-variant="${variant.id}"]`).focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (b.dataset.filterSource || b.dataset.mode) {
+      handleCharacteristics(b);
       return;
     }
     if (b.dataset.tab) {

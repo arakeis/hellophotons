@@ -50,12 +50,94 @@ test("le détail documenté est celui du projet, indépendant du catalogue actue
   const form = new FilterForm();
   form.load("p", c.raw, JSON.parse(JSON.stringify(c)), "Image");
   assert.match(form.html(), /Ancienne définition/);
-  assert.match(form.html(), /FWHM 3 ± 1 nm/);
+  assert.match(form.html(), /<td>3 ± 1<\/td>/);
   c.snapshot.definition.sourceUrls = ["file:///tmp/unsafe"];
   assert.equal(validFilterChoice(c), false);
   c.snapshot.definition.sourceUrls = [];
   c.snapshot.version++;
   assert.equal(validFilterChoice(c), false);
+});
+
+test("le NBZ enregistré en révision 1 conserve ses inconnues et son profil", () => {
+  const raw = "IDAS NBZ";
+  const current = filterChoice(raw);
+  assert.deepEqual(current.record, { id: "idas-nbz", revision: 2 });
+  const original = structuredClone(current.snapshot.definition);
+  original.revision = 1;
+  original.reviewedAt = "2026-12-28";
+  original.sourceUrls = ["https://www.idasfilters.com/en/products/nbz-ii.html"];
+  original.notes.fr = "Ancienne génération citée par IDAS";
+  for (const band of original.passbands) band.fwhmNm = band.toleranceNm = null;
+  const saved = JSON.parse(JSON.stringify(selectFilter(raw, original)));
+  assert.ok(validFilterChoice(saved));
+  const form = new FilterForm();
+  form.load("p", raw, saved, "Image");
+  assert.match(form.html(), /Ancienne génération/);
+  assert.doesNotMatch(form.html(), /12 ± 0,4/);
+  const keys = (c) => profileKeys("ASI", raw, c.kind, c);
+  assert.equal(keys(saved).length, 2);
+  assert.equal(keys(current).length, 1);
+  assert.ok(!keys(saved).includes(keys(current)[0]));
+  form.load("nouveau", raw, current, "Image");
+  assert.equal(form.html().match(/<td>12 ± 0,4<\/td>/g)?.length, 2);
+  assert.match(form.html(), /idas\.uno/);
+});
+
+test("SV240 sans format garde les deux choix, les flats restent propres à chaque variante", () => {
+  const raw = "SV240";
+  const generic = filterChoice(raw);
+  assert.equal(generic.snapshot.status, "ambiguous");
+  assert.equal(generic.record, undefined);
+  assert.equal(generic.snapshot.candidates.length, 2);
+  const a = filterChoice("SVBONY SV240 2″");
+  const b = filterChoice("SV240 1,25″");
+  assert.equal(a.record.id, "svbony-sv240-w9191a");
+  assert.equal(b.record.id, "svbony-sv240-w9191b");
+  assert.deepEqual(filterChoice("W9191A").record, a.record);
+  assert.deepEqual(filterChoice("W9191B").record, b.record);
+  assert.match(a.snapshot.definition.notes.fr, /24, 20 et 115 nm/);
+  assert.match(b.snapshot.definition.notes.fr, /25, 22 et 115 nm/);
+  const light = { ...frame("a"), filter: raw, filterChoice: generic };
+  const flat = { ...frame("b", "flat"), filter: raw, filterChoice: generic };
+  assert.equal(sameOptics(light, flat), false);
+  light.filterChoice = selectFilter(raw, a.snapshot.definition);
+  flat.filterChoice = selectFilter(raw, b.snapshot.definition);
+  assert.equal(sameOptics(light, flat), false);
+  flat.filterChoice = selectFilter(raw, a.snapshot.definition);
+  assert.equal(sameOptics(light, flat), true);
+});
+
+test("la fiche générique SV240 sauvegardée reste lisible sans attribuer un diamètre", () => {
+  const old = selectFilter("SV240", {
+    id: "svbony-sv240", revision: 1, origin: "built-in", manufacturer: "SVBONY", model: "SV240",
+    physicalKind: "multi", processingKind: "multiband", aliases: ["SV240"], passbands: [],
+    reviewedAt: "2026-12-28", dataStatus: "manufacturer-specification", transmissionCurve: null,
+    sourceUrls: ["https://www.svbony.com/products/sv240-multi-narrowband-filter"],
+    notes: { fr: "Fiche générique du projet", en: "Generic project record" },
+  });
+  const restored = JSON.parse(JSON.stringify(old));
+  assert.ok(validFilterChoice(restored));
+  const form = new FilterForm();
+  form.load("p", old.raw, restored, "Image");
+  assert.match(form.html(), /Fiche générique du projet/);
+  assert.doesNotMatch(form.html(), /W9191[AB]|115 nm/);
+});
+
+test("les largeurs du L-eNhance restent uniquement dans la copie de révision 1", () => {
+  const current = filterChoice("L-eNhance");
+  assert.deepEqual(current.snapshot.definition.passbands.map(b => [b.lines, b.fwhmNm]), [
+    ["Hα", null], ["Hβ + OIII", null],
+  ]);
+  const old = structuredClone(current.snapshot.definition);
+  old.revision = 1;
+  old.passbands[0].fwhmNm = 10;
+  old.passbands[1].fwhmNm = 24;
+  const form = new FilterForm();
+  form.load("p", current.raw, selectFilter(current.raw, old), "Image");
+  assert.match(form.html(), /Hα<\/th>[^]*?<td>10<\/td>/);
+  assert.match(form.html(), /Hβ \+ OIII<\/th>[^]*?<td>24<\/td>/);
+  assert.match(form.html(), /data-revision="latest"/);
+  assert.match(form.html(), /Source non vérifiée/);
 });
 
 test("une fiche personnelle reste lisible hors ligne sans création d’alias", () => {
@@ -144,15 +226,16 @@ test("un projet antérieur conserve ses réglages et ses liens sans adopter une 
 });
 
 test("les profils historiques ne passent pas à un homonyme ou à une autre caméra", () => {
-  const c = filterChoice("Antlia Triband RGB Ultra");
+  const revision = filterChoice("Antlia Triband RGB Ultra");
+  assert.equal(revision.record.revision, 2);
+  const c = structuredClone(revision);
+  c.record.revision = c.snapshot.definition.revision = 1;
   const keys = profileKeys(" ASI ", "Antlia Triband RGB Ultra", c.kind, c);
   const [legacy] = profileKeys("ASI", "Antlia Triband RGB Ultra", c.kind);
   assert.equal(legacy, 'hp.color.response.["asi","antlia triband rgb ultra","light-pollution"]');
   assert.equal(keys[1], legacy);
   const old = { ...c, snapshot: undefined, confirmed: true };
   assert.equal(profileKeys("ASI", c.raw, c.kind, old)[1], legacy);
-  const revision = structuredClone(c);
-  revision.record.revision = revision.snapshot.definition.revision = 2;
   assert.equal(profileKeys("ASI", c.raw, c.kind, revision).length, 1);
   const data = new Map([[legacy, JSON.stringify({ name: "Historique" })]]);
   const storage = { getItem: (key) => data.get(key) ?? null };

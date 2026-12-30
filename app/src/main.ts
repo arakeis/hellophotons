@@ -10,7 +10,7 @@ import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
 import { Stacking } from "./ui/stacking";
-import { isPersonal, changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
+import { filterCatalogue, isPersonal, changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
 import { installNaming, suggestedStem } from "./ui/project-name";
 import { listen } from "@tauri-apps/api/event";
@@ -4250,6 +4250,45 @@ async function autotestLibrary(file:string,folder:string,create:boolean):Promise
   open();
   await nextFrame();
   ensure(document.activeElement?.matches("[data-search]")&&picker().scrollWidth<=picker().clientWidth,"Volet et focus clavier");
+  click('[data-tab="all"]');
+  const decimal = (n: number) => display.number(n, {maximumFractionDigits: 2});
+  for (const r of filterCatalogue) {
+    click(`[data-id="${r.id}"]`);
+    const card = picker().querySelector<HTMLElement>(".fc-card")!;
+    card.querySelector("details")!.open = true;
+    await nextFrame();
+    ensure(card.innerText.includes(sessionLanguage === "fr" ? "Courbe non fournie" : "No curve available")
+      && card.querySelectorAll("[data-filter-source]").length === r.sourceUrls.length
+      && picker().querySelector("[data-picker=use]") && picker().scrollWidth <= picker().clientWidth
+      && !card.querySelector("canvas, .sp-graph"), "Fiche intégrée · " + r.id);
+    if (r.id === "astronomik-cls-ccd") {
+      const rail = card.querySelector(".fc-axis")!.getBoundingClientRect();
+      const intervals = [...card.querySelectorAll(".fc-interval")].map(el => el.getBoundingClientRect());
+      ensure(intervals.length === 2 && intervals.every((rect, i) => {
+        const [lo, hi] = r.passbands[i].rangeNm!;
+        const nm = (x:number) => 400 + (x - rail.left) * 300 / rail.width;
+        return rect.height === rail.height && rect.top === rail.top &&
+          Math.abs(nm(rect.left) - lo) < 1 && Math.abs(nm(rect.right) - hi) < 1;
+      }), "Bornes sur la règle sans ordonnée");
+    } else if (r.id === "askar-super-d1") {
+      ensure(card.querySelectorAll(".fc-pin").length === 2 && card.querySelector(".fc-difference")
+        && card.innerText.includes(decimal(656.6)) && card.innerText.includes(decimal(656.3)), "Écart Hα expliqué");
+      click("[data-mode=width]");
+      const bars = [...card.querySelectorAll(".fc-widths span")].map(el => el.getBoundingClientRect().width);
+      ensure(Math.abs(bars[0] / bars[1] - 6.5 / 8.5) < 0.01 && !card.querySelector(".fc-ruler")!.clientWidth, "Largeurs à échelle commune");
+      click("[data-mode=position]");
+    } else if (r.id === "svbony-sv240-w9191a") {
+      const sizes = [...card.querySelectorAll(".fc-rim")].map(el => el.getBoundingClientRect().width);
+      click('[data-variant="svbony-sv240-w9191b"]');
+      ensure(Math.abs(sizes[0] / sizes[1] - 2 / 1.25) < 0.03 && picker().innerText.includes("25, 22")
+        && !project?.identity?.filterChoice?.confirmed, "Deux diamètres sans choix implicite");
+    } else if (r.id === "optolong-l-enhance") {
+      ensure(card.querySelectorAll(".fc-groups > span").length === 2 && card.querySelectorAll(".fc-groups strong").length === 3
+        && !card.querySelector(".fc-ruler, .fc-widths"), "Deux fenêtres sans largeurs déduites");
+    }
+    action("back");
+  }
+  click('[data-tab="suggested"]');
   if(create) {
     const sample = async () => new Uint8Array(await invoke<ArrayBuffer>("render_view", {
       after:true,raw:true,x:0,y:0,w:project!.width,h:project!.height,outW:256,outH:192

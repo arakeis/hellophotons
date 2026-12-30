@@ -2974,6 +2974,14 @@ export class Stacking {
     const raw = "Antlia Tri-Band", name = personalId ? "Jardin II" : "Antlia Triband RGB Ultra";
     if (this.p.frames.some(f => f.filter !== raw)) throw Error("Nom Antlia absent de l’inventaire.");
     this.dialog.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
+    const picker = document.querySelector<HTMLDialogElement>(".filter-picker[open]")!;
+    picker.querySelector<HTMLButtonElement>('[data-id="antlia-triband-rgb-ultra"]')!.click();
+    if (picker.querySelectorAll(".fc-groups > span").length !== 3 || !picker.querySelector(".fc-meta"))
+      throw Error("Fiche Antlia absente de l’inventaire.");
+    picker.querySelector<HTMLButtonElement>('[data-variant="antlia-triband-rgb-ultra-ii"]')!.click();
+    if (!picker.querySelector(".fc-groups")?.textContent?.includes("Hβ") || this.p.frames.some(f => f.filterChoice?.confirmed))
+      throw Error("Comparaison des deux générations Antlia dans l’inventaire.");
+    picker.querySelector<HTMLButtonElement>('[data-picker="back"]')!.click();
     if (personalId) {
       document.querySelector<HTMLButtonElement>(`.filter-picker [data-id="${personalId}"]`)!.click();
       document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="edit"]')!.click();

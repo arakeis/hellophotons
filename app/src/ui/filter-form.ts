@@ -1,6 +1,6 @@
 import { bindSaved, spectrumSummary } from "./spectrum-editor.ts";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { escapeHtml as e, t, sessionLanguage, display } from "../i18n/session.ts";
+import { characteristics, handleCharacteristics } from "./filter-characteristics.ts";
+import { escapeHtml as e, t } from "../i18n/session.ts";
 import {
   normalizeFilter,
   classifyFilter,
@@ -140,16 +140,12 @@ export class FilterForm {
   private details(name: string, records: Entry[] = matchFilters(name)): string {
     if (!records.length) return "";
     if (records.length > 1) return this.candidates(records.map(title));
-    const r = records[0],
-      number = (v: number) => display.number(v, { maximumFractionDigits: 2 });
+    const r = records[0];
     if (isPersonal(r))
       return r.spectrum
         ? `<p>${e(physical(r))}</p>${spectrumSummary(r.spectrum)}`
         : `<p>${e(physical(r))} · ${e(t("steps.library.noSpectrum"))}</p>`;
-    return `<details class="filter-details"><summary>${e(t("steps.filter.characteristics"))}</summary><b>${e(r.manufacturer + " " + r.model)}</b>
-      ${r.passbands.length ? `<ul>${r.passbands.map((b) => `<li>${e(b.lines)}${b.centerNm !== null ? " · " + number(b.centerNm) + " nm" : ""}${b.fwhmNm !== null ? " · FWHM " + number(b.fwhmNm) + (b.toleranceNm !== null ? " ± " + number(b.toleranceNm) : "") + " nm" : ""}${b.rangeNm ? " · " + b.rangeNm.map(number).join("–") + " nm" : ""}</li>`).join("")}</ul>` : ""}
-      <p>${e(r.notes[sessionLanguage])}</p><small>${e(t("steps.filter.dataLimits"))}</small>
-      ${r.sourceUrls.map((url) => `<button type="button" class="filter-source filter-link" data-filter-source="${e(url)}">${e(t("steps.filter.manufacturerSource"))}</button>`).join("")}</details>`;
+    return characteristics(r);
   }
   private note(kind: FilterKind) {
     return t(
@@ -205,11 +201,8 @@ export class FilterForm {
       if (records.length === 1 && isPersonal(records[0])) bindSaved(details, records[0].spectrum);
     });
     root.querySelector("[data-filter-details]")?.addEventListener("click", (event) => {
-      const button = (event.target as Element).closest<HTMLButtonElement>("[data-filter-source]");
-      if (button)
-        void openUrl(button.dataset.filterSource!).catch(() => {
-          button.textContent = button.dataset.filterSource!;
-        });
+      const button = (event.target as Element).closest("button");
+      if (button) handleCharacteristics(button);
     });
     const save = () => {
       if (!input || !kind) return;
