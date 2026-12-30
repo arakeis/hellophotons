@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HelloPhotons · Une poussière ?</title>
+<style>
+:root{--bg:#0b0e14;--line:#262e3f;--ink:#e8ecf4;--mute:#9aa4b8;--ok:#3ccf8e;--reco:#5aa8ff;--run:#f5b83d;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;display:grid;place-items:center;padding:16px}
+main{width:min(100%,1000px);display:grid;gap:14px;text-align:center}
+h1{font:600 24px/1.2 Outfit,Inter,system-ui,sans-serif;margin:0}p{margin:0;color:var(--mute);font-size:14px}
+progress{width:100%;height:6px;appearance:none;border:0;border-radius:3px;overflow:hidden;background:var(--line)}
+progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--ok)}progress::-moz-progress-bar{background:var(--ok)}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:12px;width:min(100%,120vh);margin:0 auto}
+figure{margin:0;position:relative;aspect-ratio:1;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#808080}
+figure img{width:100%;height:100%;display:block}
+figcaption{position:absolute;left:8px;bottom:6px;font-size:12px;background:#0b0e14d9;color:var(--mute);padding:1px 8px;border-radius:6px}
+figure i{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;border:1.5px dashed var(--run);pointer-events:none}
+.answers{width:min(100%,560px);margin:0 auto;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:1.5px solid var(--line);border-radius:10px;min-height:52px;font-weight:600}
+button:hover{border-color:var(--mute)}button:focus-visible{outline:2px solid var(--reco);outline-offset:2px}button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{border-color:var(--reco);color:var(--reco)}
+.minor{display:flex;justify-content:center;gap:10px}.minor button{min-height:38px;font-weight:500;font-size:14px;padding:0 14px;color:var(--mute)}
+kbd{font:600 12px ui-monospace,Menlo,monospace;border:1px solid currentColor;border-radius:5px;padding:1px 6px;opacity:.6;margin-left:6px}
+#state.bad{color:var(--run)}
+@media(max-width:480px){kbd{display:none}}
+</style></head><body><main>
+<h1 id="title">Chargement…</h1>
+<div id="work" style="display:none;gap:14px">
+<progress id="bar" aria-label="Avancement"></progress>
+<div class="views"><figure><img id="view" alt="Vue serrée du morceau à juger"><i id="mark"></i><figcaption>De près</figcaption></figure><figure><img id="wide" alt="Même endroit, vue large"><i id="spot"></i><figcaption>Autour</figcaption></figure></div>
+<div class="answers"><button data-a="yes">Oui <kbd>O</kbd></button><button data-a="no">Non <kbd>N</kbd></button><button data-a="unsure">Je ne sais pas <kbd>J</kbd></button></div>
+<div class="minor"><button id="back">Revenir <kbd>←</kbd></button><button id="ring" aria-pressed="true">Repère <kbd>H</kbd></button></div>
+</div>
+<p id="state" role="status"></p>
+</main><script>
+const $=s=>document.querySelector(s),KEY="dust-replies";
+let crops=[],replies={},waiting={},path=[],command="valider.command",at=0,ring=true,sending=false;
+
+// Les réponses non transmises restent dans le navigateur jusqu'à leur arrivée.
+function remember(){try{localStorage.setItem(KEY,JSON.stringify(waiting))}catch{}}
+function say(text,bad=false){const e=$("#state");e.textContent=text;e.classList.toggle("bad",bad)}
+async function send(){
+ if(sending)return;sending=true;
+ for(const id of Object.keys(waiting)){const reply=waiting[id];let status=0;
+  try{status=(await fetch("/crops/"+id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({reply})})).status}catch{}
+  // 404 : morceau retiré depuis. Tout autre échec sera retenté.
+  if(status!==204&&status!==404)break;
+  if(waiting[id]===reply)delete waiting[id];remember()}
+ sending=false;const n=Object.keys(waiting).length;
+ n?say(`${n} ${n>1?"réponses gardées":"réponse gardée"} dans ce navigateur. Relance ${command}, l’envoi reprendra seul.`,true):say(at<crops.length?`Encore ${left()} · enregistré`:"Tout est enregistré.")}
+setInterval(()=>Object.keys(waiting).length&&send(),3000);
+
+function show(){
+ const c=crops[at],end=!c;$("#work").style.display=end?"none":"grid";
+ if(end){const n=v=>crops.filter(c=>replies[c.id]===v).length;
+  $("#title").textContent=crops.length?"Terminé, merci !":"Aucun morceau prêt";
+  if(crops.length&&!Object.keys(waiting).length)say(`${n("yes")} oui · ${n("no")} non · ${n("unsure")} incertains`);return}
+ $("#title").textContent="Une poussière, petite ou grande, couvre-t-elle le centre ?";$("#wide").src="data:image/png;base64,"+c.around;$("#view").src="data:image/png;base64,"+c.image;
+ for(const [id,field] of [["#mark",c.field],["#spot",c.reach]]){const m=$(id);m.hidden=!ring;m.style.width=m.style.height=260*c.r/field+"%"}
+ $("#ring").setAttribute("aria-pressed",ring);const done=crops.filter(c=>replies[c.id]).length;$("#back").disabled=!path.length;$("#bar").max=crops.length;$("#bar").value=done;
+ document.querySelectorAll("[data-a]").forEach(b=>b.setAttribute("aria-pressed",replies[c.id]===b.dataset.a));
+ if(!Object.keys(waiting).length)say(`Encore ${left()}`)}
+function answer(reply){const c=crops[at];if(!c)return;replies[c.id]=waiting[c.id]=reply;remember();path.push(at);at=next();show();send()}
+// Seulement les morceaux sans réponse : ne jamais refaire juger les autres.
+function next(){const i=crops.findIndex(c=>!replies[c.id]);return i<0?crops.length:i}
+const left=()=>crops.filter(c=>!replies[c.id]).length;
+function back(){if(path.length){at=path.pop();show()}}
+function toggle(){ring=!ring;show()}
+document.querySelectorAll("[data-a]").forEach(b=>b.onclick=()=>{answer(b.dataset.a);b.blur()});
+$("#back").onclick=back;$("#ring").onclick=toggle;
+addEventListener("keydown",e=>{if(e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;
+ const action={o:()=>answer("yes"),n:()=>answer("no"),j:()=>answer("unsure"),arrowleft:back,h:toggle}[e.key.toLowerCase()];
+ if(action){e.preventDefault();action()}});
+
+fetch("/crops").then(r=>r.json()).then(d=>{
+ try{waiting=JSON.parse(localStorage.getItem(KEY))||{}}catch{}
+ crops=d.crops;command=d.command;replies={...d.answers,...waiting};
+ at=next();
+ show();if(Object.keys(waiting).length)send()
+}).catch(()=>{$("#title").textContent="Page fermée";say("Double-clique de nouveau sur la commande qui a ouvert cette page, puis recharge.",true)});
+</script></body></html>

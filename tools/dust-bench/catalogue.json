@@ -1,0 +1,2676 @@
+[
+ {
+  "id": "deneb-diy114-20260322",
+  "who": "Deneb",
+  "telescope": "Newton 114",
+  "date": "2026-03-22",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06.zip",
+  "flats": [
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230719_283deg_0001.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230725_283deg_0008.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230730_283deg_0015.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230736_283deg_0022.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230742_283deg_0029.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230749_283deg_0036.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230754_283deg_0043.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Flats/Flat_20.0ms_Bin1_20260322-230801_283deg_0050.fit"
+  ],
+  "blacks": [
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Biases/Bias_1.0ms_Bin1_20251218-234103_0001.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Biases/Bias_1.0ms_Bin1_20251218-234122_0025.fit",
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06/Biases/Bias_1.0ms_Bin1_20251218-234142_0050.fit"
+  ],
+  "series": [
+   "IC0434_DIY114-ASI533-OPTOLONGLE_1800s_2026-02-06"
+  ]
+ },
+ {
+  "id": "deneb-mak127-20251218",
+  "who": "Deneb",
+  "telescope": "Maksutov 127",
+  "date": "2025-12-18",
+  "lot": "examen",
+  "archive": "https://archive.org/download/IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18.zip",
+  "flats": [
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234447_0001.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234452_0008.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234458_0015.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234503_0022.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234508_0029.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234514_0036.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234521_0043.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Flats/Flat_5.0ms_Bin1_20251218-234527_0050.fit"
+  ],
+  "blacks": [
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Biases/Bias_1.0ms_Bin1_20251218-234103_0001.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Biases/Bias_1.0ms_Bin1_20251218-234122_0025.fit",
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18/Biases/Bias_1.0ms_Bin1_20251218-234142_0050.fit"
+  ],
+  "series": [
+   "IC0434_MAK127-ASI533MC-OPTOLONGLE_7200s_2025-12-18"
+  ]
+ },
+ {
+  "id": "deneb-72ed-20260830",
+  "who": "Deneb",
+  "telescope": "Lunette 72ED",
+  "date": "2026-08-30",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10.zip",
+  "flats": [
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231253_134deg_0001.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231258_134deg_0008.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231304_134deg_0015.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231309_134deg_0022.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231315_134deg_0029.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231320_134deg_0036.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231326_134deg_0043.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/flats/Flat_50.0ms_Bin1_20260830-231331_134deg_0050.fit"
+  ],
+  "blacks": [
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/biases/Bias_1.0ms_Bin1_20260830-231040_134deg_0001.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/biases/Bias_1.0ms_Bin1_20260830-231059_134deg_0025.fit",
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10/biases/Bias_1.0ms_Bin1_20260830-231119_134deg_0050.fit"
+  ],
+  "series": [
+   "IC1396_72ED-ASI533MC-OPTOLONGLE_7200s_2026-09-10",
+   "NGC6960_72ED-ASI533MC-OPTOLONGLE_5760s_2026-08-30",
+   "NGC6992_72ED-ASI533MC-OPTOLONGLE_5760s_2026-09-07"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20261009",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-10-09",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09.zip",
+  "flats": [
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233511_91deg_0001.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233517_91deg_0008.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233522_91deg_0015.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233527_91deg_0022.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233533_91deg_0029.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233539_91deg_0036.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233545_91deg_0043.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/flats/Flat_50.0ms_Bin1_20261009-233550_91deg_0050.fit"
+  ],
+  "blacks": [
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/biases/Bias_1.0ms_Bin1_20261009-233313_91deg_0001.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/biases/Bias_1.0ms_Bin1_20261009-233332_91deg_0025.fit",
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09/biases/Bias_1.0ms_Bin1_20261009-233351_91deg_0050.fit"
+  ],
+  "series": [
+   "IC1805_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-09"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20261011",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-10-11",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21.zip",
+  "flats": [
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000716_86deg_0001.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000721_86deg_0008.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000726_86deg_0015.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000732_86deg_0022.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000738_86deg_0029.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000743_86deg_0036.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000749_86deg_0043.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Flats/Flat_50.0ms_Bin1_20261011-000754_86deg_0050.fit"
+  ],
+  "blacks": [
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Biases/Bias_1.0ms_Bin1_20261011-000425_86deg_0001.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Biases/Bias_1.0ms_Bin1_20261011-000443_86deg_0025.fit",
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21/Biases/Bias_1.0ms_Bin1_20261011-000503_86deg_0050.fit"
+  ],
+  "series": [
+   "IC5146_LX90-ASI533MC-OPTOLONGLE_6840s_2026-10-21",
+   "M027_LX90-ASI533MC-OPTOLONGLE_9000s_2026-10-10",
+   "M056_LX90-ASI533MC-IRCUT_1800s_2026-10-12",
+   "M071_LX90-ASI533MC-IRCUT_1800s_2026-10-12"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20260401",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-04-01",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31.zip",
+  "flats": [
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002750_190deg_0001.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002756_190deg_0008.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002801_190deg_0015.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002806_190deg_0022.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002813_190deg_0029.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002818_190deg_0036.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002825_190deg_0043.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Flats/Flat_20.0ms_Bin1_20260401-002830_190deg_0050.fit"
+  ],
+  "blacks": [
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Biases/Bias_1.0ms_Bin1_20260401-002427_190deg_0001.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Biases/Bias_1.0ms_Bin1_20260401-002447_190deg_0025.fit",
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31/Biases/Bias_1.0ms_Bin1_20260401-002507_190deg_0050.fit"
+  ],
+  "series": [
+   "LDN1625_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31",
+   "M042_LX90-ASI533MC-OPTOLONGLE_3600s_2026-03-31"
+  ]
+ },
+ {
+  "id": "deneb-mak127-20250223",
+  "who": "Deneb",
+  "telescope": "Maksutov 127",
+  "date": "2025-02-23",
+  "lot": "examen",
+  "archive": "https://archive.org/download/M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2.zip",
+  "flats": [
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233352_0001.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233358_0005.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233403_0009.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233409_0013.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233416_0018.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233422_0022.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233428_0026.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Flats/Flat_10.0ms_Bin1_20250223-233433_0030.fit"
+  ],
+  "blacks": [
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Biases/Bias_3.0ms_Bin1_20250223-232953_0001.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Biases/Bias_3.0ms_Bin1_20250223-233012_0015.fit",
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2/Biases/Bias_3.0ms_Bin1_20250223-233034_0030.fit"
+  ],
+  "series": [
+   "M001_MAK127-ASI533MC-OPTOLONGLE_6000s_2025-02-23_v2"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20260817",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-08-17",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17.zip",
+  "flats": [
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225138_287deg_0001.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225143_287deg_0008.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225148_287deg_0015.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225153_287deg_0022.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225159_287deg_0029.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225205_287deg_0036.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225210_287deg_0043.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/flats/Flat_20.0ms_Bin1_20260817-225217_287deg_0050.fit"
+  ],
+  "blacks": [
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/biases/Bias_1.0ms_Bin1_20260817-224937_287deg_0001.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/biases/Bias_1.0ms_Bin1_20260817-224955_287deg_0025.fit",
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17/biases/Bias_1.0ms_Bin1_20260817-225014_287deg_0050.fit"
+  ],
+  "series": [
+   "M003_LX90-ASI533MC-IRCUT_1860s_2026-08-17"
+  ]
+ },
+ {
+  "id": "deneb-mak127-20241005",
+  "who": "Deneb",
+  "telescope": "Maksutov 127",
+  "date": "2024-10-05",
+  "lot": "examen",
+  "archive": "https://archive.org/download/M012_MAK127-ASI533MC_1920s_2024-10-10/M012_MAK127-ASI533MC_1920s_2024-10-10.zip",
+  "flats": [
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232447_0001.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232451_0004.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232454_0006.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232458_0009.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232503_0012.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232507_0015.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232510_0017.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/flats/Flat_10.0ms_Bin1_20241005-232514_0020.fit"
+  ],
+  "blacks": [
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/biases/Bias_1.0ms_Bin1_20241005-232228_0001.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/biases/Bias_1.0ms_Bin1_20241005-232242_0011.fit",
+   "M012_MAK127-ASI533MC_1920s_2024-10-10/biases/Bias_1.0ms_Bin1_20241005-232255_0020.fit"
+  ],
+  "series": [
+   "M012_MAK127-ASI533MC_1920s_2024-10-10"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20260702",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-07-02",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27.zip",
+  "flats": [
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235856_187deg_0001.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235901_187deg_0008.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235907_187deg_0015.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235912_187deg_0022.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235919_187deg_0029.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235924_187deg_0036.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235931_187deg_0043.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/flats/Flat_20.0ms_Bin1_20260702-235937_187deg_0050.fit"
+  ],
+  "blacks": [
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/biases/Bias_1.0ms_Bin1_20260702-235655_187deg_0001.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/biases/Bias_1.0ms_Bin1_20260702-235714_187deg_0025.fit",
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27/biases/Bias_1.0ms_Bin1_20260702-235736_187deg_0050.fit"
+  ],
+  "series": [
+   "M051_LX90-ASI533MC-IRCUT_6300s_2026-06-27",
+   "NGC6503_LX90-ASI533MC-IRCUT_4500s_2026-07-03"
+  ]
+ },
+ {
+  "id": "deneb-mak127-20250625",
+  "who": "Deneb",
+  "telescope": "Maksutov 127",
+  "date": "2025-06-25",
+  "lot": "examen",
+  "archive": "https://archive.org/download/M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25.zip",
+  "flats": [
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-024923_0001.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-024931_0008.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-024941_0015.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-024949_0022.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-025000_0029.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-025010_0036.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-025020_0043.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/flats/Flat_5.0ms_Bin1_20250625-025029_0050.fit"
+  ],
+  "blacks": [
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/biases/Bias_1.0ms_Bin1_20250625-024617_0001.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/biases/Bias_1.0ms_Bin1_20250625-024647_0025.fit",
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25/biases/Bias_1.0ms_Bin1_20250625-024719_0050.fit"
+  ],
+  "series": [
+   "M101_MAK127-ASI533MC-IRCUT_11700s_2025-06-25"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20261022",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-10-22",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22.zip",
+  "flats": [
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232313_266deg_0001.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232318_266deg_0008.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232324_266deg_0015.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232329_266deg_0022.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232335_266deg_0029.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232340_266deg_0036.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232346_266deg_0043.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Flats/Flat_50.0ms_Bin1_20261022-232352_266deg_0050.fit"
+  ],
+  "blacks": [
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Biases/Bias_1.0ms_Bin1_20261022-231928_266deg_0001.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Biases/Bias_1.0ms_Bin1_20261022-231947_266deg_0025.fit",
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22/Biases/Bias_1.0ms_Bin1_20261022-232006_266deg_0050.fit"
+  ],
+  "series": [
+   "NGC0891_LX90-ASI533MC-IRCUT_9000s_2026-10-22"
+  ]
+ },
+ {
+  "id": "deneb-diy114v2-20260313",
+  "who": "Deneb",
+  "telescope": "Newton 114, version 2",
+  "date": "2026-03-13",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13.zip",
+  "flats": [
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224027_309deg_0001.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224032_309deg_0008.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224038_309deg_0015.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224043_309deg_0022.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224049_309deg_0029.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224055_309deg_0036.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224101_309deg_0043.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Flats/Flat_20.0ms_Bin1_20260313-224106_309deg_0050.fit"
+  ],
+  "blacks": [
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Biases/Bias_1.0ms_Bin1_20260313-223904_309deg_0001.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Biases/Bias_1.0ms_Bin1_20260313-223930_309deg_0025.fit",
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13/Biases/Bias_1.0ms_Bin1_20260313-223954_309deg_0050.fit"
+  ],
+  "series": [
+   "NGC1893_DIY114V2-ASI533MC-OPTOLONGLE_5400s_2026-03-13"
+  ]
+ },
+ {
+  "id": "deneb-72ed-20260409",
+  "who": "Deneb",
+  "telescope": "Lunette 72ED",
+  "date": "2026-04-09",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09.zip",
+  "flats": [
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233922_158deg_0001.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233925_158deg_0004.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233926_158deg_0006.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233929_158deg_0009.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233931_158deg_0012.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233933_158deg_0015.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233935_158deg_0017.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Flats/Flat_20.0ms_Bin1_20260409-233937_158deg_0020.fit"
+  ],
+  "blacks": [
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Biases/Bias_1.0ms_Bin1_20260409-233829_158deg_0001.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Biases/Bias_1.0ms_Bin1_20260409-233837_158deg_0011.fit",
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09/Biases/Bias_1.0ms_Bin1_20260409-233844_158deg_0020.fit"
+  ],
+  "series": [
+   "NGC2244_72ED-ASI533MC-OPTOLONGLE_5220s_2026-04-09"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20260911",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-09-11",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13.zip",
+  "flats": [
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235753_87deg_0001.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235758_87deg_0008.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235803_87deg_0015.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235808_87deg_0022.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235815_87deg_0029.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235820_87deg_0036.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235826_87deg_0043.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/flats/Flat_50.0ms_Bin1_20260911-235831_87deg_0050.fit"
+  ],
+  "blacks": [
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/biases/Bias_1.0ms_Bin1_20260911-235436_87deg_0001.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/biases/Bias_1.0ms_Bin1_20260911-235454_87deg_0025.fit",
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13/biases/Bias_1.0ms_Bin1_20260911-235514_87deg_0050.fit"
+  ],
+  "series": [
+   "NGC6888_LX90-ASI533MC-OPTOLONGLE_11700s_2026-09-13"
+  ]
+ },
+ {
+  "id": "deneb-diy114-20260818",
+  "who": "Deneb",
+  "telescope": "Newton 114",
+  "date": "2026-08-18",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18.zip",
+  "flats": [
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232611_309deg_0001.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232616_309deg_0008.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232622_309deg_0015.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232627_309deg_0022.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232633_309deg_0029.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232639_309deg_0036.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232645_309deg_0043.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/flats/Flat_20.0ms_Bin1_20260818-232650_309deg_0050.fit"
+  ],
+  "blacks": [
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/Biases/Bias_1.0ms_Bin1_20260818-232506_309deg_0001.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/Biases/Bias_1.0ms_Bin1_20260818-232524_309deg_0025.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18/Biases/Bias_1.0ms_Bin1_20260818-232545_309deg_0050.fit"
+  ],
+  "series": [
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_2700s_2026-08-18"
+  ]
+ },
+ {
+  "id": "deneb-diy114-20260822",
+  "who": "Deneb",
+  "telescope": "Newton 114",
+  "date": "2026-08-22",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21.zip",
+  "flats": [
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000357_187deg_0001.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000403_187deg_0008.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000408_187deg_0015.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000413_187deg_0022.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000419_187deg_0029.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000424_187deg_0036.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000430_187deg_0043.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/flats/Flat_20.0ms_Bin1_20260822-000435_187deg_0050.fit"
+  ],
+  "blacks": [
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/biases/Bias_1.0ms_Bin1_20260822-000252_187deg_0001.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/biases/Bias_1.0ms_Bin1_20260822-000311_187deg_0025.fit",
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21/biases/Bias_1.0ms_Bin1_20260822-000329_187deg_0050.fit"
+  ],
+  "series": [
+   "NGC7000_DIY114-ASI533MC-OPTOLONGLE_4320s_2026-08-21"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20261122",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-11-22",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22.zip",
+  "flats": [
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215342_266deg_0001.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215347_266deg_0008.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215353_266deg_0015.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215358_266deg_0022.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215404_266deg_0029.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215409_266deg_0036.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215415_266deg_0043.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Flats/Flat_50.0ms_Bin1_20261122-215420_266deg_0050.fit"
+  ],
+  "blacks": [
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Biases/Bias_1.0ms_Bin1_20261122-215143_266deg_0001.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Biases/Bias_1.0ms_Bin1_20261122-215202_266deg_0025.fit",
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22/Biases/Bias_1.0ms_Bin1_20261122-215221_266deg_0050.fit"
+  ],
+  "series": [
+   "NGC7320_LX90-ASI533MC-IRCUT_8280s_2026-11-22"
+  ]
+ },
+ {
+  "id": "deneb-lx90-20261101",
+  "who": "Deneb",
+  "telescope": "Schmidt-Cassegrain LX90",
+  "date": "2026-11-01",
+  "lot": "apprentissage",
+  "archive": "https://archive.org/download/NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01.zip",
+  "flats": [
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220517_85deg_0001.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220522_85deg_0008.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220527_85deg_0015.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220532_85deg_0022.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220537_85deg_0029.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220543_85deg_0036.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220548_85deg_0043.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Flats/Flat_50.0ms_Bin1_20261101-220554_85deg_0050.fit"
+  ],
+  "blacks": [
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Biases/Bias_1.0ms_Bin1_20261101-220246_85deg_0001.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Biases/Bias_1.0ms_Bin1_20261101-220304_85deg_0025.fit",
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01/Biases/Bias_1.0ms_Bin1_20261101-220324_85deg_0050.fit"
+  ],
+  "series": [
+   "NGC7331_LX90-ASI533MC-IRCUT_8100s_2026-11-01"
+  ]
+ },
+ {
+  "id": "arnaud-20260911",
+  "date": "2026-09-11",
+  "lot": "mise au point",
+  "who": "Arnaud",
+  "telescope": "800 mm",
+  "flats": [
+   "weastro2026/Flat/Flat_004.fits",
+   "weastro2026/Flat/Flat_008.fits",
+   "weastro2026/Flat/Flat_012.fits",
+   "weastro2026/Flat/Flat_016.fits",
+   "weastro2026/Flat/Flat_020.fits",
+   "weastro2026/Flat/Flat_024.fits",
+   "weastro2026/Flat/Flat_028.fits",
+   "weastro2026/Flat/Flat_032.fits",
+   "weastro2026/Flat/Flat_035.fits",
+   "weastro2026/Flat/Flat_039.fits",
+   "weastro2026/Flat/Flat_043.fits",
+   "weastro2026/Flat/Flat_047.fits",
+   "weastro2026/Flat/Flat_051.fits",
+   "weastro2026/Flat/Flat_055.fits",
+   "weastro2026/Flat/Flat_059.fits",
+   "weastro2026/Flat/Flat_063.fits"
+  ],
+  "blacks": [
+   "veilneb04102026/DarkFlat/DarkFlat_004.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_008.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_012.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_016.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_021.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_025.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_029.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_033.fits"
+  ]
+ },
+ {
+  "id": "arnaud-20260912",
+  "date": "2026-09-12",
+  "lot": "examen",
+  "who": "Arnaud",
+  "telescope": "800 mm",
+  "flats": [
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_006.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_007.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_008.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_009.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_010.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_011.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_012.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_013.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_014.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_015.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_016.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_017.fits",
+   "veilneb04102026/Flats/L Pro/Flat_L Pro_018.fits"
+  ],
+  "blacks": [
+   "veilneb04102026/DarkFlat/DarkFlat_004.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_008.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_012.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_016.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_021.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_025.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_029.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_033.fits"
+  ]
+ },
+ {
+  "id": "arnaud-20261005",
+  "date": "2026-10-05",
+  "lot": "mise au point",
+  "who": "Arnaud",
+  "telescope": "800 mm",
+  "flats": [
+   "veilneb04102026/good flat/Flat_160.fits",
+   "veilneb04102026/good flat/Flat_162.fits",
+   "veilneb04102026/good flat/Flat_164.fits",
+   "veilneb04102026/good flat/Flat_166.fits",
+   "veilneb04102026/good flat/Flat_168.fits",
+   "veilneb04102026/good flat/Flat_170.fits",
+   "veilneb04102026/good flat/Flat_172.fits",
+   "veilneb04102026/good flat/Flat_174.fits",
+   "veilneb04102026/good flat/Flat_175.fits",
+   "veilneb04102026/good flat/Flat_177.fits",
+   "veilneb04102026/good flat/Flat_179.fits",
+   "veilneb04102026/good flat/Flat_181.fits",
+   "veilneb04102026/good flat/Flat_183.fits",
+   "veilneb04102026/good flat/Flat_185.fits",
+   "veilneb04102026/good flat/Flat_187.fits",
+   "veilneb04102026/good flat/Flat_189.fits"
+  ],
+  "blacks": [
+   "veilneb04102026/good dark flat/Dark_241.fits",
+   "veilneb04102026/good dark flat/Dark_245.fits",
+   "veilneb04102026/good dark flat/Dark_249.fits",
+   "veilneb04102026/good dark flat/Dark_253.fits",
+   "veilneb04102026/good dark flat/Dark_258.fits",
+   "veilneb04102026/good dark flat/Dark_262.fits",
+   "veilneb04102026/good dark flat/Dark_266.fits",
+   "veilneb04102026/good dark flat/Dark_270.fits"
+  ]
+ },
+ {
+  "id": "arnaud-20260315",
+  "date": "2026-03-15",
+  "lot": "apprentissage",
+  "who": "Arnaud",
+  "telescope": "240 mm",
+  "flats": [
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-51-51_001.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-52-02_003.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-52-14_005.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-52-25_007.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-52-36_009.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-52-47_011.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-52-58_013.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-53-10_015.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-53-15_016.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-53-26_018.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-53-38_020.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-53-49_022.fits",
+   "weastro2026/Flat/Flat_3.817_secs_2026-03-15T18-54-00_024.fits",
+   "weastro2026/Flat/Flat_3.826_secs_2026-03-15T18-51-07_002.fits",
+   "weastro2026/Flat/Flat_3.826_secs_2026-03-15T18-51-18_004.fits",
+   "weastro2026/Flat/Flat_3.826_secs_2026-03-15T18-51-29_006.fits"
+  ],
+  "blacks": [
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-02-41_031.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-03-03_035.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-03-25_039.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-03-47_043.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-04-09_047.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-04-31_051.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-04-53_055.fits",
+   "veilneb04102026/DarkFlat/DarkFlat_3.817_secs_2026-03-15T19-05-14_059.fits"
+  ]
+ },
+ {
+  "id": "bath-luminance",
+  "who": "Université de Bath",
+  "telescope": "filtre clair",
+  "date": "2022-02",
+  "lot": "apprentissage",
+  "archive": "https://researchdata.bath.ac.uk/1225/6/Flats.zip",
+  "flats": [
+   "Flats/Luminance/Light_Luminance_0.018_secs_001.fits",
+   "Flats/Luminance/Light_Luminance_0.018_secs_003.fits",
+   "Flats/Luminance/Light_Luminance_0.018_secs_005.fits",
+   "Flats/Luminance/Light_Luminance_0.018_secs_007.fits",
+   "Flats/Luminance/Light_Luminance_0.018_secs_008.fits",
+   "Flats/Luminance/Light_Luminance_0.018_secs_010.fits",
+   "Flats/Luminance/Light_Luminance_0.018_secs_012.fits",
+   "Flats/Luminance/Light_Luminance_0.018_secs_014.fits"
+  ],
+  "blackArchive": "https://researchdata.bath.ac.uk/1225/5/Bias.zip",
+  "blacks": [
+   "Bias/Bias_0.000032_secs_001.fits",
+   "Bias/Bias_0.000032_secs_005.fits",
+   "Bias/Bias_0.000032_secs_010.fits"
+  ],
+  "crowded": true
+ },
+ {
+  "id": "bath-red",
+  "who": "Université de Bath",
+  "telescope": "filtre rouge",
+  "date": "2022-02",
+  "lot": "apprentissage",
+  "archive": "https://researchdata.bath.ac.uk/1225/6/Flats.zip",
+  "flats": [
+   "Flats/Red/Light_Red_0.100_secs_001.fits",
+   "Flats/Red/Light_Red_0.100_secs_002.fits",
+   "Flats/Red/Light_Red_0.100_secs_004.fits",
+   "Flats/Red/Light_Red_0.100_secs_005.fits",
+   "Flats/Red/Light_Red_0.100_secs_006.fits",
+   "Flats/Red/Light_Red_0.100_secs_007.fits",
+   "Flats/Red/Light_Red_0.100_secs_009.fits",
+   "Flats/Red/Light_Red_0.100_secs_010.fits"
+  ],
+  "blackArchive": "https://researchdata.bath.ac.uk/1225/5/Bias.zip",
+  "blacks": [
+   "Bias/Bias_0.000032_secs_001.fits",
+   "Bias/Bias_0.000032_secs_005.fits",
+   "Bias/Bias_0.000032_secs_010.fits"
+  ],
+  "crowded": true
+ },
+ {
+  "id": "bath-green",
+  "who": "Université de Bath",
+  "telescope": "filtre vert",
+  "date": "2022-02",
+  "lot": "apprentissage",
+  "archive": "https://researchdata.bath.ac.uk/1225/6/Flats.zip",
+  "flats": [
+   "Flats/Green/Light_Green_0.055_secs_001.fits",
+   "Flats/Green/Light_Green_0.055_secs_002.fits",
+   "Flats/Green/Light_Green_0.055_secs_004.fits",
+   "Flats/Green/Light_Green_0.055_secs_005.fits",
+   "Flats/Green/Light_Green_0.055_secs_006.fits",
+   "Flats/Green/Light_Green_0.055_secs_007.fits",
+   "Flats/Green/Light_Green_0.055_secs_009.fits",
+   "Flats/Green/Light_Green_0.055_secs_010.fits"
+  ],
+  "blackArchive": "https://researchdata.bath.ac.uk/1225/5/Bias.zip",
+  "blacks": [
+   "Bias/Bias_0.000032_secs_001.fits",
+   "Bias/Bias_0.000032_secs_005.fits",
+   "Bias/Bias_0.000032_secs_010.fits"
+  ],
+  "crowded": true
+ },
+ {
+  "id": "bath-blue",
+  "who": "Université de Bath",
+  "telescope": "filtre bleu",
+  "date": "2022-02",
+  "lot": "apprentissage",
+  "archive": "https://researchdata.bath.ac.uk/1225/6/Flats.zip",
+  "flats": [
+   "Flats/Blue/Light_Blue_0.035_secs_001.fits",
+   "Flats/Blue/Light_Blue_0.035_secs_002.fits",
+   "Flats/Blue/Light_Blue_0.035_secs_004.fits",
+   "Flats/Blue/Light_Blue_0.035_secs_005.fits",
+   "Flats/Blue/Light_Blue_0.035_secs_006.fits",
+   "Flats/Blue/Light_Blue_0.035_secs_007.fits",
+   "Flats/Blue/Light_Blue_0.035_secs_009.fits",
+   "Flats/Blue/Light_Blue_0.035_secs_010.fits"
+  ],
+  "blackArchive": "https://researchdata.bath.ac.uk/1225/5/Bias.zip",
+  "blacks": [
+   "Bias/Bias_0.000032_secs_001.fits",
+   "Bias/Bias_0.000032_secs_005.fits",
+   "Bias/Bias_0.000032_secs_010.fits"
+  ],
+  "crowded": true
+ },
+ {
+  "id": "eso-speculoos1-20190601-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "I+z",
+  "date": "2019-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-06-01T10:48:06.310",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-06-01T10:49:11.330",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-06-01T10:50:16.290",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-06-01T10:51:21.370",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-06-01T22:27:15.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-06-01T22:28:02.350",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-06-01T22:28:52.840"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20191011-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "i'",
+  "date": "2019-10-11",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-10-11T23:06:50.850",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-10-11T23:07:13.690",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-10-11T23:07:37.090",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-10-11T23:08:00.930",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-10-11T23:08:25.700",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-10-11T23:08:51.590",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2019-10-11T23:09:18.360"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20200202-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "r'",
+  "date": "2020-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-02-02T09:56:11.680",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-02-02T09:56:37.510",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-02-02T09:57:09.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-02-02T23:52:38.180",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-02-02T23:53:09.760",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-02-02T23:53:33.220"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20201001-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "I+z",
+  "date": "2020-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-10-01T09:55:44.190",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-10-01T09:56:46.720",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-10-01T09:57:51.720",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-10-01T09:58:53.130",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-10-01T23:11:01.230",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-10-01T23:11:57.640",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2020-10-01T23:13:01.090"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20210201-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "i'",
+  "date": "2021-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-02-01T09:54:28.780",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-02-01T09:54:56.250",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-02-01T09:55:20.630",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-02-01T23:54:50.210",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-02-01T23:55:13.660",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-02-01T23:55:37.120"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20210601-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "I+z",
+  "date": "2021-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-06-01T10:48:24.500",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-06-01T10:49:29.150",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-06-01T10:50:33.780",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-06-01T10:51:31.570",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-06-01T22:27:06.160",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-06-01T22:27:54.450",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-06-01T22:28:46.750"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20211001-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "I+z",
+  "date": "2021-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-10-01T09:54:42.600",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-10-01T09:55:44.750",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-10-01T09:56:47.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-10-01T09:57:46.480",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-10-01T23:06:23.050",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-10-01T23:07:18.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2021-10-01T23:08:18.290"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20220202-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "r'",
+  "date": "2022-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-02-02T00:03:29.650",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-02-02T00:04:03.160",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-02-02T00:04:27.070",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-02-02T09:48:16.140",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-02-02T09:48:50.270",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-02-02T09:49:22.540"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20220615-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "z'",
+  "date": "2022-06-15",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-06-15T22:33:34.660",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-06-15T22:34:04.670",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-06-15T22:34:37.060",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-06-15T22:35:06.760",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-06-15T22:35:38.840"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20221010-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "z'",
+  "date": "2022-10-10",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-10-10T23:07:24.690",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-10-10T23:07:48.280",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-10-10T23:08:11.620",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-10-10T23:08:34.950",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2022-10-10T23:08:58.230"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20230203-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "g'",
+  "date": "2023-02-03",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-02-03T09:51:24.120",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-02-03T09:51:56.380",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-02-03T09:52:28.640",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-02-03T09:53:00.840",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-02-03T09:53:32.040"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20230607-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "g'",
+  "date": "2023-06-07",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-06-07T22:26:49.730",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-06-07T22:27:15.440",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-06-07T22:27:39.460",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-06-07T22:28:08.040",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-06-07T22:28:37.930"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20231001-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "z'",
+  "date": "2023-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-10-01T09:58:14.310",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-10-01T09:59:21.640",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-10-01T09:59:54.610",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-10-01T10:00:24.600",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-10-01T23:02:49.480",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-10-01T23:03:37.090",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2023-10-01T23:04:01.550"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20240202-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "i'",
+  "date": "2024-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-02-02T09:52:39.160",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-02-02T09:53:08.360",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-02-02T09:53:36.260",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-02-02T09:54:00.530",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-02-02T09:54:26.420"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20240610-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "i'",
+  "date": "2024-06-10",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-06-10T22:25:21.790",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-06-10T22:25:53.300",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-06-10T22:26:16.620",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-06-10T22:26:39.960",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-06-10T22:27:03.430"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20241001-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "r'",
+  "date": "2024-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-10-01T23:05:10.170",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-10-01T23:05:37.060",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-10-01T23:06:08.560",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-10-01T23:06:38.450",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2024-10-01T23:07:10.520"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20250202-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "r'",
+  "date": "2025-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-02-02T23:53:27.610",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-02-02T23:53:51.760",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-02-02T23:54:15.100",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-02-02T23:54:38.500",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-02-02T23:55:01.760"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20250615-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "g'",
+  "date": "2025-06-15",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-06-15T22:26:17.170",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-06-15T22:26:41.910",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-06-15T22:27:06.720",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-06-15T22:27:33.220",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-06-15T22:28:00.460"
+  ]
+ },
+ {
+  "id": "eso-speculoos1-20251008-exo",
+  "who": "ESO",
+  "telescope": "SPECULOOS Io",
+  "filter": "Exo",
+  "date": "2025-10-08",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-10-08T23:11:35.640",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-10-08T23:11:59.600",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-10-08T23:12:24.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-10-08T23:12:51.580",
+   "https://dataportal.eso.org/dataPortal/file/SPECU1.2025-10-08T23:13:18.160"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20190601-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "I+z",
+  "date": "2019-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-06-01T10:49:09.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-06-01T10:50:13.080",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-06-01T10:51:18.290",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-06-01T10:52:23.200",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-06-01T22:26:51.160",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-06-01T22:27:35.520",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-06-01T22:28:23.450"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20191011-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "i'",
+  "date": "2019-10-11",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-10-11T23:03:10.090",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-10-11T23:03:33.490",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-10-11T23:03:57.140",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-10-11T23:04:20.600",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-10-11T23:04:42.570",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-10-11T23:05:07.090",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2019-10-11T23:05:32.800"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20200202-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "r'",
+  "date": "2020-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-02-02T09:54:48.280",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-02-02T09:55:25.280",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-02-02T09:55:55.800",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-02-02T23:52:23.290",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-02-02T23:52:43.810",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-02-02T23:53:07.280"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20201001-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "I+z",
+  "date": "2020-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-10-01T09:56:19.960",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-10-01T09:57:23.430",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-10-01T09:58:23.570",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-10-01T09:59:20.480",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-10-01T23:06:55.190",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-10-01T23:08:57.790",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2020-10-01T23:09:53.890"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20210201-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "I+z",
+  "date": "2021-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-02-01T09:50:52.330",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-02-01T09:51:57.670",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-02-01T09:53:02.800",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-02-01T09:54:01.590",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-02-01T23:56:25.730",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-02-01T23:57:13.970",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-02-01T23:58:04.020"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20210602-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "r'",
+  "date": "2021-06-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-06-02T10:53:00.190",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-06-02T10:53:32.570",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-06-02T10:54:01.590",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-06-02T22:21:06.970",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-06-02T22:21:30.430",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-06-02T22:21:51.270"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20211001-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "I+z",
+  "date": "2021-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-10-01T09:54:34.600",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-10-01T09:56:11.760",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-10-01T09:57:19.950",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-10-01T09:58:20.040",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-10-01T23:06:12.550",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-10-01T23:07:12.710",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2021-10-01T23:08:13.100"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20220202-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "r'",
+  "date": "2022-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-02-02T00:02:45.860",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-02-02T00:03:11.680",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-02-02T00:03:34.450",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-02-02T09:45:28.900",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-02-02T09:46:16.140",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-02-02T09:46:48.400"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20220601-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "i'",
+  "date": "2022-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-06-01T22:29:29.920",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-06-01T22:29:53.440",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-06-01T22:30:14.160",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-06-01T22:30:37.680",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-06-01T22:31:01.020"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20221002-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "z'",
+  "date": "2022-10-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-10-02T23:02:58.430",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-10-02T23:03:21.630",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-10-02T23:03:45.220",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-10-02T23:04:07.560",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2022-10-02T23:04:30.900"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20230215-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "z'",
+  "date": "2023-02-15",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-02-15T23:44:32.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-02-15T23:44:55.580",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-02-15T23:45:18.900",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-02-15T23:45:42.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-02-15T23:46:02.900"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20230612-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "g'",
+  "date": "2023-06-12",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-06-12T10:54:58.870",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-06-12T10:55:30.200",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-06-12T10:56:00.270",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-06-12T10:56:29.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-06-12T10:56:56.110"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20231012-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "g'",
+  "date": "2023-10-12",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-10-12T09:44:59.900",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-10-12T09:45:31.720",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-10-12T09:46:08.610",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-10-12T09:46:41.180",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2023-10-12T09:47:15.110"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20240208-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "z'",
+  "date": "2024-02-08",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-02-08T10:02:02.520",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-02-08T10:02:34.840",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-02-08T10:03:04.550",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-02-08T10:03:36.810",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-02-08T10:04:08.140"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20240602-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "i'",
+  "date": "2024-06-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-06-02T10:52:05.280",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-06-02T10:52:33.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-06-02T10:53:01.130",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-06-02T10:53:25.160",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-06-02T10:53:50.620"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20241001-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "r'",
+  "date": "2024-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-10-01T09:57:17.060",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-10-01T09:57:45.580",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-10-01T09:58:17.150",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-10-01T09:58:42.550",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2024-10-01T09:59:16.800"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20250202-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "i'",
+  "date": "2025-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-02-02T09:53:39.990",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-02-02T09:54:35.950",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-02-02T09:55:05.030",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-02-02T09:55:29.990",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-02-02T23:55:30.120",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-02-02T23:56:17.730",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-02-02T23:56:41.260"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20250601-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "z'",
+  "date": "2025-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-06-01T22:23:24.300",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-06-01T22:23:47.640",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-06-01T22:24:10.790",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-06-01T22:24:34.130",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-06-01T22:24:58.770"
+  ]
+ },
+ {
+  "id": "eso-speculoos2-20251009-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Europa",
+  "filter": "g'",
+  "date": "2025-10-09",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-10-09T23:06:55.380",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-10-09T23:07:25.580",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-10-09T23:07:48.860",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-10-09T23:08:21.990",
+   "https://dataportal.eso.org/dataPortal/file/SPECU2.2025-10-09T23:08:46.390"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20190205-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "I+z",
+  "date": "2019-02-05",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-02-05T09:52:30.670",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-02-05T09:53:35.750",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-02-05T09:54:39.330",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-02-05T09:55:36.490",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-02-05T23:54:21.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-02-05T23:55:08.580",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-02-05T23:55:52.630"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20190601-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "I+z",
+  "date": "2019-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-06-01T10:46:29.600",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-06-01T10:47:34.740",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-06-01T10:48:39.700",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-06-01T10:49:44.850",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-06-01T22:27:25.660",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-06-01T22:28:14.020",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-06-01T22:28:59.070"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20191011-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "i'",
+  "date": "2019-10-11",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-10-11T23:07:07.300",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-10-11T23:07:30.510",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-10-11T23:07:51.350",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-10-11T23:08:16.870",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-10-11T23:08:41.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-10-11T23:09:10.420",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2019-10-11T23:09:37.120"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20200207-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "r'",
+  "date": "2020-02-07",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-02-07T10:02:00.300",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-02-07T10:02:27.080",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-02-07T10:02:52.780",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-02-07T23:50:40.400",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-02-07T23:51:07.860",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-02-07T23:51:31.260"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20201010-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "r'",
+  "date": "2020-10-10",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-10-10T09:48:38.010",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-10-10T09:49:06.220",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-10-10T09:49:34.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-10-10T23:06:02.940",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-10-10T23:06:26.280",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2020-10-10T23:06:48.930"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20210201-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "I+z",
+  "date": "2021-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-02-01T00:00:27.670",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-02-01T09:50:59.570",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-02-01T09:52:52.320",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-02-01T09:53:57.220",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-02-01T23:56:26.900",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-02-01T23:57:54.520",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-02-01T23:58:56.280"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20210601-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "I+z",
+  "date": "2021-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-06-01T10:47:50.680",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-06-01T10:48:23.610",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-06-01T10:48:56.310",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-06-01T10:49:28.890",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-06-01T10:50:01.690",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-06-01T10:50:34.020",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-06-01T10:51:04.030"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20211010-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "z'",
+  "date": "2021-10-10",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-10-10T09:47:19.200",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-10-10T09:47:51.520",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-10-10T09:48:23.720",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-10-10T23:06:22.680",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-10-10T23:06:46.080",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2021-10-10T23:07:06.800"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20220201-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "i'",
+  "date": "2022-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-02-01T00:05:55.950",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-02-01T00:06:19.280",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-02-01T00:06:42.860",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-02-01T09:42:27.390",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-02-01T09:42:52.220",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-02-01T09:43:17.280"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20220608-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "i'",
+  "date": "2022-06-08",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-06-08T22:28:40.760",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-06-08T22:29:04.980",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-06-08T22:29:27.310",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-06-08T22:29:50.110",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-06-08T22:30:17.160"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20221009-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "z'",
+  "date": "2022-10-09",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-10-09T23:06:44.200",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-10-09T23:07:11.190",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-10-09T23:07:31.950",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-10-09T23:07:56.780",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2022-10-09T23:08:21.280"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20230203-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "r'",
+  "date": "2023-02-03",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-02-03T23:54:02.080",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-02-03T23:54:25.610",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-02-03T23:54:48.950",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-02-03T23:55:12.470",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-02-03T23:55:35.810"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20230601-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "r'",
+  "date": "2023-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-06-01T10:50:31.470",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-06-01T10:51:03.860",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-06-01T10:51:36.560",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-06-01T10:52:05.250",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-06-01T10:52:35.330"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20231001-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "I+z",
+  "date": "2023-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-10-01T09:53:27.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-10-01T09:54:32.350",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-10-01T09:55:37.120",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-10-01T09:56:40.150",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-10-01T23:06:12.280",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-10-01T23:06:59.330",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2023-10-01T23:07:44.700"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20240201-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "z'",
+  "date": "2024-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-02-01T09:55:45.720",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-02-01T09:56:18.420",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-02-01T09:56:50.680",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-02-01T09:57:23.300",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-02-01T09:57:55.620"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20240607-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "i'",
+  "date": "2024-06-07",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-06-07T22:25:41.860",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-06-07T22:26:05.890",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-06-07T22:26:29.230",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-06-07T22:26:52.570",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-06-07T22:27:14.030"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20241004-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "z'",
+  "date": "2024-10-04",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-10-04T09:54:52.760",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-10-04T09:55:25.350",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-10-04T09:55:57.840",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-10-04T09:56:29.780",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2024-10-04T09:56:59.860"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20250201-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "i'",
+  "date": "2025-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-02-01T23:55:37.120",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-02-01T23:56:00.460",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-02-01T23:56:23.110",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-02-01T23:56:46.510",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-02-01T23:57:07.360"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20250615-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "g'",
+  "date": "2025-06-15",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-06-15T22:24:19.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-06-15T22:25:04.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-06-15T22:25:25.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-06-15T22:25:48.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-06-15T22:26:32.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-06-15T22:27:17.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-06-15T22:27:43.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos3-20251001-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Ganymede",
+  "filter": "I+z",
+  "date": "2025-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-10-01T09:53:01.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-10-01T09:55:39.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-10-01T09:58:05.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-10-01T09:59:18.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-10-01T10:00:22.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-10-01T10:01:47.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU3.2025-10-01T10:02:38.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20190204-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "I+z",
+  "date": "2019-02-04",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-02-04T00:02:07.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-02-04T00:02:30.940",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-02-04T00:02:54.120",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-02-04T00:03:17.790",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-02-04T00:03:44.510",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-02-04T00:04:05.130",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-02-04T00:04:27.410"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20190603-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "i'",
+  "date": "2019-06-03",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-06-03T10:53:00.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-06-03T10:53:28.190",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-06-03T10:53:52.840",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-06-03T22:25:32.070",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-06-03T22:25:55.470",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-06-03T22:26:19.180"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20191002-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "I+z",
+  "date": "2019-10-02",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-10-02T23:04:37.500",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-10-02T23:05:01.150",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-10-02T23:05:24.610",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-10-02T23:05:48.080",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-10-02T23:06:11.540",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-10-02T23:06:33.500",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2019-10-02T23:06:59.150"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20200201-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "I+z",
+  "date": "2020-02-01",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-02-01T09:49:38.520",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-02-01T09:50:43.350",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-02-01T09:51:47.630",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-02-01T09:52:46.160",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-02-01T23:57:11.650",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-02-01T23:57:58.640",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-02-01T23:58:47.880"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20201009-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "I+z",
+  "date": "2020-10-09",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-10-09T09:45:36.850",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-10-09T09:46:09.240",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-10-09T09:46:40.450",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-10-09T09:47:13.330",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-10-09T09:47:44.910",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-10-09T09:48:15.310",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2020-10-09T09:48:43.190"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20210201-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "I+z",
+  "date": "2021-02-01",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-02-01T09:50:18.590",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-02-01T09:51:23.170",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-02-01T09:52:27.940",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-02-01T09:53:24.980",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-02-01T23:56:31.930",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-02-01T23:57:20.480",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-02-01T23:58:13.770"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20210602-ipz",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "I+z",
+  "date": "2021-06-02",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-06-02T22:24:40.420",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-06-02T22:25:04.070",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-06-02T22:25:27.470",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-06-02T22:25:51.120",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-06-02T22:26:14.580",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-06-02T22:26:37.980",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-06-02T22:27:02.570"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20211001-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "r'",
+  "date": "2021-10-01",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-10-01T09:58:15.860",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-10-01T09:58:44.870",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-10-01T09:59:12.820",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-10-01T23:02:37.110",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-10-01T23:03:00.450",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2021-10-01T23:03:24.220"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20220211-zcut",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "zcut",
+  "date": "2022-02-11",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-02-11T23:46:48.340",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-02-11T23:47:11.620",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-02-11T23:47:42.690",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-02-11T23:48:05.970",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-02-11T23:48:30.680",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-02-11T23:48:56.070",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-02-11T23:49:20.030"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20220601-clear",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "Clear",
+  "date": "2022-06-01",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-06-01T22:14:02.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-06-01T22:14:46.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-06-01T22:15:27.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-06-01T22:16:25.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-06-01T22:17:08.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-06-01T22:17:56.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-06-01T22:18:48.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20221002-zyj",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "zYJ",
+  "date": "2022-10-02",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-10-02T10:07:47.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-10-02T10:10:25.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-10-02T10:14:28.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-10-02T22:51:48.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-10-02T22:53:23.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-10-02T22:54:59.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2022-10-02T22:56:55.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20230203-clear",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "Clear",
+  "date": "2023-02-03",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-02-03T09:47:35.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-02-03T09:56:26.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-02-03T09:58:20.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-02-03T09:59:38.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-02-03T10:00:29.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-02-03T10:04:37.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-02-03T10:05:29.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20230609-g",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "g'",
+  "date": "2023-06-09",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-06-09T22:24:33.700",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-06-09T22:24:57.030",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-06-09T22:25:21.740",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-06-09T22:25:42.460",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-06-09T22:26:06.110"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20231002-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "i'",
+  "date": "2023-10-02",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-10-02T23:05:26.200",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-10-02T23:05:49.660",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-10-02T23:06:13.310",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-10-02T23:06:36.590",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2023-10-02T23:06:59.920"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20240201-r",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "r'",
+  "date": "2024-02-01",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-02-01T09:54:50.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-02-01T09:55:38.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-02-01T09:56:10.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-02-01T09:56:36.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-02-01T09:57:02.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20240602-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "z'",
+  "date": "2024-06-02",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-06-02T22:24:07.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-06-02T22:24:54.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-06-02T22:25:17.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-06-02T22:25:41.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-06-02T22:26:36.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-06-02T22:27:31.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-06-02T22:28:04.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20241001-i",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "i'",
+  "date": "2024-10-01",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-10-01T09:57:08.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-10-01T09:58:29.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-10-01T23:05:22.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-10-01T23:06:09.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-10-01T23:07:20.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-10-01T23:08:16.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2024-10-01T23:09:11.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20250204-z",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "z'",
+  "date": "2025-02-04",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-02-04T23:53:28.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-02-04T23:54:16.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-02-04T23:54:43.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-02-04T23:55:10.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-02-04T23:56:04.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-02-04T23:57:09.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-02-04T23:57:41.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20250606-zyj",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "zYJ",
+  "date": "2025-06-06",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-06-06T22:14:11.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-06-06T22:14:30.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-06-06T22:14:56.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-06-06T22:15:15.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-06-06T22:15:33.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-06-06T22:16:01.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-06-06T22:16:24.000"
+  ]
+ },
+ {
+  "id": "eso-speculoos4-20251001-zyj",
+  "who": "ESO",
+  "telescope": "SPECULOOS Callisto",
+  "filter": "zYJ",
+  "date": "2025-10-01",
+  "lot": "examen",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-10-01T09:51:48.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-10-01T09:59:22.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-10-01T10:01:49.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-10-01T10:03:39.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-10-01T22:58:59.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-10-01T22:59:53.000",
+   "https://dataportal.eso.org/dataPortal/file/SPECU4.2025-10-01T23:00:42.000"
+  ]
+ },
+ {
+  "id": "eso-trappists-20110209-b",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "B",
+  "date": "2011-02-09",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-02-09T00:15:28.550",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-02-09T09:51:13.660",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-02-09T09:51:26.219",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-02-09T09:51:38.890",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-02-09T09:51:51.390",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-02-09T09:52:03.520"
+  ]
+ },
+ {
+  "id": "eso-trappists-20110609-bc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "BC",
+  "date": "2011-06-09",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-06-09T11:15:41.640",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-06-09T11:15:58.390",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-06-09T11:16:15.060",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-06-09T11:16:31.030",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-06-09T11:16:48.719"
+  ]
+ },
+ {
+  "id": "eso-trappists-20111001-rc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "Rc",
+  "date": "2011-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-10-01T23:09:42.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-10-01T23:09:59.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-10-01T23:10:17.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-10-01T23:10:35.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-10-01T23:10:54.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-10-01T23:11:15.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2011-10-01T23:11:37.000"
+  ]
+ },
+ {
+  "id": "eso-trappists-20120201-clear",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "Clear",
+  "date": "2012-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-02-01T00:09:32.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-02-01T00:09:44.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-02-01T00:09:55.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-02-01T00:10:07.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-02-01T00:10:20.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-02-01T00:10:33.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-02-01T00:10:46.000"
+  ]
+ },
+ {
+  "id": "eso-trappists-20120601-ic",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "Ic",
+  "date": "2012-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-06-01T10:50:55.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-06-01T10:51:17.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-06-01T10:51:40.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-06-01T10:52:02.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-06-01T10:52:24.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-06-01T10:52:44.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-06-01T10:53:04.000"
+  ]
+ },
+ {
+  "id": "eso-trappists-20121001-c2",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "C2",
+  "date": "2012-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-10-01T09:59:40.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-10-01T10:00:01.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-10-01T10:00:21.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-10-01T10:00:41.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2012-10-01T10:00:59.000"
+  ]
+ },
+ {
+  "id": "eso-trappists-20130207-c3",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "C3",
+  "date": "2013-02-07",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-02-07T10:03:02.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-02-07T10:03:18.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-02-07T10:03:30.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-02-07T10:03:44.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-02-07T10:03:58.000"
+  ]
+ },
+ {
+  "id": "eso-trappists-20130601-ipz",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "I+z",
+  "date": "2013-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-06-01T22:16:08.029",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-06-01T22:16:32.250",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-06-01T22:16:40.700",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-06-01T22:16:49.469",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-06-01T22:17:06.530",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-06-01T22:17:23.690",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-06-01T22:17:33.119"
+  ]
+ },
+ {
+  "id": "eso-trappists-20131002-exo",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "Exo",
+  "date": "2013-10-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-10-02T23:17:58.310",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-10-02T23:18:13.109",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-10-02T23:18:29.230",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-10-02T23:18:45.469",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2013-10-02T23:19:02.120"
+  ]
+ },
+ {
+  "id": "eso-trappists-20140201-z",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "z",
+  "date": "2014-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-02-01T00:02:32.619",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-02-01T00:02:51.439",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-02-01T00:03:00.150",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-02-01T00:03:09.500",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-02-01T00:03:28.980",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-02-01T00:03:48.229",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-02-01T00:03:58.729"
+  ]
+ },
+ {
+  "id": "eso-trappists-20140601-cn",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "CN",
+  "date": "2014-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-06-01T11:15:31.399",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-06-01T11:15:45.210",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-06-01T11:15:59.030",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-06-01T11:16:12.589",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-06-01T11:16:25.839"
+  ]
+ },
+ {
+  "id": "eso-trappists-20141006-nai",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "NaI",
+  "date": "2014-10-06",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-10-06T10:04:37.259",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-10-06T10:04:48.210",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-10-06T10:05:03.419",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-10-06T10:05:24.059",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2014-10-06T10:05:34.950"
+  ]
+ },
+ {
+  "id": "eso-trappists-20150201-gc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "GC",
+  "date": "2015-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-02-01T09:52:11.759",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-02-01T09:52:33.890",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-02-01T09:52:56.020",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-02-01T09:53:16.890",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-02-01T09:53:36.579"
+  ]
+ },
+ {
+  "id": "eso-trappists-20150601-i",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "I",
+  "date": "2015-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-06-01T22:16:08.429",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-06-01T22:16:19.100",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-06-01T22:16:28.980",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-06-01T22:16:39.039",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-06-01T22:16:49.170",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-06-01T22:16:59.420",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-06-01T22:17:09.919"
+  ]
+ },
+ {
+  "id": "eso-trappists-20151002-r",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "R",
+  "date": "2015-10-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-10-02T09:55:45.679",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-10-02T09:56:07.549",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-10-02T09:56:31.550",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-10-02T09:56:53.429",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-10-02T09:57:13.800",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-10-02T09:57:32.799",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2015-10-02T09:57:50.619"
+  ]
+ },
+ {
+  "id": "eso-trappists-20160201-v",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "V",
+  "date": "2016-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-02-01T00:04:33.960",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-02-01T00:04:57.460",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-02-01T00:05:22.579",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-02-01T00:05:49.520",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-02-01T09:51:35.350",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-02-01T09:51:52.820",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-02-01T09:52:09.699"
+  ]
+ },
+ {
+  "id": "eso-trappists-20160607-nh",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "NH",
+  "date": "2016-06-07",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-06-07T11:21:33.890",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-06-07T11:21:48.759",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-06-07T11:22:03.700",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-06-07T11:22:18.320",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-06-07T11:22:32.700"
+  ]
+ },
+ {
+  "id": "eso-trappists-20161001-oh",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "OH",
+  "date": "2016-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-10-01T10:45:05.160",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-10-01T10:45:27.350",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-10-01T10:45:55.850",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-10-01T10:46:18.010",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2016-10-01T10:46:40.130"
+  ]
+ },
+ {
+  "id": "eso-trappists-20170204-rc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "RC",
+  "date": "2017-02-04",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-02-04T23:55:15.980",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-02-04T23:55:26.100",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-02-04T23:55:36.479",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-02-04T23:55:47.070",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-02-04T23:55:57.820"
+  ]
+ },
+ {
+  "id": "eso-trappists-20170612-uc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "UC",
+  "date": "2017-06-12",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-06-12T11:22:24.559",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-06-12T11:22:38.469",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-06-12T11:22:51.890",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-06-12T11:23:05.110",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-06-12T11:23:17.300"
+  ]
+ },
+ {
+  "id": "eso-trappists-20171001-b",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "B",
+  "date": "2017-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-10-01T09:56:32.570",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-10-01T09:56:52.929",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-10-01T23:02:05.290",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-10-01T23:02:15.460",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-10-01T23:02:35.729",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-10-01T23:02:56.229",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2017-10-01T23:03:06.740"
+  ]
+ },
+ {
+  "id": "eso-trappists-20180205-cop",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "CO+",
+  "date": "2018-02-05",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-02-05T09:56:18.870",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-02-05T09:56:41.369",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-02-05T09:57:04.129",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-02-05T09:57:25.410",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-02-05T09:57:45.630"
+  ]
+ },
+ {
+  "id": "eso-trappists-20180602-ipz",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "I+z",
+  "date": "2018-06-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-06-02T11:02:29.719",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-06-02T11:02:47.969",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-06-02T11:03:10.220",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-06-02T11:03:27.339",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-06-02T11:03:46.090",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-06-02T11:04:01.919",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-06-02T11:04:16.109"
+  ]
+ },
+ {
+  "id": "eso-trappists-20181001-bc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "BC",
+  "date": "2018-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-10-01T10:08:15.289",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-10-01T10:08:27.170",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-10-01T10:08:39.039",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-10-01T10:08:50.859",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2018-10-01T10:09:02.450"
+  ]
+ },
+ {
+  "id": "eso-trappists-20190202-c2",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "C2",
+  "date": "2019-02-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-02-02T09:55:48.299",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-02-02T09:55:59.429",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-02-02T09:56:10.609",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-02-02T09:56:21.679",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-02-02T09:56:32.600"
+  ]
+ },
+ {
+  "id": "eso-trappists-20190602-i",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "I",
+  "date": "2019-06-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-06-02T11:00:40.250",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-06-02T11:00:52.310",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-06-02T11:01:04.389",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-06-02T11:01:16.120",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2019-06-02T11:01:27.620"
+  ]
+ },
+ {
+  "id": "eso-trappists-20200201-r",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "R",
+  "date": "2020-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-02-01T09:41:16.660",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-02-01T09:41:38.850",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-02-01T09:42:01.030",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-02-01T09:42:23.219",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-02-01T09:42:45.100",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-02-01T09:43:05.849",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-02-01T09:43:25.410"
+  ]
+ },
+ {
+  "id": "eso-trappists-20201015-c3",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "C3",
+  "date": "2020-10-15",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-10-15T09:52:57.280",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-10-15T09:53:08.470",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-10-15T09:53:19.780",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-10-15T09:53:30.899",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2020-10-15T09:53:41.899"
+  ]
+ },
+ {
+  "id": "eso-trappists-20210205-cn",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "CN",
+  "date": "2021-02-05",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-02-05T10:03:24.230",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-02-05T10:03:38.869",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-02-05T10:03:53.659",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-02-05T10:04:07.980",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-02-05T10:04:22.550"
+  ]
+ },
+ {
+  "id": "eso-trappists-20210602-v",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "V",
+  "date": "2021-06-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-06-02T11:05:39.429",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-06-02T11:05:57.009",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-06-02T11:06:14.199",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-06-02T11:06:30.670",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-06-02T11:06:46.420"
+  ]
+ },
+ {
+  "id": "eso-trappists-20211002-rc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "RC",
+  "date": "2021-10-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-10-02T10:02:16.339",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-10-02T10:02:31.149",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-10-02T10:02:46.030",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-10-02T10:03:00.340",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2021-10-02T10:03:14.279"
+  ]
+ },
+ {
+  "id": "eso-trappists-20220201-gc",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "GC",
+  "date": "2022-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-02-01T09:52:47.320",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-02-01T09:53:09.449",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-02-01T09:53:31.570",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-02-01T09:53:53.649",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-02-01T09:54:14.509"
+  ]
+ },
+ {
+  "id": "eso-trappists-20220608-cop",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "CO+",
+  "date": "2022-06-08",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-06-08T11:19:34.090",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-06-08T11:19:45.409",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-06-08T11:19:56.780",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-06-08T11:20:08.199",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-06-08T11:20:19.309"
+  ]
+ },
+ {
+  "id": "eso-trappists-20221001-exo",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "Exo",
+  "date": "2022-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-10-01T09:48:19.210",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-10-01T09:48:37.600",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-10-01T09:48:56.030",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-10-01T09:49:14.640",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2022-10-01T09:49:31.890"
+  ]
+ },
+ {
+  "id": "eso-trappists-20230201-z",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "z",
+  "date": "2023-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-02-01T09:45:14.140",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-02-01T09:45:34.079",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-02-01T09:45:56.079",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-02-01T09:46:16.519",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-02-01T09:46:36.390",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-02-01T09:46:54.960",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-02-01T09:47:12.769"
+  ]
+ },
+ {
+  "id": "eso-trappists-20230601-b",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "B",
+  "date": "2023-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-06-01T11:02:20.719",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-06-01T11:02:38.719",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-06-01T11:02:57.399",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-06-01T11:03:14.109",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-06-01T11:03:29.800",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-06-01T11:03:45.359",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-06-01T11:03:59.799"
+  ]
+ },
+ {
+  "id": "eso-trappists-20231001-nai",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "NaI",
+  "date": "2023-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-10-01T10:10:17.519",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-10-01T10:10:39.670",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-10-01T10:11:02.799",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-10-01T10:11:25.109",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-10-01T10:11:46.210",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-10-01T10:12:06.240",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2023-10-01T10:12:25.379"
+  ]
+ },
+ {
+  "id": "eso-trappists-20240201-ipz",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "I+z",
+  "date": "2024-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-02-01T09:44:18.460",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-02-01T09:44:38.329",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-02-01T09:45:00.640",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-02-01T09:45:20.140",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-02-01T09:45:38.770",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-02-01T09:45:56.600",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-02-01T09:46:13.640"
+  ]
+ },
+ {
+  "id": "eso-trappists-20240601-r",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "R",
+  "date": "2024-06-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-06-01T10:50:12.609",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-06-01T10:50:56.929",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-06-01T10:51:40.609",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-06-01T10:52:19.739",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-06-01T10:56:14.810",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-06-01T10:56:57.000",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-06-01T10:57:34.689"
+  ]
+ },
+ {
+  "id": "eso-trappists-20241003-v",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "V",
+  "date": "2024-10-03",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-10-03T09:55:35.590",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-10-03T09:55:52.460",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-10-03T09:56:12.150",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-10-03T09:56:28.030",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2024-10-03T09:56:43.030"
+  ]
+ },
+ {
+  "id": "eso-trappists-20250201-r",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "R",
+  "date": "2025-02-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-02-01T09:36:25.449",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-02-01T09:37:09.830",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-02-01T09:37:53.700",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-02-01T09:38:34.329",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-02-01T09:45:05.080",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-02-01T09:45:43.780",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-02-01T09:46:19.449"
+  ]
+ },
+ {
+  "id": "eso-trappists-20250602-r",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "R",
+  "date": "2025-06-02",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-06-02T10:54:27.989",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-06-02T10:55:10.480",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-06-02T10:55:48.340",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-06-02T10:56:22.589",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-06-02T11:01:31.129",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-06-02T11:02:08.779",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-06-02T11:02:43.229"
+  ]
+ },
+ {
+  "id": "eso-trappists-20251001-r",
+  "who": "ESO",
+  "telescope": "TRAPPIST-Sud",
+  "filter": "R",
+  "date": "2025-10-01",
+  "lot": "apprentissage",
+  "files": [
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-10-01T09:51:12.490",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-10-01T09:52:12.740",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-10-01T09:53:05.059",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-10-01T09:53:36.490",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-10-01T09:57:21.059",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-10-01T09:58:14.740",
+   "https://dataportal.eso.org/dataPortal/file/TRAPPS.2025-10-01T09:59:01.620"
+  ]
+ }
+]
