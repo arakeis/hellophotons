@@ -1,7 +1,7 @@
 //! Le lot de partage : ce qui part, sous quelle forme, et ce qui reste sur l'ordinateur.
 mod common;
 
-use common::{H, W, scene};
+use common::{H, W, classic, scene};
 use flate2::read::ZlibDecoder;
 use hp_dust_detect::sharing::{Cutout, Decision, Media, Packet, Unshareable, cutouts, packet};
 use hp_dust_detect::{Canvas, Detector, Engine, Maps, Options, Session, Sign, Source, tuning};
@@ -22,7 +22,7 @@ fn with_session(test: impl FnOnce(&Engine, Session)) {
         source,
         maps: &maps,
     };
-    let session = Session::new(&engine, Options::default());
+    let session = Session::new(&engine, classic());
     assert_eq!(session.zones().len(), 2);
     test(&engine, session);
 }
@@ -216,15 +216,21 @@ fn a_selection_covering_the_image_stays_here() {
 #[test]
 fn the_weights_are_those_of_the_training_files() {
     let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../tools/dust-lab/");
+    let network = concat!(env!("CARGO_MANIFEST_DIR"), "/data/lost-v5.bin");
     let mut digest = Sha256::new();
     for name in ["dust-v0.npz", "context-v2.npz"] {
         digest.update(std::fs::read(format!("{folder}{name}")).unwrap());
     }
-    let expected = format!("{:x}", digest.finalize());
+    let v4 = format!("{:x}", digest.clone().finalize());
+    digest.update(std::fs::read(network).unwrap());
+    let v5 = format!("{:x}", digest.finalize());
     with_session(|engine, session| {
-        let list = cutouts(&session, &engine.source).unwrap();
-        let sent = packet(&session, &engine.source, engine.source.data, &list, true).unwrap();
-        assert_eq!(header(&sent).0["weights"], expected);
+        let newer = Session::new(engine, Options::default());
+        for (session, expected) in [(session, v4), (newer, v5)] {
+            let list = cutouts(&session, &engine.source).unwrap();
+            let sent = packet(&session, &engine.source, engine.source.data, &list, true).unwrap();
+            assert_eq!(header(&sent).0["weights"], expected);
+        }
     });
 }
 
@@ -245,9 +251,9 @@ fn a_suggestion_never_ticked_stays_here() {
         source,
         maps: &maps,
     };
-    let mut session = Session::new(&engine, Options::default());
+    let mut session = Session::new(&engine, classic());
     let count = session.zones().len();
-    let id = session.zones().iter().find(|z| z.is_companion()).unwrap().id;
+    let id = session.zones().iter().find(|z| z.is_suggestion()).unwrap().id;
     let sent =
         |session: &Session| -> Vec<usize> { cutouts(session, &engine.source).unwrap().iter().map(|c| c.id).collect() };
     assert!(sent(&session).len() == count - 1 && !sent(&session).contains(&id));

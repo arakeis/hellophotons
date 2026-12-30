@@ -412,7 +412,7 @@ fn dust_is_found_and_replayed_on_bayer_and_rgb_without_helper() {
         let found = client.call("detect_dust", json!({"path":path}), false);
         assert_eq!(
             (&found["bayer"], &found["model"], &found["total"]),
-            (&pattern, &json!("v4"), &json!(1)),
+            (&pattern, &json!("v5"), &json!(1)),
             "{found}"
         );
         let zone = &found["zones"][0];

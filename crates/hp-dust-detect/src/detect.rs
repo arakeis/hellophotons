@@ -1,6 +1,7 @@
 //! Recherche automatique des ombres et des halos.
 use crate::geometry;
 use crate::grid::{Disks, gaussian_line, mean, median, median_of, sign};
+use crate::lost::Network;
 use crate::networks::{Networks, Shape, consistent_color, continuous, radial, shape};
 use crate::polar::{ANGLES, HALF, Patch, RINGS, direction, patch, radius};
 use crate::source::{Maps, STEP, Source};
@@ -23,8 +24,11 @@ pub enum Mode {
 pub enum Model {
     /// Cercles de la grille, sans ajustement sur les pixels d'origine ni paires.
     V3,
-    #[default]
+    /// Anneaux ajustés sur les pixels d'origine, avec les couples ombre et halo.
     V4,
+    /// Ombres trouvées par le réseau. Les anneaux de la V4 qu'il ne confirme pas sont à vérifier.
+    #[default]
+    V5,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -35,14 +39,14 @@ pub struct Options {
     pub diffuse: bool,
     /// Chercher les couronnes dédoublées par un flat décalé.
     pub paired: bool,
-    /// Suggérer les traces qui ont le même décalage qu'un couple sûr. Utilisé par la séance.
+    /// Suggérer les traces qui ont le même décalage qu'un couple sûr.
     pub companions: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
         Self {
-            model: Model::V4,
+            model: Model::V5,
             mode: Mode::Auto,
             diffuse: false,
             paired: true,
@@ -62,12 +66,14 @@ pub(crate) struct Candidate {
 
 pub struct Detector {
     pub(crate) networks: Networks,
+    pub(crate) lost: Network,
 }
 
 impl Default for Detector {
     fn default() -> Self {
         Self {
             networks: Networks::load(),
+            lost: Network::load(),
         }
     }
 }
@@ -407,7 +413,21 @@ impl Detector {
         out
     }
 
+    /// Toutes les propositions. Celles qui restent à vérifier viennent en dernier.
     pub fn detect(&self, source: &Source, maps: &Maps, options: &Options) -> Vec<Zone> {
+        let mut rings = self.rings(source, maps, options);
+        if options.companions {
+            crate::companions::add(maps, &mut rings);
+        }
+        if options.model != Model::V5 {
+            return rings;
+        }
+        let lost = maps.lost(&self.lost, source);
+        crate::lost::merge(lost.map_or(vec![], |l| l.shadows(source)), rings)
+    }
+
+    /// Recherche par anneaux des versions 3 et 4.
+    fn rings(&self, source: &Source, maps: &Maps, options: &Options) -> Vec<Zone> {
         let mut zones: Vec<Zone> = self
             .filter(maps, options)
             .iter()

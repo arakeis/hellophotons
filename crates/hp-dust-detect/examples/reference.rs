@@ -1,6 +1,6 @@
 //! Banc de comparaison avec le moteur Python. Lit des pixels bruts préparés par
 //! `tools/dust-lab/compare_rust.py` et écrit les zones trouvées en JSON.
-use hp_dust_detect::{Detector, Maps, Mode, Options, Source};
+use hp_dust_detect::{Detector, Maps, Mode, Model, Options, Source};
 use serde_json::{Value, json};
 use std::time::Instant;
 
@@ -24,6 +24,8 @@ fn main() {
     let mut results = vec![];
     for case in request["cases"].as_array().unwrap() {
         let options = Options {
+            model: Model::V4,
+            companions: false,
             mode: if case["mode"] == "missing" {
                 Mode::Missing
             } else {

@@ -22,6 +22,12 @@ L’AppImage Linux contient aussi des bibliothèques système, dont GTK 3 et Web
 - **Ajustement des poussières** : l'algorithme de moindres carrés bornés de `crates/hp-dust-detect/src/fit.rs`
   est adapté de [SciPy](https://github.com/scipy/scipy), © 2001-2002 Enthought, Inc. et 2003-2024 SciPy Developers,
   sous [licence BSD à trois clauses](crates/hp-dust-detect/LICENSE-SCIPY.txt).
+- **Recherche des poussières** : le réseau de `crates/hp-dust-detect/data/lost-v5.bin` est le nôtre. Il a
+  été entraîné sur des poussières simulées et sur des images publiques, non distribuées ici :
+  [Moana Project](https://erellaz.com/moana/open-datasets/), Erellaz, CC BY 4.0 ;
+  [Université de Bath](https://doi.org/10.15125/BATH-01225), Peter Sloan, 2023, CC BY 4.0 ;
+  [ESO](https://archive.eso.org/cms/eso-data-access-policy.html), TRAPPIST et SPECULOOS, CC BY 4.0 ;
+  [Deneb](https://deneb.science/), Luis Conti, CC0.
 - **Images de l'écran d'accueil** : NASA, ESA/Hubble et ESA/Webb. Crédits et conditions dans
   [`app/public/welcome/CREDITS.md`](app/public/welcome/CREDITS.md).
 - **Images de l'accueil de l'empilement** : nébuleuse de l'Iris (NGC 7023), © 2026 Arnaud de Villèle,

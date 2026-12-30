@@ -1,6 +1,8 @@
 //! Image linéaire d'origine, mono, RVB ou mosaïque de Bayer, et ses cartes réduites.
 use crate::grid::{Edge, Map, known_median, single};
+use crate::lost::Lost;
 use rayon::prelude::*;
+use std::sync::OnceLock;
 
 /// Côté des blocs qui résument l'image pour la détection.
 pub const STEP: usize = 6;
@@ -95,6 +97,8 @@ pub struct Maps {
     pub valid: Map,
     /// Distance au bord ou au premier bloc inexploitable.
     pub distance: Map,
+    /// Lecture du réseau, faite à la première recherche.
+    pub(crate) lost: OnceLock<Option<Lost>>,
 }
 
 /// Quantile bas de chaque bloc, moins sensible aux étoiles, rapporté à la médiane.
@@ -155,6 +159,7 @@ impl Maps {
             channels,
             valid,
             distance,
+            lost: OnceLock::new(),
         }
     }
 }

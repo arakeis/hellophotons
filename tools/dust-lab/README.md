@@ -45,6 +45,10 @@ La recherche automatique essaie des rayons de 30, 42, 60, 84, 120, 168, 204 et 2
 
 Seuls les points cochés occupent leur place. Un point décoché n’empêche plus d’en mesurer un autre au même endroit, mais deux points qui se chevauchent ne peuvent pas être cochés ensemble.
 
+### La V5 dans HelloPhotons
+
+Depuis le 30 décembre 2026, l’application et le serveur MCP cherchent les ombres avec un réseau entraîné dans [dust-bench](../dust-bench/README.md). La recherche V4 décrite ici reste active pour les couples, les halos et le pointage manuel. La commande Python `dust.py` et `compare_rust.py` restent en V4. Voir [le duo dans l’application](../../docs/SPEC-MODELE-LUMIERE-PERDUE.md#le-duo-dans-lapplication-30-décembre).
+
 ### Images avec matrice de Bayer
 
 Le détecteur, le serveur MCP et la commande `dust.py` acceptent une image FITS ou XISF non dématricée. HelloPhotons traite des images déjà dématricées. Les quatre motifs RGGB, GRBG, GBRG et BGGR sont reconnus à partir du champ XISF `ColorFilterArray`, du mot-clé `BAYERPAT` ou d’un motif dans `COLORTYP`. Les décalages `XBAYROFF` et `YBAYROFF` sont pris en compte. Un fichier à trois canaux reste RVB même si son en-tête mentionne encore la matrice du capteur.

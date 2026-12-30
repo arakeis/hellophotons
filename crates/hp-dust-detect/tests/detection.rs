@@ -2,7 +2,7 @@
 //! appliquée par `hp-dust`, comme dans HelloPhotons.
 mod common;
 
-use common::{H, W, scene};
+use common::{H, W, classic, scene};
 use hp_dust_detect::{Detector, Maps, MarkStatus, Mode, Options, Refusal, Sign, Source, Zone};
 
 fn detect(data: &[f32], options: &Options) -> Vec<Zone> {
@@ -20,7 +20,7 @@ fn error(a: &[f32], b: &[f32], zone: &Zone) -> f64 {
 fn shadows_and_halos_are_found_and_corrected() {
     let traces = [(260.0, 300.0, 60.0, -0.03), (690.0, 520.0, 84.0, 0.028)];
     let (clean, dusty) = scene(&traces);
-    let zones = detect(&dusty, &Options::default());
+    let zones = detect(&dusty, &classic());
     assert_eq!(zones.len(), 2);
     let mut corrected = dusty.clone();
     for (x, y, radius, depth) in traces {
@@ -36,7 +36,7 @@ fn shadows_and_halos_are_found_and_corrected() {
         &dusty,
         &Options {
             mode: Mode::Missing,
-            ..Options::default()
+            ..classic()
         },
     );
     assert!(missing.len() == 1 && missing[0].sign == Sign::Dark);
@@ -50,7 +50,7 @@ fn an_even_sky_has_no_dust() {
             &clean,
             &Options {
                 diffuse: true,
-                ..Options::default()
+                ..classic()
             }
         )
         .is_empty()
@@ -62,7 +62,7 @@ fn a_marker_is_measured_or_refused_with_a_reason() {
     let (_, dusty) = scene(&[(260.0, 300.0, 60.0, -0.03), (690.0, 520.0, 84.0, 0.028)]);
     let source = Source::new(&dusty, W, H, None).unwrap();
     let detector = Detector::default();
-    let options = Options::default();
+    let options = classic();
     let measured = detector
         .measure_marker(&source, &[], (260.0, 300.0, 60.0), true, &options)
         .unwrap();
@@ -106,7 +106,7 @@ fn a_shifted_flat_gives_one_paired_correction() {
     let (x, y) = (450.0, 480.0);
     let traces = [(x, y, radius, -0.019), (x + shift[0], y + shift[1], radius, 0.019)];
     let (clean, dusty) = scene(&traces);
-    let zones = detect(&dusty, &Options::default());
+    let zones = detect(&dusty, &classic());
     assert_eq!(zones.len(), 1);
     let zone = &zones[0];
     let offset = zone.halo_offset.expect("paire");
@@ -123,11 +123,70 @@ fn a_shifted_flat_gives_one_paired_correction() {
 fn a_ring_between_the_two_largest_sizes_is_found() {
     let (x, y, radius) = (470.0, 450.0, 204.0);
     let (clean, dusty) = scene(&[(x, y, radius, -0.04)]);
-    let zones = detect(&dusty, &Options::default());
+    let zones = detect(&dusty, &classic());
     assert_eq!(zones.len(), 1);
     assert!((zones[0].x - x).hypot(zones[0].y - y) < 6.0 && (zones[0].radius / radius - 1.0).abs() < 0.06);
     let recipe: hp_dust::Zone = serde_json::from_value(serde_json::to_value(&zones[0]).unwrap()).unwrap();
     let mut corrected = dusty.clone();
     assert!(recipe.apply_f32(&mut corrected, W, H));
     assert!(error(&corrected, &clean, &zones[0]) < 0.35 * error(&dusty, &clean, &zones[0]));
+}
+
+/// Écart restant dans une zone une fois sa correction rejouée, 1 si rien n'a changé.
+fn left(dusty: &[f32], clean: &[f32], zone: &Zone) -> f64 {
+    let recipe: hp_dust::Zone = serde_json::from_value(serde_json::to_value(zone).unwrap()).unwrap();
+    let mut corrected = dusty.to_vec();
+    assert!(recipe.valid_for(W, H, 2) && recipe.apply_f32(&mut corrected, W, H));
+    error(&corrected, clean, zone) / error(dusty, clean, zone)
+}
+
+#[test]
+fn the_network_finds_shadows_and_leaves_halos_to_be_checked() {
+    let traces = [(260.0, 300.0, 60.0, -0.03), (690.0, 520.0, 84.0, 0.028)];
+    let (clean, dusty) = scene(&traces);
+    let zones = detect(&dusty, &Options::default());
+    let [shadow, halo] = &zones[..] else {
+        panic!("{} zones", zones.len())
+    };
+    assert_eq!((shadow.id, shadow.sign, shadow.is_suggestion()), (1, Sign::Dark, false));
+    assert!((shadow.x - 260.0).hypot(shadow.y - 300.0) < 10.0 && (shadow.radius / 60.0 - 1.0).abs() < 0.15);
+    assert!(left(&dusty, &clean, shadow) < 0.3);
+    assert_eq!((halo.id, halo.sign, halo.is_suggestion()), (2, Sign::Bright, true));
+}
+
+#[test]
+fn a_shadow_cut_by_the_edge_is_found() {
+    for depth in [-0.03, -0.11] {
+        let (clean, dusty) = scene(&[(500.0, 850.0, 120.0, depth)]);
+        let zones = detect(&dusty, &Options::default());
+        assert!(zones.len() == 1 && zones[0].clipped, "{depth}");
+        assert!(left(&dusty, &clean, &zones[0]) < 0.4, "{depth}");
+    }
+}
+
+#[test]
+fn a_couple_wins_over_the_shadow_alone() {
+    let (_, dusty) = scene(&[(450.0, 480.0, 170.0, -0.019), (540.0, 410.0, 170.0, 0.019)]);
+    let zones = detect(&dusty, &Options::default());
+    assert!(zones.len() == 1 && zones[0].halo_offset.is_some());
+}
+
+#[test]
+fn a_hole_or_a_tiny_field_never_becomes_dust() {
+    // Un carré sans mesure, comme un bord d'empilement oublié.
+    let (mut clean, _) = scene(&[]);
+    for plane in clean.as_chunks_mut::<{ W * H }>().0 {
+        for y in 400..520 {
+            plane[y * W + 300..y * W + 420].fill(0.0);
+        }
+    }
+    assert!(detect(&clean, &Options::default()).is_empty());
+    let tiny = vec![0.1; 180 * 180];
+    let source = Source::new(&tiny, 180, 180, None).unwrap();
+    let options = Options::default();
+    assert!(
+        Detector::default()
+            .detect(&source, &Maps::new(&source), &options)
+            .is_empty()
+    );
 }

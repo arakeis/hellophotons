@@ -2,6 +2,15 @@
 pub const W: usize = 1000;
 pub const H: usize = 900;
 
+/// Recherche par anneaux seule, celle des projets enregistrés avant la V5.
+#[allow(dead_code)]
+pub fn classic() -> hp_dust_detect::Options {
+    hp_dust_detect::Options {
+        model: hp_dust_detect::Model::V4,
+        ..Default::default()
+    }
+}
+
 /// Couronne aux bords adoucis, 1 au plus fort.
 fn ring(x: usize, y: usize, cx: f64, cy: f64, radius: f64) -> f64 {
     let d = (x as f64 - cx).hypot(y as f64 - cy) / radius;

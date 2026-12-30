@@ -1,13 +1,15 @@
-//! Détection et mesure des poussières, portage Rust du moteur V4 de ByeByeDonut.
+//! Détection et mesure des poussières de ByeByeDonut.
 //!
-//! Le moteur Python de `tools/dust-lab` reste la référence de comparaison pendant la
-//! migration. La correction des pixels appartient toujours à `hp-dust`.
+//! La V5 cherche les ombres avec un réseau qui lit le champ entier (`lost`). La recherche
+//! par anneaux de la V4, comparée à `tools/dust-lab`, garde les halos, les couples et le
+//! pointage. La correction des pixels appartient toujours à `hp-dust`.
 mod companions;
 mod detect;
 mod fit;
 mod geometry;
 mod grid;
 mod guide;
+mod lost;
 mod networks;
 mod paired;
 mod polar;
@@ -20,6 +22,7 @@ mod zone;
 
 pub use detect::{Detector, Mode, Model, Options};
 pub use guide::{Mark, MarkStatus};
+pub use lost::maps as lost_maps;
 pub use session::{Canvas, Engine, Gesture, GestureStatus, Method, Proposal, Selection, Session};
 pub use sky::Sky;
 pub use source::{Maps, Pattern, STEP, Source};

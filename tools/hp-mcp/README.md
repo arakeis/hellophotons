@@ -32,7 +32,7 @@ Le client lance automatiquement le serveur. Il communique par son entrée et sa 
 | `list_files` | `folder`, `offset`, `limit` facultatifs | Dossiers et fichiers reconnus, un niveau à la fois. Réutilise les chemins relatifs renvoyés. |
 | `analyze_image` | `path` | FITS, XISF ou TIFF. Métadonnées utiles, mesures par canal, échantillon d’étoiles, bruit du ciel, gradient, vignettage possible et suggestion de recadrage. |
 | `inspect_series` | `folder`, `offset`, `limit` facultatifs | Brutes et calibrations FITS. Temps de pose, étoiles, largeur à mi-hauteur (FWHM), rondeur, bruit, saturation et traînées. Les fichiers illisibles sont signalés séparément. |
-| `detect_dust` | `path`, `diffuse` facultatif, désactivé par défaut | ByeByeDonut V4 sur FITS ou XISF linéaire, mono, RVB ou Bayer. Recherche simultanée des ombres et halos, au plus 100 propositions. |
+| `detect_dust` | `path`, `diffuse` facultatif, désactivé par défaut | ByeByeDonut V5 sur FITS ou XISF linéaire, mono, RVB ou Bayer. Recherche simultanée des ombres et halos, au plus 100 propositions. `toCheck` signale celles que l’application laisse décochées. |
 | `read_recipe` | `path` | Historique actif d’un projet `.hellophotons` ou d’une recette `.recette.json`, principaux réglages, mesures enregistrées et géométrie des 50 premières zones par étape. |
 | `get_preview` | `path`, `view` facultatif | Un PNG de l’image entière ou d’un détail. |
 | `preview_processing` | `path`, `processing`, `view` facultatif | Un PNG calculé avec au moins un traitement actif. |
@@ -90,7 +90,7 @@ Si `haloOffsetPx` est présent, la zone regroupe une ombre et son halo décalé.
 
 Les objets `processing`, `a` et `b` acceptent les mêmes réglages. Les étapes absentes sont ignorées. L’ordre reste celui du parcours, indépendamment de l’ordre des clés JSON.
 
-1. `dust` rejoue les zones V4 sélectionnées, sur FITS ou XISF.
+1. `dust` rejoue les zones sélectionnées, sur FITS ou XISF.
 2. `gradient` règle la soustraction du fond automatique de 0 à 100 %.
 3. `color` équilibre les canaux RVB et neutralise le fond selon le filtre détecté.
 4. `sharpen` règle la déconvolution de 0 à 100 %, avec protection des étoiles.

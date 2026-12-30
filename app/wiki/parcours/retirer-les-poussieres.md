@@ -9,9 +9,11 @@ Une poussière dans le chemin optique peut laisser un anneau sombre ou clair. De
 
 La recherche commence à ton arrivée. ByeByeDonut renforce le fond de ciel et entoure chaque anneau trouvé. L’aperçu montre déjà l’image corrigée. Ton projet ne change pas encore.
 
+Les ombres sûres sont cochées d’office. Un halo clair ou un anneau douteux arrive décoché, avec la mention **à vérifier** : dans une nébuleuse, c’est souvent un reflet ou un détail du ciel. Regarde le fond de ciel, puis coche ceux que tu reconnais. Les poussières très pâles ou au ras du bord peuvent passer inaperçues.
+
 Parcours la liste **Points**. Un clic sur un point l’agrandit. Décoche-le si l’anneau ressemble à un halo d’étoile ou recouvre une structure que tu veux préserver. Si l’anneau reste visible, ou si un nouveau apparaît, règle son **Intensité**. Les **Réglages fins** changent le rayon et la douceur des bords.
 
-Un flat légèrement décalé laisse des couples : une ombre et son halo, toujours séparés du même déplacement. À partir d’un couple net, ByeByeDonut cherche les plus pâles. Ils arrivent décochés, avec la mention **à vérifier**. Regarde le fond de ciel, puis coche ceux que tu reconnais.
+Un flat légèrement décalé laisse des couples : une ombre et son halo, toujours séparés du même déplacement. À partir d’un couple net, ByeByeDonut cherche les plus pâles. Eux aussi arrivent **à vérifier**.
 
 Un anneau a été oublié ? Clique sur **Marquer un donut**, puis au centre de l’anneau. Il est mesuré aussitôt. Si la mesure n’est pas sûre, le point reste décoché. À toi de le régler.
 

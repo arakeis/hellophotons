@@ -95,7 +95,8 @@ impl Selection {
             model: if self.version == 1 {
                 Model::V3
             } else {
-                self.detector.unwrap_or_default()
+                // Le nom du détecteur manque aux premières sélections de la V4.
+                self.detector.unwrap_or(Model::V4)
             },
             diffuse: self.diffuse,
             paired: self.paired_flats.unwrap_or(self.version == 3),
@@ -179,13 +180,10 @@ pub struct Session {
 }
 
 impl Session {
-    /// Rechercher les poussières. Les propositions sont cochées, sauf les traces déduites
-    /// d'un autre couple : à l'utilisateur de les vérifier.
+    /// Rechercher les poussières. Les propositions sont cochées, sauf celles que
+    /// l'utilisateur doit d'abord vérifier.
     pub fn new(engine: &Engine, options: Options) -> Self {
-        let mut zones = engine.detector.detect(&engine.source, engine.maps, &options);
-        if options.companions {
-            crate::companions::add(engine.maps, &mut zones);
-        }
+        let zones = engine.detector.detect(&engine.source, engine.maps, &options);
         let mut session = Self {
             options,
             automatic: zones.len(),
@@ -369,7 +367,7 @@ impl Session {
     fn tick_free(&mut self, wanted: impl Fn(&Zone) -> bool) {
         for id in 1..=self.automatic {
             let zone = &self.zones[id - 1];
-            if !zone.is_companion() && wanted(zone) {
+            if !zone.is_suggestion() && wanted(zone) {
                 let _ = self.enable(id, true);
             }
         }
@@ -719,14 +717,14 @@ impl Session {
         let zones: Vec<Zone> = self.active().cloned().collect();
         let version = if zones.iter().any(|z| z.halo_offset.is_some()) {
             3
-        } else if self.options.model == Model::V4 || zones.iter().any(|z| z.axis_ratio.is_some()) {
+        } else if self.options.model != Model::V3 || zones.iter().any(|z| z.axis_ratio.is_some()) {
             2
         } else {
             1
         };
         Selection {
             version,
-            paired_flats: Some(self.options.paired && self.options.model == Model::V4),
+            paired_flats: Some(self.options.paired && self.options.model != Model::V3),
             companions: self.options.companions.then_some(true),
             detector: Some(self.options.model),
             width: source.width,

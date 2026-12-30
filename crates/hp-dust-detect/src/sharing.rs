@@ -18,6 +18,8 @@ use std::io::Write;
 pub const VERSION: &str = "4.2";
 /// Empreinte des poids dont `data/*.bin` est tiré : `dust-v0.npz` suivi de `context-v2.npz`.
 const WEIGHTS: &str = "2d594b0ea67ace6da7efd130a4c21cc153406b03f0c2840a158389ee101a0b2f";
+/// Les mêmes, suivis de `data/lost-v5.bin`.
+const WEIGHTS_V5: &str = "20cf7841ac63d5519387e406a47275505dcc9e7714beab908f152b5886376685";
 const CONSENT: &str = "training-evaluation-v1";
 const MAX_SIDE: usize = 1024;
 pub const MAX_POINTS: usize = 200;
@@ -271,7 +273,7 @@ impl Cutout {
 /// Toute la liste, dans son ordre, points décochés compris. Une suggestion jamais cochée n'a
 /// pas été jugée par l'utilisateur : la transmettre comme refusée fausserait l'apprentissage.
 pub fn cutouts(session: &Session, source: &Source) -> Result<Vec<Cutout>, Unshareable> {
-    let judged = |z: &&Zone| !z.is_companion() || session.is_enabled(z.id);
+    let judged = |z: &&Zone| !z.is_suggestion() || session.is_enabled(z.id);
     let zones: Vec<&Zone> = session.zones().iter().filter(judged).collect();
     if !(1..=MAX_POINTS).contains(&zones.len()) {
         return Err(Unshareable::Count { maximum: MAX_POINTS });
@@ -336,7 +338,11 @@ pub fn packet(
         client: "HelloPhotons",
         version: VERSION,
         detector: options.model,
-        weights: WEIGHTS,
+        weights: if options.model == Model::V5 {
+            WEIGHTS_V5
+        } else {
+            WEIGHTS
+        },
         mode: options.mode,
         diffuse: options.diffuse,
         paired: options.paired,

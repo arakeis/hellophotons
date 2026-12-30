@@ -1,10 +1,10 @@
 //! Une séance complète : cocher, régler, déplacer, annuler, enregistrer et rouvrir.
 mod common;
 
-use common::{H, W, scene};
+use common::{H, W, classic, scene};
 use hp_dust_detect::{
-    Canvas, Controls, Detector, Engine, GestureStatus, Maps, Method, Options, Refusal, Selection, Session, Sign, Sky,
-    Source, Zone, tuning,
+    Canvas, Controls, Detector, Engine, GestureStatus, Maps, Method, Model, Options, Refusal, Selection, Session, Sign,
+    Sky, Source, Zone, tuning,
 };
 use serde_json::{Value, json};
 
@@ -45,7 +45,7 @@ fn id_of(session: &Session, sign: Sign) -> usize {
 fn checkboxes_give_back_the_original_pixels() {
     with_engine(&[DARK, BRIGHT], |engine| {
         let source = &engine.source;
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         let (mut canvas, mut pixels) = (Canvas::default(), source.data.to_vec());
         for (id, on) in [
             (1, true),
@@ -75,7 +75,7 @@ fn checkboxes_give_back_the_original_pixels() {
 fn settings_never_stack_and_undo_restores_the_measure() {
     with_engine(&[DARK, BRIGHT], |engine| {
         let source = &engine.source;
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         let (mut canvas, mut pixels) = (Canvas::default(), source.data.to_vec());
         let start = session.zones().to_vec();
         let id = id_of(&session, Sign::Dark);
@@ -123,7 +123,7 @@ fn settings_never_stack_and_undo_restores_the_measure() {
 fn a_point_without_a_measure_gets_a_weak_setting_to_check() {
     with_engine(&[BRIGHT], |engine| {
         let source = &engine.source;
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         let place = (250.0, 250.0, 60.0);
         assert_eq!(
             session.measure(engine, place, Some("A"), true),
@@ -176,7 +176,7 @@ fn a_point_without_a_measure_gets_a_weak_setting_to_check() {
 #[test]
 fn controls_stay_within_the_engine_limits() {
     with_engine(&[DARK], |engine| {
-        let session = Session::new(engine, Options::default());
+        let session = Session::new(engine, classic());
         let base = session.zone(1).unwrap();
         assert_eq!(tuning::adjust(base, &tuning::settings(base)).unwrap(), *base);
         let start = tuning::settings(base);
@@ -263,7 +263,7 @@ fn a_saved_selection_always_wins_over_a_new_search() {
 fn a_rounded_inner_edge_still_replays_the_measured_profile() {
     with_engine(&[DARK], |engine| {
         let source = &engine.source;
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         let zone = session.zone(1).unwrap().clone();
         let found = session
             .propose(engine, Some(1), (zone.x, zone.y, zone.radius), None)
@@ -279,7 +279,7 @@ fn a_rounded_inner_edge_still_replays_the_measured_profile() {
         let inner = recipe["marks"][0]["controls"]["inner"].as_f64().unwrap();
         recipe["marks"][0]["controls"]["inner"] = json!(inner + 1e-4);
         let recipe: Selection = serde_json::from_value(recipe).unwrap();
-        let mut replayed = Session::new(engine, Options::default());
+        let mut replayed = Session::new(engine, classic());
         replayed.replay(engine, &recipe.marks);
         assert_eq!(replayed.zones(), session.zones());
     });
@@ -289,7 +289,7 @@ fn a_rounded_inner_edge_still_replays_the_measured_profile() {
 fn repeated_settings_make_one_gesture_and_keep_the_checkbox() {
     with_engine(&[DARK, BRIGHT], |engine| {
         let source = &engine.source;
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         let id = id_of(&session, Sign::Dark);
         let base = session.zone(id).unwrap().clone();
         let start = tuning::settings(&base);
@@ -318,7 +318,7 @@ fn repeated_settings_make_one_gesture_and_keep_the_checkbox() {
         assert!(session.zones() == kept && session.gestures().len() == 1);
 
         session.enable(id, true).unwrap();
-        let mut replayed = Session::new(engine, Options::default());
+        let mut replayed = Session::new(engine, classic());
         replayed.replay(engine, &saved(&session, source).marks);
         assert_eq!(replayed.zones(), session.zones());
         session.undo();
@@ -330,7 +330,7 @@ fn repeated_settings_make_one_gesture_and_keep_the_checkbox() {
 fn an_added_point_can_be_removed_without_disturbing_the_others() {
     with_engine(&[DARK, BRIGHT], |engine| {
         let source = &engine.source;
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         for (i, x) in [150.0, 450.0, 820.0].into_iter().enumerate() {
             assert_eq!(session.free_name(), ["A", "B", "C"][i]);
             let found = session
@@ -363,14 +363,14 @@ fn an_added_point_can_be_removed_without_disturbing_the_others() {
 #[test]
 fn a_new_search_keeps_the_work_already_done() {
     with_engine(&[DARK, BRIGHT], |engine| {
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         let dark = id_of(&session, Sign::Dark);
         let start = tuning::settings(session.zone(dark).unwrap());
         session.settle(engine, dark, Controls { power: 70, ..start }).unwrap();
         session.enable(id_of(&session, Sign::Bright), false).unwrap();
         let diffuse = Options {
             diffuse: true,
-            ..Options::default()
+            ..classic()
         };
         let next = session.research(engine, diffuse);
         assert!(next.options().diffuse);
@@ -384,7 +384,7 @@ fn a_new_search_keeps_the_work_already_done() {
 fn the_sky_view_shows_rings_and_follows_each_correction() {
     with_engine(&[DARK, BRIGHT], |engine| {
         let source = &engine.source;
-        let session = Session::new(engine, Options::default());
+        let session = Session::new(engine, classic());
         let (mut canvas, mut pixels) = (Canvas::default(), source.data.to_vec());
         let mut sky = Sky::new(source);
         // Moyenne sur la couronne, moins celle du ciel voisin.
@@ -434,14 +434,14 @@ fn a_faint_halo_is_suggested_from_two_clear_couples() {
     .concat();
     let faint = couple(300.0, 600.0, 60.0, 0.0026, 0.0014);
     with_engine(&[clear.clone(), faint.to_vec()].concat(), |engine| {
-        let mut session = Session::new(engine, Options::default());
-        let found: Vec<&Zone> = session.zones().iter().filter(|z| z.is_companion()).collect();
+        let mut session = Session::new(engine, classic());
+        let found: Vec<&Zone> = session.zones().iter().filter(|z| z.is_suggestion()).collect();
         assert_eq!(found.len(), 1);
         let halo = found[0].clone();
         assert_eq!(halo.sign, Sign::Bright);
         assert!((halo.x - faint[1].0).hypot(halo.y - faint[1].1) < 0.35 * halo.radius);
         // Rien ne change dans l'image tant que l'utilisateur n'a pas coché la suggestion.
-        assert!(!session.is_enabled(halo.id) && session.active().all(|z| !z.is_companion()));
+        assert!(!session.is_enabled(halo.id) && session.active().all(|z| !z.is_suggestion()));
         assert!(!session.is_added(halo.id));
         // Cochée, elle se retrouve à la réouverture avec les mêmes pixels.
         session.enable(halo.id, true).unwrap();
@@ -455,15 +455,15 @@ fn a_faint_halo_is_suggested_from_two_clear_couples() {
             ..saved(&session, &engine.source)
         };
         let again = Session::reopen(engine, &old).unwrap();
-        assert!(again.zones().iter().all(|z| !z.is_companion()));
+        assert!(again.zones().iter().all(|z| !z.is_suggestion()));
         assert!(corrected(&engine.source, again.active()) == corrected(&engine.source, session.active()));
     });
     // Le halo manque vraiment, ou aucun couple ne donne le déplacement : rien à proposer.
     let alone = vec![faint[0]];
     for traces in [[clear, alone.clone()].concat(), [vec![DARK, BRIGHT], alone].concat()] {
         with_engine(&traces, |engine| {
-            let session = Session::new(engine, Options::default());
-            assert!(session.zones().iter().all(|z| !z.is_companion()));
+            let session = Session::new(engine, classic());
+            assert!(session.zones().iter().all(|z| !z.is_suggestion()));
         });
     }
 }
@@ -479,7 +479,7 @@ fn a_halo_cut_by_the_edge_is_corrected_like_a_shadow() {
             source,
             maps: &maps,
         };
-        let mut session = Session::new(&engine, Options::default());
+        let mut session = Session::new(&engine, classic());
         let id = session.measure(&engine, (500.0, 850.0, 120.0), None, true).unwrap();
         let zone = session.zone(id).unwrap().clone();
         assert!(zone.clipped);
@@ -503,7 +503,7 @@ fn a_halo_cut_by_the_edge_is_corrected_like_a_shadow() {
 fn an_unticked_point_leaves_its_place_free() {
     with_engine(&[DARK, BRIGHT], |engine| {
         let source = &engine.source;
-        let mut session = Session::new(engine, Options::default());
+        let mut session = Session::new(engine, classic());
         let id = id_of(&session, Sign::Dark);
         let place = (DARK.0 + 50.0, DARK.1, 80.0);
         let taken = Refusal::Overlap { point: id.to_string() };
@@ -539,16 +539,69 @@ fn an_unticked_point_leaves_its_place_free() {
         // Une nouvelle recherche garde aussi le point ajouté.
         let diffuse = Options {
             diffuse: true,
-            ..Options::default()
+            ..classic()
         };
         for next in [session.research(engine, diffuse), session.restart(engine)] {
             let a = next.zones().iter().find(|z| z.label.as_deref() == Some("A")).unwrap();
             assert!(next.is_enabled(a.id) && !next.is_enabled(id_of(&next, Sign::Dark)));
-            assert!(next.is_enabled(id_of(&next, Sign::Bright)));
+            // Le halo est à vérifier depuis la V5, à laquelle revient « Rétablir ».
+            let v5 = next.options().model == Model::V5;
+            assert_eq!(next.is_enabled(id_of(&next, Sign::Bright)), !v5);
         }
         // Décocher l'ajout rend la place.
         session.enable(added, false).unwrap();
         session.enable(id, true).unwrap();
         assert_eq!(session.blocker(added).map(|z| z.id), Some(id));
+    });
+}
+
+#[test]
+fn a_shadow_from_the_network_can_be_moved_dosed_and_reopened() {
+    with_engine(&[DARK, BRIGHT], |engine| {
+        let source = &engine.source;
+        let mut session = Session::new(engine, Options::default());
+        let (id, halo) = (id_of(&session, Sign::Dark), id_of(&session, Sign::Bright));
+        assert!(session.is_enabled(id) && !session.is_enabled(halo));
+        let start = session.zone(id).unwrap().clone();
+        // Un autre rayon relit la carte. Le curseur d'intensité agit aussi sur les harmoniques.
+        session
+            .recenter(engine, id, (start.x + 4.0, start.y, Some(start.radius + 9.0)))
+            .unwrap();
+        let moved = session.zone(id).unwrap().clone();
+        assert_eq!((moved.x, moved.radius), (start.x + 4.0, start.radius + 9.0));
+        let half = Controls {
+            power: 50,
+            ..tuning::settings(&moved)
+        };
+        session.settle(engine, id, half).unwrap();
+        let dosed = session.zone(id).unwrap();
+        let mean = |z: &Zone| z.log_harmonics.unwrap()[0][3];
+        assert!((mean(dosed) - 0.5 * mean(&moved)).abs() < 1e-12);
+        assert!(session.recenter(engine, id, (start.x + 200.0, start.y, None)).is_err());
+        session.enable(halo, true).unwrap();
+
+        let recipe = saved(&session, source);
+        assert_eq!(recipe.detector, Some(Model::V5));
+        let reopened = Session::reopen(engine, &recipe).unwrap();
+        assert_eq!(reopened.zones(), session.zones());
+        assert!(corrected(source, reopened.active()) == corrected(source, session.active()));
+    });
+}
+
+#[test]
+fn a_project_older_than_the_network_keeps_its_own_search() {
+    with_engine(&[DARK, BRIGHT], |engine| {
+        let session = Session::new(engine, classic());
+        // Les premières sélections de la V4 ne nommaient pas toutes leur détecteur.
+        for detector in [Some(Model::V4), None] {
+            let old = Selection {
+                detector,
+                ..saved(&session, &engine.source)
+            };
+            let again = Session::reopen(engine, &old).unwrap();
+            assert_eq!(again.options().model, Model::V4);
+            assert_eq!(again.zones(), session.zones());
+            assert!(again.zones().iter().all(|z| again.is_enabled(z.id)));
+        }
     });
 }

@@ -211,7 +211,7 @@ fn zone_view(session: &Session, zone: &Zone) -> ZoneView {
         soft: zone.halo_offset.is_none().then_some(controls.soft),
         enabled: session.is_enabled(zone.id),
         blocked: session.blocker(zone.id).is_some(),
-        suggested: zone.is_companion() && !session.is_enabled(zone.id),
+        suggested: zone.is_suggestion() && !session.is_enabled(zone.id),
         removable: session.is_added(zone.id),
         limits: base.limits(true),
     }
@@ -394,7 +394,7 @@ impl Bench {
                 let ids: Vec<usize> = next
                     .zones()
                     .iter()
-                    .filter(|z| !z.is_companion() || next.is_enabled(z.id))
+                    .filter(|z| !z.is_suggestion() || next.is_enabled(z.id))
                     .map(|z| z.id)
                     .collect();
                 let changed = match edit {
@@ -733,10 +733,11 @@ pub(crate) mod tests {
     use tauri::async_runtime::block_on;
 
     const DARK: (f64, f64, f64, f64) = (260.0, 300.0, 60.0, -0.03);
+    const PALE: (f64, f64, f64, f64) = (690.0, 520.0, 84.0, -0.012);
     const BRIGHT: (f64, f64, f64, f64) = (690.0, 520.0, 84.0, 0.028);
 
     pub(crate) fn state() -> AppState {
-        state_of(&[DARK, BRIGHT])
+        state_of(&[DARK, PALE])
     }
 
     fn state_of(traces: &[(f64, f64, f64, f64)]) -> AppState {
@@ -876,6 +877,26 @@ pub(crate) mod tests {
         assert!(ticked.zones.iter().all(|z| z.enabled && !z.suggested));
         let none = edit(&state, Edit::EnableAll { on: false }).view;
         assert!(none.zones.iter().all(|z| !z.enabled));
+    }
+
+    #[test]
+    fn a_halo_waits_for_the_user_to_tick_it() {
+        let state = state_of(&[DARK, BRIGHT]);
+        let view = look(&state, Search::Open);
+        let [dark, bright] = &view.zones[..] else {
+            panic!("{} points", view.zones.len())
+        };
+        assert!((dark.kind, dark.enabled, dark.suggested) == ("dark", true, false));
+        assert!((bright.kind, bright.enabled, bright.suggested) == ("bright", false, true));
+        let view = edit(
+            &state,
+            Edit::Enable {
+                id: bright.id,
+                on: true,
+            },
+        )
+        .view;
+        assert!(view.zones.iter().all(|z| z.enabled && !z.suggested));
     }
 
     #[test]

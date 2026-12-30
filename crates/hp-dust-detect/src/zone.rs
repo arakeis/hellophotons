@@ -61,6 +61,10 @@ pub struct Controls {
 
 /// Origine d'une trace déduite du décalage d'un couple sûr.
 pub(crate) const COMPANION: &str = "companion";
+/// Origine d'une ombre dessinée par le réseau.
+pub(crate) const LOST: &str = "network";
+/// Anneau trouvé par la V4 que le réseau ne confirme pas.
+pub(crate) const UNCONFIRMED: &str = "unconfirmed";
 
 /// Rayons acceptés pour une zone placée à la main.
 pub const MANUAL_RADII: (f64, f64) = (21.0, 336.0);
@@ -107,9 +111,13 @@ impl Zone {
             && (self.radius / other.radius - 1.0).abs() <= 0.3
     }
 
-    /// Trace déduite d'une autre, que l'utilisateur doit encore vérifier.
-    pub fn is_companion(&self) -> bool {
-        self.guided.as_deref() == Some(COMPANION)
+    /// Trace sans preuve suffisante, que l'utilisateur doit encore vérifier.
+    pub fn is_suggestion(&self) -> bool {
+        matches!(self.guided.as_deref(), Some(COMPANION | UNCONFIRMED))
+    }
+
+    pub(crate) fn is_lost(&self) -> bool {
+        self.guided.as_deref() == Some(LOST)
     }
 
     pub fn limits(&self, manual: bool) -> (f64, f64) {

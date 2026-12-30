@@ -1,7 +1,7 @@
 //! Banc de comparaison des réglages et des sessions avec l'éditeur Python.
 //! Requête préparée par `tools/dust-lab/compare_session.py`, réponse en JSON.
 use hp_dust_detect::{
-    Canvas, Controls, Detector, Engine, Maps, Method, Options, Selection, Session, Source, Zone, sharing, tuning,
+    Canvas, Controls, Detector, Engine, Maps, Method, Model, Options, Selection, Session, Source, Zone, sharing, tuning,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -88,8 +88,9 @@ fn main() {
         .collect();
     let mut played = vec![];
     if let Some(steps) = request["steps"].as_array() {
-        // L'éditeur Python de référence ne suggère pas de traces.
+        // L'éditeur Python de référence suit la V4, sans suggérer de traces.
         let options = Options {
+            model: Option::deserialize(&request["model"]).unwrap().unwrap_or(Model::V4),
             companions: false,
             ..Options::default()
         };

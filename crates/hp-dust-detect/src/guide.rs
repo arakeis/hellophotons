@@ -7,7 +7,7 @@ use crate::grid::{mean, median_of, percentile, sign};
 use crate::networks::{Shape, consistent_color, continuous, radial, shape};
 use crate::polar::{HALF, Patch, RINGS};
 use crate::source::{Maps, STEP, Source};
-use crate::zone::{MANUAL_RADII, Refusal, Sign, Zone, in_range};
+use crate::zone::{MANUAL_RADII, Refusal, Sign, UNCONFIRMED, Zone, in_range};
 use rayon::prelude::*;
 use serde::Serialize;
 
@@ -46,7 +46,10 @@ struct Template {
 
 fn templates(zones: &[Zone]) -> Vec<Template> {
     let mut groups: Vec<(f64, f64, Vec<[f64; 15]>)> = vec![];
-    for z in zones.iter().filter(|z| z.guided.is_none()) {
+    for z in zones
+        .iter()
+        .filter(|z| matches!(z.guided.as_deref(), None | Some(UNCONFIRMED)))
+    {
         let radius = z.seed_radius.unwrap_or(z.radius) / STEP as f64;
         let h = z.seed_profile.unwrap_or(z.log_profile);
         let top = h.iter().fold(1e-8, |a: f64, v| a.max(v.abs()));
@@ -353,7 +356,7 @@ impl Detector {
             return mark(MarkStatus::Bright, None);
         }
         strong_ring(source, maps, &mut item, others);
-        if options.model == Model::V4
+        if options.model != Model::V3
             && let Ok(fitted) = adjust(source, &item, others, false)
         {
             item = fitted;
@@ -414,6 +417,22 @@ impl Detector {
         // Refuse aussi une position qui ne serait pas un nombre.
         if moved.is_nan() || moved > GUIDE_SCALE * current.radius {
             return Err(Refusal::Position);
+        }
+        if current.is_lost()
+            && let Some(lost) = maps.lost(&self.lost, source)
+        {
+            // Relire la carte au nouvel endroit : l'anneau n'a pas à être mesurable.
+            let wanted = radius.unwrap_or(current.radius);
+            if !in_range(wanted, current.limits(true)) || moved > 0.45 * current.radius.max(wanted) {
+                return Err(Refusal::Position);
+            }
+            let mut item = lost.zone(source, x, y, wanted, true)?;
+            item.id = current.id;
+            item.score = current.score;
+            return match item.overlapping(zones) {
+                Some(other) => Err(overlap(other)),
+                None => Ok(item),
+            };
         }
         let mut item = Zone {
             x,

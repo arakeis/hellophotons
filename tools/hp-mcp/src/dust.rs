@@ -69,6 +69,8 @@ impl Found {
                     "id": z.id, "sign": z.sign, "score": z.score, "x": z.x, "y": z.y,
                     "outerRadiusPx": z.radius, "innerRadiusPx": z.inner_radius,
                     "axisRatio": z.axis_ratio, "angleRad": z.angle, "fitted": z.axis_ratio.is_some(),
+                    // Proposition décochée d'office dans l'application.
+                    "toCheck": z.is_suggestion(),
                 });
                 if let Some(offset) = z.halo_offset {
                     zone["haloOffsetPx"] = json!(offset);
@@ -77,7 +79,7 @@ impl Found {
             })
             .collect();
         json!({
-            "model": "v4", "width": self.width, "height": self.height,
+            "model": "v5", "width": self.width, "height": self.height,
             "bayer": self.pattern.map(|p| String::from_utf8_lossy(&p).into_owned()),
             "diffuse": self.diffuse, "total": self.zones.len(), "zones": zones,
         })

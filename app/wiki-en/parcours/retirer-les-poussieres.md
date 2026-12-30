@@ -9,9 +9,11 @@ Dust in the optical path can leave a dark or bright ring. Flats that match your 
 
 The search starts as soon as you arrive. ByeByeDonut enhances the sky background and outlines each ring it finds. The preview already shows the corrected image. Your project has not changed yet.
 
+Clear shadows are ticked for you. A bright halo or a doubtful ring arrives unticked and marked **to check**: in a nebula, it is often a reflection or a detail of the sky. Look at the sky background, then tick the ones you recognise. Very faint dust, or dust right on the edge, can go unnoticed.
+
 Work through the **Points** list. Click a point to zoom in on it. Untick it if the ring looks like a stellar halo or overlaps a structure you want to preserve. If the ring is still visible, or a new one appears, adjust its **Strength**. **Fine adjustments** change the radius and edge softness.
 
-A slightly shifted flat leaves couples: a shadow and its halo, always offset by the same amount. Starting from one clear couple, ByeByeDonut looks for the fainter ones. They arrive unticked and marked **to check**. Look at the sky background, then tick the ones you recognise.
+A slightly shifted flat leaves couples: a shadow and its halo, always offset by the same amount. Starting from one clear couple, ByeByeDonut looks for the fainter ones. They also arrive marked **to check**.
 
 Was a ring missed? Select **Mark a dust donut**, then click the centre of the ring. It is measured straight away. If the measurement is unreliable, the point stays unticked for you to adjust.
 
