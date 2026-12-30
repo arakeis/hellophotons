@@ -6,6 +6,10 @@ La version **0.3.0 alpha** de [HelloPhotons](https://www.hellophotons.org/#alpha
 
 Dans `/downloads/alpha-2026-12-30/`, les fichiers préfixés par `HelloPhotons-0.3.0-alpha-20261230-` se terminent par `macos-arm64.dmg`, `macos-x64.dmg`, `windows-x64-setup.exe`, `linux-x64.deb`, `linux-x64.AppImage` ou `source.tar.gz`. Le dossier contient également `linux-x86_64-appimage-inventory.json`, `linux-x86_64-appimage-notices.tar.gz` et les empreintes des huit fichiers dans `SHA256SUMS.txt`.
 
+La page utilise la copie du DMG Apple Silicon dans `/downloads/alpha-2026-12-30-arm64/` pour éviter une réponse 404 mise en cache sur la première adresse. Le nom et le SHA-256 sont identiques.
+
+Les [quatre builds du commit `bfee62e`](https://github.com/arakeis/hellophotons/actions/runs/52825203342) ont réussi. L’EXE, le DEB et l’AppImage publiés proviennent de cette matrice. L’application Intel provient du build GitHub et la version Apple Silicon a été compilée sur Mac à partir de l’archive des sources. Les deux applications Mac ont reçu une signature locale ad hoc. Les DMG finaux ont passé les contrôles de signature, de copie et de réouverture du projet sur Apple Silicon, en natif et sous Rosetta pour Intel.
+
 L’archive des sources inclut le code de l’application, les modèles, les licences et les instructions de compilation. Elle est accessible sans compte GitHub. Les liens de la 0.2.0 restent valables dans `/downloads/alpha-2026-12-26/`.
 
 ### Publier la page d’accueil
