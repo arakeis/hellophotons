@@ -12,7 +12,7 @@ mod preview;
 mod progress;
 mod recent;
 pub use align::{Registration, Transform};
-pub use calibration::{Calibrations, Master};
+pub use calibration::{Calibrations, DarkGainOverride, Master};
 pub use integrate::*;
 pub use inventory::*;
 pub use live::{Look, Show, View, portrait, tile};

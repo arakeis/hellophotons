@@ -168,6 +168,7 @@ export interface Extra {
   folder: Line;
   /** Choix de la cible, quand le projet en contient plusieurs. */
   targets: string;
+  darkActions?: string;
   open: string;
   tiles: Tiles;
   subtitle: string;
@@ -175,7 +176,7 @@ export interface Extra {
   settings?: string;
   discarded?: number;
 }
-export function summaryHtml(p: StackProject, { folder, targets, open, tiles, subtitle, heading, settings = "", discarded = 0 }: Extra) {
+export function summaryHtml(p: StackProject, { folder, targets, darkActions = "", open, tiles, subtitle, heading, settings = "", discarded = 0 }: Extra) {
   const { lights, questions, lines, images } = summarize(p);
   const all = [...lines, folder];
   const get = (id: string) => all.find((l) => l.id === id);
@@ -215,7 +216,7 @@ export function summaryHtml(p: StackProject, { folder, targets, open, tiles, sub
       kind,
       calibration(tiles, frames, line, kind),
       asking ? st("stack.pile.anyFlats") : line?.shortTitle ?? line?.title ?? name,
-      (text ? "<p>" + e(text) + "</p>" : "") + (line ? warn(line) : "") + (q ? askHtml(q) : "") + action,
+      (text ? "<p>" + e(text) + "</p>" : "") + (line ? warn(line) : "") + (q ? askHtml(q) : "") + action + (kind === "dark" ? darkActions : ""),
       line?.state === "ask" || line?.warnings?.length ? line : undefined,
       line ? "line:" + line.id : undefined,
     );

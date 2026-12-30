@@ -1,3 +1,4 @@
+import { gainActions, gainOptions, gainSheet, type GainStage } from "./stack-gain";
 import { FilterForm } from "./filter-form.ts";
 import { sameFilterChoice, validFilterChoice } from "./filter-model.ts";
 import { reportFilterChoice } from "./stack-model.ts";
@@ -16,6 +17,9 @@ import { escapeHtml, termButton } from "../wiki/terms";
 import { openWiki } from "../wiki/ui";
 import {
   activeReport,
+  approveGain,
+  clearDark,
+  gainMatches,
   originIndex,
   reportLights,
   reportNights,
@@ -208,6 +212,8 @@ function validateReport(r: Report) {
     !r.path ||
     !r.fits ||
     !r.comparison?.after ||
+    r.plan?.groups.some(g => g.calibration.darkGainOverride &&
+      !gainMatches(g.calibration.darkGainOverride, g.lights, g.calibration.dark)) ||
     !r.preparation?.frames.length ||
     allLights(r.plan).length !== r.preparation.frames.length
   )
@@ -276,6 +282,8 @@ export class Stacking {
   private note = "";
   private noteDetail = "";
   private openLine = "";
+  private gainStage: GainStage = "offer";
+  private gainPending = "";
   private dirty = false;
   private testing = false;
   /** Réglage saisi pendant un contrôle, sans toucher à celui de la personne. */
@@ -749,7 +757,9 @@ export class Stacking {
   }
   private suggest() {
     limits.darkFlatSeconds = this.shortDarkFlat;
+    const approved = Object.values(this.p.choices).filter(c => c.darkGainOverride);
     if (suggestSeries(this.p)) this.invalidate();
+    if (approved.some(c => !c.darkGainOverride)) this.note = st("stack.gain.changed");
   }
   private setLibrary(folders: string[]) {
     this.library = unique(folders);
@@ -883,13 +893,15 @@ export class Stacking {
             .join("")}</select>`
         : "";
     const status = this.note || this.hint();
-    const sheet = this.step < 6 && this.openLine ? this.detailSheet() : "";
+    const gain = this.openLine.startsWith("gain-") ? this.gainPair() : undefined;
+    const sheet = gain ? gainSheet(p, gain, this.openLine, this.gainStage, this.tiles)
+      : this.step < 6 && this.openLine ? this.detailSheet() : "";
     this.dialog.innerHTML = `<div class="sk-layout sk-simple">
       <header><strong>${sh("stack.progress.trackStacking")}</strong><span>${e(this.path ? fileName(this.path) : "")}${this.dirty ? " •" : ""}</span>
       ${menu}${this.step < 6 && chosen ? h("step:" + SUMMARY, st("stack.workflow.summaryHeading")) : ""}
       <details class="sk-project"><summary>${sh("stack.workflow.project")}</summary><div>
       ${h("new", st("stack.workflow.new"))}${h("load", st("stack.workflow.open"))}${h("save", st("stack.workflow.save"), false, !has && !p.reports.length)}${this.path ? h("saveAs", st("stack.workflow.saveAs")) : ""}${p.reports.length ? h("versions", st("stack.workflow.viewReports")) : ""}${h("wiki", st("stack.workflow.miniWiki"))}</div></details>${h("close", st("stack.home.close"))}</header>
-      <div class="sk-body"><main>${this.step > SUMMARY ? `<section class="sk-route">${body}</section>` : this.step < 6 ? `<div class="sk-sum sk-step" ${sheet ? "inert" : ""}>${body}</div>${sheet}` : body}</main></div>
+      <div class="sk-body"><main>${this.step > SUMMARY ? `<section class="sk-route">${body}</section>` : this.step < 6 ? `<div class="sk-sum sk-step" ${sheet ? "inert" : ""}>${body}</div>${sheet}` : sheet ? `<div inert>${body}</div>${sheet}` : body}</main></div>
       <footer><div class="sk-line">${this.back()}<span class="grow"></span>${this.next()}</div>
       ${status ? `<div role="status" class="${this.note ? "warn" : ""}">${e(status)}</div>${this.noteDetail ? `<details><summary>${sh("stack.calibration.originalReason")}</summary><p>${e(this.noteDetail)}</p></details>` : ""}` : ""}</footer>
       </div>`;
@@ -927,7 +939,7 @@ export class Stacking {
     try {
       for (;;) {
         // La recette a pu changer entre deux images.
-        const needed = this.shown.length ? this.shown : !this.dialog.open ? [] : this.step === SUMMARY ? wanted(this.p) : this.visibleTiles;
+        const needed = this.shown.length ? this.shown : !this.dialog.open ? [] : this.step === SUMMARY && !this.openLine.startsWith("gain-") ? wanted(this.p) : this.visibleTiles;
         const f = needed.find((x) => !x.missing && !this.tiles.has(x.hash));
         if (!f) return;
         const image = await invoke<string | null>("stack_tile", { frame: f }).catch(() => null);
@@ -1262,7 +1274,9 @@ export class Stacking {
       st("stack.workflow.ofExposureTime", { duration: hours(seconds(lights)) }),
       images > 1 ? st("stack.workflow.imagesOnePerNight", { count: images }) : "",
     ];
+    const groups = this.groups();
     return summaryHtml(p, {
+      darkActions: groups.map((group,i) => gainActions(p,group,i,groups.length > 1)).join(""),
       folder,
       open: this.openLine,
       discarded: discardedFlats(p).flat().length,
@@ -1569,16 +1583,16 @@ export class Stacking {
       }
     }
     const linked = (role: Role) => p.frames.filter((x) => c.links[role]?.includes(x.hash));
-    const cal = { dark: linked("dark"), flat: linked("flat"), darkFlat: linked("darkFlat"), bias: linked("bias") };
+    const cal = { darkGainOverride: c.darkGainOverride, dark: linked("dark"), flat: linked("flat"), darkFlat: linked("darkFlat"), bias: linked("bias") };
     const notes = cautions(cal, g),
       ignored = ignoredHeat(cal);
     const columns = roles.map((role) => {
       const lots = candidates(p, f, role),
         links = c.links[role] ?? [];
       const current = lots.findIndex((l) => l.frames.length === links.length && l.frames.every((x) => links.includes(x.hash)));
-      const names = lots.map(({ frames, errors, warnings }) => {
+      const names = lots.map(({ frames, errors, warnings }, i) => {
         const a = frames[0];
-        return `${a.master ? st("stack.workflow.masterLabel") : stackCount("stack.count.image", frames.length)} · ${desc(a)} · ${temperatures(frames)} · ${a.library ? st("stack.workflow.library") : st("stack.workflow.project")}${errors.length ? st("stack.workflow.incompatible") + errors.map(compatibilityLabel).join(", ") + ")" : ""}${warnings.length ? " · ⚠ " + warnings.join(", ") : ""}`;
+        return `${a.master ? st("stack.workflow.masterLabel") : stackCount("stack.count.image", frames.length)} · ${desc(a)} · ${temperatures(frames)} · ${a.library ? st("stack.workflow.library") : st("stack.workflow.project")}${role === "dark" && i === current && c.darkGainOverride ? " · " + st("stack.gain.active") : errors.length ? st("stack.workflow.incompatible") + errors.map(compatibilityLabel).join(", ") + ")" : ""}${warnings.length ? " · ⚠ " + warnings.join(", ") : ""}`;
       });
       return `<article class="sk-node ${links.length ? "linked" : ""}"><h3>${kinds[role]} ${links.length ? st("stack.workflow.linked", { count: links.length }) : ""}</h3>
       <select aria-label="${kinds[role]}" data-field="link:${role}"><option value="-1">${sh("stack.summary.withoutCalibration", { calibration: kinds[role].toLowerCase() })}</option>
@@ -1614,7 +1628,7 @@ export class Stacking {
     <div class="sk-eq">
     ${part("poses", framePile(this.tiles, g), stackCount("stack.count.light", g.length), `<p>${e(guide(g))} · ${e(filterLabel(f.filter) || st("stack.calibration.unknownFilter"))}</p>`, undefined, "step:2")}
     ${operator("−")}
-    ${part("dark", framePile(this.tiles, black), lot(black, cal.dark.length || !cal.bias.length ? "dark" : "bias"), `<p>${e(guide(black))}${cal.dark.length ? st("stack.workflow.includesOffset") : ""}</p>`, undefined, "links:dark")}
+    ${part("dark", framePile(this.tiles, black), lot(black, cal.dark.length || !cal.bias.length ? "dark" : "bias"), `<p>${e(guide(black))}${cal.dark.length ? st("stack.workflow.includesOffset") : ""}</p>${gainActions(p,g,this.group,groups.length > 1)}`, undefined, "links:dark")}
     ${operator("÷")}
     ${part("flat", framePile(this.tiles, cal.flat), lot(cal.flat, "flat"), `<p>${cal.flat.length ? e(filterLabel(f.filter)) : st("stack.workflow.vignettingAndDustShadowsRemain")}</p>${excluded ? h("identify", st("stack.pile.viewExcludedFlats")) : ""}`, undefined, "links:flat")}
     ${operator("=")}
@@ -1946,6 +1960,7 @@ export class Stacking {
       for (const f of [...g.lights, ...roles.flatMap((k) => g.calibration[k])]) if (!frames.has(f.hash)) frames.set(f.hash, f);
       const c = choice(p, g.lights[0]);
       for (const role of roles) c.links[role] = g.calibration[role].map((x) => x.hash);
+      c.darkGainOverride = structuredClone(g.calibration.darkGainOverride);
       c.confirmed = true;
       c.auto = false;
     }
@@ -2174,6 +2189,7 @@ export class Stacking {
         if (lot?.errors.length) throw Error(st("stack.workflow.incompatibleSet"));
         this.previous = { key: groupKey(f), choice: JSON.stringify(c) };
         c.auto = false;
+        if (role === "dark") delete c.darkGainOverride;
         c.links[role] = lot?.frames.map((x) => x.hash) ?? [];
         if (role === "flat") c.links.darkFlat = [];
         const linked = (k: Role) => p.frames.filter((x) => c.links[k]?.includes(x.hash));
@@ -2181,6 +2197,7 @@ export class Stacking {
         if (doubleBias(all)) {
           // Le dernier choix l’emporte sur celui qu’il rend inutile.
           const other = role !== "bias" ? "bias" : all.darkFlat.length ? "darkFlat" : "dark";
+          if (other === "dark") delete c.darkGainOverride;
           c.links[other] = [];
           this.note = st("stack.workflow.removedTheyWereCorrectingTheSameBlack", { removed: kinds[other] });
         }
@@ -2245,6 +2262,48 @@ export class Stacking {
     this.render();
     this.dialog.querySelector<HTMLDetailsElement>("[data-options]")!.open = true;
   }
+  private gainPair() {
+    const [, group, index] = this.openLine.split("-");
+    const lights = this.groups()[Number(group)];
+    return lights && gainOptions(this.p, lights)[Number(index)];
+  }
+
+  private async gainAction(action: string) {
+    const pair = this.gainPair();
+    if (!pair) throw Error(st("stack.gain.changed"));
+    const { lights, darks, active, blocked } = pair;
+    const c = choice(this.p, lights[0]);
+    const key = JSON.stringify([groupKey(lights[0]), lights.map(f => f.hash), darks.map(f => [f.hash, f.gain])]);
+    if (action === "confirm" || action === "skip" || action === "back") {
+      this.gainPending = key;
+      this.gainStage = action === "back" ? "offer" : action;
+      return this.render();
+    }
+    if (action === "choose") {
+      const items = await open({multiple:true,filters:fitFilters});
+      if (items?.length) {
+        this.openLine = "";
+        await this.scan(items);
+      }
+      return;
+    }
+    if (action === "summary") return this.navigate(SUMMARY);
+    if (action === "accept" && !blocked && !active && this.gainStage === "confirm" && this.gainPending === key) {
+      approveGain(this.p, lights, darks);
+      this.gainStage = "offer";
+      this.openLine = "gain-" + this.openLine.split("-")[1] + "-0";
+    } else if ((action === "remove" && active) ||
+               (action === "without" && this.gainStage === "skip" && this.gainPending === key)) {
+      if (action === "remove") clearDark(c);
+      this.openLine = "";
+      if (action === "without") this.note = st("stack.gain.skipRisk");
+    } else throw Error(st("stack.gain.changed"));
+    this.gainPending = "";
+    this.previous = undefined;
+    this.invalidate();
+    this.render();
+  }
+
   private async action(id: string): Promise<void> {
     const p = this.p,
       [op, arg] = id.split(":"),
@@ -2252,6 +2311,7 @@ export class Stacking {
     const panel = this.dialog.querySelector<HTMLDialogElement>(".sk-report-panel[open]");
     if (panel) panel.close();
     // Une action choisie dans le détail d’une carte le referme.
+    if (op === "gain") return this.gainAction(arg);
     if (op !== "line") this.openLine = "";
     switch (op) {
       case "begin":
@@ -2588,6 +2648,8 @@ export class Stacking {
         this.forgetFailures();
         break;
       case "line":
+        this.gainStage = "offer";
+        this.gainPending = "";
         this.openLine = this.openLine === arg ? "" : arg;
         if (this.first) return this.showLibrary();
         this.render();
@@ -2959,6 +3021,74 @@ export class Stacking {
     box.querySelector<HTMLButtonElement>("button[data-scale=native]")!.click();
     if (split.hidden || !box.querySelector("[data-viewport][data-scale=native]")) throw Error("Zoom natif absent.");
     if (detail) await this.action("line:calibration");
+  }
+
+  /** HP_UI_STACK=gain · deux lots de référence sur des copies FITS 304 / 302. */
+  async smokeDarkGain(file: string, folder: string) {
+    this.testing = true;
+    this.library = [];
+    this.recent = [];
+    this.p = emptyProject();
+    this.show();
+    this.p.folder = folder;
+    await this.scan([file]);
+    setTriage(this.p, false);
+    this.navigate(SUMMARY);
+    const click = (id: string) => {
+      const button = this.dialog.querySelector<HTMLButtonElement>(`[data-do="${id}"]`);
+      if (!button || button.disabled || button.closest("[inert]") || !button.getClientRects().length)
+        throw Error("Commande indisponible · " + id);
+      button.click();
+    };
+    const current = () => choice(this.p, this.currentGroup()[0]);
+    const manual = () => current().darkGainOverride;
+    const strict = () => {
+      if (manual() || current().links.dark?.length) throw Error("Association sans accord");
+    };
+    strict();
+    click("line:gain-0-0");
+    while (this.loading) await new Promise((resolve) => setTimeout(resolve, 25));
+    const sheet = this.dialog.querySelector<HTMLElement>(".sk-gain")!;
+    const tiles = [...sheet.querySelectorAll<HTMLElement>("[data-tile]")];
+    if (tiles.length !== 2 || tiles.some(t => !t.style.backgroundImage || !t.clientWidth || !t.clientHeight))
+      throw Error("Vignettes de calibration absentes");
+    if (sheet.scrollWidth > sheet.clientWidth + 1) throw Error("Débordement du volet de gain");
+    click("gain:skip");
+    click("gain:without");
+    strict();
+    click("line:gain-0-0");
+    click("gain:confirm");
+    strict();
+    click("gain:back");
+    strict();
+    click("gain:confirm");
+    click("gain:accept");
+    if (manual()?.lightGain !== 304 || manual()?.darkGain !== 302) throw Error("Accord perdu");
+    click("gain:remove");
+    strict();
+    this.navigate(3);
+    click("line:gain-0-0");
+    click("gain:confirm");
+    click("gain:accept");
+    click("gain:summary");
+    if (!this.dialog.querySelector(".sk-gain-open") || this.dialog.querySelector(".sk-sheet")) throw Error("Récapitulatif incomplet");
+    const path = await join(folder, "Gain.hpstack");
+    await this.saveProject(false, path);
+    this.replace(emptyProject(), null);
+    await this.load(path);
+    this.navigate(3);
+    if (!manual()) throw Error("Accord perdu à la réouverture");
+    await this.action("calibration");
+    if (!this.pair) throw Error("Aperçu absent");
+    this.navigate(SUMMARY);
+    await this.run(true);
+    const r = this.p.reports[this.version];
+    const a = r.plan.groups[0].calibration.darkGainOverride;
+    if (!a || !this.dialog.querySelector(".sk-report .warn")?.textContent?.includes("302"))
+      throw Error("Exception absente du bilan");
+    await this.saveProject(false, path);
+    this.dialog.close();
+    return { language: sessionLanguage, path, report: r.path, poses: r.preparation.frames.length, approval: a };
   }
 
   async smoke(file: string, folder: string, separate: boolean, auto = false, review = false) {

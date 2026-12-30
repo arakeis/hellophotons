@@ -1755,6 +1755,7 @@ struct AutotestConfig {
     reference: bool,
     frames: bool,
     stacking: bool,
+    gain: bool,
     review: bool,
     auto: bool,
     separate: bool,
@@ -1796,6 +1797,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         reference: std::env::var("HP_UI_DUST").as_deref() == Ok("reference"),
         stacking,
         filters: std::env::var("HP_UI_FILTERS").ok(),
+        gain: std::env::var("HP_UI_STACK").as_deref() == Ok("gain"),
         review: std::env::var("HP_UI_STACK").as_deref() == Ok("review"),
         separate: matches!(
             std::env::var("HP_UI_STACK").as_deref(),

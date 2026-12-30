@@ -152,13 +152,16 @@ impl Frame {
         Ok(f.image)
     }
     pub fn compatible(&self, other: &Self) -> bool {
+        (self.gain.is_none() || other.gain.is_none() || self.gain == other.gain) && self.compatible_except_gain(other)
+    }
+
+    pub(crate) fn compatible_except_gain(&self, other: &Self) -> bool {
         self.width == other.width
             && self.height == other.height
             && self.channels == other.channels
             && self.bin == other.bin
             && self.bayer == other.bayer
             && (self.camera.is_empty() || other.camera.is_empty() || self.camera.eq_ignore_ascii_case(&other.camera))
-            && (self.gain.is_none() || other.gain.is_none() || self.gain == other.gain)
             && (self.offset.is_none() || other.offset.is_none() || self.offset == other.offset)
     }
 }

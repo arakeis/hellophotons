@@ -4397,7 +4397,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   await Promise.all([initialStep,filtersReady]);
   if (!cfg || cfg.association) {
     await receiveDocuments(!!cfg);
@@ -4421,6 +4421,11 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;wal
   }
   if (cfg.stacking && cfg.file) {
     try {
+      if (cfg.gain) {
+        const result = await stack.smokeDarkGain(cfg.file, cfg.folder);
+        await invoke("finish_autotest", { report: JSON.stringify({ passed: true, ...result }), passed: true });
+        return;
+      }
       const result = await stack.smoke(cfg.file,cfg.folder,cfg.separate,cfg.auto,cfg.review);
       if (current!==1 || !project?.analysis || project.width!==result.bounds.width || project.height!==result.bounds.height) throw Error("Analyse absente ou dimensions incorrectes.");
       if (project.stretched || project.channels !== result.bounds.channels ||

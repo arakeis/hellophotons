@@ -1,7 +1,7 @@
 use super::*;
 use crate::{ProgressEvent, Stage};
 use rayon::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, Serialize, Deserialize, Default)]
@@ -12,6 +12,41 @@ pub struct Calibrations {
     pub flat: Vec<Frame>,
     pub dark_flat: Vec<Frame>,
     pub confirm_setup: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dark_gain_override: Option<DarkGainOverride>,
+}
+
+/// Accord explicite sur un seul couple de lots, indépendant du chemin des fichiers.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DarkGainOverride {
+    pub light_gain: f64,
+    pub dark_gain: f64,
+    pub lights: BTreeSet<String>,
+    pub darks: BTreeSet<String>,
+}
+impl DarkGainOverride {
+    pub(crate) fn matches_group(&self, lights: &[Frame]) -> bool {
+        self.lights.len() == lights.len() && lights.iter().all(|f| self.lights.contains(&f.hash))
+    }
+
+    fn allows(&self, light: &Frame, darks: &[Frame]) -> bool {
+        light.kind == Kind::Light
+            && self.light_gain != self.dark_gain
+            && light.gain == Some(self.light_gain)
+            && self.lights.contains(&light.hash)
+            && !darks.is_empty()
+            && self.darks.len() == darks.len()
+            && darks
+                .iter()
+                .all(|d| d.kind == Kind::Dark && d.gain == Some(self.dark_gain) && self.darks.contains(&d.hash))
+    }
+}
+pub(crate) fn expired_gain() -> UiMessage {
+    UiMessage::new(
+        "error.stack.calibration.darkGainChanged",
+        "Les brutes ou les darks ont changé. Vérifie à nouveau les gains.",
+    )
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Master {
@@ -132,6 +167,13 @@ pub(crate) fn same_exposure(a: f64, b: f64) -> bool {
 }
 impl Calibrations {
     pub fn validate(&self, light: &Frame) -> Result<()> {
+        if self
+            .dark_gain_override
+            .as_ref()
+            .is_some_and(|a| !a.allows(light, &self.dark))
+        {
+            return Err(expired_gain().into());
+        }
         if !self.dark.is_empty()
             && !self.bias.is_empty()
             && (self.flat.first().is_none_or(|f| f.master) || !self.dark_flat.is_empty())
@@ -179,10 +221,15 @@ impl Calibrations {
                     && x.focal
                         .zip(light.focal)
                         .is_some_and(|(a, b)| a > 0. && b > 0. && (a - b).abs() > 0.01 * b);
+                let compatible = if kind == Kind::Dark && self.dark_gain_override.is_some() {
+                    reference.compatible_except_gain(x)
+                } else {
+                    reference.compatible(x)
+                };
                 if x.kind != kind
                     || !seen.insert(&x.hash)
                     || x.master && items.len() != 1
-                    || !reference.compatible(x)
+                    || !compatible
                     || !first.compatible(x)
                     || (matches!(kind, Kind::Dark | Kind::DarkFlat) && !same_exposure(reference.exposure, x.exposure))
                     || (kind == Kind::Flat

@@ -6,6 +6,7 @@ import { locales } from "../i18n/language.ts";
 import {
   batches,
   fileName,
+  gainNotice,
   laterIntegration,
   originIndex,
   rejection,
@@ -104,6 +105,10 @@ function notices({ reports, index, origin, batch, failures }: ReportView) {
   const linked = origin ? originIndex(reports, origin) : -1;
   const old = reports[linked];
   const notes: string[] = [];
+  for (const { lights, calibration } of r.plan.groups) {
+    if (calibration?.darkGainOverride)
+      notes.push(`<p class="warn">${e(nightDate(lights[0].night))} · ${e(gainNotice(calibration.darkGainOverride))}</p>`);
+  }
   if (batch.includes(index) && failures.length)
     notes.push(`<p class="warn">${sh("stack.report.nightFailed", { failures: failures.join(" — ") })}</p>`);
   if (newer >= 0)

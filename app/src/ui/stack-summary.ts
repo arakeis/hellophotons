@@ -7,6 +7,8 @@ import { locales } from "../i18n/language.ts";
 import {
   batches,
   candidates,
+  clearDark,
+  gainMatches,
   calibrationName,
   cautions,
   choice,
@@ -494,6 +496,11 @@ export function suggest(p: StackProject): boolean {
   triage(p);
   for (const g of batches(retained(p), groupKey)) {
     const c = choice(p, g[0]);
+    if (c.darkGainOverride) {
+      const ids = new Set(c.links.dark);
+      const darks = p.frames.filter(f => ids.has(f.hash));
+      if (c.auto || !gainMatches(c.darkGainOverride, g, darks)) clearDark(c);
+    }
     if (!untouched(c)) {
       // Un ancien projet peut contenir un lot désormais exclu. Ne pas lui substituer un autre lot.
       if (c.links.flat?.length) {
@@ -940,9 +947,9 @@ export function summarize(p: StackProject): Summary {
   }
   if (lights.length) lines.push(calibrationLine(p, "dark"), calibrationLine(p, "flat"));
   const associated = batches(lights, groupKey).map((g) => {
-    const links = choice(p, g[0]).links;
+    const { links, darkGainOverride } = choice(p, g[0]);
     const get = (role: Role) => p.frames.filter((f) => links[role]?.includes(f.hash));
-    return { g, cal: { dark: get("dark"), flat: get("flat"), darkFlat: get("darkFlat"), bias: get("bias") } };
+    return { g, cal: { darkGainOverride, dark: get("dark"), flat: get("flat"), darkFlat: get("darkFlat"), bias: get("bias") } };
   });
   // Chaque alerte se lit sous la calibration qu’elle concerne.
   const warn = (on: "dark" | "flat", texts: string[], state: Line["state"]) => {
@@ -1021,7 +1028,11 @@ export function summarize(p: StackProject): Summary {
 }
 /** Rend à l’application le choix des calibrations de la cible. */
 export function proposeLinks(p: StackProject) {
-  for (const g of batches(retained(p), groupKey)) Object.assign(choice(p, g[0]), { links: {}, confirmed: false, auto: true });
+  for (const g of batches(retained(p), groupKey)) {
+    const c = choice(p, g[0]);
+    delete c.darkGainOverride;
+    Object.assign(c, { links: {}, confirmed: false, auto: true });
+  }
   suggest(p);
 }
 /** La validation unique du récapitulatif vaut accord pour chaque groupe. */

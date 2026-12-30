@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { gainActions, gainOptions, gainSheet } from "../src/ui/stack-gain.ts";
+import { accepted, proposeLinks, suggest, summarize } from "../src/ui/stack-summary.ts";
 import {
+  approveGain,
+  clearDark,
+  withoutAsides,
   batches,
   candidates,
   choice,
@@ -9,6 +14,7 @@ import {
   plans,
   quality,
   recipe,
+  refusal,
   retained,
   targetKey,
   targets,
@@ -74,6 +80,19 @@ test("la durée filtre les darks avant comptage, la caméra et le gain restent c
   c.confirmed = true;
   assert.equal(choice(p, p.frames[2]).confirmed, false);
   assert.deepEqual(choice(p, p.frames[2]).links, {});
+});
+test("ASI533MC Pro · seul le gain distingue les darks 302 et 304 pour une brute à 304", () => {
+  const p = emptyProject();
+  const light = frame(1, { camera: "ZWO ASI533MC Pro", gain: 304, offset: 50, temp: -10 });
+  const dark = { ...light, kind: "dark", master: true };
+  const match = { ...dark, hash: "304", path: "304.fits" };
+  const other = { ...dark, gain: 302, hash: "302", path: "302.fits" };
+  p.frames = [light, other, match];
+  const lots = candidates(p, light, "dark");
+  assert.deepEqual(lots.map(lot => [lot.frames[0].gain, lot.errors]), [[304, []], [302, ["gain"]]]);
+  const check = (d) => refusal(light, { dark: [d], flat: [], darkFlat: [], bias: [] });
+  assert.equal(check(match), undefined);
+  assert.equal(check(other)?.on, "dark");
 });
 test("une mesure absente ne vaut pas zéro et une traînée ne change pas le tri", () => {
   const g = [frame(1), frame(2), frame(3)];
@@ -182,4 +201,101 @@ test("le rejet s’annonce dès cinq poses", async () => {
   assert.match(rejection("auto", 5), /bruit de chaque pose/);
   assert.equal(rejection("none", 200), "Sans rejet");
   assert.equal(defaults().cosmetic, true);
+});
+
+function gainProject(extra = {}) {
+  const p = emptyProject();
+  const lights = [1, 2].map((i) => frame(i, { gain: 304, temp: -10 }));
+  const dark = frame(3, { kind: "dark", master: true, gain: 302, temp: -10, path: "/nuit/<test>.fits", ...extra });
+  p.frames = [...lights, dark];
+  p.folder = "/travail";
+  p.target = targetKey(lights[0]);
+  suggest(p);
+  return { p, lights, dark, c: choice(p, lights[0]) };
+}
+
+test("un écart de gain est proposé sans être appliqué, un master compatible reste prioritaire", () => {
+  const { p, lights, dark, c } = gainProject();
+  const [offer] = gainOptions(p, lights);
+  assert.equal(offer.blocked, false);
+  assert.match(gainActions(p, lights, 0, false), /304.+302/);
+  const sheet = (stage) => gainSheet(p, offer, "gain-0-0", stage, new Map());
+  assert.match(sheet("offer"), /pixels chauds/);
+  assert.doesNotMatch(sheet("offer"), /gain:accept|<test>/);
+  assert.match(sheet("confirm"), /gain:accept/);
+  assert.doesNotMatch(sheet("skip"), /gain:accept/);
+  assert.deepEqual(accepted(p)[0].groups[0].calibration.dark, []);
+  p.frames.push({ ...dark, gain: 304, hash: "ok", path: "ok.fits" });
+  suggest(p);
+  assert.deepEqual(c.links.dark, ["ok"]);
+  assert.deepEqual(gainOptions(p, lights), []);
+});
+
+test("l’accord porte sur les lots exacts et reste visible après sauvegarde et mise à l’écart au recalage", () => {
+  const { p, lights, dark, c } = gainProject({ master: false });
+  p.frames.push({ ...dark, hash: "4", path: "/nuit/4.fits" });
+  const [option] = gainOptions(p, lights);
+  assert.equal(option.darks.length, 2);
+  approveGain(p, lights, option.darks);
+  const copy = JSON.parse(JSON.stringify(p));
+  copy.frames.reverse();
+  suggest(copy);
+  const [plan] = accepted(copy);
+  assert.deepEqual(plan.groups[0].calibration.darkGainOverride, c.darkGainOverride);
+  assert.match(summarize(copy).lines.find((l) => l.id === "dark").warnings.join(), /304.+302/);
+  const reduced = withoutAsides(plan, { asides: [{ hash: "2" }] });
+  assert.deepEqual(reduced.groups[0].calibration.darkGainOverride.lights, ["1"]);
+  assert.deepEqual(plan.groups[0].calibration.darkGainOverride.lights, ["1", "2"]);
+  p.frames[1].hash = "nouvelle";
+  assert.throws(() => accepted(p), /Vérifie à nouveau/);
+  suggest(p);
+  assert.deepEqual(c.links.dark, []);
+  assert.equal(c.darkGainOverride, undefined);
+  proposeLinks(copy);
+  assert.deepEqual(accepted(copy)[0].groups[0].calibration.dark, []);
+});
+
+test("aucun accord de gain ne lève une autre incompatibilité", () => {
+  for (const extra of [{ offset: 2 }, { camera: "Autre" }, { exposure: 60 }, { gain: null }, { kind: "bias" }]) {
+    const { p, lights, dark } = gainProject(extra);
+    const options = gainOptions(p, lights);
+    assert.ok(options.every((o) => o.blocked));
+    if (extra.offset) {
+      const sheet = gainSheet(p, options[0], "gain-0-0", "confirm", new Map());
+      assert.match(sheet, /offset diffère/);
+      assert.doesNotMatch(sheet, /gain:confirm|gain:accept/);
+    }
+    assert.throws(() => approveGain(p, lights, [dark]));
+  }
+});
+
+test("gain supérieur, retrait de l’accord et absence de double soustraction du bias", () => {
+  const { p, lights, dark, c } = gainProject({ gain: 320 });
+  p.frames.push(frame(4, { kind: "bias", master: true, gain: 304 }));
+  suggest(p);
+  assert.deepEqual(c.links.bias, ["4"]);
+  const [offer] = gainOptions(p, lights);
+  assert.match(gainSheet(p, offer, "gain-0-0", "confirm", new Map()), /points sombres.+bias/);
+  approveGain(p, lights, [dark]);
+  assert.deepEqual(c.links.bias, []);
+  assert.equal(gainOptions(p, lights)[0].active, true);
+  clearDark(c);
+  assert.equal(c.darkGainOverride, undefined);
+  assert.deepEqual(c.links.dark, []);
+});
+
+test("le même master sur deux nuits requiert deux décisions et conserve l’alerte de température", () => {
+  const { p, lights, dark } = gainProject({ temp: 0 });
+  const next = [7, 8].map((i) => frame(i, { gain: 304, temp: -10 }));
+  p.frames.push(...next);
+  recipe(p).nights = "together";
+  suggest(p);
+  approveGain(p, lights, [dark]);
+  const [first, second] = accepted(p)[0].groups;
+  assert.equal(first.calibration.darkGainOverride.darkGain, 302);
+  assert.deepEqual(second.calibration.dark, []);
+  assert.equal(second.calibration.darkGainOverride, undefined);
+  assert.equal(gainOptions(p, next)[0].active, false);
+  const warnings = summarize(p).lines.find((l) => l.id === "dark").warnings;
+  assert.ok(warnings.some((w) => w.includes("10") && w.includes("°")));
 });

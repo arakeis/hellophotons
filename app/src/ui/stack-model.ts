@@ -78,7 +78,13 @@ export function issueKind(issue: Issue) {
   if (issue.reason === "Doublon identique") return "duplicate";
   if (/^Hors inventaire FITS · [^\r\n]+$/.test(issue.reason)) return "nonFits";
 }
-export type Calibration = Record<Role, Frame[]> & { confirmSetup: boolean };
+export interface DarkGainOverride {
+  lightGain: number;
+  darkGain: number;
+  lights: string[];
+  darks: string[];
+}
+export type Calibration = Record<Role, Frame[]> & { confirmSetup: boolean; darkGainOverride?: DarkGainOverride };
 export interface Group {
   lights: Frame[];
   calibration: Calibration;
@@ -191,6 +197,7 @@ export function flatCoverage(r: Report): Origin["flatCoverage"] {
   return withFlat === 0 ? "none" : withFlat === kept.length ? "all" : "mixed";
 }
 export interface Choice {
+  darkGainOverride?: DarkGainOverride;
   links: Partial<Record<Role, string[]>>;
   confirmed: boolean;
   /** Vrai : proposé par l’application et recalculé. Faux : choisi à la main. */
@@ -245,7 +252,14 @@ export function withoutAsides(plan: Plan, prep: Prep): Plan {
   // Le moteur renvoie ses mesures pour les seules poses alignées, dans le même ordre.
   const out = new Set((prep.asides ?? []).map((a) => a.hash));
   const groups = plan.groups
-    .map((g) => ({ ...g, lights: g.lights.filter((f) => !out.has(f.hash)) }))
+    .map((g) => {
+      const lights = g.lights.filter((f) => !out.has(f.hash));
+      const a = g.calibration?.darkGainOverride;
+      const calibration = a
+        ? { ...g.calibration, darkGainOverride: { ...a, lights: a.lights.filter(h => !out.has(h)) } }
+        : g.calibration;
+      return { lights, calibration };
+    })
     .filter((g) => g.lights.length);
   return { ...plan, groups };
 }
@@ -559,8 +573,9 @@ export interface Remark {
   text: string;
 }
 /** Points à lire avant de valider les associations d’un groupe. */
-export function cautions(cal: Record<Role, Frame[]>, lights: Frame[]) {
+export function cautions(cal: Linked, lights: Frame[]) {
   const notes: Remark[] = [];
+  if (cal.darkGainOverride) notes.push({ on: "dark", text: gainNotice(cal.darkGainOverride) });
   const black = cal.dark.length || cal.bias.length;
   if (cal.flat.length && !cal.flat[0].master && !cal.darkFlat.length && !cal.bias.length)
     notes.push({ on: "flat", text: st("stack.calibration.flatWithoutADarkFlatOrBias") });
@@ -633,12 +648,62 @@ export function mismatch(role: Role, f: Frame, r: Frame, filter: string) {
       : "",
   ] as const).filter(code => code !== "");
 }
-type Linked = Record<Role, Frame[]>;
+type Linked = Record<Role, Frame[]> & { darkGainOverride?: DarkGainOverride };
+
+const sameHashes = (hashes: string[], frames: Frame[]) => {
+  if (!Array.isArray(hashes) || hashes.length !== frames.length) return false;
+  const ids = new Set(hashes);
+  return frames.every(f => ids.delete(f.hash));
+};
+
+/** Le consentement ne dépend ni du chemin ni de l’ordre des fichiers. */
+export function gainMatches(a: DarkGainOverride, lights: Frame[], darks: Frame[]) {
+  return Number.isFinite(a.lightGain) && Number.isFinite(a.darkGain) && a.lightGain !== a.darkGain &&
+    sameHashes(a.lights, lights) && sameHashes(a.darks, darks) &&
+    lights.every(f => f.kind === "light" && !f.missing && f.gain === a.lightGain) &&
+    darks.every(f => f.kind === "dark" && !f.missing && f.gain === a.darkGain);
+}
+
+export const gainNotice = (a: DarkGainOverride) => st("stack.gain.applied", {
+  light: stackNumber(a.lightGain, 20), dark: stackNumber(a.darkGain, 20),
+});
+
+/** Uniquement les darks des brutes. Les critères des autres calibrations restent stricts. */
+export function canOverrideGain(lights: Frame[], darks: Frame[]) {
+  if (!lights.length || !darks.length || (darks.length > 1 && darks.some(d => d.master))) return false;
+  const light = lights[0];
+  return lights.every(f => !f.missing && f.kind === "light" && groupKey(f) === groupKey(light)) &&
+    darks.every(d => d.kind === "dark" && d.gain === darks[0].gain && sameLength(d.exposure, light.exposure)
+      && !clashes(d, darks[0]) && mismatch("dark", d, light, light.filter).join() === "gain");
+}
+
+export function approveGain(p: StackProject, lights: Frame[], darks: Frame[]) {
+  const f = lights[0];
+  if (!canOverrideGain(lights, darks)) throw Error(st("stack.workflow.incompatibleSet"));
+  const c = choice(p, f);
+  const replacesBias = doubleBias({ ...calibration(p, f), dark: darks });
+  const a = { lightGain: f.gain!, darkGain: darks[0].gain!, lights: lights.map(x => x.hash), darks: darks.map(x => x.hash) };
+  c.links.dark = [...a.darks];
+  c.darkGainOverride = a;
+  c.auto = c.confirmed = false;
+  if (replacesBias) c.links.bias = [];
+}
+
+export function clearDark(c: Choice) {
+  delete c.darkGainOverride;
+  c.links.dark = [];
+  c.confirmed = c.auto = false;
+}
+
 /** Le dark des brutes contient déjà le niveau que retirerait le bias. */
 export const doubleBias = ({ dark, flat, darkFlat, bias }: Linked) =>
   !!dark.length && !!bias.length && (!flat.length || flat[0].master || !!darkFlat.length);
 /** Raison pour laquelle le moteur refuserait ces associations. */
 export function refusal(light: Frame, cal: Linked): Remark | undefined {
+  const a = cal.darkGainOverride;
+  const allowed = a && light.gain === a.lightGain && Array.isArray(a.lights) && a.lights.includes(light.hash) &&
+    sameHashes(a.darks, cal.dark) && cal.dark.every(d => d.gain === a.darkGain);
+  if (a && !allowed) return { on: "dark", text: st("stack.gain.changed") };
   const flat = cal.flat[0];
   if (doubleBias(cal)) return { on: "dark", text: st("stack.calibration.theDarkAlreadyIncludesTheBiasRemove") };
   if (cal.darkFlat.length && !flat) return { on: "flat", text: st("stack.calibration.darkFlatsAreLinkedWithoutAFlat") };
@@ -651,7 +716,7 @@ export function refusal(light: Frame, cal: Linked): Remark | undefined {
     const errors = new Set<CompatibilityCode>(
       items.flatMap((f) => [
         ...(f.kind === role || (role === "darkFlat" && f.kind === "dark") ? [] : ["kind" as const]),
-        ...mismatch(role, f, reference, light.filter),
+        ...mismatch(role, f, reference, light.filter).filter(code => !(role === "dark" && allowed && code === "gain")),
         ...(role !== "bias" && timed && !sameLength(f.exposure, timed.exposure) ? ["duration" as const] : []),
         ...(f.gain != null && items[0].gain != null && f.gain !== items[0].gain ? ["gain" as const] : []),
         ...(f.offset != null && items[0].offset != null && f.offset !== items[0].offset ? ["offset" as const] : []),
@@ -688,7 +753,7 @@ export function candidates(p: StackProject, light: Frame, role: Role) {
     })
     .sort((a, b) => a.errors.length - b.errors.length || a.warnings.length - b.warnings.length || b.frames[0].date.localeCompare(a.frames[0].date));
 }
-export function calibration(p: StackProject, f: Frame): Calibration {
+export function calibration(p: StackProject, f: Frame, group?: Frame[]): Calibration {
   const c = choice(p, f);
   const get = (role: Role) =>
     (c.links[role] ?? []).map((hash) => {
@@ -697,12 +762,18 @@ export function calibration(p: StackProject, f: Frame): Calibration {
         throw Error(st("stack.calibration.findOrSelectAgain", { calibrations: kinds[role] }));
       return { ...item, kind: role };
     });
+  const dark = get("dark");
+  if (c.darkGainOverride) {
+    const lights = group ?? retained(p).filter(x => groupKey(x) === groupKey(f));
+    if (!gainMatches(c.darkGainOverride, lights, dark)) throw Error(st("stack.gain.changed"));
+  }
   return {
-    dark: get("dark"),
+    dark,
     flat: get("flat"),
     darkFlat: get("darkFlat"),
     bias: get("bias"),
     confirmSetup: c.confirmed,
+    ...(c.darkGainOverride ? { darkGainOverride: structuredClone(c.darkGainOverride) } : {}),
   };
 }
 export function plans(p: StackProject, economic: boolean): Plan[] {
@@ -723,7 +794,7 @@ export function plans(p: StackProject, economic: boolean): Plan[] {
     if (r.settings.drizzle && set.length < 3) throw Error(st("stack.calibration.drizzleNeedsAtLeastThreeExposuresPer"));
     const groups = batches(set, groupKey).map((lights) => {
       if (!choice(p, lights[0]).confirmed) throw Error(st("stack.calibration.checkTheLinksForEachGroup"));
-      const linked = calibration(p, lights[0]);
+      const linked = calibration(p, lights[0], lights);
       const error = lights.map(f => refusal(f,linked)).find(Boolean);
       if (error) throw Error(error.text);
       return { lights, calibration: linked };

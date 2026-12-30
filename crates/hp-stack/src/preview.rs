@@ -190,6 +190,9 @@ pub fn alignment_preview(
     progress: &Progress,
 ) -> Result<Pair> {
     let mut pool = calibration::Pool::new();
+    for group in &plan.groups {
+        group.validate_gain_scope()?;
+    }
     let load = |i: usize, pool: &mut calibration::Pool| -> Result<Image> {
         let (f, cal) = plan
             .groups

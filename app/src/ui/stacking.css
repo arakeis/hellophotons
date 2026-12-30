@@ -1586,3 +1586,47 @@
   #stacking .sk-reading .measure { padding:7px 0 }
   #stacking .sk-step > details { padding-block:4px }
 }
+
+/* Maquette 45 · les deux gains restent visibles jusqu’à la confirmation. */
+#stacking .sk-part .more button.sk-gain-open, #stacking .sk-gain button.manual {
+  border-color: #896d45;
+  color: #ffd084;
+  background: #f4ba610b;
+}
+#stacking button.sk-gain-open { margin-top: 6px; font-size: .86em; white-space: normal; overflow-wrap: anywhere; }
+#stacking .sk-gain { gap: 12px; overflow-wrap: anywhere; }
+#stacking .sk-gain :is(h2,p,.sk-line) { margin: 0; }
+#stacking .sk-gain .gain-match {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) auto minmax(0,1fr);
+  align-items: end;
+  gap: clamp(8px,3vw,32px);
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+}
+#stacking .gain-match figure { max-width: none; text-align: center; }
+#stacking .gain-match figure i {
+  display: flex;
+  align-items: end;
+  height: clamp(72px,16vh,138px);
+  aspect-ratio: auto;
+  box-shadow: 2px -3px #344257, 4px -6px #232e40;
+  border: 1px solid #536078;
+  padding: 6px;
+}
+#stacking .gain-match i span { font: 550 .84em system-ui; padding: 3px 7px; border-radius: 6px; background: #080e19db; }
+#stacking .gain-match figcaption { font-size: 1.24em; font-weight: 650; color: var(--ink); }
+#stacking .gain-match figure:last-child figcaption, #stacking .gain-match b { color: #ffd084; }
+#stacking .gain-match b { padding: 2px 9px; border: 1px solid #896d45; border-radius: 18px; }
+#stacking .sk-gain .gain-source { text-align: right; }
+#sk-gain-msg { border: 1px solid #f4ba6140; padding: 14px; border-radius: 11px; background: #f4ba610b; }
+#sk-gain-msg strong { color: #ffd084; }
+#sk-gain-msg.blocked strong { color: #ffa59a; }
+#stacking #sk-gain-msg p, #sk-gain-msg details { margin-top: 6px; }
+#stacking .gain-actions { justify-content: flex-end; }
+#stacking .gain-actions .link { margin-right: auto; }
+#stacking .gain-actions button { min-height: 44px; }
+@media (max-width: 580px) {
+  #stacking .sk-gain { padding: 14px; max-height: 95vh; }
+  #stacking .gain-actions button { width: 100%; }
+}

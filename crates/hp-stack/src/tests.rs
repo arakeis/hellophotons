@@ -218,6 +218,7 @@ fn dark_flat_bias_and_master_reuse() {
         dark_flat: vec![make("Dark Flat", 0, 0.01)],
         bias: vec![],
         confirm_setup: true,
+        dark_gain_override: None,
     };
     let root = out.join("masters");
     let mut pool = Default::default();
@@ -1106,4 +1107,67 @@ fn debayering_is_announced_before_each_alignment() {
         .flat_map(|i| [format!("Debayering {i}"), format!("Projection {i}")])
         .collect();
     assert_eq!(log, expected);
+}
+
+#[test]
+fn dark_gain_override_is_bound_to_both_sets_and_only_changes_dark_gain_matching() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut plan = recipe(dir.path());
+    let g = &mut plan.groups[0];
+    for light in &mut g.lights {
+        light.gain = Some(304.);
+        light.offset = Some(50.);
+        light.camera = "ASI533MC Pro".into();
+    }
+    let mut dark = g.lights[0].clone();
+    dark.kind = Kind::Dark;
+    dark.hash = "dark302".into();
+    dark.gain = Some(302.);
+    g.calibration.dark.push(dark.clone());
+    assert!(plan.validate().is_err());
+    let g = &mut plan.groups[0];
+    g.calibration.dark_gain_override = Some(DarkGainOverride {
+        light_gain: 304.,
+        dark_gain: 302.,
+        lights: g.lights.iter().map(|f| f.hash.clone()).collect(),
+        darks: [dark.hash.clone()].into(),
+    });
+    let plan: Plan = serde_json::from_slice(&serde_json::to_vec(&plan).unwrap()).unwrap();
+    plan.validate().unwrap();
+    let reject = |change: fn(&mut Group)| {
+        let mut p = plan.clone();
+        change(&mut p.groups[0]);
+        assert!(p.validate().is_err());
+    };
+    reject(|g| g.lights[0].hash.push('x'));
+    reject(|g| {
+        g.lights.pop();
+    });
+    reject(|g| g.calibration.dark[0].hash.push('x'));
+    reject(|g| g.calibration.dark[0].gain = Some(301.));
+    reject(|g| g.calibration.dark[0].gain = None);
+    reject(|g| g.calibration.dark[0].offset = Some(40.));
+    reject(|g| g.calibration.dark[0].camera = "Other".into());
+    reject(|g| g.calibration.dark[0].exposure += 1.);
+    reject(|g| g.calibration.dark[0].bin = [2, 2]);
+    reject(|g| g.calibration.dark[0].width += 1);
+    reject(|g| {
+        let mut other = g.calibration.dark[0].clone();
+        other.hash = "other".into();
+        other.gain = Some(303.);
+        g.calibration
+            .dark_gain_override
+            .as_mut()
+            .unwrap()
+            .darks
+            .insert(other.hash.clone());
+        g.calibration.dark.push(other);
+    });
+    reject(|g| {
+        let mut flat = g.calibration.dark[0].clone();
+        flat.kind = Kind::Flat;
+        flat.hash = "flat".into();
+        g.calibration.confirm_setup = true;
+        g.calibration.flat.push(flat);
+    });
 }

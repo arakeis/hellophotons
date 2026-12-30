@@ -1,4 +1,5 @@
 {
+  "error.stack.calibration.darkGainChanged": "The lights or darks have changed. Check the gains again.",
   "advice.colour.balanced.title": "Colours nearly balanced",
   "advice.colour.cast.blue": "Blue colour cast detected",
   "advice.colour.cast.green": "Green colour cast detected",

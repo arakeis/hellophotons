@@ -18,6 +18,19 @@ pub struct Group {
     pub lights: Vec<Frame>,
     pub calibration: Calibrations,
 }
+impl Group {
+    pub(crate) fn validate_gain_scope(&self) -> Result<()> {
+        if self
+            .calibration
+            .dark_gain_override
+            .as_ref()
+            .is_some_and(|a| !a.matches_group(&self.lights))
+        {
+            return Err(calibration::expired_gain().into());
+        }
+        Ok(())
+    }
+}
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Method {
@@ -167,7 +180,7 @@ impl Plan {
     pub(crate) fn frames(&self) -> impl Iterator<Item = &Frame> {
         self.groups.iter().flat_map(|g| g.lights.iter())
     }
-    fn validate(&self) -> Result<()> {
+    pub(crate) fn validate(&self) -> Result<()> {
         let first = self.frames().next().ok_or(UiMessage::new(
             "error.stack.plan.noLights",
             "Choisis des brutes à empiler.",
@@ -194,6 +207,7 @@ impl Plan {
             if group.lights.is_empty() {
                 return Err(UiMessage::new("error.stack.plan.emptyGroup", "Groupe vide.").into());
             }
+            group.validate_gain_scope()?;
             for f in &group.lights {
                 if f.kind != Kind::Light
                     || f.master
@@ -485,6 +499,12 @@ impl Plan {
         let mut plan = self.clone();
         for g in &mut plan.groups {
             g.lights.retain(|f| asides.iter().all(|a| a.hash != f.hash));
+            // Seul le moteur peut réduire le groupe après la validation, en cas d'échec de recalage.
+            if let Some(approval) = &mut g.calibration.dark_gain_override {
+                for aside in asides {
+                    approval.lights.remove(&aside.hash);
+                }
+            }
         }
         plan.groups.retain(|g| !g.lights.is_empty());
         plan

@@ -1,4 +1,5 @@
 {
+  "error.stack.calibration.darkGainChanged": "Les brutes ou les darks ont changé. Vérifie à nouveau les gains.",
   "advice.colour.balanced.title": "Couleurs proches de l’équilibre",
   "advice.colour.cast.blue": "Dominante bleue détectée",
   "advice.colour.cast.green": "Dominante verte détectée",

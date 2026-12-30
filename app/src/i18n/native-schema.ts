@@ -1,4 +1,5 @@
 export const nativeSchema = {
+  "error.stack.calibration.darkGainChanged": {},
   "advice.colour.balanced.title": {},
   "advice.colour.cast.blue": {},
   "advice.colour.cast.green": {},
