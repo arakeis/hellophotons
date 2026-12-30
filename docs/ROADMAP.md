@@ -72,6 +72,14 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 
 ## Notes de version
 
+### 0.3.0
+
+- Consultez les bandes de vos filtres et vérifiez la compatibilité du montage avec Gaia.
+- Si le gain des darks diffère, vous pouvez accepter l’écart groupe par groupe.
+- Avec GraXpert, l’affichage s’ajuste automatiquement des deux côtés du comparateur.
+- Le séparateur retrouve sa position à la réouverture. Les curseurs restent stables quand une alerte disparaît.
+- ByeByeDonut repère mieux les grands anneaux de poussière. Le mini-wiki propose huit nouvelles animations 3D.
+
 ### 0.2.0
 
 - L’étape « Retirer les poussières » se règle directement dans HelloPhotons, avec l’aperçu et les tracés sur l’image. La fenêtre séparée de ByeByeDonut disparaît.
@@ -88,6 +96,14 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 - Projets autonomes avec restauration des réglages, historique et sauvegarde de secours. Mini-wiki accessible depuis l’application.
 
 ## Release notes
+
+### 0.3.0
+
+- Check your filters’ passbands and see if your setup supports Gaia calibration.
+- If your dark frames have a different gain, review the warning and choose which groups to accept.
+- With GraXpert, the display stretch adjusts automatically on both sides of the comparison.
+- Reopen projects with the before/after divider in its saved position. Sliders stay in place when a warning clears.
+- ByeByeDonut detects large dust rings more reliably. The mini-wiki adds eight 3D animations.
 
 ### 0.2.0
 

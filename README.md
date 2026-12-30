@@ -28,11 +28,11 @@ Comment faire ressortir les parties les plus pâles de l’Iris sans brûler le 
 
 ## Essayer l’alpha
 
-La [version 0.2.0 du 26 décembre 2026](https://hellophotons.org/#alpha) est disponible pour **macOS sur Apple Silicon**, en français et en anglais. Ouvrez le DMG et glissez HelloPhotons dans Applications. L’outil de correction des poussières ByeByeDonut est inclus.
+La [version 0.3.0 alpha du 30 décembre 2026](https://hellophotons.org/#alpha) est disponible en français et en anglais pour **Mac Apple Silicon et Intel**, **Windows x64** et **Linux x64** (DEB et AppImage). L’outil de correction des poussières ByeByeDonut est inclus. [Nouveautés](docs/ROADMAP.md#030)
 
-> **Cette version est en alpha.** Gardez vos originaux et travaillez sur des copies. Certaines fonctions sont encore incomplètes. Apple n’a pas notarisé cette version et macOS peut en bloquer l’ouverture.
+> **Cette version est en alpha.** Gardez vos originaux et travaillez sur des copies. Les versions Mac ne sont pas notarisées par Apple et l’installeur Windows n’est pas signé. Votre système peut afficher un avertissement ou bloquer l’ouverture.
 
-Un [installeur pour Windows x64](https://hellophotons.org/#alpha) est aussi proposé. Il n’est pas signé et Windows peut afficher un avertissement. Il n’y a pas encore d’[installeur pour Mac Intel ou Linux](docs/DISTRIBUTION.md). Le [dépôt GitHub](https://github.com/arakeis/hellophotons) est privé, mais vous pouvez télécharger le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-26/SHA256SUMS.txt) sans compte.
+Le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-30/SHA256SUMS.txt) sont accessibles sans compte.
 
 ## Par où commencer ?
 
@@ -84,7 +84,7 @@ La correction des poussières se teste comme les autres étapes, sans Python ni 
 
 Sur macOS, depuis `app/`, lancez `npm run tauri build -- --bundles app`. Le résultat se trouve dans `target/release/bundle/macos/` à la racine du dépôt. Le [guide de distribution](docs/DISTRIBUTION.md#construction-des-paquets) détaille la création et la vérification des installeurs.
 
-L’installeur Windows x64 se construit sous Windows ou, pour sa plus grande partie, depuis un Mac Apple Silicon. L’installeur 0.2.0 a été construit de cette façon. Il s’installe et se lance sur un vrai PC. Le scénario automatique de réouverture d’un projet reste à valider sous Windows. [Compiler et tester sous Windows](docs/DISTRIBUTION.md#compiler-et-tester-sous-windows)
+La [matrice des installeurs](.github/workflows/installers.yml) vérifie la réouverture d’un projet autonome et le rétablissement de son étirement sur les quatre cibles. [Compiler et tester sous Windows](docs/DISTRIBUTION.md#compiler-et-tester-sous-windows)
 
 ## Vérifier les changements
 

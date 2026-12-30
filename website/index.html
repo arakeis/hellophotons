@@ -100,10 +100,18 @@ figure{min-width:0}.photo{aspect-ratio:1064/760;overflow:hidden;--pct:37%}
 .outro h2 span{display:block}.outro .pitch{max-width:485px}
 .dl{border-left:1px solid #344057;padding-left:clamp(45px,5.5vw,86px)}
 .dl h3{font-size:21px;letter-spacing:-.035em;font-weight:600;margin:0 0 15px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-.dl .cta{font-size:15px;min-height:50px}.dl .cta.second{margin-top:20px;background:transparent;color:var(--hp-text);border:1px solid #4a5a75}.dl .cta.second:hover{background:#1a2333}
 .dl p,.info{font-size:13px;line-height:1.55;color:var(--hp-copy);max-width:490px}
 .dl p{margin:14px 0}.dl p strong{color:var(--hp-gold);font-weight:600}
-.dl .meta{margin-top:11px;font-size:12px}
+.dl .meta{margin:0 0 15px;font-size:13px}
+.packages{display:grid;gap:8px;max-width:490px}
+.packages a{display:flex;align-items:center;gap:12px;min-height:48px;padding:10px 14px;border:1px solid #42536e;border-radius:9px;color:var(--hp-text);font-size:15px;font-weight:600;line-height:1.35}
+.packages a:hover,.packages a:focus-visible{background:#1a293e;border-color:var(--hp-blue)}
+.packages svg{width:18px;height:18px;flex:none;color:var(--hp-gold)}
+.packages small{margin-left:auto;color:var(--hp-blue);font-size:13px;font-weight:500}
+.changes{margin:24px 0 0;max-width:485px}
+.changes h3{margin:0 0 10px;font-size:18px;color:var(--hp-text)}
+.changes ul{font-size:15px;color:var(--hp-copy);line-height:1.55;padding-left:1.15em;margin:0}
+.changes li+li{margin-top:6px}.changes li::marker{color:var(--hp-gold)}
 summary{display:flex;color:var(--hp-blue);font-size:14px;align-items:center;gap:7px;list-style:none;padding-block:7px}
 summary::-webkit-details-marker{display:none}summary svg{width:14px;height:14px}details[open] summary svg{rotate:90deg}
 .info a{color:var(--hp-blue);text-decoration:underline;text-underline-offset:3px}.info p{margin:7px 0 10px}
@@ -130,7 +138,7 @@ dialog button:hover{color:var(--hp-gold)}body:has(dialog[open]){overflow:hidden}
 .duo{padding-block:58px}.index,.over{font-size:10px;letter-spacing:.09em;gap:9px}
 .sub{font-size:11px;flex-wrap:wrap}.links .git span,.links .git svg:last-child{display:none}.links{font-size:13px}
 nav.row{height:70px}.brand img{width:36px;height:36px}.alpha{font-size:10px;margin-left:10px}
-.dl .cta{font-size:14px}.dl h3{font-size:19px}.footlinks{justify-content:center;text-align:center;padding-block:24px}
+.packages a{font-size:14px}.dl h3{font-size:19px}.footlinks{justify-content:center;text-align:center;padding-block:24px}
 }
 @media(max-width:700px){
 :root{--pad:6vw}
@@ -147,7 +155,7 @@ nav.row{height:67px;gap:12px}.brand img{width:34px;height:34px;margin-left:-4px}
 .duo,.reverse .duo,.closing{display:flex;flex-direction:column;align-items:stretch;gap:28px;padding-block:50px}
 .copy{order:-1}.copy h2,.outro h2{font-size:clamp(30px,7.65vw,40px);margin:14px 0 17px}.copy p,.outro .pitch{font-size:16px;line-height:1.6}
 .copy small{margin-top:12px}.photo,.shot{border-radius:10px}.pole i{width:36px;height:36px}.tag{top:12px;left:12px;font-size:11px}.tag.after{right:12px}
-.sub{margin-top:12px}.dl{border:0;border-top:1px solid #303d53;padding:27px 0 0}.footlinks{flex-direction:column;align-items:flex-start;text-align:left;gap:13px}.footlinks .git{gap:7px}
+.sub{margin-top:12px}.dl{order:-1;border:0;border-bottom:1px solid #303d53;padding:0 0 27px}.footlinks{flex-direction:column;align-items:flex-start;text-align:left;gap:13px}.footlinks .git{gap:7px}
 }
 @media(max-width:365px){.alpha{display:none}.caption{gap:4px}.caption strong{font-size:12px}.choice button{padding:10px 7px}.caption small{font-size:9px}.over{font-size:9px}.cta{padding-inline:12px}.dl .cta{font-size:13px}}
 .hero h1{letter-spacing:-.052em}
@@ -188,7 +196,7 @@ html[lang=en] .hero h1{font-size:clamp(35px,4.7vw,73px)}
       <a class="cta" href="#alpha"><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Download the alpha">Télécharger l’alpha</span></a>
       <a class="plain" href="#parcours"><span data-en="See an example">Voir un exemple</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M5 13l7 7 7-7"/></svg></a>
     </div>
-    <div class="meta">macOS · Windows · 0.2.0</div>
+    <div class="meta">macOS · Windows · Linux · 0.3.0</div>
   </div>
   <div class="caption">
     <div><strong><span data-en="Iris Nebula">Nébuleuse de l’Iris</span></strong><small aria-live="polite" id="hours">NGC 7023 · 7 h 24</small></div>
@@ -244,19 +252,34 @@ html[lang=en] .hero h1{font-size:clamp(35px,4.7vw,73px)}
     <div class="index"><b>03</b><span data-en="Give it a try">À vous d’essayer</span></div>
     <h2><span data-en="What if you went back">Et si vous repreniez</span> <span class="accent"><span data-en="to your first photo?">votre première photo ?</span></span></h2>
     <p class="pitch"><span data-en="You can learn a lot by processing the same image twice. Put the two versions side by side. You might spot a detail you missed, or a colour you liked better the first time around.">On apprend beaucoup en traitant deux fois la même image. Mettez les deux versions côte à côte. Vous verrez peut-être un détail qui vous avait échappé, ou une couleur que vous préfériez la première fois.</span></p>
+    <div class="changes">
+      <h3 data-en="What’s new in 0.3.0">Nouveautés de la 0.3.0</h3>
+      <ul>
+        <li data-en="Check your filters’ passbands and see if your setup supports Gaia calibration.">Consultez les bandes de vos filtres et vérifiez la compatibilité du montage avec Gaia.</li>
+        <li data-en="If your dark frames have a different gain, review the warning and choose which groups to accept.">Si le gain des darks diffère, vous pouvez accepter l’écart groupe par groupe.</li>
+        <li data-en="With GraXpert, the display stretch adjusts automatically on both sides of the comparison.">Avec GraXpert, l’affichage s’ajuste automatiquement des deux côtés du comparateur.</li>
+        <li data-en="Reopen projects with the before/after divider in its saved position. Sliders stay in place when a warning clears.">Le séparateur retrouve sa position à la réouverture. Les curseurs restent stables quand une alerte disparaît.</li>
+        <li data-en="ByeByeDonut detects large dust rings more reliably. The mini-wiki adds eight 3D animations.">ByeByeDonut repère mieux les grands anneaux de poussière. Le mini-wiki propose huit nouvelles animations 3D.</li>
+      </ul>
+    </div>
   </div>
   <div class="dl">
-    <h3><span data-en="Download the alpha">Télécharger la version alpha</span></h3>
-    <a class="cta" id="dmg" aria-describedby="alpha-warning" href="/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-macos-arm64.dmg" download><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Download for macOS">Télécharger pour macOS</span></a>
-    <div class="meta">Apple Silicon · 0.2.0 alpha · DMG · <span data-en="26 December 2026">26 décembre 2026</span></div>
-    <a class="cta second" id="windows" aria-describedby="alpha-warning" href="/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-windows-x64-setup.exe" download><svg aria-hidden="true"><use href="#down"/></svg><span data-en="Download for Windows">Télécharger pour Windows</span></a>
-    <div class="meta">Windows x64 · 0.2.0 alpha · EXE · <span data-en="26 December 2026">26 décembre 2026</span></div>
+    <h3 data-en="Download HelloPhotons">Télécharger HelloPhotons</h3>
+    <div class="meta">0.3.0 alpha · <span data-en="30 December 2026">30 décembre 2026</span></div>
+    <div class="packages">
+      <a id="dmg" href="/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-macos-arm64.dmg" download aria-describedby="alpha-warning"><svg aria-hidden="true"><use href="#down"/></svg>macOS · Apple Silicon<small>DMG</small></a>
+      <a id="intel" href="/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-macos-x64.dmg" download aria-describedby="alpha-warning"><svg aria-hidden="true"><use href="#down"/></svg>macOS · Intel<small>DMG</small></a>
+      <a id="windows" href="/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-windows-x64-setup.exe" download aria-describedby="alpha-warning"><svg aria-hidden="true"><use href="#down"/></svg>Windows · x64<small>EXE</small></a>
+      <a id="deb" href="/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-linux-x64.deb" download aria-describedby="alpha-warning"><svg aria-hidden="true"><use href="#down"/></svg>Debian / Ubuntu · x64<small>DEB</small></a>
+      <a id="appimage" href="/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-linux-x64.AppImage" download aria-describedby="alpha-warning"><svg aria-hidden="true"><use href="#down"/></svg>Linux · x64<small>AppImage</small></a>
+    </div>
     <p id="alpha-warning"><strong><span data-en="HelloPhotons is still in alpha.">HelloPhotons est encore en alpha.</span></strong> <span data-en="Some features are unfinished and you may run into bugs. Try it on copies of your images and keep the originals safe.">Certaines fonctions sont incomplètes et des bugs restent possibles. Faites vos essais sur des copies et gardez vos originaux.</span></p>
-    <p><span data-en="The macOS version was tested on Apple silicon. Apple hasn’t notarised it, so macOS may prevent it from opening.">La version macOS a été testée sur Apple Silicon. Comme elle n’est pas notarisée par Apple, macOS peut en bloquer l’ouverture.</span></p>
-    <p><span data-en="There’s no installer yet for Intel Macs or Linux.">Il n’y a pas encore d’installeur pour les Mac Intel ni pour Linux.</span></p>
+    <p data-en="Apple hasn’t notarised the Mac builds. The Windows installer is unsigned. Your system may warn you or block the app.">Apple n’a pas notarisé les versions Mac. L’installeur Windows n’est pas signé. Votre système peut afficher un avertissement ou bloquer l’ouverture.</p>
     <details class="info"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg><span data-en="Installation, source code and checksums">Installation, sources et empreintes</span></summary>
-    <p><span data-en="On a Mac, open the DMG and drag HelloPhotons into Applications. On Windows, run the installer. ByeByeDonut is included. The macOS version was tested on macOS 27.2.1 in English and French.">Sur Mac, ouvrez le DMG et glissez HelloPhotons dans Applications. Sous Windows, lancez l’installeur. ByeByeDonut est intégré. La version macOS a été testée sur macOS 27.2.1, en français et en anglais.</span></p>
-    <a href="/downloads/alpha-2026-12-26/HelloPhotons-0.2.0-alpha-20261226-source.tar.gz" download><span data-en="Source code and licences">Code source et licences</span></a> · <a href="/downloads/alpha-2026-12-26/SHA256SUMS.txt" target="_blank" rel="noopener"><span data-en="SHA-256 checksums">Empreintes SHA-256</span></a>
+    <p data-en="On Mac, choose Apple Silicon for M-series chips or Intel for Intel processors. Open the DMG and drag HelloPhotons into Applications. On Windows, run the EXE.">Sur Mac, choisissez Apple Silicon pour les puces de la série M ou Intel pour les processeurs Intel. Ouvrez le DMG et glissez HelloPhotons dans Applications. Sous Windows, lancez le fichier EXE.</p>
+    <p data-en="On Debian or Ubuntu, install the DEB with your package manager. To use the AppImage, make it executable. It requires FUSE 2.">Sous Debian ou Ubuntu, installez le DEB avec votre gestionnaire de paquets. Pour utiliser l’AppImage, rendez-la exécutable. Elle nécessite FUSE 2.</p>
+    <a href="/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-source.tar.gz" download data-en="Source code and licences">Code source et licences</a> · <a href="/downloads/alpha-2026-12-30/SHA256SUMS.txt" target="_blank" rel="noopener" data-en="SHA-256 checksums">Empreintes SHA-256</a>
+    <p><a href="/downloads/alpha-2026-12-30/linux-x86_64-appimage-notices.tar.gz" download data-en="AppImage notices and licences">Notices et licences de l’AppImage</a> · <a href="/downloads/alpha-2026-12-30/linux-x86_64-appimage-inventory.json" download data-en="Component inventory">Inventaire des composants</a></p>
     </details>
   </div>
   </div>

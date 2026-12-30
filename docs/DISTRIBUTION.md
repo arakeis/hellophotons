@@ -1,17 +1,12 @@
 # Construire les installeurs
 
-## Alpha proposée sur le site · 26 décembre 2026
+## Alpha du 30 décembre 2026
 
-La page bilingue de [hellophotons.org](https://www.hellophotons.org/) propose la version **0.2.0 alpha du 26 décembre 2026**, en DMG pour macOS Apple Silicon et en installeur pour Windows x64. La signature du DMG est locale ; il n’est pas notarisé par Apple. L’installeur Windows n’est pas signé. Un premier essai sur un vrai PC est concluant : il s’installe et l’application se lance. Ces limites et le conseil de travailler sur des copies figurent près du téléchargement. Il n’y a pas d’installeur pour Mac Intel ni pour Linux. [Notes de version](ROADMAP.md#020)
+La version **0.3.0 alpha** de [HelloPhotons](https://www.hellophotons.org/#alpha) propose deux DMG (Apple Silicon et Intel), un installeur Windows x64, un DEB et une AppImage Linux x64. Les versions Mac ne sont pas notarisées. L’installeur Windows n’est pas signé. Cette distribution se télécharge manuellement, sans manifeste de mise à jour automatique. [Notes de version](ROADMAP.md#030)
 
-Les fichiers publics se trouvent dans `/downloads/alpha-2026-12-26/` :
+Dans `/downloads/alpha-2026-12-30/`, les fichiers préfixés par `HelloPhotons-0.3.0-alpha-20261230-` se terminent par `macos-arm64.dmg`, `macos-x64.dmg`, `windows-x64-setup.exe`, `linux-x64.deb`, `linux-x64.AppImage` ou `source.tar.gz`. Le dossier contient également `linux-x86_64-appimage-inventory.json`, `linux-x86_64-appimage-notices.tar.gz` et les empreintes des huit fichiers dans `SHA256SUMS.txt`.
 
-- `HelloPhotons-0.2.0-alpha-20261226-macos-arm64.dmg`
-- `HelloPhotons-0.2.0-alpha-20261226-windows-x64-setup.exe`
-- `HelloPhotons-0.2.0-alpha-20261226-source.tar.gz`
-- `SHA256SUMS.txt`, les empreintes des trois premiers
-
-L’archive des sources contient le code, les modèles et les instructions de construction. Elle est accessible sans compte GitHub, le dépôt étant privé. Les fichiers de la version 0.1.0 restent dans `/downloads/alpha-2026-12-24/`, sans lien depuis la page.
+L’archive des sources inclut le code de l’application, les modèles, les licences et les instructions de compilation. Elle est accessible sans compte GitHub. Les liens de la 0.2.0 restent valables dans `/downloads/alpha-2026-12-26/`.
 
 ### Publier la page d’accueil
 
@@ -164,9 +159,9 @@ Cet installeur contenait encore l’ancien éditeur ByeByeDonut en Python, retir
 
 Installeur refait le même jour sans Python ni Qt : 20 Mo, SHA-256 `c43f1f5073b9a7f5aae1bac972a15343d44bee6f3c562ac80b61f18bd2b2037c`. Compilé, **jamais lancé sous Windows**, donc à ne pas publier non plus. Il se trouve dans `target/diagnostics/windows-0.1.0-sans-python-non-valide/`.
 
-Installeur 0.2.0 du 26 décembre : 21,4 Mo, SHA-256 `067ff5e379cc292a389ae45777c2ef00bda75e6854392472511a033a82560a43`, compilé depuis les sources de la 0.2.0 publiée (`eeb9e45`). Publié sur le site à la demande d’Arnaud, qui l’a ensuite essayé sur un vrai PC : installation et lancement réussis, premier essai concluant. Le test automatique ci-dessus n’a pas encore abouti sous Windows. Le fichier et son journal de compilation sont dans `target/diagnostics/windows-0.2.0/`.
+Installeur 0.2.0 du 26 décembre : 21,4 Mo, SHA-256 `067ff5e379cc292a389ae45777c2ef00bda75e6854392472511a033a82560a43`, compilé depuis les sources de la 0.2.0 publiée (`eeb9e45`). Publié sur le site à la demande d’Arnaud, qui l’a ensuite essayé sur un vrai PC : installation et lancement réussis, premier essai concluant. Le [contrôle de réouverture sous Windows](https://github.com/arakeis/hellophotons/actions/runs/52817808491) a réussi le 30 décembre sur le commit `9e77b92`. Le fichier et son journal de compilation sont dans `target/diagnostics/windows-0.2.0/`.
 
-Reprendre ce test sur un PC Windows x64 réel, ou dans GitHub Actions une fois la facturation débloquée. L’installeur et les journaux de ces essais sont conservés localement dans `target/diagnostics/windows-0.1.0-non-valide/`.
+L’installeur et les journaux de ces essais sont conservés localement dans `target/diagnostics/windows-0.1.0-non-valide/`.
 
 #### Conserver les fichiers vérifiés
 
