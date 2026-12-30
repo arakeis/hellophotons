@@ -726,6 +726,10 @@ impl Project {
         Some(self.step_view(&OPTICS, registry))
     }
 
+    pub fn stars_step(&self, registry: &Registry) -> StepView {
+        self.step_view(by_number(8).expect("étape de séparation"), registry)
+    }
+
     fn step_view(&self, s: &Step, registry: &Registry) -> StepView {
         StepView {
             step: *s,

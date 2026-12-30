@@ -372,6 +372,7 @@ export const nativeSchema = {
   "error.stack.verify.pixelMismatch": {},
   "error.stars.acceptLicence": {},
   "error.stars.layersUnavailable": {},
+  "error.stars.imageTooSmall": {},
   "error.stars.licenceChanged": {},
   "error.stars.order": {},
   "error.stars.previewUnavailable": {},

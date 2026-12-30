@@ -644,9 +644,19 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
   /* Le zoom agrandit aussi les dimensions exprimées en vh dans WebKit. */
   .external-dialog { max-height: calc((100vh - 32px) / var(--reading-scale, 1)); }
 }
-.external-dialog [data-starnet-license] { max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.external-dialog [data-starnet-path] { overflow-wrap: anywhere; }
-.external-dialog [data-starnet-manual] { display: block; width: 100%; box-sizing: border-box; margin: 8px 0; }
+.starnet-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.starnet-settings .settings-tool-details { padding-top: 6px; }
+.starnet-pane { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+.starnet-pane h4 { margin: 0 0 6px; }
+.starnet-pane p { margin: 4px 0; color: var(--mute); }
+.starnet-pane pre { max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+.starnet-settings button { min-height: 38px; }
+.starnet-settings .starnet-primary { background: var(--accent); color: #0b1522; border-color: var(--accent); }
+.starnet-settings .starnet-primary:hover:not(:disabled) { filter: brightness(1.13); }
+.starnet-settings .starnet-back { margin-left: auto; }
+.starnet-settings [data-star="feedback"]:empty, .starnet-settings [data-star="size"]:empty { display: none; }
+.starnet-settings [data-star="feedback"] { color: var(--mute); }
+.starnet-settings [hidden] { display: none; }
 
 .processing-warning { padding: 10px 12px; border: 1px solid #e6ad45; border-radius: 8px; background: #e6ad4510; font-size: 13px; }
 .processing-warning strong { color: #e6ad45; }

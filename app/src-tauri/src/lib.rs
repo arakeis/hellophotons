@@ -30,6 +30,7 @@ mod sharp_preview;
 mod sky_catalog;
 mod stacking;
 mod star_layers;
+mod starnet;
 
 use hp_core::UiMessage;
 use std::path::PathBuf;
@@ -64,7 +65,10 @@ struct AppState {
     running: Mutex<Option<Arc<Job>>>,
     external_status: RwLock<rc_astro::Status>,
     graxpert_status: RwLock<graxpert::Status>,
-    starnet: RwLock<Option<(PathBuf, String)>>,
+    starnet: RwLock<Option<starnet::Installation>>,
+    starnet_root: Option<PathBuf>,
+    starnet_check: Mutex<()>,
+    starnet_download: Mutex<Option<Arc<Job>>>,
     finishing: Arc<finishing::Cache>,
     dust: dust::Shared,
     finish_revision: std::sync::atomic::AtomicU64,
@@ -86,6 +90,9 @@ impl Default for AppState {
             external_status: RwLock::default(),
             graxpert_status: RwLock::default(),
             starnet: RwLock::default(),
+            starnet_root: None,
+            starnet_check: Mutex::default(),
+            starnet_download: Mutex::default(),
             finishing: Arc::default(),
             dust: Arc::default(),
             finish_revision: Default::default(),
@@ -1760,6 +1767,7 @@ struct AutotestConfig {
     contract: bool,
     walkthrough: bool,
     stars: bool,
+    starnet_settings: Option<String>,
     gaia: bool,
     graxpert: bool,
     dust: bool,
@@ -1803,6 +1811,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         contract,
         walkthrough,
         stars,
+        starnet_settings: std::env::var("HP_UI_STARNET").ok(),
         gaia,
         graxpert,
         dust,
@@ -1892,7 +1901,12 @@ pub fn run() {
                 Some(report) => PathBuf::from(report).parent().map(|dir| dir.join("test-filters")),
                 None => app.path().app_local_data_dir().ok().map(|dir| dir.join("filters")),
             };
+            let starnet_root = match std::env::var_os("HP_AUTOTEST") {
+                Some(report) => PathBuf::from(report).parent().map(|dir| dir.join("test-starnet")),
+                None => app.path().app_local_data_dir().ok().map(|dir| dir.join("starnet")),
+            };
             app.manage(AppState {
+                starnet_root,
                 filters: filters::Library::open(filter_dir),
                 catalog_root: app.path().app_local_data_dir().ok().map(|dir| dir.join("astap")),
                 gaia_cache_root: app.path().app_cache_dir().ok().map(|dir| dir.join("gaia-fields-v1")),
@@ -1947,7 +1961,9 @@ pub fn run() {
             noise_preview::assess_noise_ipc,
             external_tools_ipc,
             graxpert::graxpert_status_ipc,
-            star_layers::star_engines,
+            starnet::star_engines,
+            starnet::cancel_starnet_download,
+            star_layers::external_stars_step,
             star_layers::separate_stars_ipc,
             star_layers::star_preview_ready_ipc,
             graxpert::graxpert_gradient_ipc,

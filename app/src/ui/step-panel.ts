@@ -59,6 +59,7 @@ export type PanelEvent =
   | { type: "gaia"; apply: boolean }
   | { type: "star-layer"; layer: string }
   | { type: "star-preview" }
+  | { type: "star-locate" }
   | { type: "star-engine" }
   | { type: "graxpert-gradient-preview" }
   | { type: "gradient-engine"; sliding?: boolean }
@@ -709,13 +710,19 @@ export class StepPanel extends HTMLElement {
   get starEngineName(): string { return this.starEngine === "sxt" ? "StarXTerminator" : "StarNet"; }
   private get starEngineAvailable(): boolean { return this.starEngine === "sxt" ? this.starEngines.sxt : this.starEngines.starnet; }
 
+  private starNetImageTooSmall(s: StepView): boolean {
+    if (this.starEngine !== "starnet" || !this.starEngines.starnet) return false;
+    const image = s.frame ?? this.#project;
+    return !!image && Math.min(image.width, image.height) < 256;
+  }
+
   private get setupBlocked(): boolean {
     return this.colorUsesGaia && !!this.#project && this.color.needsDeclaration(this.#project);
   }
 
   private blocked(s: StepView): boolean {
     if (s.number === 4 && this.setupBlocked && this.pendingChanges) return true;
-    return (s.number === 8 && !this.starEngineAvailable) || (s.number === 11 && !this.nativeOptics && !this.bxtAvailable) || (s.number === 12 && !this.dust.count) || (s.number === 5 && !!this.sharpParams && (this.bxtSettings ? !this.bxtAvailable : !this.sharp?.reliable)) || (s.number === 6 && !this.noiseCanApply()) || this.gradientBlocked(s) || (s.number === 4 && !!this.color.params
+    return (s.number === 8 && (!this.starEngineAvailable || this.starNetImageTooSmall(s))) || (s.number === 11 && !this.nativeOptics && !this.bxtAvailable) || (s.number === 12 && !this.dust.count) || (s.number === 5 && !!this.sharpParams && (this.bxtSettings ? !this.bxtAvailable : !this.sharp?.reliable)) || (s.number === 6 && !this.noiseCanApply()) || this.gradientBlocked(s) || (s.number === 4 && !!this.color.params
       && !this.colorUsesGaia && (this.color.pending || !this.color.view?.canApply));
   }
 
@@ -840,7 +847,7 @@ export class StepPanel extends HTMLElement {
           || s.number === 5 && !!this.sharpParams && !this.bxtSettings && !this.sharp
           || s.number === 6 && !!this.noise.params && !this.noise.preparation
           || s.number === 12 && !applied && s.advice.level === "available" && !this.dust.view ? "measuring"
-        : !applied && s.advice.level === "unavailable" ? "unavailable" : "normal",
+        : !applied && (s.advice.level === "unavailable" || s.number === 8 && this.starNetImageTooSmall(s)) ? "unavailable" : "normal",
       previewWork: this.#previewWork || s.number === 6 && this.noise.previewing,
       recorded: applied && !s.adjustable,
       historyLabel: last ? native.history(last).text : "",
@@ -905,6 +912,10 @@ export class StepPanel extends HTMLElement {
       return {level: "unavailable", title: t("steps.stepPanel.unavailable", { engine: String(this.starEngineName) }),
         sentence: s.state === "done" ? t("steps.stepPanel.savedLayersRemainAvailableCheckThe")
           : t("steps.stepPanel.checkTheEngineInSettingsOr")} as const;
+    }
+    if (s.number === 8 && s.advice.level !== "unavailable" && this.starNetImageTooSmall(s)) {
+      return { level: "unavailable", title: t("steps.stepPanel.starNetImageTooSmall"),
+        sentence: t("steps.stepPanel.starNetMinimumSize") } as const;
     }
     if (s.number === 11 && !this.nativeOptics && s.state !== "done" && this.bxtAvailable) {
       return { ...adviceText(s.advice), title: "BlurXTerminator · Correct Only" };
@@ -1015,6 +1026,8 @@ export class StepPanel extends HTMLElement {
         <div role="status"><strong></strong><p></p></div><button type="button" class="btn ghost" ${this.#running ? "disabled" : ""}></button>
       </div>` : ""}
       ${this.engineControls(s)}
+      ${missingStars && project?.stretched && !project.history.some(entry => entry.step === 9 && entry.action === "applied")
+        ? `<button type="button" class="tb" data-star-settings>${t("ui.settings.tools")}…</button>` : ""}
       ${primary ? `<div data-primary-settings>${primary}</div>` : ""}
       ${s.number === 11 && this.nativeOptics && this.opticsReferences > 0
         ? `<p class="why">${t("steps.stepPanel.referenceStars", { count: this.opticsReferences })}
@@ -1153,6 +1166,7 @@ export class StepPanel extends HTMLElement {
     });
     this.querySelector('[data-a="next"]')?.addEventListener("click", () => next && this.emit({ type: "select", step: next.number }));
     if (this.isStretch(s)) this.#stretch.bind(this);
+    this.querySelector<HTMLButtonElement>("[data-star-settings]")?.addEventListener("click", () => this.emit({ type: "star-locate" }));
     this.querySelectorAll<HTMLButtonElement>("[data-star-engine]").forEach(button => button.addEventListener("click", () => {
       const engine = button.dataset.starEngine;
       if (!engine || engine === this.starEngine) return;

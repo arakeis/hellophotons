@@ -44,6 +44,7 @@ import { CropOverlay } from "./ui/crop-overlay";
 import { DetailLoupe } from "./ui/detail-loupe";
 import type { NoiseParams, NoisePreparation, NoiseWarning } from "./ui/noise-form";
 import { ExternalTools } from "./ui/external-tools";
+import { StarNetSettings } from "./ui/starnet-settings";
 import type { Frame } from "./ui/crop-form";
 import type { GradientTab, GradientView, SkyPoint, SkyTool } from "./ui/gradient-form";
 import type { CornerGaps } from "./ui/graxpert-gradient";
@@ -866,55 +867,31 @@ const externalTools = new ExternalTools(externalDialog, status => {
     scheduleNoiseCheck();
   }
   void syncOpticsStep();
-  void refreshStarEngines();
+  panel.starEngines = { ...panel.starEngines, sxt: status.stars.available };
+  void syncStarsStep();
 }, () => busy, status => {
   panel.graxpertAvailable = status.gradient;
   panel.noise.graxpertAvailable = status.noise;
   if (current === 3 || current === 6) panel.refreshAnalysis();
 });
 
-let starnetTermsChecksum: string | null = null;
-async function refreshStarEngines(): Promise<void> {
-  const status = await invoke<{
-    starnet: string | null; sxt: boolean; starnet_enabled: boolean; terms: {checksum: string; text: string} | null;
-  }>("star_engines", { path: localStorage.getItem("hp.starnetPath"), acceptedLicense: localStorage.getItem("hp.starnetLicense") })
-    .catch(() => ({starnet: null, sxt: false, starnet_enabled: false, terms: null}));
-  panel.starEngines = {sxt: status.sxt, starnet: status.starnet_enabled};
-  externalDialog.querySelector("[data-starnet-path]")!.textContent = status.starnet
-    ? `${status.starnet} · ${status.starnet_enabled ? t("ui.app.available") : status.terms ? t("ui.app.detectedReadAndAcceptTheLicence") : t("ui.app.detectedNoLicenceFileFoundIn")}`
-    : t("ui.app.starnetExecutableNotFound");
-  externalDialog.querySelector<HTMLInputElement>("[data-starnet-manual]")!.value = status.starnet ?? localStorage.getItem("hp.starnetPath") ?? "";
-  externalDialog.querySelector<HTMLElement>("[data-starnet-terms]")!.hidden = !status.terms;
-  externalDialog.querySelector("[data-starnet-license]")!.textContent = status.terms?.text ?? "";
-  externalDialog.querySelector<HTMLButtonElement>("[data-starnet-accept]")!.disabled = status.starnet_enabled;
-  starnetTermsChecksum = status.terms?.checksum ?? null;
-  if (current === 8 && !busy) void showStep(8);
-}
+const starNetSettings = new StarNetSettings(externalDialog.querySelector(".starnet-settings")!, available => {
+  panel.starEngines = { ...panel.starEngines, starnet: available };
+  void syncStarsStep();
+}, () => busy);
 
-externalDialog.querySelector("[data-starnet-accept]")?.addEventListener("click", () => {
-  if (!starnetTermsChecksum) return;
-  localStorage.setItem("hp.starnetLicense", starnetTermsChecksum);
-  void refreshStarEngines();
-});
-externalDialog.querySelector("[data-starnet-choose]")?.addEventListener("click", async () => {
-  const defaultPath = localStorage.getItem("hp.starnetPath") ?? (/Mac/i.test(navigator.userAgent) ? "/usr/local/bin/starnet2" : undefined);
-  const selected = await open({title: t("ui.app.chooseTheStarnet2Executable"), defaultPath, multiple: false, directory: false}).catch(() => null);
-  if (typeof selected !== "string") return;
-  localStorage.setItem("hp.starnetPath", selected);
-  await refreshStarEngines();
-});
-externalDialog.querySelector("[data-starnet-check]")?.addEventListener("click", async () => {
-  if (busy) return;
-  const path = externalDialog.querySelector<HTMLInputElement>("[data-starnet-manual]")!.value.trim();
-  if (path) localStorage.setItem("hp.starnetPath", path);
-  else localStorage.removeItem("hp.starnetPath");
-  await refreshStarEngines();
-});
-externalDialog.querySelector("[data-starnet-auto]")?.addEventListener("click", async () => {
-  if (busy) return;
-  localStorage.removeItem("hp.starnetPath");
-  await refreshStarEngines();
-});
+async function syncStarsStep(): Promise<void> {
+  const active = project;
+  if (!active) return;
+  const stars = await invoke<StepView | null>("external_stars_step").catch(() => null);
+  if (!stars || active !== project) return;
+  const index = active.steps.findIndex(step => step.number === 8);
+  if (index < 0) return;
+  stars.frame = active.steps[index].frame;
+  active.steps[index] = stars;
+  renderSteps();
+  if (current === 8 && !busy) await showStep(8);
+}
 
 async function syncOpticsStep(): Promise<void> {
   const active = project;
@@ -2359,7 +2336,14 @@ panel.addEventListener("panel", (e) => {
     scheduleNoiseCheck();
   }
   else if (ev.type === "noise-preview") void previewNxt();
-  else if (ev.type === "noise-locate") { settingsNavigation.select("tools"); externalTools.show(); }
+  else if (ev.type === "noise-locate" || ev.type === "star-locate") {
+    settingsNavigation.select("tools");
+    externalTools.show();
+    if (ev.type === "star-locate") {
+      $("starnet-title").focus();
+      void starNetSettings.refresh();
+    }
+  }
   else if (ev.type === "noise-gentler") tryGentler(ev.warning);
   else if (ev.type === "color") refreshColorMethod();
   else if (ev.type === "gradient") scheduleGradient();
@@ -2933,7 +2917,7 @@ function applyHistoryCache(): void {
 historyCache.addEventListener("change", applyHistoryCache);
 applyHistoryCache();
 
-const startupTools = Promise.all([externalTools.detect(), externalTools.detectGraXpert()]);
+const startupTools = Promise.all([externalTools.detect(), externalTools.detectGraXpert(), starNetSettings.refresh()]);
 window.addEventListener("keydown", (e) => {
   const t = e.target as HTMLElement;
   const modal = document.querySelector("dialog[open]");
@@ -4611,13 +4595,84 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   return JSON.stringify({passed:true,file,path,proposed,choice,stacking,language:sessionLanguage,checks},null,2);
 }
 
+async function autotestStarNetSettings(path: string, mode: string): Promise<string> {
+  const check = (condition: unknown, detail: string) => { if (!condition) throw Error(detail); };
+  const root = externalDialog.querySelector(".starnet-settings")!;
+  const control = <T extends HTMLElement = HTMLElement>(key: string) => root.querySelector<T>(`[data-star="${key}"]`)!;
+  const wait = async (test: () => boolean, detail: string) => {
+    const deadline = Date.now() + 30_000;
+    while (!test()) {
+      if (Date.now() > deadline) throw Error(detail);
+      await new Promise(resolve => setTimeout(resolve, 25));
+    }
+  };
+  const pathKey = "hp.starnetPath";
+  const previous = localStorage.getItem(pathKey);
+  await starNetSettings.refresh();
+  localStorage.setItem(pathKey, path);
+  try {
+    settingsNavigation.select("tools");
+    externalTools.show();
+    await invoke("autotest_trace", { message: `StarNet · ${mode} · réglages ouverts` });
+    await starNetSettings.refresh();
+    await invoke("autotest_trace", { message: `StarNet · ${mode} · vérification terminée` });
+    const status = control("status");
+    const action = control<HTMLButtonElement>("open");
+    check(!root.querySelector("details")!.open, "Les détails doivent s’ouvrir à la demande.");
+    if (mode === "inspect" || mode === "accept" || mode === "download") {
+      const initiallyMissing = mode === "download";
+      check(!action.hidden && action.textContent === t("ui.starnet.activate"), status.textContent ?? "État d’activation absent.");
+      check(status.textContent === t(initiallyMissing ? "ui.starnet.unverified" : "ui.starnet.pending"), status.textContent ?? "État vide.");
+      action.click();
+      if (initiallyMissing) {
+        check(!control("recover").hidden && control("licence").hidden, "Licence affichée sans vérification.");
+        control<HTMLButtonElement>("download").click();
+        await wait(() => !control("licence").hidden, "Licence officielle non récupérée.");
+      }
+      check(!control("licence").hidden && action.hidden, "Le panneau doit remplacer l’action de la ligne.");
+      const terms = control("text").textContent ?? "";
+      check(terms.startsWith("STARNET2 SOFTWARE LICENSE AGREEMENT") && terms.length > 10_000, "Licence tronquée ou absente.");
+      control("consent").querySelector<HTMLButtonElement>("[data-star-back]")!.click();
+      check(!action.hidden && control("licence").hidden && !panel.starEngines.starnet, "Refus ignoré.");
+      if (mode === "accept") {
+        action.click();
+        control<HTMLButtonElement>("accept").click();
+        await wait(() => control("presentation").classList.contains("available") || !!control("feedback").textContent, "Aucun résultat après le clic d’accord.");
+        check(control("presentation").classList.contains("available"), control("feedback").textContent || status.textContent || "Accord non restauré.");
+        check(action.hidden && panel.starEngines.starnet, "Moteur non activé après accord.");
+      }
+    } else if (mode === "reopen") {
+      check(action.hidden && panel.starEngines.starnet && !control("receipt").hidden, status.textContent ?? "Accord non relu.");
+      root.querySelector("details")!.open = true;
+      control<HTMLButtonElement>("reread").click();
+      check(!control("licence").hidden && control("consent").hidden, "La relecture redemande un accord.");
+    } else if (mode === "conflict") {
+      check(!panel.starEngines.starnet && status.textContent === t("ui.starnet.unverified"), status.textContent ?? "État vide.");
+      action.click();
+      check(!control("recover").hidden && control("download").hidden && !control("restore-program").hidden, "Une licence contradictoire ne doit pas être remplacée silencieusement.");
+    } else {
+      throw Error(`Mode de contrôle StarNet inconnu (${mode}).`);
+    }
+    return JSON.stringify({ passed: true, mode, language: sessionLanguage, status: status.textContent, available: panel.starEngines.starnet });
+  } finally {
+    if (previous === null) localStorage.removeItem(pathKey);
+    else localStorage.setItem(pathKey, previous);
+    externalDialog.close();
+  }
+}
+
 // Lancement automatique (variable d'environnement HP_AUTOTEST) : utile pour les mesures sans clic.
 function restoreTestRecents(recent: string | null): void {
   if (recent === null) localStorage.removeItem("hp.recentProjects");
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  if (cfg?.starnet_settings && cfg.file) {
+    try { await invoke("finish_autotest", {report: await autotestStarNetSettings(cfg.file, cfg.starnet_settings), passed: true}); }
+    catch (error) { await invoke("finish_autotest", {report: JSON.stringify({passed: false, error: errorText(error)}), passed: false}); }
+    return;
+  }
   await Promise.all([initialStep,filtersReady]);
   if (!cfg || cfg.association) {
     await receiveDocuments(!!cfg);
@@ -4712,7 +4767,7 @@ void installAppMenu({
   openProject: path => void chooseProject(path),
   recoverProject: () => void recoverProject(),
   redo: () => { if (project?.canRedo) void restoreHistory(); },
-  settings: () => { updateNamePreview(); settingsNavigation.select("general"); externalTools.show(); },
+  settings: () => { updateNamePreview(); settingsNavigation.select("general"); externalTools.show(); void starNetSettings.refresh(); },
   help: showHelp,
   about: () => { settingsNavigation.select("about"); externalTools.show(); },
   available: () => !busy && !document.querySelector("dialog[open]"),

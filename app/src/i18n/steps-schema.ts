@@ -387,6 +387,8 @@ export const stepsSchema = {
   "steps.stepPanel.calibrateColours": {},
   "steps.stepPanel.cancelling": {},
   "steps.stepPanel.checkTheCliAndItsLicence": {},
+  "steps.stepPanel.starNetImageTooSmall": {},
+  "steps.stepPanel.starNetMinimumSize": {},
   "steps.stepPanel.checkTheEngineInSettingsOr": {},
   "steps.stepPanel.checkingAstapCatalogue": { catalogue: "text" },
   "steps.stepPanel.chooseWhereToSample": {},

@@ -8,7 +8,7 @@ use std::{
 };
 
 use hp_core::{Image, Job, ProcessError};
-use hp_external::{Executable, Format, Runner, Workspace};
+use hp_external::{Format, Runner, Workspace};
 use hp_preview::{Region, render};
 use serde::Serialize;
 use tauri::{
@@ -18,8 +18,9 @@ use tauri::{
 
 use crate::{
     AppState,
-    project::{ProjectView, Shown},
-    rc_astro::{self, Cli, Tool},
+    project::{ProjectView, Shown, StepView},
+    rc_astro::{self, Tool},
+    starnet,
     with_project,
 };
 
@@ -152,79 +153,9 @@ impl Layers {
     }
 }
 
-const STARNET: Executable = Executable {
-    name: if cfg!(windows) { "starnet2.exe" } else { "starnet2" },
-};
-
-#[derive(Clone, Serialize)]
-pub struct StarNetTerms {
-    checksum: String,
-    text: String,
-}
-
-fn terms(path: &std::path::Path) -> Option<StarNetTerms> {
-    use sha2::{Digest, Sha256};
-    let home = path.parent()?;
-    let docs = home.parent()?.join("share/doc/starnet2");
-    let paths = [
-        home.join("LICENSE.txt"),
-        home.join("LICENSE"),
-        docs.join("LICENSE.txt"),
-        docs.join("LICENSE"),
-        PathBuf::from("/usr/share/doc/starnet2/copyright"),
-        PathBuf::from(r"C:\Program Files\StarNet2\LICENSE.txt"),
-    ];
-    let text = paths
-        .iter()
-        .filter_map(|path| std::fs::read_to_string(path).ok())
-        .find(|text| {
-            text.len() <= 120_000
-                && text.to_ascii_lowercase().contains("starnet")
-                && text.to_ascii_lowercase().contains("license")
-        })?;
-    Some(StarNetTerms {
-        checksum: format!("{:x}", Sha256::digest(text.as_bytes())),
-        text,
-    })
-}
-
-#[derive(Serialize)]
-pub struct Status {
-    pub starnet: Option<PathBuf>,
-    pub sxt: bool,
-    pub starnet_enabled: bool,
-    pub terms: Option<StarNetTerms>,
-}
-
 #[tauri::command]
-pub fn star_engines(path: Option<PathBuf>, accepted_license: Option<String>, state: State<'_, AppState>) -> Status {
-    let candidate = path
-        .or_else(|| {
-            STARNET.locate([
-                PathBuf::from("/usr/local/bin/starnet2"),
-                PathBuf::from("/usr/bin/starnet2"),
-                PathBuf::from(r"C:\Program Files\StarNet2\bin\starnet2.exe"),
-            ])
-        })
-        .filter(|path| STARNET.matches(path));
-    let terms = candidate.as_deref().and_then(terms);
-    let starnet_enabled = terms
-        .as_ref()
-        .is_some_and(|terms| Some(&terms.checksum) == accepted_license.as_ref());
-    let sxt = state.external_status.read().expect("verrou").stars.available;
-    *state.starnet.write().expect("verrou") = candidate
-        .clone()
-        .filter(|_| starnet_enabled)
-        .zip(terms.as_ref().map(|terms| terms.checksum.clone()));
-    if let Some(project) = state.project.write().expect("verrou").as_mut() {
-        project.star_engine_available = starnet_enabled || sxt;
-    }
-    Status {
-        starnet: candidate,
-        sxt,
-        starnet_enabled,
-        terms,
-    }
+pub fn external_stars_step(state: State<'_, AppState>) -> Option<StepView> {
+    state.project.read().expect("verrou").as_ref().map(|project| project.stars_step(&state.registry))
 }
 
 fn starnet_progress(line: &[u8]) -> Option<f32> {
@@ -246,6 +177,7 @@ fn run_starnet(img: &Image, path: &std::path::Path, job: &Job, runner: &Runner) 
     let exchange = work.exchange(img, Format::Fits).map_err(failed)?;
     let mut command = Command::new(path);
     command
+        .current_dir(path.parent().expect("chemin absolu du CLI"))
         .arg("--input")
         .arg(&exchange.input)
         .arg("--output")
@@ -289,38 +221,24 @@ async fn separate_stars(
         }
         Ok((p.source(8), p.recipe.clone()))
     })?;
-    let (path, sxt): (PathBuf, Option<Cli>) = match engine.as_str() {
+    let (starnet, sxt) = match engine.as_str() {
         "sxt" => {
-            let cli = state
-                .external_status
-                .read()
-                .expect("verrou")
-                .cli(Tool::Stars)
-                .ok_or(UiMessage::new(
-                    "error.stars.sxtUnavailable",
-                    "StarXTerminator indisponible.",
-                ))?;
-            (cli.path.clone(), Some(cli))
+            let cli = state.external_status.read().expect("verrou").cli(Tool::Stars)
+                .ok_or(UiMessage::new("error.stars.sxtUnavailable", "StarXTerminator indisponible."))?;
+            (None, Some(cli))
         }
         "starnet" => {
-            let (path, accepted) = state.starnet.read().expect("verrou").clone().ok_or(UiMessage::new(
-                "error.stars.acceptLicence",
-                "Consulte et accepte la licence StarNet dans les réglages.",
+            let cli = state.starnet.read().expect("verrou").clone().ok_or(UiMessage::new(
+                "error.stars.acceptLicence", "Consulte et accepte la licence StarNet dans les réglages.",
             ))?;
-            if terms(&path).is_none_or(|terms| terms.checksum != accepted) {
+            if source.image().width().min(source.image().height()) < 256 {
                 return Err(UiMessage::new(
-                    "error.stars.licenceChanged",
-                    "La licence de cette installation StarNet a changé. Consulte les réglages.",
+                    "error.stars.imageTooSmall", "StarNet exige une image d’au moins 256 pixels de chaque côté.",
                 ));
             }
-            (path, None)
+            (Some(cli), None)
         }
-        _ => {
-            return Err(UiMessage::new(
-                "error.stars.unknownEngine",
-                "Moteur de séparation inconnu.",
-            ));
-        }
+        _ => return Err(UiMessage::new("error.stars.unknownEngine", "Moteur de séparation inconnu.")),
     };
     let using_sxt = sxt.is_some();
     let job = Arc::new(Job::with_progress(move |progress| {
@@ -334,19 +252,26 @@ async fn separate_stars(
         *running = Some(job.clone());
     }
     let apply = apply.unwrap_or(true);
-    let cache_key = format!(
-        "{}:{:?}",
-        path.display(),
-        sxt.as_ref().and_then(|cli| cli.version.as_ref())
-    );
+    let cache_key = if let Some(cli) = &sxt {
+        format!("{}:{:?}", cli.path.display(), cli.version.as_ref())
+    } else {
+        starnet.as_ref().expect("moteur sélectionné").key()
+    };
     let saved_key = cache_key.clone();
     let chosen_engine = engine.clone();
     let started = Instant::now();
     let input = source.clone();
     let work = job.clone();
     let runner = state.external_runner.clone();
-    let version = sxt.as_ref().and_then(|cli| cli.version.clone());
+    let version = sxt.as_ref().and_then(|cli| cli.version.clone())
+        .or_else(|| starnet.as_ref().map(starnet::Installation::version));
+    let starnet_root = state.starnet_root.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
+        if starnet.as_ref().is_some_and(|cli| !cli.still_valid(starnet_root.as_deref())) {
+            return Err(ProcessError::Failed(UiMessage::new(
+                "error.stars.licenceChanged", "L’installation ou la licence StarNet a changé. Consulte les réglages.",
+            )));
+        }
         let cached = input
             .star_previews
             .lock()
@@ -363,7 +288,7 @@ async fn separate_stars(
         let image = if let Some(cli) = sxt {
             rc_astro::remove_stars(input.image(), &cli, &work, &runner)?
         } else {
-            run_starnet(input.image(), &path, &work, &runner)?
+            run_starnet(input.image(), &starnet.expect("moteur sélectionné").path, &work, &runner)?
         };
         let layers = Layers::new(input, Arc::new(Shown::new(image, true)));
         if work.is_cancelled() {
@@ -426,8 +351,7 @@ fn current_cache_key(state: &AppState, engine: &str) -> Option<String> {
         let cli = state.external_status.read().expect("verrou").cli(Tool::Stars)?;
         Some(format!("{}:{:?}", cli.path.display(), cli.version.as_ref()))
     } else if engine == "starnet" {
-        let (path, _) = state.starnet.read().expect("verrou").clone()?;
-        Some(format!("{}:{:?}", path.display(), None::<&String>))
+        Some(state.starnet.read().expect("verrou").as_ref()?.key())
     } else {
         None
     }
@@ -513,12 +437,12 @@ pub async fn render_stars(state: &AppState, layer: &str, region: Region) -> Resu
 // Le chemin et l'empreinte acceptée sont fournis hors de la recette.
 pub(crate) fn laboratory_run(img: &Image, job: &Job, runner: &Runner) -> Result<Image, Box<dyn std::error::Error>> {
     let path = PathBuf::from(std::env::var_os("HP_STARNET_PATH").ok_or("HP_STARNET_PATH absent")?);
-    if !STARNET.matches(&path)
-        || !terms(&path).is_some_and(|t| Some(t.checksum) == std::env::var("HP_STARNET_LICENSE").ok())
-    {
-        return Err("Licence StarNet non validée ou chemin incorrect".into());
+    let cli = starnet::laboratory_installation(&path, std::env::var("HP_STARNET_LICENSE").ok())
+        .ok_or("Licence StarNet non validée ou installation incompatible")?;
+    if img.width().min(img.height()) < 256 {
+        return Err("StarNet exige une image d’au moins 256 pixels de chaque côté".into());
     }
-    Ok(run_starnet(img, &path, job, runner)?)
+    Ok(run_starnet(img, &cli.path, job, runner)?)
 }
 
 #[cfg(test)]

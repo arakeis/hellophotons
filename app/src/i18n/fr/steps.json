@@ -427,6 +427,8 @@
   "steps.stepPanel.calibrateColours": "Étalonner les couleurs",
   "steps.stepPanel.cancelling": "Annulation…",
   "steps.stepPanel.checkTheCliAndItsLicence": "Vérifie le CLI et sa licence dans Réglages ou choisis HelloPhotons.",
+  "steps.stepPanel.starNetImageTooSmall": "Image trop petite pour StarNet",
+  "steps.stepPanel.starNetMinimumSize": "Il faut au moins 256 pixels de chaque côté.",
   "steps.stepPanel.checkTheEngineInSettingsOr": "Vérifie le moteur dans Réglages ou choisis un moteur installé.",
   "steps.stepPanel.checkingAstapCatalogue": "Téléchargement et vérification du catalogue ASTAP {catalogue}…",
   "steps.stepPanel.chooseWhereToSample": "Choisir où mesurer",

@@ -165,24 +165,63 @@
         </div>
         </details>
       </section>
-      <section aria-labelledby="starnet-title">
-        <h3 id="starnet-title">StarNet</h3>
+      <section class="starnet-settings" aria-labelledby="starnet-title">
+        <h3 id="starnet-title" data-star="title" tabindex="-1">StarNet</h3>
         <p class="settings-credit">© Mikita Misiura <a href="https://starnetastro.com/" data-wiki-external>starnetastro.com ↗</a></p>
-        <p data-starnet-path><!--i18n:ui.window.externalToolSearch-->Recherche…</p>
-
-        <details class="settings-tool-details"><summary><!--i18n:ui.settings.locationLicences-->Emplacement, version et licences</summary>
-        <button class="tb" type="button" data-starnet-choose><!--i18n:ui.window.chooseLocation-->Choisir l’emplacement…</button>
-        <button class="tb" type="button" data-starnet-auto><!--i18n:ui.window.automaticDetection-->Détection automatique</button>
-        <label for="starnet-path"><!--i18n:ui.window.pathToTheStarnetExecutable-->Chemin de l’exécutable StarNet</label>
-        <input id="starnet-path" data-starnet-manual type="text" spellcheck="false" placeholder="/usr/local/bin/starnet2">
-        <button class="tb" type="button" data-starnet-check><!--i18n:ui.window.checkThisLocation-->Vérifier cet emplacement</button>
-        <small><!--i18n:ui.window.onMacosPressGInThe-->Sur macOS : ⌘⇧G dans le sélecteur permet aussi de saisir /usr/local/bin/.</small>
-        <details data-starnet-terms hidden>
-          <summary><!--i18n:ui.window.readTheStarnetLicence-->Lire la licence StarNet</summary>
-          <pre data-starnet-license tabindex="0"></pre>
-          <button type="button" class="tb" data-starnet-accept><!--i18n:ui.window.iAcceptThisStarnetLicence-->J’accepte cette licence StarNet</button>
+        <dl class="external-status settings-tool-status">
+          <dt>StarNet2</dt>
+          <dd class="starnet-state" data-star="presentation">
+            <span data-star="status" role="status"><!--i18n:ui.window.externalToolSearch-->Recherche…</span>
+            <button type="button" class="tb starnet-primary" data-star="open" hidden></button>
+          </dd>
+        </dl>
+        <details class="settings-tool-details"><summary><!--i18n:ui.starnet.details-->Détails</summary>
+          <dl class="external-status">
+            <dt><!--i18n:ui.window.location-->Emplacement</dt><dd data-star="path"></dd>
+            <dt><!--i18n:ui.window.cliVersion-->Version du CLI</dt><dd data-star="version"></dd>
+            <dt data-star="date-label" hidden><!--i18n:ui.starnet.acceptedOn-->Licence acceptée le</dt><dd data-star="receipt" hidden></dd>
+          </dl>
+          <div class="external-actions">
+            <button type="button" class="tb" data-star="reread" hidden><!--i18n:ui.starnet.reread-->Relire la licence</button>
+            <button type="button" class="tb" data-star="change" hidden><!--i18n:ui.starnet.chooseProgram-->Choisir le programme…</button>
+          </div>
         </details>
-        </details>
+        <div class="starnet-pane" data-star="config" hidden>
+          <h4 tabindex="-1"><!--i18n:ui.starnet.configureTitle-->Configurer StarNet</h4>
+          <p data-star="config-help"></p>
+          <div class="external-actions">
+            <button type="button" class="tb starnet-primary" data-star="choose"><!--i18n:ui.starnet.chooseProgram-->Choisir le programme…</button>
+            <button type="button" class="tb" data-star="official"><!--i18n:ui.starnet.official-->Télécharger StarNet ↗</button>
+            <button type="button" class="tb" data-star="auto"><!--i18n:ui.window.automaticDetection-->Détection automatique</button>
+            <button type="button" class="tb starnet-back" data-star-back><!--i18n:ui.starnet.back-->Retour</button>
+          </div>
+        </div>
+        <div class="starnet-pane" data-star="recover" hidden>
+          <h4 tabindex="-1"><!--i18n:ui.starnet.recoverTitle-->Récupérer la licence</h4>
+          <p data-star="recover-help"></p>
+          <p data-star="size"></p>
+          <p data-star="downloading" role="status" hidden><!--i18n:ui.starnet.downloading-->Récupération de la licence…</p>
+          <div class="external-actions">
+            <button type="button" class="tb starnet-primary" data-star="download"><!--i18n:ui.starnet.recoverTitle-->Récupérer la licence</button>
+            <button type="button" class="tb" data-star="restore-program" hidden><!--i18n:ui.starnet.configure-->Configurer StarNet…</button>
+            <button type="button" class="tb" data-star="choose-licence"><!--i18n:ui.starnet.chooseLicence-->Choisir le fichier…</button>
+            <button type="button" class="tb" data-star="cancel" hidden><!--i18n:ui.starnet.cancelDownload-->Annuler le téléchargement</button>
+            <button type="button" class="tb starnet-back" data-star-back><!--i18n:ui.starnet.back-->Retour</button>
+          </div>
+        </div>
+        <div class="starnet-pane" data-star="licence" hidden>
+          <h4 id="starnet-licence-title" tabindex="-1"><!--i18n:ui.starnet.licenceTitle-->Licence StarNet</h4>
+          <p data-star="revision"></p>
+          <pre data-star="text" tabindex="0" aria-labelledby="starnet-licence-title"></pre>
+          <div class="external-actions" data-star="consent">
+            <button type="button" class="tb starnet-primary" data-star="accept"><!--i18n:ui.starnet.accept-->Accepter la licence et activer StarNet</button>
+            <button type="button" class="tb starnet-back" data-star-back><!--i18n:ui.starnet.notNow-->Pas maintenant</button>
+          </div>
+          <div class="external-actions" data-star="read-back" hidden>
+            <button type="button" class="tb starnet-back" data-star-back><!--i18n:ui.starnet.back-->Retour</button>
+          </div>
+        </div>
+        <p data-star="feedback" role="status"></p>
       </section>
 </div>
 <div id="settings-about" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-about" hidden>      <section class="about-hero" aria-label="Présentation" data-i18n-aria-label="ui.window.overview">
