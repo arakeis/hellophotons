@@ -33,21 +33,22 @@
 .visual-guide button.btn,
 .visual-guide select {
   border: 1px solid #49566b;
-  background: var(--panel);
+  background-color: var(--panel);
   color: var(--ink);
   font:
     600 14px/1.2 Inter,
     system-ui,
     sans-serif;
-  padding: 8px 11px;
+  padding-block: 8px;
   border-radius: 9px;
   min-height: 44px;
 }
 .visual-guide button.btn:hover,
 .visual-guide select:hover {
-  background: #8fc9ff18;
+  background-color: #8fc9ff18;
 }
 .visual-guide button.btn {
+  padding-inline: 11px;
   width: auto;
   color: var(--blue);
 }

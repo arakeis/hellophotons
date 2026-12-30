@@ -4517,6 +4517,13 @@ async function autotestLibrary(file:string,folder:string,create:boolean):Promise
     click('[data-id="antlia-triband-rgb-ultra-ii"]');
     action("copy");
     ensure(!picker().querySelector<HTMLInputElement>("[name=aliases]")!.value,"Copie sans alias implicite");
+    const model = picker().querySelector<HTMLInputElement>("[name=model]")!;
+    const kind = picker().querySelector<HTMLSelectElement>("[name=physicalKind]")!;
+    const fieldStyle = getComputedStyle(model), kindStyle = getComputedStyle(kind);
+    ensure(kind.offsetHeight >= 44 && kind.offsetHeight === model.offsetHeight &&
+      kind.offsetWidth === model.offsetWidth && kindStyle.fontFamily === fieldStyle.fontFamily &&
+      kindStyle.fontSize === fieldStyle.fontSize && kindStyle.fontWeight === fieldStyle.fontWeight,
+      "Type physique aligné sur le champ modèle, dimensions et police");
     edit("model","Jardin");edit("manufacturer","");edit("physicalKind","unknown");
     const section = picker().querySelector<HTMLDetailsElement>(".sp-editor")!;
     section.open=true;
