@@ -34,7 +34,10 @@ r = np.arange(0.05, 2, 0.1, dtype=float)[:, None]
 a = np.arange(48) * np.pi / 24
 dx = r * np.cos(a)
 dy = r * np.sin(a)
+# Rayons de l'entraînement, gardés pour le rendre reproductible, et ceux de la recherche.
+# Entre 28 et 40, un anneau de 204 px était refusé des deux côtés par le contrôle de couleur.
 scales = (5, 7, 10, 14, 20, 28, 40)
+SEARCH_SCALES = (5, 7, 10, 14, 20, 28, 34, 40)
 GUIDED_RADII = (5, 6, 7, 8, 9, 10, 12, 14, 17, 20, 24, 28, 34, 40)
 
 
@@ -95,10 +98,10 @@ def prepare(im, pattern=None):
     return z, v & ok, rgb
 
 
-def proposals(z, valid, threshold=0.002):
+def proposals(z, valid, threshold=0.002, radii=scales):
     dist = nd.distance_transform_edt(np.pad(valid, 1))[1:-1, 1:-1]
     out = []
-    for rad in scales:
+    for rad in radii:
         n = int(np.ceil(rad * 1.6))
         y, x = np.mgrid[-n : n + 1, -n : n + 1]
         u = np.hypot(x, y) / rad
@@ -259,12 +262,12 @@ def continuous_ring(z, candidates):
     )
 
 
-def filter_candidates(z, v, rgb, w, allow_bright=True, cnn=None, refine=False, diffuse=False):
+def filter_candidates(z, v, rgb, w, allow_bright=True, cnn=None, refine=False, diffuse=False, radii=scales):
     if diffuse and not refine:
         raise DustValueError("dust.error.detectorDiffuse")
     if refine and cnn is None:
         raise DustValueError("dust.error.contextMissing")
-    c = proposals(z, v, 0.0012 if refine else 0.002)
+    c = proposals(z, v, 0.0012 if refine else 0.002, radii)
     pr, m = evaluate(z, c, w)
     p = pr[:, 1:].max(1)
     minimum = 0.50 if cnn is not None else 0.90
@@ -910,6 +913,7 @@ def detect(maps, mode="auto", model="v4", diffuse=False, *, original=None, paire
         cnn=cnn,
         refine=model in ("v3", "v4"),
         diffuse=diffuse,
+        radii=SEARCH_SCALES if model == "v4" else scales,
     )
     h = guarded(m, out)
     candidates = [

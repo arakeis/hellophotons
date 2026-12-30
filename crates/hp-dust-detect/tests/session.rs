@@ -56,7 +56,7 @@ fn checkboxes_give_back_the_original_pixels() {
             (2, false),
             (1, false),
         ] {
-            assert!(session.enable(id, on));
+            session.enable(id, on).unwrap();
             let changed = canvas.show(&mut pixels, source, session.active());
             assert!(pixels == corrected(source, session.active()));
             assert!(
@@ -67,7 +67,7 @@ fn checkboxes_give_back_the_original_pixels() {
         }
         assert!(pixels == source.data);
         assert!(canvas.show(&mut pixels, source, session.active()).is_empty());
-        assert!(!session.enable(3, true) && !session.enable(0, true));
+        assert!(session.enable(3, true).is_err() && session.enable(0, true).is_err());
     });
 }
 
@@ -293,7 +293,7 @@ fn repeated_settings_make_one_gesture_and_keep_the_checkbox() {
         let id = id_of(&session, Sign::Dark);
         let base = session.zone(id).unwrap().clone();
         let start = tuning::settings(&base);
-        session.enable(id, false);
+        session.enable(id, false).unwrap();
         for power in [80, 60, 45] {
             session.settle(engine, id, Controls { power, ..start }).unwrap();
         }
@@ -317,7 +317,7 @@ fn repeated_settings_make_one_gesture_and_keep_the_checkbox() {
         );
         assert!(session.zones() == kept && session.gestures().len() == 1);
 
-        session.enable(id, true);
+        session.enable(id, true).unwrap();
         let mut replayed = Session::new(engine, Options::default());
         replayed.replay(engine, &saved(&session, source).marks);
         assert_eq!(replayed.zones(), session.zones());
@@ -343,7 +343,7 @@ fn an_added_point_can_be_removed_without_disturbing_the_others() {
         }
         let start = tuning::settings(session.zone(5).unwrap());
         session.settle(engine, 5, Controls { power: 60, ..start }).unwrap();
-        session.enable(3, false);
+        session.enable(3, false).unwrap();
         assert!(!session.is_added(2) && !session.remove(2) && !session.remove(6));
         assert!(session.remove(4));
         let names: Vec<_> = session.zones().iter().map(|z| z.label.as_deref()).collect();
@@ -352,7 +352,7 @@ fn an_added_point_can_be_removed_without_disturbing_the_others() {
         assert!(!session.is_enabled(3) && session.is_enabled(4) && !session.is_enabled(5));
         assert_eq!(session.zone(4).unwrap().controls.unwrap().power, 60);
         assert_eq!(session.free_name(), "B");
-        session.enable(3, true);
+        session.enable(3, true).unwrap();
         let reopened = Session::reopen(engine, &saved(&session, source)).unwrap();
         assert_eq!(reopened.zones(), session.zones());
         assert_eq!(session.undo().unwrap().id, 4);
@@ -367,7 +367,7 @@ fn a_new_search_keeps_the_work_already_done() {
         let dark = id_of(&session, Sign::Dark);
         let start = tuning::settings(session.zone(dark).unwrap());
         session.settle(engine, dark, Controls { power: 70, ..start }).unwrap();
-        session.enable(id_of(&session, Sign::Bright), false);
+        session.enable(id_of(&session, Sign::Bright), false).unwrap();
         let diffuse = Options {
             diffuse: true,
             ..Options::default()
@@ -444,12 +444,12 @@ fn a_faint_halo_is_suggested_from_two_clear_couples() {
         assert!(!session.is_enabled(halo.id) && session.active().all(|z| !z.is_companion()));
         assert!(!session.is_added(halo.id));
         // Cochée, elle se retrouve à la réouverture avec les mêmes pixels.
-        session.enable(halo.id, true);
+        session.enable(halo.id, true).unwrap();
         let again = Session::reopen(engine, &saved(&session, &engine.source)).unwrap();
         assert_eq!(again.zones(), session.zones());
         assert!(corrected(&engine.source, again.active()) == corrected(&engine.source, session.active()));
         // Une sélection plus ancienne se rouvre sans suggestion.
-        session.enable(halo.id, false);
+        session.enable(halo.id, false).unwrap();
         let old = Selection {
             companions: None,
             ..saved(&session, &engine.source)
@@ -497,4 +497,58 @@ fn a_halo_cut_by_the_edge_is_corrected_like_a_shadow() {
         // Le gain garde 10 % de marge, dans un sens comme dans l’autre.
         assert!(left.abs() < 0.18 * depth.abs(), "{depth} : {left}");
     }
+}
+
+#[test]
+fn an_unticked_point_leaves_its_place_free() {
+    with_engine(&[DARK, BRIGHT], |engine| {
+        let source = &engine.source;
+        let mut session = Session::new(engine, Options::default());
+        let id = id_of(&session, Sign::Dark);
+        let place = (DARK.0 + 50.0, DARK.1, 80.0);
+        let taken = Refusal::Overlap { point: id.to_string() };
+        let manual = Some(Method::Manual);
+        assert_eq!(session.propose(engine, None, place, manual).unwrap_err(), taken);
+        // Une croix sur le même anneau le reconnaît, coché ou non.
+        session.enable(id, false).unwrap();
+        assert_eq!(session.mark(engine, (DARK.0, DARK.1), Some("A")).id, Some(id));
+
+        let found = session.propose(engine, None, place, manual).unwrap();
+        let start = tuning::settings(&found.base);
+        let added = session
+            .keep(engine, &found.base, found.method, start, Some("A"))
+            .unwrap();
+        assert_eq!((added, session.zones().len()), (3, 3));
+        // Jamais deux corrections sur les mêmes pixels.
+        let blocked = Refusal::Overlap { point: "A".into() };
+        assert_eq!(session.enable(id, true), Err(blocked.clone()));
+        assert_eq!(session.blocker(id).map(|z| z.id), Some(added));
+        let dose = tuning::settings(session.zone(id).unwrap());
+        assert_eq!(session.settle(engine, id, dose), Err(blocked));
+        let (mut canvas, mut pixels) = (Canvas::default(), source.data.to_vec());
+        canvas.show(&mut pixels, source, session.active());
+        assert!(pixels == corrected(source, session.active()));
+
+        // Réouverture : mêmes points, mêmes cases, et l'ajout reste annulable.
+        let reopened = Session::reopen(engine, &saved(&session, source)).unwrap();
+        assert_eq!(reopened.zones(), session.zones());
+        assert_eq!(reopened.gestures(), session.gestures());
+        for zone in session.zones() {
+            assert_eq!(reopened.is_enabled(zone.id), session.is_enabled(zone.id));
+        }
+        // Une nouvelle recherche garde aussi le point ajouté.
+        let diffuse = Options {
+            diffuse: true,
+            ..Options::default()
+        };
+        for next in [session.research(engine, diffuse), session.restart(engine)] {
+            let a = next.zones().iter().find(|z| z.label.as_deref() == Some("A")).unwrap();
+            assert!(next.is_enabled(a.id) && !next.is_enabled(id_of(&next, Sign::Dark)));
+            assert!(next.is_enabled(id_of(&next, Sign::Bright)));
+        }
+        // Décocher l'ajout rend la place.
+        session.enable(added, false).unwrap();
+        session.enable(id, true).unwrap();
+        assert_eq!(session.blocker(added).map(|z| z.id), Some(id));
+    });
 }

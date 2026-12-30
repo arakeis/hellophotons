@@ -143,6 +143,17 @@ fn valid_label(name: &str) -> bool {
     (1..=6).contains(&name.len()) && name.bytes().all(|c| c.is_ascii_uppercase())
 }
 
+/// Toutes les places occupées pendant une suite de gestes, puis à la fin. Le numéro 0 évite
+/// de les confondre avec les zones de la séance.
+fn places(gestures: &[Gesture], kept: &[Zone]) -> Vec<Zone> {
+    let before = gestures.iter().filter_map(|g| g.previous.as_deref());
+    let placed = gestures
+        .iter()
+        .filter_map(|g| Some(tuning::placed(0, g.x, g.y, g.radius?)));
+    let known = kept.iter().chain(before).map(|z| numbered(z, 0));
+    known.chain(placed).collect()
+}
+
 /// Donner un numéro à une zone et à la mesure dont elle dépend.
 fn numbered(zone: &Zone, id: usize) -> Zone {
     let mut zone = Zone { id, ..zone.clone() };
@@ -175,13 +186,15 @@ impl Session {
         if options.companions {
             crate::companions::add(engine.maps, &mut zones);
         }
-        Self {
+        let mut session = Self {
             options,
             automatic: zones.len(),
-            enabled: zones.iter().filter(|z| !z.is_companion()).map(|z| z.id).collect(),
+            enabled: BTreeSet::new(),
             zones,
             gestures: vec![],
-        }
+        };
+        session.tick_free(|_| true);
+        session
     }
 
     /// Retrouver une sélection enregistrée, avec exactement les mêmes corrections.
@@ -190,7 +203,7 @@ impl Session {
             return Err(Refusal::Selection);
         }
         let mut session = Self::new(engine, saved.options());
-        session.replay(engine, &saved.marks);
+        session.replay_around(engine, &saved.marks, &saved.zones);
         session.restore(&saved.zones);
         Ok(session)
     }
@@ -228,13 +241,19 @@ impl Session {
     /// retrouvés au même endroit gardent leur case.
     pub fn research(&self, engine: &Engine, options: Options) -> Self {
         let mut next = Self::new(engine, options);
-        next.replay(engine, &self.gestures);
-        for old in &self.zones {
-            let near = |z: &&Zone| z.sign == old.sign && (z.x - old.x).hypot(z.y - old.y) <= 0.5 * z.radius;
-            if let Some(id) = next.zones.iter().find(near).map(|z| z.id) {
-                next.enable(id, self.is_enabled(old.id));
+        let kept: Vec<Zone> = self.active().cloned().collect();
+        next.replay_around(engine, &self.gestures, &kept);
+        // Décocher d'abord : une place libérée peut servir au point suivant.
+        for on in [false, true] {
+            for old in self.zones.iter().filter(|z| self.is_enabled(z.id) == on) {
+                let near = |z: &&Zone| z.sign == old.sign && (z.x - old.x).hypot(z.y - old.y) <= 0.5 * z.radius;
+                let same = next.zones.iter().find(|z| old.resembles(z));
+                if let Some(id) = same.or_else(|| next.zones.iter().find(near)).map(|z| z.id) {
+                    let _ = next.enable(id, on);
+                }
             }
         }
+        next.tick_free(|zone| !self.zones.iter().any(|old| old.resembles(zone)));
         next
     }
 
@@ -242,7 +261,9 @@ impl Session {
     /// réglage de départ.
     pub fn restart(&self, engine: &Engine) -> Self {
         let mut next = Self::new(engine, Options::default());
+        let added: Vec<Zone> = self.zones[self.automatic..].to_vec();
         for gesture in self.gestures.iter().filter(|g| g.previous.is_none()) {
+            next.give_way(&places(&self.gestures, &added));
             let count = next.zones.len();
             // Un geste devenu impossible est ignoré, comme à la réouverture.
             if let (Some(_), Some(radius)) = (gesture.controls, gesture.radius) {
@@ -255,9 +276,10 @@ impl Session {
                 let _ = next.redo(engine, gesture);
             }
             if next.zones.len() > count {
-                next.enable(next.zones.len(), self.is_enabled(gesture.id));
+                let _ = next.enable(next.zones.len(), self.is_enabled(gesture.id));
             }
         }
+        next.tick_free(|_| true);
         next
     }
 
@@ -296,17 +318,61 @@ impl Session {
         self.active().filter(|z| z.id != item.id).chain([item])
     }
 
-    /// Cocher ou décocher. Faux si le numéro n'existe pas.
-    pub fn enable(&mut self, id: usize, on: bool) -> bool {
+    /// Zones dont la place est prise. Un point décoché ne gêne aucun autre point.
+    fn taken(&self) -> Vec<Zone> {
+        self.active().cloned().collect()
+    }
+
+    /// Vérifier qu'aucun point coché n'occupe déjà la place de cette zone.
+    pub fn check(&self, source: &Source, item: &Zone) -> Result<(), Refusal> {
+        tuning::check(source, &self.taken(), item)?;
+        if item.id > self.zones.len() && self.zones.len() >= source.width * source.height / (80 * 80) {
+            return Err(Refusal::TooManyPoints);
+        }
+        Ok(())
+    }
+
+    /// Point coché qui empêche de cocher celui-ci.
+    pub fn blocker(&self, id: usize) -> Option<&Zone> {
+        let zone = self.zone(id).filter(|_| !self.is_enabled(id))?;
+        self.active()
+            .find(|z| zone.overlapping(std::slice::from_ref(z)).is_some())
+    }
+
+    /// Cocher ou décocher. Deux points cochés ne se chevauchent jamais : le même pixel
+    /// recevrait deux corrections.
+    pub fn enable(&mut self, id: usize, on: bool) -> Result<(), Refusal> {
         if self.zone(id).is_none() {
-            return false;
+            return Err(Refusal::Position);
         }
-        if on {
-            self.enabled.insert(id);
-        } else {
+        if !on {
             self.enabled.remove(&id);
+        } else if let Some(other) = self.blocker(id) {
+            return Err(crate::detect::overlap(other));
+        } else {
+            self.enabled.insert(id);
         }
-        true
+        Ok(())
+    }
+
+    /// Décocher les points qui gênent ces places. Ils ont pu être cochés ou non au moment
+    /// du geste : la recette ne le dit pas.
+    fn give_way(&mut self, places: &[Zone]) {
+        let zones = &self.zones;
+        self.enabled.retain(|&id| {
+            let zone = &zones[id - 1];
+            places.iter().any(|p| same(p, zone)) || zone.overlapping(places).is_none()
+        });
+    }
+
+    /// Cocher les propositions automatiques choisies, là où la place est libre.
+    fn tick_free(&mut self, wanted: impl Fn(&Zone) -> bool) {
+        for id in 1..=self.automatic {
+            let zone = &self.zones[id - 1];
+            if !zone.is_companion() && wanted(zone) {
+                let _ = self.enable(id, true);
+            }
+        }
     }
 
     fn add(&mut self, zone: Zone, gesture: Gesture) -> usize {
@@ -328,9 +394,15 @@ impl Session {
 
     /// Chercher une poussière sous une croix.
     pub fn point(&mut self, engine: &Engine, x: f64, y: f64) -> crate::Mark {
-        let hit = engine
-            .detector
-            .assist(&engine.source, engine.maps, &mut self.zones, (x, y), &self.options);
+        let taken = self.taken();
+        let hit = engine.detector.assist_among(
+            &engine.source,
+            engine.maps,
+            &mut self.zones,
+            &taken,
+            (x, y),
+            &self.options,
+        );
         if let (crate::MarkStatus::Added, Some(id)) = (hit.status, hit.id) {
             self.enabled.insert(id);
             self.gestures.push(gesture(id, GestureStatus::Added, x, y));
@@ -398,9 +470,10 @@ impl Session {
         name: Option<&str>,
         edge_gain: bool,
     ) -> Result<usize, Refusal> {
-        let mut zone = engine
+        let zone = engine
             .detector
-            .measure_marker(&engine.source, &self.zones, target, edge_gain, &self.options)?;
+            .measure_marker(&engine.source, &self.taken(), target, edge_gain, &self.options)?;
+        let mut zone = numbered(&zone, self.zones.len() + 1);
         zone.label = name.map(Into::into);
         let (x, y, radius) = target;
         let gesture = Gesture {
@@ -423,7 +496,8 @@ impl Session {
     ) -> Result<Proposal, Refusal> {
         let current = id.map(|id| self.zone(id).ok_or(Refusal::Position)).transpose()?;
         let number = id.unwrap_or(self.zones.len() + 1);
-        tuning::check(&engine.source, &self.zones, &tuning::placed(number, x, y, radius))?;
+        self.check(&engine.source, &tuning::placed(number, x, y, radius))?;
+        let taken = self.taken();
         let measured = if method == Some(Method::Manual) {
             Err(None)
         } else if let Some(current) = current {
@@ -433,7 +507,7 @@ impl Session {
                 .refit(
                     &engine.source,
                     engine.maps,
-                    &self.zones,
+                    &taken,
                     base_of(current),
                     target,
                     &self.options,
@@ -442,7 +516,8 @@ impl Session {
         } else {
             engine
                 .detector
-                .measure_marker(&engine.source, &self.zones, (x, y, radius), true, &self.options)
+                .measure_marker(&engine.source, &taken, (x, y, radius), true, &self.options)
+                .map(|zone| numbered(&zone, number))
                 .map_err(Some)
         };
         let label = current.and_then(|z| z.label.clone());
@@ -452,7 +527,7 @@ impl Session {
                 if method == Some(Method::Measured) || current.is_some_and(|z| z.halo_offset.is_some()) {
                     return Err(Refusal::Measurement);
                 }
-                let base = tuning::manual(&engine.source, &self.zones, number, (x, y, radius))?;
+                let base = tuning::manual(&engine.source, &taken, number, (x, y, radius))?;
                 (base, Method::Manual, refusal)
             }
         };
@@ -479,7 +554,7 @@ impl Session {
             ..base.clone()
         };
         let mut item = tuning::adjust(&base, &controls)?;
-        tuning::check(source, &self.zones, &item)?;
+        self.check(source, &item)?;
         if !hp_dust::Zone::from(&item).valid_for(source.width, source.height, 3) {
             return Err(Refusal::Controls);
         }
@@ -548,7 +623,7 @@ impl Session {
         let mut item = engine.detector.refit(
             &engine.source,
             engine.maps,
-            &self.zones,
+            &self.taken(),
             base_of(old),
             (x, y, radius),
             &self.options,
@@ -574,6 +649,10 @@ impl Session {
         let gesture = self.gestures.pop()?;
         if let Some(previous) = &gesture.previous {
             self.zones[gesture.id - 1] = (**previous).clone();
+            // Sa place d'avant a pu être prise entre-temps.
+            if self.enabled.remove(&gesture.id) {
+                let _ = self.enable(gesture.id, true);
+            }
         } else {
             self.enabled.remove(&gesture.id);
             self.zones.pop();
@@ -583,7 +662,14 @@ impl Session {
 
     /// Refaire les gestes enregistrés. Les numéros automatiques peuvent avoir changé.
     pub fn replay(&mut self, engine: &Engine, gestures: &[Gesture]) {
+        self.replay_around(engine, gestures, &[]);
+    }
+
+    /// Refaire les gestes en laissant libres leurs places et celles des zones à retrouver.
+    fn replay_around(&mut self, engine: &Engine, gestures: &[Gesture], kept: &[Zone]) {
+        let places = places(gestures, kept);
         for gesture in gestures {
+            self.give_way(&places);
             // Un geste devenu impossible est ignoré : `restore` garantit la sélection.
             let _ = self.redo(engine, gesture);
         }

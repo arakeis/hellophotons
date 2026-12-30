@@ -100,6 +100,13 @@ impl Zone {
             .find(|d| d.id != self.id && own.closer_than(&(*d).into(), 0.05 * (self.radius + d.radius)))
     }
 
+    /// Même anneau, à une nouvelle mesure près.
+    pub(crate) fn resembles(&self, other: &Self) -> bool {
+        self.sign == other.sign
+            && (self.x - other.x).hypot(self.y - other.y) <= 0.5 * other.radius
+            && (self.radius / other.radius - 1.0).abs() <= 0.3
+    }
+
     /// Trace déduite d'une autre, que l'utilisateur doit encore vérifier.
     pub fn is_companion(&self) -> bool {
         self.guided.as_deref() == Some(COMPANION)

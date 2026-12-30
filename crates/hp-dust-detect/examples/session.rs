@@ -35,7 +35,7 @@ fn play(engine: &Engine, session: &mut Session, step: &Value) -> Value {
             let name = step["name"].as_str();
             json!(session.keep(engine, &found.base, found.method, controls, name).ok())
         }
-        "enable" => json!(session.enable(id.unwrap(), step["on"] == true)),
+        "enable" => json!(session.enable(id.unwrap(), step["on"] == true).is_ok()),
         "undo" => json!(session.undo().is_some()),
         other => panic!("{other}"),
     }

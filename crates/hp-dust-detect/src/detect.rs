@@ -91,11 +91,17 @@ impl Candidate {
     }
 }
 
+/// Rayons essayés, en blocs de six pixels. Un écart trop grand entre deux tailles fait
+/// manquer les anneaux intermédiaires : le contrôle de couleur les refuse de part et d'autre.
+const SCALES: [f64; 8] = [5.0, 7.0, 10.0, 14.0, 20.0, 28.0, 34.0, 40.0];
+/// Rayons des premières recettes, sans la taille de 204 px.
+const SCALES_V3: [f64; 7] = [5.0, 7.0, 10.0, 14.0, 20.0, 28.0, 40.0];
+
 /// Maximums locaux d'un contraste entre un disque ou un anneau et sa couronne de ciel.
-fn proposals(maps: &Maps, threshold: f64) -> Vec<Candidate> {
+fn proposals(maps: &Maps, scales: &[f64], threshold: f64) -> Vec<Candidate> {
     let disks = Disks::new(&maps.z);
     let mut out = vec![];
-    for scale in [5.0, 7.0, 10.0, 14.0, 20.0, 28.0, 40.0] {
+    for &scale in scales {
         let reach = (scale * 1.6_f64).ceil() as usize;
         let (core, n_core) = disks.sum(reach, |d| d / scale < 1.0);
         let (hole, n_hole) = disks.sum(reach, |d| d / scale < 0.52);
@@ -315,7 +321,12 @@ struct Found {
 impl Detector {
     /// Trier les propositions avec les deux réseaux et les mesures lisibles.
     fn filter(&self, maps: &Maps, options: &Options) -> Vec<Found> {
-        let all = proposals(maps, 0.0012);
+        let scales = if options.model == Model::V3 {
+            &SCALES_V3[..]
+        } else {
+            &SCALES
+        };
+        let all = proposals(maps, scales, 0.0012);
         // Seconde lecture d'une couronne peu contrastée, toujours classée après la première.
         let mut kept: Vec<(bool, f64, Candidate, [f64; RINGS])> = all
             .par_iter()

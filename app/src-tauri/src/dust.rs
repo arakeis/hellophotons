@@ -161,6 +161,8 @@ struct ZoneView {
     /// Absent quand la douceur ne se règle pas.
     soft: Option<u32>,
     enabled: bool,
+    /// Décoché, sur la place d'un point coché.
+    blocked: bool,
     /// Déduit d'un autre couple et pas encore accepté.
     suggested: bool,
     removable: bool,
@@ -208,6 +210,7 @@ fn zone_view(session: &Session, zone: &Zone) -> ZoneView {
         max_power: tuning::max_power(base),
         soft: zone.halo_offset.is_none().then_some(controls.soft),
         enabled: session.is_enabled(zone.id),
+        blocked: session.blocker(zone.id).is_some(),
         suggested: zone.is_companion() && !session.is_enabled(zone.id),
         removable: session.is_added(zone.id),
         limits: base.limits(true),
@@ -317,11 +320,13 @@ impl Bench {
             ..current
         };
         if !keep {
-            return Ok(Some(Zone {
+            let trial = Zone {
                 controls: Some(controls),
                 proposal: Some(Box::new(base.clone())),
                 ..tuning::adjust(base, &controls)?
-            }));
+            };
+            self.session.check(&engine.source, &trial)?;
+            return Ok(Some(trial));
         }
         let mut next = self.session.clone();
         match proposal {
@@ -329,7 +334,7 @@ impl Bench {
             None => next.settle(&engine, id, controls)?,
         }
         // Régler un point, c'est vouloir le corriger.
-        next.enable(id, true);
+        next.enable(id, true)?;
         self.become_session(next);
         Ok(None)
     }
@@ -337,11 +342,12 @@ impl Bench {
     fn mark(&mut self, x: f64, y: f64) -> Result<Notice, Refusal> {
         let engine = engine!(self);
         let inside = |z: &&Zone| (z.x - x).hypot(z.y - y) <= z.radius;
-        if let Some(zone) = self.session.zones().iter().find(inside) {
-            return Ok(Notice::Known {
-                id: zone.id,
-                name: name(zone),
-            });
+        let known = |zone: &Zone| Notice::Known {
+            id: zone.id,
+            name: name(zone),
+        };
+        if let Some(zone) = self.session.active().find(|z| inside(z)) {
+            return Ok(known(zone));
         }
         let mut next = self.session.clone();
         let label = next.free_name();
@@ -349,6 +355,11 @@ impl Bench {
         if let (MarkStatus::Added, Some(id)) = (hit.status, hit.id) {
             self.become_session(next);
             return Ok(Notice::Added { id, name: label });
+        }
+        // Un point décoché n'empêche pas de trouver un autre anneau. Sans rien de mieux, le montrer.
+        let listed = hit.id.and_then(|id| self.session.zone(id));
+        if let Some(zone) = listed.or_else(|| self.session.zones().iter().find(inside)) {
+            return Ok(known(zone));
         }
         // Sans anneau reconnu, mesurer au point cliqué. La taille la plus nette l'emporte.
         let measured = |radius| next.propose(&engine, None, (x, y, radius), Some(Method::Measured)).ok();
@@ -364,7 +375,7 @@ impl Bench {
         next.keep(&engine, &found.base, found.method, start, Some(&label))?;
         let measured = found.method == Method::Measured;
         // Un réglage de départ sans mesure ne corrige rien tant que l'utilisateur ne l'a pas coché.
-        next.enable(id, measured);
+        next.enable(id, measured)?;
         self.become_session(next);
         Ok(if measured {
             Notice::Added { id, name: label }
@@ -387,11 +398,16 @@ impl Bench {
                     .map(|z| z.id)
                     .collect();
                 let changed = match edit {
-                    Edit::Enable { id, on } => next.is_enabled(id) != on && next.enable(id, on),
+                    Edit::Enable { id, on } => {
+                        let done = next.enable(id, on);
+                        notice = done.err().map(|why| Notice::Refused { why });
+                        next.is_enabled(id) != self.session.is_enabled(id)
+                    }
                     Edit::EnableAll { on } => {
                         let mut changed = false;
                         for id in ids {
-                            changed |= next.is_enabled(id) != on && next.enable(id, on);
+                            // Un point sur la place d'un autre reste décoché.
+                            changed |= next.is_enabled(id) != on && next.enable(id, on).is_ok();
                         }
                         changed
                     }
@@ -847,12 +863,16 @@ pub(crate) mod tests {
         ];
         let state = state_of(&traces.concat());
         let start = look(&state, Search::Open);
-        let id = start.zones.iter().find(|z| z.suggested).unwrap().id;
+        let ids: Vec<usize> = start.zones.iter().filter(|z| z.suggested).map(|z| z.id).collect();
+        assert!(!ids.is_empty());
         edit(&state, Edit::EnableAll { on: false });
         let all = edit(&state, Edit::EnableAll { on: true }).view;
         assert!(all.zones.iter().all(|z| z.enabled != z.suggested));
-        // Une fois cochée, la suggestion est un point comme les autres.
-        let ticked = edit(&state, Edit::Enable { id, on: true }).view;
+        // Une fois cochées, les suggestions sont des points comme les autres.
+        for id in ids {
+            edit(&state, Edit::Enable { id, on: true });
+        }
+        let ticked = edit(&state, Edit::EnableAll { on: true }).view;
         assert!(ticked.zones.iter().all(|z| z.enabled && !z.suggested));
         let none = edit(&state, Edit::EnableAll { on: false }).view;
         assert!(none.zones.iter().all(|z| !z.enabled));
@@ -891,6 +911,51 @@ pub(crate) mod tests {
                 .iter()
                 .all(|z| !z.removable)
         );
+    }
+
+    #[test]
+    fn an_unticked_point_no_longer_blocks_another_one() {
+        let state = state();
+        let start = look(&state, Search::Open);
+        let pale = &start.zones[1];
+        assert!(start.zones.iter().all(|z| z.enabled && !z.blocked));
+        // Agrandir une ombre jusqu'à l'autre : refusé, puis possible une fois l'autre décochée.
+        let wide = |keep| Edit::Adjust {
+            id: 2,
+            power: 100,
+            soft: tuning::SOFT,
+            x: Some(pale.x - 30.0),
+            y: Some(pale.y - 15.0),
+            radius: Some(320.0),
+            keep,
+        };
+        let refused = edit(&state, wide(true));
+        assert!(matches!(
+            refused.notice,
+            Some(Notice::Refused {
+                why: Refusal::Overlap { .. }
+            })
+        ));
+        edit(&state, Edit::Enable { id: 1, on: false });
+        let moved = edit(&state, wide(true));
+        assert_eq!((moved.notice, moved.view.zones[1].radius), (None, 320.0));
+        assert!(moved.view.zones[0].blocked);
+        // Recocher l'ombre s'explique, et « Tout cocher » la laisse de côté.
+        let again = edit(&state, Edit::Enable { id: 1, on: true });
+        assert!(matches!(
+            again.notice,
+            Some(Notice::Refused {
+                why: Refusal::Overlap { .. }
+            })
+        ));
+        assert_eq!(edit(&state, Edit::EnableAll { on: true }).view, moved.view);
+        // Un essai sur le point décoché ne corrige pas deux fois les mêmes pixels.
+        let trial = edit(&state, adjust(1, 40, None, false));
+        assert!(matches!(trial.notice, Some(Notice::Refused { .. })));
+        block_on(apply(&state)).unwrap();
+        let source = with_project(&state, |p| Ok(p.source(DUST.number))).unwrap();
+        let replayed = Dust.run(source.image(), &recipe(&state), &Job::new()).unwrap();
+        assert!(current(&state).image() == &replayed);
     }
 
     #[test]

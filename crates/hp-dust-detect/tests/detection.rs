@@ -118,3 +118,16 @@ fn a_shifted_flat_gives_one_paired_correction() {
     assert!(recipe.valid_for(W, H, 3) && recipe.apply_f32(&mut corrected, W, H));
     assert!(error(&corrected, &clean, zone) < 0.4 * error(&dusty, &clean, zone));
 }
+
+#[test]
+fn a_ring_between_the_two_largest_sizes_is_found() {
+    let (x, y, radius) = (470.0, 450.0, 204.0);
+    let (clean, dusty) = scene(&[(x, y, radius, -0.04)]);
+    let zones = detect(&dusty, &Options::default());
+    assert_eq!(zones.len(), 1);
+    assert!((zones[0].x - x).hypot(zones[0].y - y) < 6.0 && (zones[0].radius / radius - 1.0).abs() < 0.06);
+    let recipe: hp_dust::Zone = serde_json::from_value(serde_json::to_value(&zones[0]).unwrap()).unwrap();
+    let mut corrected = dusty.clone();
+    assert!(recipe.apply_f32(&mut corrected, W, H));
+    assert!(error(&corrected, &clean, &zones[0]) < 0.35 * error(&dusty, &clean, &zones[0]));
+}

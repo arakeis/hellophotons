@@ -20,6 +20,8 @@ export interface DustZone {
   maxPower: number;
   soft: number | null;
   enabled: boolean;
+  /** Décoché, sur la place d’un point coché : « Tout cocher » le laisse ainsi. */
+  blocked: boolean;
   /** Déduit d’un autre couple et pas encore coché. */
   suggested: boolean;
   removable: boolean;
@@ -95,7 +97,7 @@ export class DustForm {
   get found(): DustZone[] { return this.zones.filter(zone => !zone.suggested); }
   get count(): number { return this.zones.filter(zone => zone.enabled).length; }
   /** « Tout cocher » laisse les suggestions à vérifier une par une. */
-  private get allTicked(): boolean { return this.found.every(zone => zone.enabled); }
+  private get allTicked(): boolean { return this.found.every(zone => zone.enabled || zone.blocked); }
   /** Place des extraits à montrer sur l’image. */
   get cutouts(): readonly { id: number; area: [number, number, number, number] }[] {
     return this.share?.state === "open" ? this.share.parcel.points : [];

@@ -11,7 +11,8 @@ use crate::zone::{Controls, MANUAL_RADII, Refusal, Sign, Zone, in_range};
 /// Douceur de départ, celle du profil proposé.
 pub const SOFT: u32 = 25;
 
-/// Les limites de place restent valables même sans mesure fiable.
+/// Les limites de place restent valables même sans mesure fiable. `zones` contient celles
+/// dont la place est prise.
 pub fn check(source: &Source, zones: &[Zone], item: &Zone) -> Result<(), Refusal> {
     let (w, h) = (source.width, source.height);
     let inside = (0.0..w as f64).contains(&item.x) && (0.0..h as f64).contains(&item.y);
@@ -20,9 +21,6 @@ pub fn check(source: &Source, zones: &[Zone], item: &Zone) -> Result<(), Refusal
     }
     if let Some(other) = item.overlapping(zones) {
         return Err(overlap(other));
-    }
-    if item.id > zones.len() && zones.len() >= w * h / (80 * 80) {
-        return Err(Refusal::TooManyPoints);
     }
     Ok(())
 }

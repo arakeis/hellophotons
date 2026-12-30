@@ -6,7 +6,7 @@ import { dustAt } from "../src/ui/dust-overlay.ts";
 
 const zone = (id, values = {}) => ({
   id, name: String(id), kind: "dark", x: 100 * id, y: 100, radius: 40, axisRatio: 1, angle: 0, halo: null,
-  power: 100, maxPower: 150, soft: 25, enabled: true, suggested: false, removable: false, limits: [21, 336], ...values,
+  power: 100, maxPower: 150, soft: 25, enabled: true, blocked: false, suggested: false, removable: false, limits: [21, 336], ...values,
 });
 const view = (zones, values = {}) => ({ zones, diffuse: false, changed: false, canUndo: false, ...values });
 
@@ -102,6 +102,14 @@ test("le pointeur distingue le bord, le centre et l’anneau", () => {
   assert.equal(dustAt(zones, 1, { x: 101, y: 100 }, 5).part, "centre");
   assert.equal(dustAt(zones, 1, { x: 250, y: 100 }, 5).zone.id, 2);
   assert.equal(dustAt(zones, 1, { x: 900, y: 900 }, 5), null);
+});
+
+test("un point gêné par un autre ne bloque pas « Tout décocher »", () => {
+  const form = new DustForm();
+  form.update(view([zone(1), zone(2, { enabled: false, blocked: true })]));
+  assert.ok(form.html(false, false).includes("Tout décocher"));
+  form.update(view([zone(1), zone(2, { enabled: false })]));
+  assert.ok(form.html(false, false).includes("Tout cocher"));
 });
 
 const lot = { kind: "ready", model: "v4", version: "4.2", host: "exemple.org", bytes: 7_940_000,

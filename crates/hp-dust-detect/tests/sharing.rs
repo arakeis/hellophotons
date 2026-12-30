@@ -99,7 +99,7 @@ fn unpack(packet: &Packet, cutouts: &[Cutout]) -> Vec<(Vec<u8>, Vec<u8>, bool)> 
 fn every_point_leaves_with_its_status_and_exact_pixels() {
     with_session(|engine, mut session| {
         let source = &engine.source;
-        session.enable(1, false);
+        session.enable(1, false).unwrap();
         let start = tuning::settings(&session.zones()[0]);
         let place = (500.0, 800.0, 50.0);
         let base = session
@@ -251,6 +251,6 @@ fn a_suggestion_never_ticked_stays_here() {
     let sent =
         |session: &Session| -> Vec<usize> { cutouts(session, &engine.source).unwrap().iter().map(|c| c.id).collect() };
     assert!(sent(&session).len() == count - 1 && !sent(&session).contains(&id));
-    session.enable(id, true);
+    session.enable(id, true).unwrap();
     assert_eq!(sent(&session).len(), count);
 }

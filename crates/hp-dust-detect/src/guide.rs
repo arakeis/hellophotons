@@ -310,26 +310,51 @@ impl Detector {
         source: &Source,
         maps: &Maps,
         zones: &mut Vec<Zone>,
+        place: (f64, f64),
+        options: &Options,
+    ) -> Mark {
+        let others = zones.clone();
+        self.assist_among(source, maps, zones, &others, place, options)
+    }
+
+    /// Même recherche, où seules les zones `others` occupent leur place. Les autres zones de
+    /// la liste sont reconnues, sans empêcher d'en mesurer une différente au même endroit.
+    pub(crate) fn assist_among(
+        &self,
+        source: &Source,
+        maps: &Maps,
+        zones: &mut Vec<Zone>,
+        others: &[Zone],
         (x, y): (f64, f64),
         options: &Options,
     ) -> Mark {
         let mark = |status, id| Mark { status, id };
-        if let Some(z) = zones.iter().find(|z| (z.x - x).hypot(z.y - y) <= 0.5 * z.radius) {
-            return mark(MarkStatus::Matched, Some(z.id));
+        let under = |zones: &[Zone]| {
+            let hit = zones.iter().find(|z| (z.x - x).hypot(z.y - y) <= 0.5 * z.radius);
+            hit.map(|z| z.id)
+        };
+        if let Some(id) = under(others) {
+            return mark(MarkStatus::Matched, Some(id));
         }
         let Some(found) = self.search(maps, x, y, &templates(zones), options) else {
-            return mark(MarkStatus::Unconfirmed, None);
+            return match under(zones) {
+                Some(id) => mark(MarkStatus::Matched, Some(id)),
+                None => mark(MarkStatus::Unconfirmed, None),
+            };
         };
         let mut item = found.zone(zones.len() + 1);
-        if item.overlapping(zones).is_some() {
+        if let Some(known) = zones.iter().find(|z| item.resembles(z)) {
+            return mark(MarkStatus::Matched, Some(known.id));
+        }
+        if item.overlapping(others).is_some() {
             return mark(MarkStatus::Overlap, None);
         }
         if item.sign == Sign::Bright && options.mode == Mode::Missing {
             return mark(MarkStatus::Bright, None);
         }
-        strong_ring(source, maps, &mut item, zones);
+        strong_ring(source, maps, &mut item, others);
         if options.model == Model::V4
-            && let Ok(fitted) = adjust(source, &item, zones, false)
+            && let Ok(fitted) = adjust(source, &item, others, false)
         {
             item = fitted;
         }
@@ -338,7 +363,8 @@ impl Detector {
         mark(MarkStatus::Added, Some(id))
     }
 
-    /// Mesurer au centre et au rayon imposés, sans inventer de détection initiale.
+    /// Mesurer au centre et au rayon imposés, sans inventer de détection initiale. `zones`
+    /// contient celles dont la place est prise.
     pub fn measure_marker(
         &self,
         source: &Source,
@@ -357,6 +383,8 @@ impl Detector {
             radius: radius / STEP as f64,
             contrast: -1.0,
         };
+        // La liste peut être partielle : prendre un numéro qu'aucune zone ne porte.
+        let next = zones.iter().map(|z| z.id).max().unwrap_or(0) + 1;
         let item = Zone {
             x,
             y,
@@ -364,7 +392,7 @@ impl Detector {
             guided: Some("manual".into()),
             manual: true,
             edge_gain,
-            ..zone(zones.len() + 1, &empty, 0.0, [0.0; 15])
+            ..zone(next, &empty, 0.0, [0.0; 15])
         };
         if let Some(other) = item.overlapping(zones) {
             return Err(overlap(other));
