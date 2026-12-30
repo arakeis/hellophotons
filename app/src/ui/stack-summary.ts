@@ -1,4 +1,4 @@
-import { resolveFilter } from "./filter-model.ts";
+import { resolveFilter, sameDefinition } from "./filter-model.ts";
 import { st, civilNight, nightDate, stackCount, stackList, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { sessionLanguage } from "../i18n/session.ts";
 import { locales } from "../i18n/language.ts";
@@ -475,7 +475,8 @@ export function assignFilter(p: StackProject, frames: Frame[], value: NonNullabl
       next.snapshot = { ...next.snapshot, status: "ambiguous" };
     }
     const target = targetKey(f), group = groupKey(f);
-    const changed = JSON.stringify(filterKey(f.filterChoice)) !== JSON.stringify(filterKey(next));
+    const changed = JSON.stringify(filterKey(f.filterChoice)) !== JSON.stringify(filterKey(next)) ||
+      !sameDefinition(f.filterChoice, next);
     (p.filterChoices ??= {})[f.hash] = f.filterChoice = next;
     if (!changed) continue;
     if (f.kind === "light") {

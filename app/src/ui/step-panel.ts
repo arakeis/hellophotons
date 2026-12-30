@@ -197,6 +197,14 @@ export class StepPanel extends HTMLElement {
     };
     this.noise.onLocate = () => this.emit({ type: "noise-locate" });
     this.noise.onGentler = warning => this.emit({ type: "noise-gentler", warning });
+    this.color.onIdentify = () => this.emit({type: "select", step: 1});
+    this.color.onMethod = method => {
+      this.#colorChoice = method;
+      this.#colorVariants = {};
+      this.#legacyGaiaEdit = method === "gaia" && !this.color.params?.responseProfile
+        && appliedColor(this.#project?.history ?? []) === "legacy-gaia";
+      this.color.onChange();
+    };
     this.color.onChange = () => {
       if (this.#colorChoice === null && this.color.view?.gaiaColors?.length) this.#colorChoice = "gaia";
       this.#error = "";
@@ -393,6 +401,7 @@ export class StepPanel extends HTMLElement {
   }
   private get longPreviewEvent(): PanelEvent | null {
     const s=this.#step;if(!s)return null;
+    if (s.number === 4 && this.setupBlocked) return null;
     if (s.number === 4 && this.#legacyGaiaEdit && this.colorUsesGaia && !this.gaiaPreviewReady) return {type: "gaia", apply: false};
     if (!this.pendingChanges) return null;
     if((s.number===11 || s.number===5 && !!this.bxtSettings) && this.opticsPreviewState!=="ready")return {type:"optics-preview"};
@@ -697,15 +706,15 @@ export class StepPanel extends HTMLElement {
       && (this.#step?.state === "todo" || !!this.color.view?.gaiaColors?.length)));
   }
 
-  useIntegratedColors(): void {
-    this.#colorChoice = "integrated";
-    this.color.dirty = true;
-  }
-
   get starEngineName(): string { return this.starEngine === "sxt" ? "StarXTerminator" : "StarNet"; }
   private get starEngineAvailable(): boolean { return this.starEngine === "sxt" ? this.starEngines.sxt : this.starEngines.starnet; }
 
+  private get setupBlocked(): boolean {
+    return this.colorUsesGaia && !!this.#project && this.color.needsDeclaration(this.#project);
+  }
+
   private blocked(s: StepView): boolean {
+    if (s.number === 4 && this.setupBlocked && this.pendingChanges) return true;
     return (s.number === 8 && !this.starEngineAvailable) || (s.number === 11 && !this.nativeOptics && !this.bxtAvailable) || (s.number === 12 && !this.dust.count) || (s.number === 5 && !!this.sharpParams && (this.bxtSettings ? !this.bxtAvailable : !this.sharp?.reliable)) || (s.number === 6 && !this.noiseCanApply()) || this.gradientBlocked(s) || (s.number === 4 && !!this.color.params
       && !this.colorUsesGaia && (this.color.pending || !this.color.view?.canApply));
   }
@@ -1209,7 +1218,7 @@ export class StepPanel extends HTMLElement {
       else this.render();
       this.updateButton();this.emit({type:"optics-options"});
     }));
-    if (s.number === 4) this.color.bind(this);
+    if (s.number === 4) this.color.bind(this, this.#project);
     if (s.number === 5) {
       this.querySelectorAll<HTMLButtonElement>("[data-sharp-engine]").forEach(button => {
         button.onclick = () => {
@@ -1289,7 +1298,7 @@ export class StepPanel extends HTMLElement {
     if (this.isCrop(s)) return this.#crop.primaryHtml(this.#running);
     if (s.number === 3) return this.graxpertGradient && this.gradient.params
       ? this.graxpertOptions(true) : this.gradient.primaryHtml(this.#running);
-    if (s.number === 4) return this.color.primaryHtml(this.#running);
+    if (s.number === 4) return this.color.primaryHtml(this.#running, this.#project, this.colorUsesGaia);
     if (s.number === 5 && this.sharpParams) {
       const disabled = this.#running ? "disabled" : "";
       const bxt = this.bxtSettings;
@@ -1418,7 +1427,7 @@ export class StepPanel extends HTMLElement {
     if (this.isExport(s)) return this.#export.decorationHtml() + this.#export.advancedHtml(this.#running);
     if (s.number === 3 && this.graxpertGradient) return this.graxpertOptions(false);
     if (s.number === 3) return this.gradient.html(this.#running);
-    if (s.number === 4) return this.color.html(this.#running, this.gaiaAvailable);
+    if (s.number === 4) return this.color.html(this.#running, this.colorUsesGaia);
     if (s.number === 5 && this.sharpParams && !this.bxtSettings && this.sharp?.reliable) {
       const disabled = this.#running ? "disabled" : "";
       return `<details class="advanced sharp-options">${ADVANCED_SUMMARY}

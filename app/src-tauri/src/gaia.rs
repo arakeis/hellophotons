@@ -362,6 +362,14 @@ fn import_color_profile(name: &str, csv: &str) -> Result<ResponseProfile, UiMess
     ResponseProfile::from_csv(name, csv)
 }
 
+#[tauri::command(rename = "check_color_profile")]
+pub fn check_color_profile_ipc(
+    profile: ResponseProfile,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<(), tauri::ipc::InvokeError> {
+    native_messages.reply(profile.for_gaia().map(|_| ()))
+}
+
 #[tauri::command(rename = "calibrate_gaia")]
 pub async fn calibrate_gaia_ipc(
     apply: bool,
@@ -373,16 +381,86 @@ pub async fn calibrate_gaia_ipc(
     native_messages.reply(calibrate_gaia(apply, params, on_progress, state).await)
 }
 
+// Vérifier la demande avant la désérialisation permissive des anciennes recettes.
+// La fiche du projet reste documentaire, même si elle contient une courbe mesurée.
+fn check_transmission(params: &serde_json::Value) -> Result<(), UiMessage> {
+    for source in [params, &params["responseProfile"]] {
+        if ["transmission", "transmissionCurve", "filterTransmission"]
+            .iter()
+            .any(|key| !source[*key].is_null())
+        {
+            return Err(hp_process::color_profile::transmission_conflict());
+        }
+    }
+    Ok(())
+}
+
+// Tracer la méthode sans consulter la bibliothèque au rejeu. Les mesures
+// retenues et les couleurs Gaia sont conservées dans le rapport du projet.
+fn gaia_recipe(
+    settings: &color::ColorParams,
+    choice: Option<&hp_analyze::filter::FilterChoice>,
+) -> Result<serde_json::Value, UiMessage> {
+    use serde_json::json;
+    use sha2::{Digest, Sha256};
+
+    let mut params = serde_json::to_value(settings).map_err(UiMessage::unknown)?;
+    params["method"] = json!("gaia");
+    if let Some(record) = choice {
+        params["gaiaFilter"] = json!(record);
+    }
+    params["gaiaMethod"] = if let Some(profile) = &settings.response_profile {
+        let bytes = serde_json::to_vec(profile).map_err(UiMessage::unknown)?;
+        json!({
+            "version": 1, "catalogue": "Gaia DR3 XP", "white": "flatPhoton",
+            "gridNm": [336, 1020, 2], "interpolation": "linear", "responseUnit": "fraction",
+            "profileSha256": format!("{:x}", Sha256::digest(bytes)),
+        })
+    } else {
+        json!({"version": 1, "catalogue": "Gaia DR3 GSPC", "white": "solar"})
+    };
+    Ok(params)
+}
+
+fn check_filter(project_filter: color::Filter, settings: &color::ColorParams) -> Result<(), UiMessage> {
+    if settings.filter != project_filter {
+        return Err(UiMessage::new(
+            "error.profile.identity",
+            "Le filtre diffère de celui du projet. Vérifie le montage à l’étape 1.",
+        ));
+    }
+    if settings.filter.unresolved()
+        || matches!(
+            settings.filter,
+            color::Filter::DualBand | color::Filter::Sho | color::Filter::Hoo
+        )
+    {
+        return Err(UiMessage::new(
+            "error.gaia.broadbandFilter",
+            "Choisis un filtre large bande pour utiliser Gaia.",
+        ));
+    }
+    // Les fenêtres des filtres antipollution ne sont pas qualifiées pour XP.
+    if settings.response_profile.is_some() && settings.filter == color::Filter::LightPollution {
+        return Err(UiMessage::new(
+            "error.profile.windows",
+            "Pour ce filtre antipollution, seul le blanc solaire estimé est proposé avec Gaia.",
+        ));
+    }
+    Ok(())
+}
+
 async fn calibrate_gaia(
     apply: bool,
     params: serde_json::Value,
     on_progress: Channel<f32>,
     state: State<'_, AppState>,
 ) -> Result<Preview, UiMessage> {
+    check_transmission(&params)?;
     let (source, wcs, settings, recipe, saved) = with_project(&state, |p| {
         if p.ctx.stretched
             || p.source(4).image().channels() != 3
-            || p.identity.as_ref().is_some_and(|i| i.image_type != ImageType::Osc)
+            || p.identity.as_ref().is_none_or(|i| i.image_type != ImageType::Osc)
         {
             return Err(UiMessage::new(
                 "error.gaia.linearBroadband",
@@ -390,17 +468,7 @@ async fn calibrate_gaia(
             ));
         }
         let settings = p.color_settings(&params).map_err(UiMessage::from)?;
-        if settings.filter.unresolved()
-            || matches!(
-                settings.filter,
-                color::Filter::DualBand | color::Filter::Sho | color::Filter::Hoo
-            )
-        {
-            return Err(UiMessage::new(
-                "error.gaia.broadbandFilter",
-                "Choisis un filtre large bande pour utiliser Gaia.",
-            ));
-        }
+        check_filter(p.project_filter(), &settings)?;
         Ok((
             p.source(4),
             p.wcs.ok_or(UiMessage::new(
@@ -415,7 +483,7 @@ async fn calibrate_gaia(
         ))
     })?;
     let profile = settings.response_profile.as_ref();
-    let weights = profile.map(ResponseProfile::weights).transpose()?;
+    let weights = profile.map(ResponseProfile::for_gaia).transpose()?;
     let job = Arc::new(Job::with_progress(move |value| {
         let _ = on_progress.send(value);
     }));
@@ -511,8 +579,7 @@ async fn calibrate_gaia(
         if apply {
             let shown = Shown::with_pyramid(result.pyramid.clone(), source.linked_stretch().clone());
             let label = format!("Couleurs étalonnées (Gaia DR3, {} étoiles)", report.stars.len());
-            let mut params = serde_json::to_value(&settings).map_err(|e| e.to_string())?;
-            params["method"] = serde_json::json!("gaia");
+            let mut params = gaia_recipe(&settings, p.identity.as_ref().and_then(|i| i.filter_choice.as_ref()))?;
             if let Some(solar) = &report.gaia_solar {
                 params["gaiaSolar"] = serde_json::json!(solar);
             }
@@ -574,6 +641,65 @@ pub async fn render_preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gaia_recipe_freezes_the_method_and_the_declared_input() {
+        let mut settings = color::ColorParams::default();
+        let solar = gaia_recipe(&settings, None).unwrap();
+        assert_eq!(solar["gaiaMethod"]["white"], "solar");
+        assert!(solar.get("responseProfile").is_none());
+        let mut profile = example_profile();
+        profile.filter_in_rgb = Some(true);
+        settings.response_profile = Some(profile);
+        let choice = serde_json::from_value(serde_json::json!({
+            "raw": "L", "kind": "broadband", "name": "Luminance", "confirmed": true
+        }))
+        .unwrap();
+        let recipe = gaia_recipe(&settings, Some(&choice)).unwrap();
+        assert_eq!(recipe["gaiaFilter"]["name"], "Luminance");
+        assert_eq!(recipe["gaiaMethod"]["white"], "flatPhoton");
+        assert_eq!(recipe["responseProfile"]["filterInRgb"], true);
+        let restored = color::ColorParams::parse(&recipe).unwrap();
+        assert_eq!(restored.response_profile, settings.response_profile);
+        assert_eq!(gaia_recipe(&restored, Some(&choice)).unwrap(), recipe);
+    }
+
+    #[test]
+    fn gaia_respects_the_project_filter_and_limits_multiband_photometry() {
+        use color::Filter::*;
+        let mut settings = color::ColorParams::default();
+        for filter in [Multiband, Unknown, DualBand, Sho, Hoo] {
+            settings.filter = Broadband;
+            assert!(check_filter(filter, &settings).is_err());
+            settings.filter = filter;
+            assert!(check_filter(filter, &settings).is_err());
+        }
+        settings.filter = LightPollution;
+        assert!(check_filter(LightPollution, &settings).is_ok());
+        settings.response_profile = Some(example_profile());
+        assert!(check_filter(LightPollution, &settings).is_err());
+        for filter in [Broadband, UvIr] {
+            settings.filter = filter;
+            assert!(check_filter(filter, &settings).is_ok());
+        }
+    }
+
+    #[test]
+    fn gaia_refuses_a_second_transmission_before_preview_or_apply() {
+        use serde_json::json;
+        for profile in [serde_json::Value::Null, json!(example_profile())] {
+            let params = json!({"filter":"uv-ir", "responseProfile":profile});
+            assert!(check_transmission(&params).is_ok());
+            for key in ["transmission", "transmissionCurve", "filterTransmission"] {
+                let mut extra = params.clone();
+                extra[key] = json!([[400, 0.2], [600, 1.0]]);
+                assert!(check_transmission(&extra).is_err());
+                let mut nested = params.clone();
+                nested["responseProfile"][key] = extra[key].clone();
+                assert!(check_transmission(&nested).is_err());
+            }
+        }
+    }
 
     /// Une réponse HTTP réelle, puis arrêt du serveur : une seconde lecture ne peut
     /// réussir qu'en utilisant les données persistées, sans accès à Internet.

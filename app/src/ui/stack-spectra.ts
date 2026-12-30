@@ -1,6 +1,6 @@
 // Une seule série de points par révision dans l’inventaire et dans chaque
 // groupe du bilan. Le moteur peut écarter des poses, voire un groupe entier.
-import { isPersonal, type FilterChoice } from "./filter-model.ts";
+import { isPersonal, sameFilterData, type FilterChoice } from "./filter-model.ts";
 import { type Spectrum, validSpectrum } from "./filter-spectrum.ts";
 import { roles, type Frame, type Plan, type StackProject } from "./stack-model.ts";
 
@@ -21,7 +21,7 @@ function compact(target: SpectralData, choices: (FilterChoice | undefined)[]) {
     const key = def.id + ":" + def.revision;
     if (blank.has(key)) return c;
     const table = (target.filterSpectra ??= {});
-    if (table[key] && table[key] !== spectrum && JSON.stringify(table[key]) !== JSON.stringify(spectrum)) return c;
+    if (table[key] && !sameFilterData(table[key], spectrum)) return c;
     table[key] = spectrum;
     return { ...c, snapshot: { ...c.snapshot!, definition } };
   };

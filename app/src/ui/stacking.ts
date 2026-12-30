@@ -22,6 +22,7 @@ import {
   gainMatches,
   bindFrameFilters,
   reportFilterChoice,
+  handoffFilterChoice,
   originIndex,
   reportLights,
   reportNights,
@@ -2023,7 +2024,7 @@ export class Stacking {
     info.innerHTML = `<article><h2>${sh("stack.workflow.openingAndAnalysingTheFits")}</h2><progress></progress></article>`;
     this.dialog.append(info);
     try {
-      const filterChoice = reportFilterChoice(this.p, r);
+      const filterChoice = handoffFilterChoice(this.p, r);
       const filterSources = unique(reportLights(r).map(f => f.filterChoice?.raw ?? f.filter));
       const origin: Origin = { path: r.path, hash: r.hash, project: this.path, flatCoverage: flatCoverage(r), filterChoice, filterSources };
       if (await this.handoff(r.fits, origin, stackInput(r))) this.dialog.close();

@@ -1925,6 +1925,7 @@ pub fn run() {
             astrometry::solve_sky_ipc,
             gaia::calibrate_gaia_ipc,
             gaia::import_color_profile_ipc,
+            gaia::check_color_profile_ipc,
             annotation::prepare_finish_preview_ipc,
             project_files::take_projects,
             project_files::available_name_ipc,

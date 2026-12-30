@@ -203,11 +203,20 @@ impl Plan {
             return Err(UiMessage::new("error.stack.plan.unknownBayer", "Motif de Bayer inconnu.").into());
         }
         let mut seen = HashSet::new();
+        let first_spectrum = self.groups[0].calibration.packed_spectrum(first);
         for group in &self.groups {
             if group.lights.is_empty() {
                 return Err(UiMessage::new("error.stack.plan.emptyGroup", "Groupe vide.").into());
             }
             group.validate_gain_scope()?;
+            let spectrum = group.calibration.packed_spectrum(&group.lights[0]);
+            if spectrum != first_spectrum || spectrum.is_some_and(|s| !s.valid()) {
+                return Err(UiMessage::new(
+                    "error.stack.plan.filterConflict",
+                    "Les fiches du filtre diffèrent entre les groupes. Vérifie le filtre des brutes et des flats.",
+                )
+                .into());
+            }
             for f in &group.lights {
                 if f.kind != Kind::Light
                     || f.master

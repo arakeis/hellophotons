@@ -4,7 +4,7 @@ import { sessionLanguage } from "./session.ts";
 
 const localisedCommands = new Set([
   "open_image", "save_image", "export_image", "save_project", "open_project", "restore_history",
-  "recovery_path", "available_name", "sky_plan", "solve_sky", "calibrate_gaia", "import_color_profile",
+  "recovery_path", "available_name", "sky_plan", "solve_sky", "calibrate_gaia", "import_color_profile", "check_color_profile",
   "prepare_finish_preview", "confirm_identification", "draft_source_key", "default_params",
   "preview_step", "prepare_boost", "prepare_noise", "render_noise", "assess_noise",
   "external_tools", "external_diagnostic", "graxpert_status", "separate_stars", "star_preview_ready", "graxpert_gradient",

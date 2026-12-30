@@ -1657,7 +1657,6 @@ async function skyOperation(operation: "solve" | "apply" | "preview", height?: n
         showExternalDiagnostic();
       }
       else {
-        panel.useIntegratedColors();
         panel.error = t("ui.app.gaiaUnavailable", { detail: errorText(error) });
         refreshColorMethod();
       }
@@ -4066,6 +4065,71 @@ async function autotestGraXpert(path: string, folder: string): Promise<string> {
   } finally { viewer.upload = upload; }
 }
 
+/** HP_UI_FILTERS=optical · vrai projet résolu, sans accès Gaia ni écriture de recette. */
+async function autotestOpticalSetup(path: string) {
+  panel.color.profileStorage = sessionStorage;
+  const [image] = await invoke<[ProjectView]>("open_project", {path});
+  setProject(image);
+  await showStep(4, false);
+  await wait(() => !panel.color.pending, "Couleurs");
+  if (!panel.colorUsesGaia || !panel.color.params) throw Error("Projet Gaia couleur attendu");
+  const sample = async () => new Uint8Array(await invoke<ArrayBuffer>("render_view", {
+    after: true, raw: true, x: 0, y: 0, w: image.width, h: image.height, outW: 256, outH: 192,
+  }));
+  const original = await sample();
+  const open = () => {
+    panel.querySelector<HTMLButtonElement>("[data-optical-setup]")!.click();
+    return document.querySelector<HTMLDialogElement>(".optical-dialog[open]")!;
+  };
+  let dialog = open();
+  const click = (selector: string) => dialog.querySelector<HTMLElement>(selector)!.click();
+  const check = async (tone: string) => {
+    await wait(() => !dialog.querySelector("[data-accept]:disabled"), "Profil", 5000);
+    if (!dialog.querySelector(`[data-tone="${tone}"]`) || dialog.scrollWidth > dialog.clientWidth + 1) {
+      throw Error(dialog.innerText);
+    }
+  };
+  const upload = async (header: string, rows: string) => {
+    const input = dialog.querySelector<HTMLInputElement>("input[type=file]")!;
+    const transfer = new DataTransfer();
+    transfer.items.add(new File([header + "\n" + rows], "optique.csv", {type:"text/csv"}));
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change"));
+    await check("warn");
+    if (!dialog.querySelector('[value="unsure"]:checked')) throw Error("Déclaration héritée");
+  };
+  await check("info");
+  const canvas = dialog.querySelector("canvas")!;
+  await wait(() => canvas.getContext("2d")!.getImageData(220,220,1,1).data[3] === 255, "Vignette", 5000);
+  await upload("nm,r,v,b,transmission", "400,0,0,0,0\n500,0.2,0.6,0.9,0.85\n600,0,0,0,0");
+  click('[value="yes"]');
+  await check("stop");
+  if (dialog.querySelector("#opt-twice")?.getAttribute("visibility") !== "visible") throw Error("Double filtre");
+  click('[value="no"]');
+  await check("good");
+  click("[data-cancel]");
+  if (panel.color.params.responseProfile) throw Error("Annulation");
+  dialog = open();
+  await upload("nm,r,v,b", "480,0,0.1,0.5\n700,0.9,0,0");
+  click('[value="yes"]');
+  await check("warn");
+  if (!dialog.querySelector("[data-explain]")?.textContent?.includes("480–700")) throw Error("Couverture");
+  await upload("nm,r,v,b", "400,0,0,0\n500,0.1,0.6,0.8\n600,0,0,0");
+  click('[value="yes"]');
+  await check("good");
+  click("[data-accept]");
+  const profile = () => panel.color.params?.responseProfile;
+  if (!profile()?.filterInRgb || !panel.colorUsesGaia || panel.gaiaPreviewReady) throw Error("Profil non retenu");
+  dialog = open();
+  await check("good");
+  click("[data-color-profile-remove]");
+  click("[data-accept]");
+  if (profile() || !panel.colorUsesGaia) throw Error("Blanc solaire");
+  const after = await sample();
+  if (!original.every((v,i) => v === after[i])) throw Error("Pixels modifiés");
+  return JSON.stringify({passed:true,language:sessionLanguage,object:image.identity?.object,bytes:after.length});
+}
+
 async function autotestGaia(path: string, folder: string) {
   await openProject(path);
   if (!project || current !== 4 || appliedColor(project.history) !== "legacy-gaia") {
@@ -4567,7 +4631,8 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;wal
   }
   if (cfg.filters && cfg.file) {
     try {
-      const report=cfg.filters.startsWith("project-")
+      const report=cfg.filters==="optical" ? await autotestOpticalSetup(cfg.file)
+        :cfg.filters.startsWith("project-")
         ?await autotestFilterProject(cfg.file,cfg.folder,cfg.filters)
         :cfg.filters.startsWith("library-")
         ?await autotestLibrary(cfg.file,cfg.folder,cfg.filters==="library-create")

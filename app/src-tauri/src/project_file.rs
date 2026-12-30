@@ -1258,13 +1258,32 @@ mod tests {
 
     #[test]
     fn project_restores_the_gaia_profile_from_the_applied_recipe() {
-        let image = hp_core::Image::black(90, 60, 3).unwrap();
-        let mut project = Project::open("couleurs.fits".into(), image);
-        let profile = hp_process::color_profile::ResponseProfile::from_csv(
+        let mut profile = hp_process::color_profile::ResponseProfile::from_csv(
             "Caméra et filtre",
-            "nm,r,v,b\n400,0,0.2,0.8\n700,0.8,0.2,0",
+            "nm,r,v,b\n400,0,0,0\n500,0,0.2,0.8\n600,0.8,0.2,0\n700,0,0,0",
         )
         .unwrap();
+        profile.filter_in_rgb = Some(true);
+        assert!(restore_gaia_profile(profile).for_gaia().is_ok());
+    }
+
+    #[test]
+    fn legacy_gaia_profile_reopens_without_inventing_a_declaration() {
+        let profile = serde_json::from_value(serde_json::json!({
+            "name": "Caméra et filtre",
+            "rows": [[400, 0, 0.2, 0.8, 1], [700, 0.8, 0.2, 0, 1]]
+        }))
+        .unwrap();
+        let restored = restore_gaia_profile(profile);
+        assert!(restored.weights().is_ok());
+        assert!(restored.for_gaia().is_err());
+    }
+
+    fn restore_gaia_profile(
+        profile: hp_process::color_profile::ResponseProfile,
+    ) -> hp_process::color_profile::ResponseProfile {
+        let image = hp_core::Image::black(90, 60, 3).unwrap();
+        let mut project = Project::open("couleurs.fits".into(), image);
         let settings = hp_process::color::ColorParams {
             response_profile: Some(profile.clone()),
             ..Default::default()
@@ -1284,7 +1303,8 @@ mod tests {
         let restored = timeline.past.last().unwrap();
         let params = restored.default_params(4, None, &hp_process::Registry::new()).unwrap();
         let settings = hp_process::color::ColorParams::parse(&params).unwrap();
-        assert_eq!(settings.response_profile, Some(profile));
+        assert_eq!(settings.response_profile.as_ref(), Some(&profile));
+        settings.response_profile.unwrap()
     }
 
     #[test]

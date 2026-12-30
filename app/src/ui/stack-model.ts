@@ -1,5 +1,5 @@
 import type { SpectralData } from "./stack-spectra.ts";
-import { filterChoice, resolveBuiltIn, sameFilterChoice, type FilterChoice } from "./filter-model.ts";
+import { filterChoice, resolveBuiltIn, sameDefinition, sameFilterChoice, type FilterChoice } from "./filter-model.ts";
 import { st, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { locales } from "../i18n/language.ts";
 import type { NativeMessage } from "../i18n/native.ts";
@@ -350,10 +350,7 @@ export function sameOptics(a: Frame, b: Frame) {
   const x = a.filterChoice, y = b.filterChoice;
   if (JSON.stringify(filterKey(x)) !== JSON.stringify(filterKey(y))) return false;
   if (!x?.record) return (x?.raw ?? a.filter).toLowerCase() === (y?.raw ?? b.filter).toLowerCase();
-  const first = x.snapshot?.definition, second = y?.snapshot?.definition;
-  return first?.origin === second?.origin && first?.manufacturer === second?.manufacturer &&
-    first?.model === second?.model && first?.physicalKind === second?.physicalKind &&
-    first?.processingKind === second?.processingKind;
+  return x.kind === y?.kind && x.name === y.name && sameDefinition(x, y);
 }
 
 /** Reconnaître uniquement les nouvelles acquisitions. Une relecture conserve les choix par empreinte. */
@@ -879,12 +876,31 @@ export function weights(prep: Prep, s: Settings) {
 }
 
 /** Le choix enregistré au calcul prime toujours sur l’inventaire éditable. */
-export function reportFilterChoice(p: StackProject, r: Report): FilterChoice | undefined {
+function reportChoices(p: StackProject, r: Report) {
   const frozen = new Map((r.plan ? reportLights(r) : []).map(f => [f.hash, f.filterChoice]));
-  const choices = r.preparation.frames.map(f => frozen.has(f.hash) ? frozen.get(f.hash) : p.filterChoices?.[f.hash]);
+  return r.preparation.frames.map(f => r.plan ? frozen.get(f.hash) : p.filterChoices?.[f.hash]);
+}
+
+function commonChoice(choices: (FilterChoice | undefined)[]): FilterChoice | undefined {
   const first = choices[0];
   if (!first || (!first.confirmed && !first.snapshot)) return undefined;
-  if (!choices.every(c => sameFilterChoice(c, first) || (first.record && c?.record?.id === first.record.id &&
-      c.record.revision === first.record.revision && c.kind === first.kind && c.name === first.name))) return undefined;
+  if (!choices.every(c => sameFilterChoice(c, first) || (first.record && c?.kind === first.kind &&
+      c.name === first.name && sameDefinition(c, first)))) return undefined;
   return structuredClone(first);
+}
+
+export function reportFilterChoice(p: StackProject, r: Report) {
+  return commonChoice(reportChoices(p, r));
+}
+
+/** Un bilan contradictoire ne doit pas être réinterprété depuis le FILTER du FITS. */
+export function handoffFilterChoice(p: StackProject, r: Report): FilterChoice | undefined {
+  const choices = reportChoices(p, r);
+  const common = commonChoice(choices);
+  if (common || !choices.some(c => c?.record)) return common;
+  const raw = choices.every(c => c?.raw === choices[0]?.raw) ? choices[0]?.raw ?? "" : "";
+  return {
+    raw, name: raw.slice(0, 66), kind: "unknown", confirmed: false,
+    snapshot: { version: 1, source: "metadata", status: "ambiguous" },
+  };
 }

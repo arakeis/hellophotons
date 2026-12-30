@@ -467,10 +467,7 @@ body.wiki .img .view-controls { visibility: hidden; }
 .color-options label, .color-options p { margin: 10px 0 0; }
 .color-options select { color: inherit; background: #171d2a; padding: 6px; border: 1px solid var(--line); border-radius: 6px; min-width: 0; }
 .color-neutral { display: flex; align-items: center; gap: 7px; }
-.color-options [data-color-camera], .color-options [data-color-profile-name] { overflow-wrap: anywhere; }
-.color-profile { min-width: 0; border: 1px solid var(--line); border-radius: 6px; margin: 10px 0 0; padding: 8px; }
-.color-profile .btn { margin-top: 8px; }
-.color-profile [role="alert"]:empty { display: none; }
+.color-options [data-color-camera] { overflow-wrap: anywhere; }
 
 /* Finition de l'objet */
 .boost-scope { margin: 0 0 12px; color: var(--mute); font-size: 13px; }

@@ -1133,7 +1133,7 @@ impl Project {
         })
     }
 
-    fn project_filter(&self) -> Filter {
+    pub(crate) fn project_filter(&self) -> Filter {
         let choice = match &self.identity {
             Some(id) => id.filter_choice.as_ref(),
             None => self.filter_proposal.as_ref(),

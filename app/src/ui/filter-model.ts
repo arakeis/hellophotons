@@ -242,14 +242,31 @@ export function applyFilterChoice(identity: Identity, choice: FilterChoice) {
   if (identity.imageType !== "mono") identity.imageType = choice.kind === "dual-band" ? "biband" : "osc";
 }
 
+// Les objets JSON peuvent revenir du moteur avec leurs champs dans un autre ordre.
+// Les spectres partagés par les poses d'un même lot se comparent par référence.
+export function sameFilterData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) || Array.isArray(b))
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => sameFilterData(v, b[i]));
+  const left = a as Record<string, unknown>, right = b as Record<string, unknown>;
+  const keys = Object.keys(left).filter(k => left[k] !== undefined);
+  return keys.length === Object.keys(right).filter(k => right[k] !== undefined).length &&
+    keys.every(k => Object.hasOwn(right, k) && sameFilterData(left[k], right[k]));
+}
+
+export function sameDefinition(a?: FilterChoice, b?: FilterChoice) {
+  return a?.record?.id === b?.record?.id && a?.record?.revision === b?.record?.revision &&
+    sameFilterData(a?.snapshot?.definition, b?.snapshot?.definition);
+}
+
 export function sameFilterChoice(a?: FilterChoice, b?: FilterChoice) {
   return (
     a?.kind === b?.kind &&
     a?.name === b?.name &&
     a?.raw === b?.raw &&
     a?.confirmed === b?.confirmed &&
-    a?.record?.id === b?.record?.id &&
-    a?.record?.revision === b?.record?.revision &&
+    sameDefinition(a, b) &&
     a?.snapshot?.version === b?.snapshot?.version &&
     a?.snapshot?.status === b?.snapshot?.status &&
     a?.snapshot?.source === b?.snapshot?.source

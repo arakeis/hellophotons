@@ -301,6 +301,95 @@ fn scan_truncation_duplicate_and_project_filter() {
     assert!(bad.prepare(&no_progress).is_err());
 }
 #[test]
+fn packed_filter_spectra_must_match_across_groups() {
+    use hp_analyze::filter::{FilterChoice, Resolver};
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = recipe(dir.path());
+    let res = Resolver::builtins().resolve(Some("ZWO UV IR Cut"));
+    let mut choice = FilterChoice::from_metadata("Roue 3", &res, &[]);
+    let definition = choice.snapshot.as_mut().unwrap().definition.as_mut().unwrap();
+    definition.record.origin = hp_analyze::filter::Origin::User;
+    definition.properties.clear();
+    let key = format!("{}:{}", definition.record.id, definition.record.revision);
+    assert!(choice.valid_snapshot());
+    for light in &mut p.groups[0].lights {
+        light.filter_choice = Some(choice.clone());
+    }
+    let source = serde_json::json!({"quality":"measured", "source":"test", "conditions":"f/4"});
+    let spectrum = |peak: f64| {
+        serde_json::from_value(serde_json::json!({
+            "bands": [], "provenance":source,
+            "curve":{"file":"a.csv","unit":"fraction","points":[[400,0],[500,peak]],"provenance":source}
+        }))
+        .unwrap()
+    };
+    p.groups[0]
+        .calibration
+        .filter_spectra
+        .insert(key.clone(), spectrum(0.9));
+    let lights = p.groups[0].lights.split_off(1);
+    p.groups.push(Group {
+        lights,
+        calibration: p.groups[0].calibration.clone(),
+    });
+    assert!(p.validate().is_ok());
+    for peak in [0.2, 1.2] {
+        p.groups[1]
+            .calibration
+            .filter_spectra
+            .insert(key.clone(), spectrum(peak));
+        assert!(p.validate().is_err());
+        p.groups.reverse();
+        assert!(p.validate().is_err());
+        p.groups.reverse();
+    }
+    p.groups[1].calibration.filter_spectra.clear();
+    assert!(p.validate().is_err());
+    p.groups[0].calibration.filter_spectra.clear();
+    assert!(p.validate().is_ok());
+
+    // Un master doit rester autonome hors du plan compact. Même lot de flats,
+    // mais deux fiches divergentes : vérifier aussi la séparation du cache.
+    let path = dir.path().join("Flat.fits");
+    let mut image = Image::black(192, 148, 1).unwrap();
+    image.data_mut().fill(0.4);
+    save_fits(
+        &path,
+        &image,
+        &[
+            ("IMAGETYP", quoted("Flat")),
+            ("EXPTIME", "2".into()),
+            ("FILTER", quoted("L")),
+        ],
+    )
+    .unwrap();
+    let mut flat = inspect(&path, false).unwrap();
+    flat.filter_choice = Some(choice);
+    let mut cal = Calibrations {
+        flat: vec![flat],
+        confirm_setup: true,
+        ..Default::default()
+    };
+    let mut pool = Default::default();
+    for (i, peak) in [0.9, 0.2, 0.9].into_iter().enumerate() {
+        cal.filter_spectra.insert(key.clone(), spectrum(peak));
+        cal.build(
+            &p.groups[0].lights[0],
+            &dir.path().join("masters"),
+            &mut pool,
+            &no_progress,
+        )
+        .unwrap();
+        assert_eq!(pool.len(), (i + 1).min(2));
+        assert!(pool.values().any(|(master, _)| {
+            let c = master.frame.filter_choice.as_ref().unwrap();
+            let r = &c.snapshot.as_ref().unwrap().definition.as_ref().unwrap().record;
+            r.spectrum.as_deref() == Some(&spectrum(peak))
+        }));
+    }
+}
+
+#[test]
 fn filter_identity_restricts_lights_flats_and_survives_reports() {
     use hp_analyze::filter::{FilterChoice, Resolver};
     let dir = tempfile::tempdir().unwrap();

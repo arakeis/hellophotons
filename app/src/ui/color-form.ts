@@ -1,8 +1,9 @@
-import { display, errorText, escapeHtml, sessionLanguage, t } from "../i18n/session.ts";
-import { invoke } from "../i18n/ipc.ts";
+import { display, escapeHtml, sessionLanguage, t } from "../i18n/session.ts";
+import { opticalDialog } from "./optical-dialog";
+import { setupDecision, setupText, type ResponseProfile } from "./optical-setup.ts";
 import { profileKeys, readProfile } from "./filter-profile.ts";
 import type { FilterChoice } from "./filter-model.ts";
-import type { Advice, HeaderInfo } from "../types";
+import type { Advice, HeaderInfo, ProjectView } from "../types";
 import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import { ImageOverlay, type Painter } from "./image-overlay";
 
@@ -22,11 +23,6 @@ export interface ColorParams {
   filter: typeof filters[number][0];
   camera: string | null;
   responseProfile?: ResponseProfile | null;
-}
-
-interface ResponseProfile {
-  name: string;
-  rows: number[][];
 }
 
 export interface ReferenceStar {
@@ -94,13 +90,20 @@ export class ColorForm {
   private expanded = false;
   private choice?: FilterChoice | null;
   private capture: HeaderInfo | null = null;
+  profileStorage?: Storage;
+  private suggested: ResponseProfile | null = null;
+  private dialog?: HTMLDialogElement;
   onChange = () => {};
+  onMethod = (_method: "gaia" | "integrated") => {};
+  onIdentify = () => {};
 
   load(params: ColorParams | null, measure: boolean, capture: HeaderInfo | null, useSaved: boolean, choice?: FilterChoice | null) {
+    this.dialog?.close();
     this.choice = choice;
     this.params = params;
     this.capture = capture;
-    if (params && useSaved && !params.responseProfile) params.responseProfile = this.savedProfile();
+    // Le cache propose un fichier sans jamais autoriser le calcul.
+    this.suggested = params && useSaved && !params.responseProfile ? this.savedProfile() : null;
     this.view = null;
     this.dirty = this.expanded = false;
     this.pending = measure;
@@ -111,7 +114,11 @@ export class ColorForm {
   }
 
   private savedProfile(): ResponseProfile | null {
-    try { return readProfile(localStorage, this.profileKeys()) as ResponseProfile | null; }
+    try {
+      const file = readProfile(this.profileStorage ?? localStorage, this.profileKeys());
+      if (!file || typeof file.name !== "string" || !Array.isArray(file.rows)) return null;
+      return {...file, filterInRgb: undefined};
+    }
     catch { return null; }
   }
 
@@ -119,8 +126,9 @@ export class ColorForm {
     const [key, fallback] = this.profileKeys();
     if (!key) return;
     try {
-      if (profile || fallback) localStorage.setItem(key, JSON.stringify(profile));
-      else localStorage.removeItem(key);
+      const storage = this.profileStorage ?? localStorage;
+      if (profile || fallback) storage.setItem(key, JSON.stringify(profile));
+      else storage.removeItem(key);
     } catch { /* Le profil reste utilisable pour cette image. */ }
   }
 
@@ -144,44 +152,73 @@ export class ColorForm {
       </div>`;
   }
 
-  primaryHtml(running: boolean): string {
+  needsDeclaration(project: ProjectView) {
     const p = this.params;
-    if (!p) return "";
-    return `${this.unresolved ? `<p class="filter-warning">${escapeHtml(t("steps.filter.colorUnknown"))}</p>` : ""}<label class="color-neutral"><input data-color-sky type="checkbox" ${p.neutralize ? "checked" : ""} ${running ? "disabled" : ""}> ${t("steps.colorForm.neutraliseTheSkyBackground")}</label>`;
+    if (!p) return false;
+    const d = setupDecision(project, p.filter, p.responseProfile);
+    return d.primary === "filter" || (!!p.responseProfile && d.primary !== "use");
   }
 
-  html(running: boolean, gaiaAvailable: boolean): string {
+  private filterName(p: ColorParams) {
+    return this.choice?.name || this.capture?.filter || filters.find(([id]) => id === p.filter)?.[1] || "—";
+  }
+
+  primaryHtml(running: boolean, project: ProjectView | null, gaia: boolean): string {
+    const p = this.params;
+    if (!p || !project) return "";
+    const d = setupDecision(project, p.filter, gaia ? p.responseProfile : null);
+    const proposed = d.title === "solar" ? this.suggested : null;
+    const status = gaia || d.primary === "filter" || d.primary === "balance"
+      ? setupText(d.title) : t(this.narrowband ? "steps.colorForm.channelBalancing" : "steps.colorForm.colourBalancing");
+    return `<button class="setup-summary" data-optical-setup type="button" aria-haspopup="dialog" ${running ? "disabled" : ""}>
+      <strong>${setupText("title")} · ${escapeHtml(this.filterName(p))}</strong>
+      <span>${status}</span>
+      ${gaia && p.responseProfile ? `<small>${escapeHtml(p.responseProfile.name)}</small>` : ""}
+      ${proposed ? `<small>${setupText("remembered")} · ${escapeHtml(proposed.name)}</small>` : ""}
+    </button>
+    ${d.primary === "filter" || d.primary === "balance" || (gaia && (d.tone === "warn" || d.tone === "stop"))
+      ? `<p class="filter-warning">${setupText(d.reason)}</p>` : ""}
+    <label class="color-neutral"><input data-color-sky type="checkbox" ${p.neutralize ? "checked" : ""} ${running ? "disabled" : ""}> ${t("steps.colorForm.neutraliseTheSkyBackground")}</label>`;
+  }
+
+  html(running: boolean, gaia: boolean): string {
     const p = this.params;
     if (!p) return "";
     return `<details class="advanced color-options" ${this.expanded ? "open" : ""}>
       ${ADVANCED_SUMMARY}
       ${automaticSettingsButton(running)}
-      <label>${t("steps.colorForm.filter")}<select data-color-filter ${running ? "disabled" : ""}>
+      <label ${gaia ? "hidden" : ""}>${t("steps.colorForm.filter")}<select data-color-filter ${running ? "disabled" : ""}>
         ${filters.map(([id, title]) => `<option value="${id}" ${id === p.filter ? "selected" : ""}>${title}</option>`).join("")}
       </select></label>
       <p>${t("steps.colorForm.camera")} <span data-color-camera></span></p>
-      ${gaiaAvailable ? `<fieldset class="color-profile">
-        <legend>${t("steps.colorForm.gaiaSpectralProfile")}</legend>
-        <p data-color-profile-name></p>
-        <p>${t("steps.colorForm.commaSeparatedCsvWithDecimalPoints")} <code>nm,r,v,b</code>${t("steps.colorForm.then")} <code>transmission</code> ${t("steps.colorForm.ifUsingASeparateFilterResponse")}</p>
-        <p>${t("steps.colorForm.calibrationWithThisProfileMayDownload")}</p>
-        <input data-color-profile-file type="file" accept=".csv,text/csv" hidden>
-        <button data-color-profile-import class="btn ghost" type="button" ${running ? "disabled" : ""}>${t("steps.colorForm.importACsvProfile")}</button>
-        ${p.responseProfile ? `<button data-color-profile-remove class="btn ghost" type="button" ${running ? "disabled" : ""}>${t("steps.colorForm.removeProfile")}</button>` : ""}
-        <p data-color-profile-error role="alert"></p>
-      </fieldset>` : ""}
     </details>`;
   }
 
-  bind(root: HTMLElement): void {
+  bind(root: HTMLElement, project: ProjectView | null): void {
     const p = this.params;
     if (!p) return;
     const details = root.querySelector<HTMLDetailsElement>(".color-options");
     if (details) details.ontoggle = () => { if (details.isConnected) this.expanded = details.open; };
     const camera = root.querySelector("[data-color-camera]");
     if (camera) camera.textContent = p.camera ?? t("steps.colorForm.unspecified");
-    const name = root.querySelector("[data-color-profile-name]");
-    if (name) name.textContent = p.responseProfile?.name ?? t("steps.colorForm.genericBGRReference");
+    const setup = root.querySelector<HTMLButtonElement>("[data-optical-setup]");
+    if (setup && project) setup.onclick = () => {
+      this.dialog = opticalDialog(project, p, this.filterName(p), this.suggested, ({action, profile, removed}) => {
+        if (p !== this.params) return;
+        if (action === "filter") return this.onIdentify();
+        if (removed || profile) {
+          this.saveProfile(profile);
+          this.suggested = null;
+        } else if (p.responseProfile) {
+          this.suggested = {...p.responseProfile, filterInRgb: undefined};
+        }
+        if (profile) p.responseProfile = profile;
+        else delete p.responseProfile;
+        this.dirty = true;
+        this.onMethod(action === "balance" ? "integrated" : "gaia");
+        root.querySelector<HTMLElement>("[data-optical-setup]")?.focus({preventScroll: true});
+      });
+    };
     const change = () => {
       this.expanded = true;
       this.dirty = this.pending = true;
@@ -194,38 +231,10 @@ export class ColorForm {
     });
     root.querySelector<HTMLSelectElement>("[data-color-filter]")?.addEventListener("change", (e) => {
       p.filter = (e.currentTarget as HTMLSelectElement).value as ColorParams["filter"];
-      p.responseProfile = this.savedProfile();
+      delete p.responseProfile;
+      this.suggested = this.savedProfile();
       change();
       root.querySelector<HTMLElement>("[data-color-filter]")?.focus();
-    });
-    const input = root.querySelector<HTMLInputElement>("[data-color-profile-file]");
-    root.querySelector("[data-color-profile-import]")?.addEventListener("click", () => input?.click());
-    input?.addEventListener("change", async () => {
-      const file = input.files?.[0];
-      input.value = "";
-      if (!file) return;
-      const filter = p.filter;
-      try {
-        if (file.size > 64 * 1024) throw Error(t("steps.colorForm.theProfileMustBeNoLarger"));
-        const profile = await invoke<ResponseProfile>("import_color_profile", {
-          name: file.name, csv: await file.text(),
-        });
-        if (this.params !== p || p.filter !== filter) return;
-        p.responseProfile = profile;
-        this.saveProfile(profile);
-        change();
-        root.querySelector<HTMLElement>("[data-color-profile-import]")?.focus();
-      } catch (error) {
-        if (this.params !== p || p.filter !== filter) return;
-        const alert = root.querySelector("[data-color-profile-error]");
-        if (alert) alert.textContent = errorText(error);
-      }
-    });
-    root.querySelector("[data-color-profile-remove]")?.addEventListener("click", () => {
-      p.responseProfile = null;
-      this.saveProfile(null);
-      change();
-      root.querySelector<HTMLElement>("[data-color-profile-import]")?.focus();
     });
   }
 }

@@ -170,6 +170,34 @@ pub(crate) fn same_exposure(a: f64, b: f64) -> bool {
     a > 0. && b > 0. && (a - b).abs() <= 1e-6 * a.max(b).max(1.)
 }
 impl Calibrations {
+    // Le plan compact conserve les points une seule fois par groupe. Deux
+    // groupes peuvent néanmoins venir de copies différentes d'une bibliothèque.
+    pub(crate) fn packed_spectrum(&self, frame: &Frame) -> Option<&hp_analyze::filter_spectrum::Spectrum> {
+        let r = &frame
+            .filter_choice
+            .as_ref()?
+            .snapshot
+            .as_ref()?
+            .definition
+            .as_ref()?
+            .record;
+        if r.origin != hp_analyze::filter::Origin::User || r.spectrum.is_some() {
+            return None;
+        }
+        self.filter_spectra.get(&format!("{}:{}", r.id, r.revision))
+    }
+
+    fn flat_choice(&self) -> Option<hp_analyze::filter::FilterChoice> {
+        let flat = self.flat.first()?;
+        let mut choice = flat.filter_choice.clone()?;
+        if let Some(spectrum) = self.packed_spectrum(flat)
+            && let Some(def) = choice.snapshot.as_mut().and_then(|s| s.definition.as_mut())
+        {
+            def.record.spectrum = Some(Box::new(spectrum.clone()));
+        }
+        Some(choice)
+    }
+
     pub fn validate(&self, light: &Frame) -> Result<()> {
         if self
             .dark_gain_override
@@ -275,8 +303,8 @@ impl Calibrations {
     }
     pub(crate) fn build(&self, light: &Frame, root: &Path, pool: &mut Pool, progress: &Progress) -> Result<Correction> {
         self.validate(light)?;
-        let dark = master(&self.dark, root, None, light, pool, progress)?;
-        let bias = master(&self.bias, root, None, light, pool, progress)?;
+        let dark = master(&self.dark, root, None, light, pool, progress, None)?;
+        let bias = master(&self.bias, root, None, light, pool, progress, None)?;
         // Le niveau noir du flat suit l'échelle du flat, pas celle des brutes.
         let black = if !self.dark_flat.is_empty() {
             &self.dark_flat
@@ -284,10 +312,18 @@ impl Calibrations {
             &self.bias
         };
         let black = match self.flat.first() {
-            Some(flat) if !flat.master => master(black, root, None, flat, pool, progress)?,
+            Some(flat) if !flat.master => master(black, root, None, flat, pool, progress, None)?,
             _ => None,
         };
-        let flat = master(&self.flat, root, black.as_ref(), light, pool, progress)?;
+        let flat = master(
+            &self.flat,
+            root,
+            black.as_ref(),
+            light,
+            pool,
+            progress,
+            self.flat_choice(),
+        )?;
         Ok(Correction {
             subtract: dark.or(bias).map(|p| p.1),
             divide: flat.map(|p| p.1),
@@ -301,12 +337,13 @@ fn master(
     target: &Frame,
     pool: &mut Pool,
     progress: &Progress,
+    flat_choice: Option<hp_analyze::filter::FilterChoice>,
 ) -> Result<Option<(Master, Arc<Image>)>> {
     let Some(f) = items.first() else { return Ok(None) };
     let sources: Vec<_> = items.iter().map(|f| f.hash.clone()).collect();
     let correction = sub.map(|p| p.0.frame.hash.clone());
-    let key = if f.kind == Kind::Flat && f.filter_choice.is_some() {
-        signature(&("master-flat-v2", &f.filter, &f.filter_choice, &sources, &correction))?
+    let key = if f.kind == Kind::Flat && flat_choice.is_some() {
+        signature(&("master-flat-v2", &f.filter, &flat_choice, &sources, &correction))?
     } else {
         signature(&("master-v1", f.kind, &f.filter, &sources, &correction))?
     };
@@ -396,7 +433,7 @@ fn master(
         .into());
     }
     if f.kind == Kind::Flat {
-        frame.filter_choice.clone_from(&f.filter_choice);
+        frame.filter_choice = flat_choice;
         if f.master {
             normalize_flat(&mut image, !f.bayer.is_empty())?;
         }

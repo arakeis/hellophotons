@@ -12,6 +12,7 @@
     "test:wiki": "node --test tests/wiki.test.mjs"
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-opener": "^2.7.3",
