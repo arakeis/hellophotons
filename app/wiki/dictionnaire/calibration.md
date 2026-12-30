@@ -15,6 +15,8 @@ Une brute contient le ciel, mais aussi la signature de ton matériel.
 
 Plusieurs darks ou plusieurs flats sont d’abord réunis en un **master**, moins bruité. Il est gardé pour tes prochaines nuits.
 
+À lire aussi [[Brute|brute]] · [[Dark|dark]] · [[Flat|flat]] · [[Dark-flat|dark-flat]] · [[Bias (offset)|bias]] · [[Master de calibration|master]] · [[Gain du capteur|gain]] · [[Pixels chauds et pixels morts|pixel-chaud]] · [[Vignettage|vignettage]] · [[Gradient du ciel|gradient]].
+
 ## Les maths
 
 Pour chaque pixel, avec un flat ramené à une moyenne de 1 :

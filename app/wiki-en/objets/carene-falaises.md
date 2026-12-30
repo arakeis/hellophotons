@@ -25,6 +25,8 @@ image:
 
 These “cliffs” form the edge of an enormous gas bubble, NGC 3324, in the Carina Nebula. Very hot stars above the image blow into and erode the gas.
 
-Webb observes in [[infrared|infrarouge]]. This light passes through dust, revealing hundreds of stars being born inside the cliffs.
+Webb observes in [[infrared|infrarouge]]. Some of this light passes through dust, revealing hundreds of stars being born inside the cliffs.
 
 For astrophotographers: a southern hemisphere target ([[declination|declinaison]] −58°). It is high in southern skies early in the year.
+
+The bright rim marks a cloud surface exposed to nearby stars. The peaks look three-dimensional, but their depth along the line of sight is unknown.

@@ -5,3 +5,4 @@ resume: "A chart counting pixels at each brightness, from black on the left to w
 mots: ["Histogram"]
 ---
 
+Related entries [[Processing mask|masque]].

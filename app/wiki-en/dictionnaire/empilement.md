@@ -84,6 +84,8 @@ If several images were produced, use the report selector to choose the night or 
 
 Save the stacking project to recover your images, choices and reports. Save the processing project separately to keep its pixels even when the image drive is absent. **Original stack** lets you revisit the report. If the FITS moved to another folder, use **Locate FITS…**. HelloPhotons checks that it is the same result before using it.
 
+Related entries [[Frame normalisation|normalisation]] · [[Frame weighting|ponderation]] · [[Outlier rejection|rejet]] · [[Drizzle × 2|drizzle]] · [[Median|mediane]] · [[Dithering during capture|dithering]] · [[Frame coverage|couverture]].
+
 ## The maths
 
 The experimental score takes the lowest of five ratios relative to the group median, capped at 100%. It favours more stars, rounder stars, finer stars, and a lower, more uniform background. Insufficient measurement leaves the score unavailable.

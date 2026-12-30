@@ -1,0 +1,131 @@
+.sky-relief {
+  container: relief / inline-size;
+  min-width: 0;
+}
+.sky-relief h3 {
+  margin: 0 0 12px;
+  font-size: 1.28em;
+  line-height: 1.22;
+}
+.sky-stage {
+  background: #0b0e14;
+  color: #e8ecf4;
+  padding: 14px;
+  border-radius: 12px;
+}
+.sky-views {
+  display: grid;
+  grid-template-columns: 32% 1fr;
+  gap: 10px;
+}
+.sky-views > div {
+  height: 250px;
+  min-width: 0;
+  position: relative;
+  background: #060911;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.sky-views canvas,
+.sky-views img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  position: absolute;
+  inset: 0;
+}
+.sky-views canvas {
+  touch-action: pan-y;
+  cursor: ew-resize;
+}
+.sky-views b {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  color: #c4cfdf;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  background: #090e18db;
+  padding: 3px 6px;
+  border-radius: 4px;
+  pointer-events: none;
+}
+.sky-key {
+  display: flex;
+  gap: 6px 16px;
+  font-size: 0.9em;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.sky-key span:before {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--dot);
+  margin-right: 6px;
+}
+.sky-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.sky-controls button {
+  background: #8fc9ff;
+  color: #07192c;
+  min-width: 90px;
+  max-width: 42%;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 7px;
+  border: 0;
+  border-radius: 7px;
+}
+.sky-controls > div {
+  flex: 1;
+  min-width: 0;
+}
+.sky-controls input {
+  width: 100%;
+  accent-color: #8fc9ff;
+  margin: 0;
+  cursor: pointer;
+}
+.sky-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.82em;
+  gap: 8px;
+  color: #bbc6d9;
+}
+.sky-ends span:last-child {
+  text-align: right;
+}
+.sky-stage p {
+  margin: 12px 0 0;
+}
+.sky-relief .wcredit {
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+@container relief (max-width:500px) {
+  .sky-views {
+    grid-template-columns: 1fr;
+  }
+  .sky-views > div:first-child {
+    height: 140px;
+  }
+  .sky-views > div:last-child {
+    height: 210px;
+  }
+  .sky-controls {
+    gap: 7px;
+  }
+  .sky-stage {
+    padding: 10px;
+  }
+}

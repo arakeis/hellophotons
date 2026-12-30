@@ -7,11 +7,11 @@ const root = new URL("../wiki-en/dictionnaire/", import.meta.url);
 const files = readdirSync(root).filter(file => file.endsWith(".md"));
 const english = files.map(file => parseArticle(file, readFileSync(new URL(file, root), "utf8")));
 
-test("les onze objets anglais conservent les désignations, images, crédits et liens", () => {
+test("les objets anglais conservent les désignations, images, crédits et liens", () => {
   const enRoot = new URL("../wiki-en/objets/", import.meta.url);
   const frRoot = new URL("../wiki/objets/", import.meta.url);
   const objects = readdirSync(enRoot).filter(file => file.endsWith(".md"));
-  assert.equal(objects.length, 11);
+  assert.equal(objects.length, 383);
   assert.deepEqual([...objects].sort(), readdirSync(frRoot).filter(file => file.endsWith(".md")).sort());
   const ids = new Set([...english.map(article => article.id), ...objects.map(file => file.replace(/\.md$/, ""))]);
   for (const file of objects) {
@@ -32,11 +32,11 @@ test("les onze objets anglais conservent les désignations, images, crédits et 
   }
 });
 
-test("les 45 définitions anglaises gardent les identifiants du dictionnaire français", () => {
+test("les 75 définitions anglaises gardent les identifiants du dictionnaire français", () => {
   const french = readdirSync(new URL("../wiki/dictionnaire/", import.meta.url)).filter(file => file.endsWith(".md"));
-  assert.equal(english.length, 45);
+  assert.equal(english.length, 75);
   assert.deepEqual([...files].sort(), french.sort());
-  assert.equal(new Set(english.map(article => article.id)).size, 45);
+  assert.equal(new Set(english.map(article => article.id)).size, 75);
   for (const article of english) {
     assert.ok(article.title && article.summary.length < 200);
     assert.equal(article.category, "Dictionnaire");

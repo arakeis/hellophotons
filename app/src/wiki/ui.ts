@@ -9,6 +9,7 @@ import { categories, plainText, searchArticles, sectionNames, type Article, type
 import { articleSources } from "./sources";
 import { renderMarkdown } from "./markdown";
 import { escapeHtml, rich, termButton } from "./terms";
+import { isRelief } from "./relief/objects";
 import { visualGuide } from "./visual/guides";
 
 type ArticleSection = Section | "visual";
@@ -154,7 +155,7 @@ function renderArticle(container: HTMLElement, article: Article, page: { section
   const content = container.querySelector<HTMLElement>("#wiki-article-content")!;
   const sections = (Object.keys(sectionNames) as Section[]).filter(section => section === "idea" || article.sections[section]?.trim());
   const items: [ArticleSection, string][] = sections.map(section => [section, sectionLabel(section)]);
-  const guide = visualGuide(article.id);
+  const guide = isRelief(article.id) ? "relief" : visualGuide(article.id);
   if (guide && guide !== "noise") container.querySelector(".big")?.remove();
   if (guide) items.unshift(["visual", wt("wiki.visual")]);
   const tabs = new ViewTabs(items, content, wt("wiki.sections"));
@@ -172,7 +173,10 @@ function renderArticle(container: HTMLElement, article: Article, page: { section
       const { signal } = visual;
       content.textContent = wt("wiki.noise.loading");
       const mount = async () => {
-        if (guide === "noise") {
+        if (guide === "relief") {
+          const { mountRelief } = await import("./relief/view");
+          if (!signal.aborted && isRelief(article.id)) mountRelief(content, signal, article.id);
+        } else if (guide === "noise") {
           const { mountLesson } = await import("./noise/lesson");
           if (!signal.aborted) mountLesson(content, signal);
         } else if (guide === "crop") {

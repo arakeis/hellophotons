@@ -5,3 +5,4 @@ resume: "The celestial latitude of an object, from +90° at the north celestial 
 mots: ["Declination", "coordinates"]
 ---
 
+Related entries [[Plate solving|astrometrie]] · [[Right ascension (RA)|ascension-droite]] · [[Apparent magnitude|magnitude]].

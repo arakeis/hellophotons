@@ -1,0 +1,66 @@
+{
+  "m104-sombrero": {
+    "question": "Why does a dark lane cross the bulge?",
+    "first": "Bulge stars",
+    "second": "Dust disc",
+    "start": "Nearly edge-on",
+    "end": "Tilted disc",
+    "caption": "Look at the near side of the disc. Dust blocks the light of bulge stars behind it."
+  },
+  "tete-de-cheval": {
+    "question": "Where does the Horsehead silhouette come from?",
+    "first": "Glowing gas",
+    "second": "Dust",
+    "start": "Front view",
+    "end": "Side view",
+    "caption": "Turn the model to separate the two layers. From the front, the cloud hides part of IC 434. The infrared photo also reveals the dust."
+  },
+  "m24": {
+    "question": "Why are so many stars visible here?",
+    "first": "Distant stars",
+    "second": "Dust",
+    "start": "Along the sightline",
+    "end": "Separate layers",
+    "caption": "Look through both openings. They reveal stars at several distances in the Milky Way."
+  },
+  "m46": {
+    "question": "Is the nebula part of the cluster?",
+    "first": "M46 stars",
+    "second": "NGC 2438",
+    "start": "Overlap",
+    "end": "Separate layers",
+    "caption": "Shift your viewpoint. Two objects can overlap in a photo. The order and spacing of these layers are arbitrary."
+  },
+  "m57": {
+    "question": "Why does the centre look darker?",
+    "first": "Gas",
+    "second": "Paths through gas",
+    "start": "Front view",
+    "end": "Cutaway",
+    "caption": "Compare the yellow lines. Near the inner rim, light travels through more glowing gas than at the centre."
+  },
+  "ngc6888": {
+    "question": "How does the wind from WR 136 form a shell?",
+    "first": "Fast wind",
+    "second": "Older gas",
+    "start": "Wind begins",
+    "end": "Contact",
+    "caption": "The fast wind catches up with slower gas ejected earlier. The gas is compressed where they meet. Time is illustrative."
+  },
+  "ngc2359": {
+    "question": "Why does the helmet have a bright rim?",
+    "first": "Shell",
+    "second": "Apparent rim",
+    "start": "Initial view",
+    "end": "Another angle",
+    "caption": "Follow the golden outline. It marks the edge seen from this angle. Different parts of the gas form that edge as you turn the model."
+  },
+  "ngc6302": {
+    "question": "What separates the two wings?",
+    "first": "Gas lobes",
+    "second": "Dust belt",
+    "start": "Side view",
+    "end": "Tilted view",
+    "caption": "The lobes extend on either side of the belt. Tilt the model and watch how their apparent length changes."
+  }
+}

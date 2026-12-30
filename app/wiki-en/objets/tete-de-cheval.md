@@ -1,5 +1,6 @@
 ---
 rubrique: Objets
+catalogue: "Barnard 33 · B 33"
 titre: Horsehead Nebula
 resume: A horse-head-shaped [[dark nebula|nebuleuse-obscure]], seen in
   [[infrared|infrarouge]] by Hubble.
@@ -30,3 +31,5 @@ The red gas is an [[emission nebula|nebuleuse-emission]], IC 434. It glows at th
 Here Hubble observes in [[infrared|infrarouge]]. The dust becomes partly transparent. We see its structure, lit from above by the Sigma Orionis star system.
 
 For astrophotographers: a northern winter classic, just below Alnitak. An [[Hα|h-alpha]] filter brings out the red gas behind the head.
+
+Once you find IC 434, look for a notch in the glowing curtain. Barnard 33 is the cloud blocking the light. Use the sharp edge of its muzzle to set contrast.

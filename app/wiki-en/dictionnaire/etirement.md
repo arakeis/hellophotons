@@ -5,3 +5,4 @@ resume: "The processing step that brightens an almost black linear image to reve
 mots: ["Stretching", "contrast"]
 ---
 
+Related entries [[Linear image|lineaire]] · [[Black point|point-noir]] · [[Sensor saturation|saturation]].

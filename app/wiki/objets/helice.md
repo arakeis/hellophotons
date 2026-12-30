@@ -1,5 +1,6 @@
 ---
 rubrique: Objets
+catalogue: "NGC 7293 · C63 · Caldwell 63"
 titre: Nébuleuse de l'Hélice
 resume: "Une [[nébuleuse planétaire]] : les couches extérieures d'une étoile en fin de vie."
 mots:
@@ -29,3 +30,5 @@ Le cœur restant devient une [[naine blanche]]. Très chaude, elle éclaire le g
 L'Hélice, NGC 7293 du [[catalogue NGC|ngc]], est l'une des plus proches de nous : environ 650 [[années-lumière|annee-lumiere]]. Cette image combine l'[[infrarouge]] de Spitzer et l'[[ultraviolet]] de GALEX.
 
 Pour l'astrophotographe : grande mais très pâle ([[déclinaison|declinaison]] −21°). Basse depuis la France, à l'automne. Plus facile depuis l'hémisphère sud.
+
+Sur le bord interne de l’anneau, des nœuds de gaz et de poussière portent des queues dirigées à l’opposé de l’étoile centrale. Sur une vue à grand champ, cherche d’abord la différence entre le disque pâle et le bord brillant.

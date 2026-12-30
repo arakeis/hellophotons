@@ -1,5 +1,6 @@
 ---
 rubrique: Objets
+catalogue: "M1 · NGC 1952"
 titre: Crab Nebula
 resume: The [[remnant|remanent]] of a [[supernova|supernova]] observed from
   Earth in 1054.
@@ -31,3 +32,5 @@ The Crab Nebula is its [[remnant|remanent]]. Its filaments are still moving outw
 At the centre is a [[neutron star|etoile-neutrons]]. It is a [[pulsar|pulsar]], rotating 30 times per second. Its energy makes the cloud glow blue.
 
 For astrophotographers: M1 in the [[Messier catalogue|messier]], small and bright, visible in the northern winter. A [[dual-band filter|filtre-bi-bande]] brings out the filaments.
+
+Fast electrons deflected by magnetic fields produce much of the diffuse glow. Compare this veil with the web of emitting gas. A narrow filter changes their relative prominence.

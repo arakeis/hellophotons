@@ -7,3 +7,5 @@ mots:
   - latitude céleste
   - hémisphère
 ---
+
+À lire aussi [[Résolution astrométrique|astrometrie]] · [[Ascension droite (AD)|ascension-droite]] · [[Magnitude apparente|magnitude]].

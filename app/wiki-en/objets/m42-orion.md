@@ -1,5 +1,6 @@
 ---
 rubrique: Objets
+catalogue: "M42 · NGC 1976"
 titre: Orion Nebula
 resume: The nearest large [[star-forming region|formation-etoiles]], visible to the
   naked eye.
@@ -31,3 +32,5 @@ It is the nearest large [[star-forming region|formation-etoiles]]. At its heart,
 Hubble has found dust discs around young stars there. They may become planetary systems.
 
 For astrophotographers: an ideal beginner's target in the northern winter. Its core is very bright; [[stretching|etirement]] must protect it from burning out.
+
+Compare the Trapezium in a short light and a normal exposure. If the stars already merge in saturated pixels, stretching cannot recover their separation. Keep short exposures for the core.

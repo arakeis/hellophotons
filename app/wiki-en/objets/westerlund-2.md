@@ -31,3 +31,5 @@ Their [[ultraviolet|ultraviolet]] light and winds carve out the cloud around the
 NASA chose this image to celebrate the Hubble telescope's twenty-fifth anniversary in 2015.
 
 For astrophotographers: a distant, faint object at 20,000 [[light-years|annee-lumiere]]. Photograph it from the southern hemisphere with a long [[focal length|focale]].
+
+Distinguish the compact cluster from the surrounding gas of Gum 29. The cluster may look like a single patch in a wide view. Inspect a short exposure to see which stars remain separate.

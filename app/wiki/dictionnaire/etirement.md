@@ -8,3 +8,5 @@ mots:
   - courbe
   - image linéaire
 ---
+
+À lire aussi [[Image linéaire|lineaire]] · [[Point noir|point-noir]] · [[Saturation du capteur|saturation]].

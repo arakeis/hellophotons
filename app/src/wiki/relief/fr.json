@@ -1,0 +1,66 @@
+{
+  "m104-sombrero": {
+    "question": "Pourquoi la bande sombre coupe-t-elle le bulbe ?",
+    "first": "Étoiles du bulbe",
+    "second": "Disque poussiéreux",
+    "start": "Presque de profil",
+    "end": "Disque incliné",
+    "caption": "Regarde la moitié proche du disque. Sa poussière masque les étoiles du bulbe qui se trouvent derrière elle."
+  },
+  "tete-de-cheval": {
+    "question": "D’où vient la silhouette du Cheval ?",
+    "first": "Gaz lumineux",
+    "second": "Poussière",
+    "start": "De face",
+    "end": "De côté",
+    "caption": "De côté, on distingue deux plans. De face, le nuage opaque cache une partie du gaz lumineux d’IC 434. La photo infrarouge révèle aussi la poussière."
+  },
+  "m24": {
+    "question": "Pourquoi voit-on autant d’étoiles ici ?",
+    "first": "Étoiles lointaines",
+    "second": "Poussière",
+    "start": "Dans l’axe",
+    "end": "Plans séparés",
+    "caption": "Regarde à travers les deux ouvertures. Elles laissent voir des étoiles à plusieurs distances dans la Voie lactée."
+  },
+  "m46": {
+    "question": "La nébuleuse fait-elle partie de l’amas ?",
+    "first": "Étoiles de M46",
+    "second": "NGC 2438",
+    "start": "Superposition",
+    "end": "Plans séparés",
+    "caption": "Décale le regard. Deux objets peuvent se superposer sur la photo. L’ordre et l’écart des plans sont arbitraires."
+  },
+  "m57": {
+    "question": "Pourquoi le centre paraît-il plus sombre ?",
+    "first": "Gaz",
+    "second": "Trajets dans le gaz",
+    "start": "De face",
+    "end": "En coupe",
+    "caption": "Compare les traits jaunes. Près du bord intérieur, le regard traverse davantage de gaz lumineux qu’au centre."
+  },
+  "ngc6888": {
+    "question": "Comment le vent de WR 136 forme-t-il une coquille ?",
+    "first": "Vent rapide",
+    "second": "Gaz plus ancien",
+    "start": "Départ du vent",
+    "end": "Rencontre",
+    "caption": "Le vent rapide rattrape le gaz plus lent expulsé auparavant. Au contact, la matière se comprime. Le temps est schématique."
+  },
+  "ngc2359": {
+    "question": "Pourquoi le bord du casque brille-t-il ?",
+    "first": "Coquille",
+    "second": "Bord apparent",
+    "start": "Vue initiale",
+    "end": "Autre angle",
+    "caption": "Suis le contour doré. Il indique le bord vu sous cet angle. Les régions du gaz qui le dessinent changent quand tu tournes le modèle."
+  },
+  "ngc6302": {
+    "question": "Qu’est-ce qui sépare les deux ailes ?",
+    "first": "Lobes de gaz",
+    "second": "Ceinture de poussière",
+    "start": "De profil",
+    "end": "Vue inclinée",
+    "caption": "Les lobes s’ouvrent de part et d’autre de la ceinture. En inclinant le modèle, observe comment leur longueur apparente change."
+  }
+}

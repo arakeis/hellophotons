@@ -7,3 +7,5 @@ mots:
   - distribution
   - pixels
 ---
+
+À lire aussi [[Masque de traitement|masque]].

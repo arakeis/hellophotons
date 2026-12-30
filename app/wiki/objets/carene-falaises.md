@@ -24,6 +24,8 @@ image:
 
 Ces « falaises » sont le bord d'une immense bulle de gaz, NGC 3324, dans la nébuleuse de la Carène. Les étoiles très chaudes situées au-dessus de l'image soufflent et rongent le gaz.
 
-Le télescope Webb observe en [[infrarouge]]. Cette lumière traverse la poussière. Elle révèle des centaines d'étoiles en train de naître, cachées dans les falaises.
+Le télescope Webb observe en [[infrarouge]]. Une partie de cette lumière traverse la poussière. Elle révèle des centaines d'étoiles en train de naître, cachées dans les falaises.
 
 Pour l'astrophotographe : cible de l'hémisphère sud ([[déclinaison|declinaison]] −58°). Elle est haute dans le ciel austral en début d'année.
+
+Le bord lumineux marque une surface du nuage exposée aux étoiles proches. Les pointes apparaissent en relief sur la photo, mais leur profondeur le long de la ligne de visée reste inconnue.

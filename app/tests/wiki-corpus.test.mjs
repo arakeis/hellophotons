@@ -18,9 +18,9 @@ const ids = catalogue => [...catalogue.articlesById.keys()].sort();
 const links = raw => [...raw.matchAll(termPattern)].map(match => termId(match[1], match[2])).sort();
 const matches = (raw, match) => raw.match(match) ?? [];
 
-test("77 articles et 88 constellations par langue, mêmes destinations et contenu pédagogique structuré", () => {
+test("479 articles et 88 constellations par langue, mêmes destinations et contenu pédagogique structuré", () => {
   assert.deepEqual(ids(en), ids(fr));
-  assert.equal(en.articles.length, 165);
+  assert.equal(en.articles.length, 567);
   assert.throws(() => buildCatalogue({ ...french, ...english }, "en"), /Duplicate/);
   const frenchRaw = new Map(Object.entries(french).map(([file, raw]) => [file.split("/").pop(), raw]));
   for (const [file, raw] of Object.entries(english)) {
@@ -90,4 +90,60 @@ test("les noms de présentation du catalogue gardent les identifiants, les incon
   assert.equal(catalogueObjectLabel("Galaxie du Tourbillon", "en"), "Whirlpool Galaxy");
   assert.equal(catalogueObjectLabel("Grand Nuage de Magellan", "en"), "Large Magellanic Cloud");
   assert.equal(catalogueObjectLabel("X-123", "en"), "X-123");
+});
+
+test("les notions de capture, d’empilement et de couleur se retrouvent dans les deux langues", () => {
+  for (const [id, frenchQuery, englishQuery] of [
+    ["dark-flat", "dark-flat", "flat dark"],
+    ["dithering", "décalage entre les poses", "dithering during capture"],
+    ["rejet", "satellite", "sigma"],
+    ["point-noir", "écrêtage", "black point"],
+    ["bande-passante", "FWHM", "passband"],
+    ["profil-spectral", "profil spectral", "colour response"],
+  ]) {
+    for (const [catalogue, query] of [[fr, frenchQuery], [en, englishQuery]]) {
+      const entry = catalogue.articlesById.get(id);
+      assert.ok(searchArticles(catalogue.articles, query, "Dictionnaire").includes(entry), query);
+      assert.ok(entry.sections.idea.includes("[["), id);
+    }
+  }
+});
+
+test("chaque entrée Messier, Caldwell et NGC/IC des constellations ouvre une fiche dans les deux langues", () => {
+  const sky = JSON.parse(readFileSync(new URL("../wiki/constellations.json", import.meta.url), "utf8"));
+  const names = [
+    ...sky.flatMap(item => [...item.objects, ...item.deepSky.map(object => object.name)]),
+    ...Array.from({ length: 109 }, (_, i) => "C " + (i + 1)),
+  ];
+  for (const name of names) {
+    const key = catalogKey(name);
+    const article = fr.articlesByCatalog.get(key);
+    assert.ok(article?.sections.idea.trim(), name);
+    assert.equal(en.articlesByCatalog.get(key)?.id, article.id, name);
+  }
+  for (const [first, second] of [["M31", "NGC 224"], ["C14", "NGC 884"], ["B59", "Barnard 59"], ["Sh2-240", "Simeis 147"]]) {
+    const article = fr.articlesByCatalog.get(catalogKey(first));
+    assert.ok(article, first);
+    assert.equal(article, fr.articlesByCatalog.get(catalogKey(second)));
+  }
+  assert.notEqual(fr.articlesByCatalog.get("c49"), fr.articlesByCatalog.get("c50"));
+});
+
+test("les repères scientifiques distinguent une nébuleuse, son amas et les objets de premier plan", () => {
+  for (const catalogue of [fr, en]) {
+    const article = name => catalogue.articlesByCatalog.get(catalogKey(name));
+    assert.match(article("Sh2-155").sections.idea, /22 h 57 min/);
+    assert.equal(article("C9"), article("Sh2-155"));
+    assert.equal(article("NGC 7234"), article("NGC 7235"));
+    assert.notEqual(article("NGC 6611"), article("IC 4703"));
+    assert.match(article("IC 1396").sections.idea, /IC 1396A/);
+    assert.match(article("NGC 3132").sections.idea, /compagne|companion/);
+    assert.match(article("M13").sections.idea, /1[,.]69′/);
+    for (const entry of new Set(catalogue.articlesByCatalog.values())) {
+      const match = entry.sections.idea.match(/J2000\) · (\d+) h (\d+) min · ([-−\d.,]+)°/);
+      if (!match) continue;
+      assert.ok(+match[1] < 24 && +match[2] < 60, entry.id);
+      assert.ok(Math.abs(Number(match[3].replace(",", ".").replace("−", "-"))) <= 90, entry.id);
+    }
+  }
 });

@@ -1,5 +1,6 @@
 ---
 rubrique: Objets
+catalogue: "M42 · NGC 1976"
 titre: Nébuleuse d'Orion
 resume: La plus proche des grandes [[régions de formation d’étoiles|formation-etoiles]], visible à l'œil nu.
 mots:
@@ -29,3 +30,5 @@ C'est la plus proche des grandes [[régions de formation d’étoiles|formation-
 Hubble y a repéré des disques de poussière autour de jeunes étoiles. Ce sont peut-être de futurs systèmes planétaires.
 
 Pour l'astrophotographe : la cible idéale pour débuter, en hiver. Son cœur est très brillant : l'[[étirement|etirement]] doit le protéger pour ne pas le « brûler ».
+
+Compare le Trapèze sur une brute courte et sur ta pose habituelle. Si les étoiles fusionnent déjà dans des pixels saturés, l’étirement ne rendra pas leur séparation. Garde des poses courtes pour le cœur.

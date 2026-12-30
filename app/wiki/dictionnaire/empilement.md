@@ -84,6 +84,8 @@ Si plusieurs images ont été produites, utilise le sélecteur de bilans pour ch
 
 Enregistre le projet d’empilement pour retrouver tes images, tes choix et les bilans. Enregistre le traitement séparément pour conserver ses pixels même si le disque des images est absent. Le bouton **Empilement d’origine** permet de revoir le bilan. Si le FITS a changé de dossier, utilise **Retrouver le FITS…**. HelloPhotons vérifie qu’il s’agit du même résultat avant de l’utiliser.
 
+À lire aussi [[Normalisation des poses|normalisation]] · [[Pondération des poses|ponderation]] · [[Rejet des valeurs aberrantes|rejet]] · [[Drizzle × 2|drizzle]] · [[Médiane|mediane]] · [[Décalage entre les poses (dithering)|dithering]] · [[Couverture du champ|couverture]].
+
 ## Les maths
 
 La note expérimentale prend le plus faible des cinq rapports à la médiane du groupe, plafonné à 100 %. Elle favorise davantage d’étoiles, une plus grande rondeur, des étoiles plus fines et un fond plus bas et plus uniforme. Une mesure insuffisante laisse la note indisponible.

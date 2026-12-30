@@ -21,7 +21,7 @@ test("les fiches ont des identifiants uniques, un résumé court et les rubrique
     assert.ok(Array.from(article.summary).length < 200, article.id);
   }
   assert.equal(articles.filter(article => article.category === "Traitements").length, 10);
-  assert.equal(articles.filter(article => article.category === "Objets").length, 11);
+  assert.equal(articles.filter(article => article.category === "Objets").length, 383);
   assert.deepEqual(Object.keys(get("02-reconnaitre-le-type-d-image").sections), ["idea", "maths", "exercise"]);
   assert.match(get("02-reconnaitre-le-type-d-image").sections.maths, /\x60{3}math\r?\n.*\\frac/s);
   assert.deepEqual(Object.keys(stepArticles).map(Number), Array.from({ length: 12 }, (_, i) => i + 1));
@@ -41,7 +41,7 @@ test("les désignations sur l’image ouvrent la fiche du même objet", () => {
   for (const name of ["M 8", "M8", "NGC6523"]) assert.equal(index.get(catalogKey(name)), get("m8-lagune"));
   assert.equal(index.get(catalogKey("M 51")), get("m51"));
   assert.equal(index.get(catalogKey("NGC 7293")), get("helice"));
-  assert.equal(index.get(catalogKey("M 20")), undefined);
+  assert.equal(index.get(catalogKey("M 20")), get("m20"));
 });
 
 test("tous les liens wiki des textes de l’application et des fiches se résolvent", () => {

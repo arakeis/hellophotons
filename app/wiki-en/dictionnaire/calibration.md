@@ -15,6 +15,8 @@ A light frame records the sky and the signature of your equipment.
 
 Several darks or flats are first combined into a less noisy **master**, kept for future nights.
 
+Related entries [[Light frame|brute]] · [[Dark frame|dark]] · [[Flat frame|flat]] · [[Flat dark|dark-flat]] · [[Bias frame|bias]] · [[Master calibration frame|master]] · [[Camera gain|gain]] · [[Hot and dead pixels|pixel-chaud]] · [[Vignetting|vignettage]] · [[Sky gradient|gradient]].
+
 ## The maths
 
 For each pixel, with a flat normalised to a mean of 1:

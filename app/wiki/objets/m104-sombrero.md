@@ -1,5 +1,6 @@
 ---
 rubrique: Objets
+catalogue: "M104 · NGC 4594"
 titre: Galaxie du Sombrero
 resume: Une galaxie vue presque par la tranche, barrée d'une bande de poussière sombre.
 mots:
@@ -26,6 +27,8 @@ On voit M104 presque par la tranche. Son gros [[bulbe]] lumineux et sa bande de 
 
 Le bulbe contient des centaines de milliards d'étoiles anciennes. La bande de poussière contient le gaz où se forment de nouvelles étoiles.
 
-Elle est à environ 30 millions d'[[années-lumière|annee-lumiere]], au bord de l'amas de galaxies de la Vierge.
+Elle est à environ 30 millions d'[[années-lumière|annee-lumiere]], dans la direction de la constellation de la Vierge.
 
 Pour l'astrophotographe : cible de printemps ([[déclinaison|declinaison]] −12°), visible des deux hémisphères. Elle est petite : une longue [[focale]] aide à voir la bande de poussière.
+
+Suis la bande sombre jusqu’aux deux extrémités du disque. Du côté proche, la poussière se dessine devant le bulbe. Une accentuation trop forte ajoute un liseré parallèle qui imite une seconde bande.

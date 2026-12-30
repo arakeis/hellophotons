@@ -29,3 +29,5 @@ Leur lumière [[ultraviolette|ultraviolet]] et leurs vents creusent le nuage aut
 La NASA a choisi cette image pour fêter les 25 ans du télescope Hubble, en 2015.
 
 Pour l'astrophotographe : objet lointain et faible, à 20 000 [[années-lumière|annee-lumiere]]. On le photographie depuis l'hémisphère sud, avec une longue [[focale]].
+
+Distingue l’amas compact et le gaz de Gum 29 qui l’entoure. Dans une vue large, l’amas peut sembler former une seule tache. Agrandis une pose courte pour vérifier quelles étoiles restent séparées.
