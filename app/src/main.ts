@@ -4800,6 +4800,11 @@ async function autotestStarNetSettings(path: string, mode: string): Promise<stri
         await wait(() => !control("licence").hidden, "Licence officielle non récupérée.");
       }
       check(!control("licence").hidden && action.hidden, "Le panneau doit remplacer l’action de la ligne.");
+      const accept = control<HTMLButtonElement>("accept");
+      const style = getComputedStyle(accept);
+      check(!accept.disabled && accept.getClientRects().length > 0 &&
+        style.backgroundColor !== "rgba(0, 0, 0, 0)" && style.backgroundColor !== style.color,
+        "Bouton d’acceptation StarNet invisible ou désactivé.");
       const terms = control("text").textContent ?? "";
       check(terms.startsWith("STARNET2 SOFTWARE LICENSE AGREEMENT") && terms.length > 10_000, "Licence tronquée ou absente.");
       control("consent").querySelector<HTMLButtonElement>("[data-star-back]")!.click();

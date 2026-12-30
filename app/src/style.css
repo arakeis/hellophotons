@@ -226,7 +226,7 @@ dd { overflow-wrap: anywhere; }
 /* Boutons : modèle d'états unique */
 .btn { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: 10px; border: 1.5px solid; font-weight: 600; padding: 0 18px; width: 100%; }
 .btn > * { position: relative; }
-.btn.reco { background: var(--reco); border-color: var(--reco); color: #06101f; }
+.btn.reco, .starnet-settings .tb.starnet-primary { background: var(--reco); border-color: var(--reco); color: #06101f; }
 .btn.avail { background: none; border-color: var(--avail); color: var(--avail); }
 .btn.run { background: #2a2414; border-color: var(--run); color: var(--run); cursor: progress; }
 .btn.ok { background: #12281f; border-color: var(--ok); color: var(--ok); }
@@ -668,7 +668,7 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .starnet-pane p { margin: 4px 0; color: var(--mute); }
 .starnet-pane pre { max-height: 15rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .starnet-settings button { min-height: 38px; }
-.starnet-settings .starnet-primary { background: var(--accent); color: #0b1522; border-color: var(--accent); }
+.starnet-settings .starnet-primary { font-weight: 600; justify-content: center; padding-block: 6px; }
 .starnet-settings .starnet-primary:hover:not(:disabled) { filter: brightness(1.13); }
 .starnet-settings .starnet-back { margin-left: auto; }
 .starnet-settings [data-star="feedback"]:empty, .starnet-settings [data-star="size"]:empty { display: none; }
