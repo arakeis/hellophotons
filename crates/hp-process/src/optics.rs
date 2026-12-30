@@ -7,6 +7,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 mod psf;
 mod residual;
 
+pub const ID: &str = "optics.integrated.v7";
+pub const VERSION: u32 = 7;
+
 const TILE: usize = 48;
 const CANDIDATES: usize = 8;
 const REFERENCES: usize = 4;
@@ -821,8 +824,17 @@ pub fn apply_v5(img: &Image, job: &Job) -> Result<(Image, Report), ProcessError>
 }
 
 pub fn apply(img: &Image, job: &Job) -> Result<(Image, Report), ProcessError> {
+    apply_shapes(img, job, true)
+}
+
+/// Rejeu des recettes à voisinage fixe de 192 pixels.
+pub fn apply_v6(img: &Image, job: &Job) -> Result<(Image, Report), ProcessError> {
+    apply_shapes(img, job, false)
+}
+
+fn apply_shapes(img: &Image, job: &Job, expand: bool) -> Result<(Image, Report), ProcessError> {
     let (mut output, mut report) = apply_v5(img, &job.segment(0., 0.88))?;
-    report.shape_corrected_stars = residual::correct(img, &mut output, &job.segment(0.88, 1.))?;
+    report.shape_corrected_stars = residual::correct(img, &mut output, &job.segment(0.88, 1.), expand)?;
     job.step(1.)?;
     Ok((output, report))
 }

@@ -146,12 +146,12 @@ async fn correct_optics(
             let shown = Shown::with_pyramid(result, source.stretch.clone());
             let (process, label, params) = if let Some(stats) = report {
                 (
-                    "optics.integrated.v6",
+                    hp_process::optics::ID,
                     format!(
                         "Correction optique (HelloPhotons · {} étoiles de référence)",
                         stats.references
                     ),
-                    serde_json::json!({"engine":"integrated","correctOnly":true,"version":6,"report":stats}),
+                    serde_json::json!({"engine":"integrated","correctOnly":true,"version":hp_process::optics::VERSION,"report":stats}),
                 )
             } else {
                 let (process, label, mut params) = if let Some(settings) = sharpen {

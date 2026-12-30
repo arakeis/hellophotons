@@ -34,7 +34,8 @@ pub fn calculate(p: &Project, e: &Entry, source: &Arc<Shown>, external: bool) ->
             | "optics.integrated.v4"
             | "optics.integrated.v5",
         ) => hp_process::optics::apply_v5(img, job)?.0,
-        (11, "optics.integrated.v6") => hp_process::optics::apply(img, job)?.0,
+        (11, "optics.integrated.v6") => hp_process::optics::apply_v6(img, job)?.0,
+        (11, hp_process::optics::ID) => hp_process::optics::apply(img, job)?.0,
         (5, hp_process::deconvolution::LEGACY_ID) => hp_process::deconvolution::run_v1(img, params, job)?,
         (7, "stretch.green") => Green.run(img, params, job)?,
         (4, "color.gaia") => {
@@ -190,16 +191,16 @@ pub fn commit(p: &mut Project, e: &Entry, source: Arc<Shown>, img: Image, ms: u6
             &e.process
         };
         let mut params = e.params.clone();
-        if matches!(id, "optics.integrated.v5" | "optics.integrated.v6") {
+        if matches!(
+            id,
+            "optics.integrated.v5" | "optics.integrated.v6" | hp_process::optics::ID
+        ) {
             if params.is_null() {
                 params = serde_json::json!({});
             }
             let map = params.as_object_mut().ok_or("Paramètres optiques invalides")?;
             map.remove("report");
-            map.insert(
-                "version".into(),
-                if id == "optics.integrated.v6" { 6 } else { 5 }.into(),
-            );
+            map.insert("version".into(), crate::quality::algorithm(id).1.into());
         }
         if id == "color.balance"
             && let Some(map) = params.as_object_mut()

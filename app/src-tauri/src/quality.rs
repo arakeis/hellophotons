@@ -14,6 +14,7 @@ pub const METRICS_VERSION: u32 = 1;
 // Identité stable et révision du calcul. Les identifiants historiques restent lisibles.
 pub fn algorithm(id: &str) -> (&str, u32) {
     match id {
+        hp_process::optics::ID => ("optics.integrated", hp_process::optics::VERSION),
         "optics.integrated.v6" => ("optics.integrated", 6),
         "optics.integrated.v5" => ("optics.integrated", 5),
         "optics.integrated.v4" => ("optics.integrated", 4),

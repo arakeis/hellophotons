@@ -55,6 +55,7 @@ const historyKeys = {
   "boost.objet": "history.finish",
   export: "history.export",
   "optics.integrated.v6": "history.optics",
+  "optics.integrated.v7": "history.optics",
   "optics.rc-astro.bxt": "history.opticsBxt",
   "dust.v1": "history.dust",
 } as const satisfies Record<string, NativeKey>;

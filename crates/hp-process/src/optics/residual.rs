@@ -5,6 +5,8 @@ use super::{Image, Job, ProcessError, median_in_place, noise};
 const R: usize = 9;
 const SIDE: usize = 2 * R + 1;
 const N: usize = SIDE * SIDE;
+const LOCAL: usize = 192;
+const MIN_NEIGHBORS: usize = 8;
 type Stamp = [f32; N];
 
 fn xy(i: usize) -> (f32, f32) {
@@ -134,9 +136,15 @@ fn supported(s: &Star, neighbors: impl Iterator<Item = [f32; 2]>) -> bool {
         count += 1;
     }
     let norm = sum[0].hypot(sum[1]);
-    count >= 8
+    count >= MIN_NEIGHBORS
         && norm > 0.09 * count as f32
         && s.shape.e[0] * sum[0] + s.shape.e[1] * sum[1] > 0.72 * norm * s.shape.elongation()
+}
+
+// Les moments encodent le double de l'angle. Un cosinus de 0,5
+// correspond donc à un écart de 30° entre les axes d'allongement.
+fn aligned(s: &Star, e: [f32; 2]) -> bool {
+    s.shape.e[0] * e[0] + s.shape.e[1] * e[1] > 0.5 * s.shape.elongation() * e[0].hypot(e[1])
 }
 
 fn angular_mean(p: &Stamp, x: f32, y: f32, r: f32, directions: &[(f32, f32)]) -> f32 {
@@ -195,7 +203,7 @@ fn balance(p: &Stamp, shape: &Moments, radius: f32, reference: bool, directions:
     Some(result)
 }
 
-pub(super) fn correct(source: &Image, output: &mut Image, job: &Job) -> Result<usize, ProcessError> {
+pub(super) fn correct(source: &Image, output: &mut Image, job: &Job, expand: bool) -> Result<usize, ProcessError> {
     job.step(0.)?;
     let (w, h) = (output.width(), output.height());
     if w <= 2 * R || h <= 2 * R {
@@ -205,9 +213,14 @@ pub(super) fn correct(source: &Image, output: &mut Image, job: &Job) -> Result<u
     let p = output.plane(middle);
     let threshold = 8. * noise(p, w);
     let mut stars = Vec::new();
-    const BIN: usize = 192;
-    let nx = w.div_ceil(BIN);
-    let mut bins = vec![Vec::new(); nx * h.div_ceil(BIN)];
+    let nx = w.div_ceil(LOCAL);
+    let ny = h.div_ceil(LOCAL);
+    let mut bins = vec![Vec::new(); nx * ny];
+    let limit = if expand {
+        (w.min(h) / 5).clamp(LOCAL, 512)
+    } else {
+        LOCAL
+    };
     for y in R..h - R {
         if y % 64 == 0 {
             job.step(0.45 * y as f32 / h as f32)?;
@@ -226,7 +239,7 @@ pub(super) fn correct(source: &Image, output: &mut Image, job: &Job) -> Result<u
             }
             let stamp = std::array::from_fn(|n| p[index(i, w, n)]);
             if let Some(star) = measure(&stamp, x, y) {
-                bins[y / BIN * nx + x / BIN].push(stars.len());
+                bins[y / LOCAL * nx + x / LOCAL].push(stars.len());
                 stars.push(star);
             }
         }
@@ -240,26 +253,39 @@ pub(super) fn correct(source: &Image, output: &mut Image, job: &Job) -> Result<u
         if s.shape.elongation() < 0.12 {
             continue;
         }
-        let (col, row) = (s.x / BIN, s.y / BIN);
+        let (col, row) = (s.x / LOCAL, s.y / LOCAL);
         let mut radius = s.radius;
         let mut neighbors = Vec::new();
-        for j in row.saturating_sub(1)..=(row + 1).min(h.div_ceil(BIN) - 1) {
-            for i in col.saturating_sub(1)..=(col + 1).min(nx - 1) {
-                for &k in &bins[j * nx + i] {
-                    if k == id {
-                        continue;
+        let mut collect = |inner: usize, outer: usize, neighbors: &mut Vec<[f32; 2]>| {
+            let span = outer.div_ceil(LOCAL);
+            for j in row.saturating_sub(span)..=(row + span).min(ny - 1) {
+                for i in col.saturating_sub(span)..=(col + span).min(nx - 1) {
+                    for &k in &bins[j * nx + i] {
+                        if k == id {
+                            continue;
+                        }
+                        let b = &stars[k];
+                        let dx = s.x as f32 - b.x as f32;
+                        let dy = s.y as f32 - b.y as f32;
+                        let distance2 = dx * dx + dy * dy;
+                        if distance2 > (outer * outer) as f32 || distance2 <= (inner * inner) as f32 {
+                            continue;
+                        }
+                        if dx.abs() < (2 * R) as f32 && dy.abs() < (2 * R) as f32 {
+                            radius = radius.min(0.5 * (dx + s.shape.x - b.shape.x).hypot(dy + s.shape.y - b.shape.y));
+                        }
+                        neighbors.push(b.shape.e);
                     }
-                    let b = &stars[k];
-                    let dx = s.x as f32 - b.x as f32;
-                    let dy = s.y as f32 - b.y as f32;
-                    if dx * dx + dy * dy > (BIN * BIN) as f32 {
-                        continue;
-                    }
-                    if dx.abs() < (2 * R) as f32 && dy.abs() < (2 * R) as f32 {
-                        radius = radius.min(0.5 * (dx + s.shape.x - b.shape.x).hypot(dy + s.shape.y - b.shape.y));
-                    }
-                    neighbors.push(b.shape.e);
                 }
+            }
+        };
+        collect(0, LOCAL, &mut neighbors);
+        // Ne jamais invalider le verdict d'un voisinage suffisant, ni
+        // extrapoler sans témoin proche ou contre l'avis des proches.
+        if limit > LOCAL && (1..MIN_NEIGHBORS).contains(&neighbors.len()) && neighbors.iter().all(|&e| aligned(s, e)) {
+            collect(LOCAL, limit, &mut neighbors);
+            if neighbors.iter().filter(|&&e| aligned(s, e)).count() * 4 < neighbors.len() * 3 {
+                continue;
             }
         }
         if radius < 4.5 || !supported(s, neighbors.into_iter()) {
@@ -351,7 +377,7 @@ mod tests {
     fn shared_wings_get_rounder_without_moving_the_star_or_losing_flux() {
         let src = field();
         let mut out = src.clone();
-        assert_eq!(correct(&src, &mut out, &Job::new()).unwrap(), 25);
+        assert_eq!(correct(&src, &mut out, &Job::new(), true).unwrap(), 25);
         for c in 0..3 {
             let a = stamp(&src, c);
             let b = stamp(&out, c);
@@ -371,7 +397,7 @@ mod tests {
             let mut src = field();
             src.plane_mut(c)[MID + offset] = value;
             let mut out = src.clone();
-            correct(&src, &mut out, &Job::new()).unwrap();
+            correct(&src, &mut out, &Job::new(), true).unwrap();
             for channel in 0..3 {
                 assert_eq!(
                     stamp(&src, channel).map(f32::to_bits),
@@ -379,6 +405,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn sparse_field_requires_nearby_confirmation_and_eight_independent_neighbors() {
+        const WIDTH: usize = 1200;
+        const CENTER: usize = (WIDTH / 2) * (WIDTH + 1);
+        let profile = stamp(&field(), 1);
+        let run = |expand, near: Option<bool>, outer: usize, opposed: usize| {
+            let mut src = Image::black(WIDTH, WIDTH, 1).unwrap();
+            src.data_mut().fill(0.007);
+            let mut place = |center, rotate| {
+                for n in 0..N {
+                    let k = if rotate { (n % SIDE) * SIDE + n / SIDE } else { n };
+                    src.plane_mut(0)[index(center, WIDTH, n)] = profile[k];
+                }
+            };
+            place(CENTER, false);
+            if let Some(rotate) = near {
+                place(CENTER + 100, rotate);
+            }
+            // Un anneau de rayon 220 px, hors du voisinage historique.
+            for i in 0..outer {
+                let angle = std::f32::consts::TAU * i as f32 / outer as f32;
+                let x = (600.0 + 220.0 * angle.cos()).round() as usize;
+                let y = (600.0 + 220.0 * angle.sin()).round() as usize;
+                place(y * WIDTH + x, i < opposed);
+            }
+            let mut out = src.clone();
+            correct(&src, &mut out, &Job::new(), expand).unwrap();
+            std::array::from_fn::<_, N, _>(|n| out.plane(0)[index(CENTER, WIDTH, n)])
+        };
+        assert_eq!(run(false, Some(false), 7, 0), profile);
+        assert_eq!(run(true, Some(false), 6, 0), profile);
+        assert_eq!(run(true, None, 9, 0), profile);
+        assert_eq!(run(true, Some(true), 9, 0), profile);
+        assert_eq!(run(true, Some(false), 9, 3), profile);
+        let corrected = run(true, Some(false), 7, 0);
+        let before = moments(&profile, 0.007).unwrap();
+        let after = moments(&corrected, 0.007).unwrap();
+        assert!(after.elongation() < 0.9 * before.elongation());
+        let drift: f64 = profile.iter().zip(corrected).map(|(&a, b)| f64::from(a - b)).sum();
+        assert!(drift.abs() < 1e-6);
     }
 
     #[test]
@@ -394,7 +462,7 @@ mod tests {
             single.plane_mut(0)[index(MID, W, i)] = v;
         }
         let mut out = single.clone();
-        assert_eq!(correct(&single, &mut out, &Job::new()).unwrap(), 0);
+        assert_eq!(correct(&single, &mut out, &Job::new(), true).unwrap(), 0);
         assert_eq!(out.data(), single.data());
     }
 }

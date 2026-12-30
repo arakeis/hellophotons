@@ -105,8 +105,8 @@ fn optical_recipe(p: &Project) -> Recipe {
     r.push(Entry {
         step: 11,
         action: Action::Applied,
-        process: "optics.integrated.v6".into(),
-        params: json!({"engine":"integrated","correctOnly":true,"version":6}),
+        process: hp_process::optics::ID.into(),
+        params: json!({"engine":"integrated","correctOnly":true,"version":hp_process::optics::VERSION}),
         label: "Correction optique".into(),
         at: 0,
         duration_ms: 0,
