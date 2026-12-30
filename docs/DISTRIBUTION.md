@@ -257,3 +257,27 @@ Le 18 décembre 2026, le registre RDAP du `.com` a renvoyé un enregistrement po
 Ces usages donnent des noms précis à intégrer à la recherche de similarité pour HelloPhotons. Les termes à vérifier comprennent `HelloPhotons`, `Hello Photons`, `HelloPhoton`, `Hello Photon`, ainsi que les combinaisons avec `Photon` ou `Photons` pour des logiciels téléchargeables de traitement d’images. La classe 9 couvre notamment les programmes informatiques téléchargeables. [Classification de Nice, classe 9](https://nclpub.wipo.int/enfr/pdf-download.pdf?classNumber=9&dateInForce=20260101&lang=enfr&tab=&viewMode=flat#page=9)
 
 La consultation de DATA INPI a rencontré une vérification d’accès. Les interfaces TMview et Global Brand Database n’ont pas fourni de résultats interrogeables dans cette session. La disponibilité du nom en France et dans l’Union européenne reste à établir par une recherche dans les registres et une analyse des produits et services associés aux marques proches. [Recherche de marques INPI](https://www.inpi.fr/ressources/propriete-intellectuelle/rechercher-une-marque-base-marques) · [Guide de recherche EUIPO](https://www.euipo.europa.eu/en/trade-marks/before-applying/availability) · [Global Brand Database](https://branddb.wipo.int/)
+
+## Signalement des nouvelles versions (ticket #16)
+
+Le client de signalement consulte `https://www.hellophotons.org/app-versions.json` en lecture seule. La source locale est [website/app-versions.json](../website/app-versions.json). Ce fichier est distinct de `latest.json`, réservé aux mises à jour signées. Le signalement ne télécharge ni n’installe de paquet. Le canal du client est déclaré explicitement dans `app/src-tauri/src/version_notice.rs` (`Alpha` pour la distribution actuelle) ; il ne se déduit pas de `0.3.0`.
+
+Le schéma 1 décrit `releases`, avec pour chaque entrée une version SemVer sans préfixe `v`, un canal `alpha` ou `stable`, les cibles disponibles et une `pageUrl` HTTPS sur le site officiel. Une cible ne figure qu’une fois par canal. Les cibles sont `darwin-aarch64`, `darwin-x86_64`, `windows-x86_64` et `linux-x86_64`. Une alpha reçoit les annonces alpha et stable ; une stable reçoit uniquement les stables. Les préversions sont comparées selon SemVer et les métadonnées de build n’annoncent pas à elles seules une nouvelle version.
+
+Au lancement, la vérification s’effectue au maximum une fois par 24 h. Une recherche manuelle dans À propos contourne ce délai. « Plus tard » masque le rappel jusqu’à une version supérieure, sans retirer l’information d’À propos. Les préférences sont locales, sous `hp.versionNotice.v1` ; aucun projet ni fichier d’image n’est transmis. Une erreur de réseau ou de contrat reste distincte d’une confirmation « à jour ».
+
+### Préparer et publier une annonce
+
+1. Préparer les paquets et notes de version et contrôler leur disponibilité avant l’annonce. Une livraison partielle conserve les versions précédentes pour les cibles encore indisponibles ; ne pas annoncer un paquet simplement prévu.
+2. Mettre à jour `website/app-versions.json` et les liens de téléchargement du site. Lancer `node scripts/check-version-notice.mjs`, puis `node --test scripts/check-version-notice.test.mjs`. Le contrôle compare les trois versions du dépôt et les liens des paquets annoncés ; il ne contrôle pas leur disponibilité publique. Le validateur Rust contrôle également le JSON pendant ses tests.
+3. Lors d’une diffusion explicitement demandée, sauvegarder l’annonce précédente si elle existe. Transférer le nouveau JSON sous un nom temporaire puis le remplacer par renommage. Pour la première publication, vérifier les fichiers via la liste FTP avant de sonder leurs URL publiques.
+4. Installer la règle ciblant `app-versions.json` depuis `tools/suivi-php/apache/racine.htaccess`, en préservant les règles déjà présentes sur le serveur. Elle fournit `Cache-Control: no-cache` et `Content-Type: application/json; charset=utf-8` ; ne pas mettre ce JSON sous les règles de comptage des téléchargements.
+5. Vérifier le fichier et ses en-têtes sur les deux hôtes HTTPS. L’adresse canonique avec www doit répondre directement en 200, sans redirection ; le client refuse les redirections, les autres statuts et les corps de plus de 64 Kio. Vérifier aussi la page annoncée et ses paquets. En cas d’erreur, restaurer le JSON précédent.
+
+Le fichier local initial annonce uniquement les paquets 0.3.0 déjà référencés par le site. Il n’est pas publié par une compilation ou par les tests. Les anciennes installations ne contenant pas le client doivent d’abord être mises à niveau manuellement.
+
+### Contrôles de développement
+
+`cargo test -p hellophotons --lib version_notice --no-default-features` couvre le contrat, les versions, canaux et cibles, le masquage, les URL et les réponses HTTP locales (dont les erreurs et la limite de lecture). `npm test` couvre le contrôleur, ses préférences, les requêtes concurrentes et les protections du parcours signé extrait.
+
+Dans l’application, `HP_UI_CONTRACT=version_notice`, `HP_AUTOTEST=CHEMIN_RAPPORT`, `HP_FILE=CHEMIN_FITS` et `HP_VERSION_NOTICE_SCENARIO=available|current|unsupported|unavailable` lancent un contrôle natif avec une vraie image. La recherche automatique est désactivée et les réponses IPC sont simulées, sans connexion au site. Le contrôle compare les octets d’aperçu et le projet avant/après, vérifie le focus, le parcours À propos et le masquage. Les autres contrôles sous `HP_AUTOTEST` ou `HP_UI_CONTRACT` restent également sans connexion automatique au fichier de versions.

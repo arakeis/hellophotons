@@ -12,7 +12,10 @@
         <span class="logo">HelloPhotons</span>
         <span class="file" id="file"><!--i18n:ui.window.noImageOpen-->Aucune image ouverte</span>
         <span class="sp"></span>
-        <button class="tb" id="update-available" type="button" aria-haspopup="dialog" hidden><!--i18n:ui.window.updateAvailable-->Mise à jour disponible</button>
+        <div class="version-notice" id="version-notice" hidden>
+          <button class="tb" id="update-available" type="button" aria-haspopup="dialog"><!--i18n:ui.window.updateAvailable-->Mise à jour disponible</button>
+          <button class="tb version-notice-dismiss" id="version-notice-dismiss" type="button" aria-label="Masquer le rappel pour cette version" data-i18n-aria-label="ui.versionNotice.dismissLabel" title="Plus tard" data-i18n-title="ui.versionNotice.later">×</button>
+        </div>
         <button class="tb" id="stack-origin" type="button" aria-haspopup="dialog" hidden><!--i18n:ui.window.originalStack-->Empilement d’origine</button>
         <button class="tb" id="wiki" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg><!--i18n:ui.window.miniWiki-->Mini-wiki</button>
         <button class="tb" id="full" type="button" title="Image en plein écran (F)" data-i18n-title="ui.window.fullScreenImageF" aria-label="Image en plein écran" data-i18n-aria-label="ui.window.fullScreenImage" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-expand"/></svg></button>
@@ -232,6 +235,24 @@
           <p class="about-tagline"><!--i18n:ui.window.revealTheSkyUnderstandTheImage-->Révéler le ciel, comprendre l’image.</p>
         </div>
       </section>
+      <section class="about-updates" aria-label="Mises à jour" data-i18n-aria-label="ui.window.updates">
+        <p class="version-notice-channel" id="version-notice-channel" hidden></p>
+        <div id="version-notice-state" role="status" aria-live="polite">
+          <h3 id="version-notice-title"><!--i18n:ui.window.updates-->Mises à jour</h3>
+          <p id="version-notice-detail" hidden></p>
+        </div>
+        <div class="external-actions version-notice-actions" id="version-notice-actions" hidden>
+          <button class="tb version-notice-primary" id="version-notice-view" type="button"><!--i18n:ui.versionNotice.view-->Voir la nouvelle version ↗</button>
+          <button class="tb" id="version-notice-later" type="button"><!--i18n:ui.versionNotice.later-->Plus tard</button>
+        </div>
+        <p id="version-notice-dismissed" hidden><!--i18n:ui.versionNotice.dismissed-->Le rappel est masqué pour cette version.</p>
+        <p id="version-notice-error" role="status" hidden></p>
+        <button class="tb version-notice-check" type="button" id="check-update"><!--i18n:ui.window.checkForUpdates-->Rechercher une mise à jour</button>
+        <div class="signed-update" id="signed-update" hidden>
+          <button class="tb" type="button" id="check-signed-update"><!--i18n:ui.versionNotice.signed-->Rechercher une mise à jour signée…</button>
+          <p id="update-status" role="status"></p>
+        </div>
+      </section>
       <p class="about-intro"><!--i18n:ui.window.aGuidedWorkflowFromFirstPreview-->Du premier aperçu aux derniers détails, un parcours guidé pour traiter tes images du ciel profond et comprendre chaque étape.</p>
       <section class="about-author" aria-labelledby="about-author-title">
         <h3 id="about-author-title"><!--i18n:ui.window.designAndDevelopment-->Conception et développement</h3>
@@ -253,10 +274,6 @@
         <span><strong>Club Astro Vélizy</strong><small><!--i18n:ui.window.sharingAPassionForTheSkies-->Partager la passion du ciel</small></span>
         <span class="about-club-link"><!--i18n:ui.window.discoverTheClub-->Découvrir le club <span aria-hidden="true">↗</span></span>
       </a>
-      <section class="about-updates" aria-label="Mises à jour" data-i18n-aria-label="ui.window.updates">
-        <button class="tb" type="button" id="check-update" hidden><!--i18n:ui.window.checkForUpdates-->Rechercher une mise à jour</button>
-        <p id="update-status" role="status"></p>
-      </section>
       <details class="about-credits">
         <summary><!--i18n:ui.window.creditsAndLicences-->Crédits et licences</summary>
         <p><!--i18n:ui.window.deepSkyObjectDataFromOpenngc-->Données des objets du ciel profond par OpenNGC, Mattia Verga, sous CC BY-SA 4.0.</p>

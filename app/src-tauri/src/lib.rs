@@ -31,6 +31,7 @@ mod sky_catalog;
 mod stacking;
 mod star_layers;
 mod starnet;
+mod version_notice;
 
 use hp_core::UiMessage;
 use std::path::PathBuf;
@@ -1791,6 +1792,7 @@ fn memory_mb() -> f64 {
 /// `HP_FILE` utilise une image ou vérifie la réouverture d’un fichier `.hellophotons`.
 #[derive(Serialize)]
 struct AutotestConfig {
+    version_notice: Option<String>,
     association: bool,
     ghs: bool,
     sliders: bool,
@@ -1836,6 +1838,8 @@ fn autotest_config() -> Option<AutotestConfig> {
         eprintln!("Contrôles de finition dans {}", folder.display());
     }
     Some(AutotestConfig {
+        version_notice: (std::env::var("HP_UI_CONTRACT").as_deref() == Ok("version_notice"))
+            .then(|| std::env::var("HP_VERSION_NOTICE_SCENARIO").unwrap_or_else(|_| "unavailable".into())),
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),
         ghs: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("ghs"),
         sliders: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("sliders"),
@@ -1967,6 +1971,8 @@ pub fn run() {
             stacking::stack_tile,
             open_image_ipc,
             updater_configured,
+            version_notice::version_notice_enabled,
+            version_notice::check_version_notice,
             astrometry::sky_plan_ipc,
             astrometry::solve_sky_ipc,
             gaia::calibrate_gaia_ipc,

@@ -1,3 +1,5 @@
+import { installVersionNotice } from "./ui/version-notice-view.ts";
+import { signedUpdate } from "./ui/signed-update.ts";
 import { settingsTabs } from "./ui/settings-tabs";
 import { applicationLanguageEnabled, display, displayPercent, errorText, languageSelection, native, nativeText, sessionLanguage, t } from "./i18n/session.ts";
 import { invoke } from "./i18n/ipc.ts";
@@ -28,7 +30,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { dirname, join } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { confirm as confirmDialog, open, save } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FrameMeter, Series, fmt } from "./metrics";
 import type { Identity, Opened, ProjectView, StepView } from "./types";
 import "./ui/action-button";
@@ -2853,7 +2855,7 @@ credits.addEventListener("toggle", async () => {
 void getVersion().then(version => {
   if (!version) return;
   const value = $("app-version");
-  value.textContent = t("ui.app.version", { version: String(version) });
+  value.textContent = t("ui.versionNotice.installed", { version: String(version) });
   value.hidden = false;
 }).catch(() => undefined);
 function refreshExportFolder(): void {
@@ -2877,58 +2879,43 @@ $("clear-export-folder").addEventListener("click", () => {
   localStorage.removeItem("hp.exportFolder");
   refreshExportFolder();
 });
-const checkUpdateButton = $<HTMLButtonElement>("check-update");
-const updateAvailable = $<HTMLButtonElement>("update-available");
-const updateStatus = $("update-status");
-checkUpdateButton.addEventListener("click", () => void checkForUpdate(true));
-updateAvailable.addEventListener("click", () => {
-  helpDialog.showModal();
-  void checkForUpdate(true);
+let versionNoticeOrigin: HTMLElement | null = null;
+const versionNotice = installVersionNotice(document, {
+  check: dismissedVersion => invoke("check_version_notice", { dismissedVersion: dismissedVersion ?? null }),
+  open: url => openUrl(url),
+  storage: { getItem: key => localStorage.getItem(key), setItem: (key, value) => localStorage.setItem(key, value) },
+  showAbout: () => {
+    if (document.querySelector("dialog[open]") && !externalDialog.open) return;
+    versionNoticeOrigin = $("update-available");
+    versionNoticeOrigin.focus({ preventScroll: true });
+    settingsNavigation.select("about");
+    if (!externalDialog.open) externalDialog.showModal();
+    $("version-notice-title").scrollIntoView({ block: "nearest" });
+  },
+  closeAbout: () => externalDialog.close(),
+  restoreFocus: () => $("wiki").focus(),
 });
-void invoke<boolean>("updater_configured").then(configured => {
-  if (!configured) return;
-  checkUpdateButton.hidden = false;
-  void checkForUpdate(false);
+// Fermer À propos après avoir masqué le signalement ne doit pas rendre le focus à un bouton caché.
+externalDialog.addEventListener("close", () => {
+  if (versionNoticeOrigin) {
+    ($("version-notice").hidden ? $("wiki") : versionNoticeOrigin).focus({ preventScroll: true });
+    versionNoticeOrigin = null;
+  }
+});
+void invoke<boolean>("version_notice_enabled").then(enabled => {
+  if (enabled) requestAnimationFrame(() => { void versionNotice.check(true); });
 }).catch(() => undefined);
-
-async function checkForUpdate(interactive: boolean): Promise<void> {
-  if (checkUpdateButton.disabled) return;
-  checkUpdateButton.disabled = true;
-  if (interactive) updateStatus.textContent = t("ui.app.checkingForANewVersion");
-  try {
-    const {check} = await import("@tauri-apps/plugin-updater");
-    const update = await check({timeout: 20000});
-    updateAvailable.hidden = update === null;
-    if (!update) {
-      if (interactive) updateStatus.textContent = t("ui.app.hellophotonsIsUpToDate");
-      return;
-    }
-    try {
-      updateAvailable.textContent = t("ui.app.versionAvailable", { version: String(update.version) });
-      updateStatus.textContent = t("ui.app.versionAvailableStatus", { version: String(update.version) });
-      if (!interactive || !await confirmDialog(t("ui.app.installHellophotons", { version: String(update.version) }), { title: t("ui.app.signedUpdate"), cancelLabel: t("ui.window.cancel") })) return;
-      updateStatus.textContent = t("ui.app.downloadingTheUpdate");
-      await update.download();
-      if (busy) {
-        updateStatus.textContent = t("ui.app.waitForProcessingToFinishBefore");
-        return;
-      }
-      if (project && savedProjectState !== projectFingerprint() && !await saveProject()) {
-        updateStatus.textContent = t("ui.app.saveTheProjectToContinueInstallation");
-        return;
-      }
-      busy = true;
-      try {
-        updateStatus.textContent = t("ui.app.installingTheUpdate");
-        await update.install();
-        updateAvailable.hidden = true;
-        updateStatus.textContent = t("ui.app.updateInstalledRestartHellophotons");
-      } finally { busy = false; }
-    } finally { await update.close().catch(() => undefined); }
-  } catch {
-    if (interactive) updateStatus.textContent = t("ui.app.updateFailedTryAgainLater");
-  } finally { checkUpdateButton.disabled = false; }
-}
+const checkSignedUpdate = $<HTMLButtonElement>("check-signed-update");
+const runSignedUpdate = signedUpdate({
+  button: checkSignedUpdate, status: $("update-status"),
+  check: async () => { const { check } = await import("@tauri-apps/plugin-updater"); return check({ timeout: 20000 }); },
+  confirm: version => confirmDialog(t("ui.app.installHellophotons", { version }), { title: t("ui.app.signedUpdate"), cancelLabel: t("ui.window.cancel") }),
+  busy: () => busy || stack.working,
+  save: async () => !project || savedProjectState === projectFingerprint() || await saveProject(),
+  installing: value => { busy = value; },
+});
+checkSignedUpdate.addEventListener("click", () => void runSignedUpdate());
+void invoke<boolean>("updater_configured").then(configured => { $("signed-update").hidden = !configured; }).catch(() => undefined);
 
 const observerLatitude = $<HTMLInputElement>("observer-latitude");
 observerLatitude.value = localStorage.getItem("hp.observerLatitude") ?? "";
@@ -4285,6 +4272,60 @@ async function receiveDocuments(check: boolean) {
 
 const initialStep = showStep(1);
 
+/** Contrôle dans la vraie WebView ; le backend reste entièrement hors réseau. */
+async function autotestVersionNotice(file: string, expected: string): Promise<string> {
+  const key = "hp.versionNotice.v1";
+  const saved = localStorage.getItem(key);
+  const checks: string[] = [];
+  const ensure = (value: unknown, label: string) => { if (!value) throw Error(label); checks.push(label); };
+  try {
+    ensure(!await invoke<boolean>("version_notice_enabled"), "Recherche automatique désactivée pendant les contrôles");
+    ensure(await openWith("open_image", { path: file }), "Image réelle ouverte");
+    const fingerprint = projectFingerprint();
+    const pixels = () => invoke<ArrayBuffer>("render_view", { after: true, raw: true, x: 0, y: 0,
+      w: project!.width, h: project!.height, outW: 128, outH: 96 });
+    const before = new Uint8Array(await pixels());
+    ensure(before.length > 0 && before.some(value => value > 0), "Aperçu réel non vide");
+    $("wiki").focus();
+    const active = document.activeElement;
+    await Promise.all([versionNotice.check(), pixels()]);
+    ensure(document.activeElement === active && !externalDialog.open, "Annonce sans prise de focus ni ouverture imposée");
+    ensure(versionNotice.state.result?.kind === expected, "Réponse IPC attendue : " + expected);
+    ensure($("signed-update").hidden, "Installation signée absente de l’alpha non configurée");
+    if (expected === "available") {
+      ensure(!$("version-notice").hidden, "Signalement visible dans la barre");
+      $("update-available").click();
+      ensure(externalDialog.open && !$("settings-about").hidden, "À propos ouvert depuis le signalement");
+      const close = externalDialog.querySelector<HTMLButtonElement>('form[method="dialog"] button')!;
+      close.click();
+      await nextFrame();
+      ensure(!externalDialog.open && document.activeElement === $("update-available"), "Retour au signalement après fermeture");
+      $("update-available").click();
+      $("version-notice-later").click();
+      ensure($("version-notice").hidden && !externalDialog.open, "Plus tard masque et ferme");
+      await versionNotice.check();
+      ensure(versionNotice.state.result?.kind === "available" && !versionNotice.state.result.remind,
+        "Consultation manuelle conserve la version sans réactiver le rappel");
+      settingsNavigation.select("about"); externalDialog.showModal();
+      ensure(!$("version-notice-dismissed").hidden && !$("version-notice-actions").hidden, "Version encore consultable");
+      externalDialog.close();
+    } else {
+      ensure($("version-notice").hidden, "Aucun signalement en l’absence de nouvelle version");
+      settingsNavigation.select("about"); externalDialog.showModal();
+      ensure(!$("version-notice-detail").hidden, "Explication locale disponible");
+      ensure(expected === "current" || $("version-notice-title").textContent !== t("ui.versionNotice.current"), "Aucun faux à jour");
+      externalDialog.close();
+    }
+    const after = new Uint8Array(await pixels());
+    ensure(before.length === after.length && before.every((value, index) => value === after[index]), "Pixels d’aperçu identiques");
+    ensure(projectFingerprint() === fingerprint, "Projet et historique inchangés");
+    return JSON.stringify({ passed: true, language: sessionLanguage, expected, checks, comparedBytes: before.length });
+  } finally {
+    if (saved === null) localStorage.removeItem(key); else localStorage.setItem(key, saved);
+    if (externalDialog.open) externalDialog.close();
+  }
+}
+
 /** HP_UI_CONTRACT=sliders · M_51.fits, contrôles du panneau et vraies mesures de bruit. */
 async function autotestSliders(file: string): Promise<string> {
   const {project: opened} = await invoke<Opened>("open_image", {path:file});
@@ -4842,7 +4883,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   if (cfg?.starnet_settings && cfg.file) {
     try { await invoke("finish_autotest", {report: await autotestStarNetSettings(cfg.file, cfg.starnet_settings), passed: true}); }
     catch (error) { await invoke("finish_autotest", {report: JSON.stringify({passed: false, error: errorText(error)}), passed: false}); }
@@ -4854,6 +4895,11 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;sliders:boolean;cont
     return;
   }
   await startupTools;
+  if (cfg.version_notice && cfg.file) {
+    try { await invoke("finish_autotest", { report: await autotestVersionNotice(cfg.file, cfg.version_notice), passed: true }); }
+    catch (error) { await invoke("finish_autotest", { report: JSON.stringify({ passed: false, error: errorText(error) }), passed: false }); }
+    return;
+  }
   if ((cfg.ghs || cfg.sliders) && cfg.file) {
     try { await invoke("finish_autotest", {report:cfg.sliders ? await autotestSliders(cfg.file) : await autotestGhs(cfg.file),passed:true}); }
     catch (error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false}); }

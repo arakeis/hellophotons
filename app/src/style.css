@@ -53,6 +53,22 @@ svg.i { width: 18px; height: 18px; flex: none; }
 /* ===== Barre du haut ===== */
 .top { display: flex; align-items: center; gap: 14px; padding: 8px 16px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .logo { font-family: Outfit, Inter, sans-serif; font-weight: 600; font-size: 18px; }
+.version-notice { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+/* Réserver la hauteur : une réponse réseau ne déplace jamais l’image ni les réglages. */
+.top:has(.version-notice) { height: 64px; min-height: 64px; }
+.version-notice #update-available { color: #8fc9ff; border-color: #42658a; background: #152538; font-size: 12px; font-weight: 600; }
+.version-notice #update-available::before { content: '↑'; margin-right: 7px; font-size: 16px; }
+.version-notice .version-notice-dismiss { width: 44px; min-height: 44px; padding: 6px; border-color: transparent; background: transparent; color: var(--mute); font-size: 18px; }
+.version-notice[hidden], .version-notice-actions[hidden] { display: none; }
+#settings-about .about-updates { background: transparent; border: 0; border-top: 1px solid var(--line); border-radius: 0; padding: 20px 0 0; }
+#settings-about .version-notice-channel { color: #8fc9ff; font-size: 12px; margin: 0 0 8px; }
+#settings-about #version-notice-title { margin: 0 0 8px; font-size: 19px; font-weight: 550; }
+#settings-about .version-notice-actions { margin-top: 20px; }
+#settings-about .version-notice-actions .tb, #settings-about .version-notice-check { min-height: 44px; }
+#settings-about .version-notice-primary { color: #0b0e14; background: #8fc9ff; border-color: #8fc9ff; font-weight: 650; }
+#settings-about .version-notice-check { display: block; margin-top: 18px; padding-left: 0; background: transparent; border-color: transparent; color: #8fc9ff; text-decoration: underline; text-underline-offset: 4px; }
+#settings-about .signed-update { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line); }
+#settings-about #version-notice-error { color: var(--mute); }
 .file { color: var(--mute); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp { flex: 1; }
 .tb { display: flex; align-items: center; gap: 6px; background: none; border: 1px solid var(--line); border-radius: 8px; padding: 0 12px; min-height: 36px; color: var(--mute); }
@@ -772,7 +788,8 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .settings-tool-details { border-top: 1px solid var(--line); padding-top: 12px; }
 .settings-tool-details summary { cursor: pointer; color: var(--mute); font-size: 13px; }
 .settings-reading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
-#settings-about .about-hero { justify-content: center; text-align: center; flex-direction: column; }
+#settings-about .about-hero { justify-content: flex-start; text-align: left; flex-direction: row; gap: 16px; background: transparent; border: 0; padding: 0 0 6px; }
+#settings-about .about-icon { width: 60px; height: 60px; }
 #settings-about .about-brand { font-size: 24px; }
 #settings-about .about-author h3 { font: inherit; color: var(--mute); font-size: 12px; }
 #settings-about .about-author p { color: var(--ink); }
