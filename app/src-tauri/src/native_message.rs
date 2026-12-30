@@ -125,6 +125,8 @@ mod tests {
         );
     }
 
+    // Même condition que l’option « test » de Tauri dans Cargo.toml.
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn existing_command_name_negotiates_the_error_representation() {
         use tauri::test::{INVOKE_KEY, get_ipc_response, mock_builder, mock_context, noop_assets};
