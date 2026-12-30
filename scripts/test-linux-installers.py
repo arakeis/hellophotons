@@ -82,7 +82,7 @@ def verify_project(executable, runtime, *, require_fuse=False):
         or after["stretched"] is not True
         or after["history"] != [1, 7]
     ):
-        raise RuntimeError("Le projet synthétique ou son étirement n’a pas été rétabli.")
+        raise RuntimeError(f"État inattendu après réouverture du projet synthétique. Rapport obtenu {json.dumps(data)}")
     return {"runtime": data, "fuseMounts": sorted(observed_mounts)}
 
 
@@ -115,7 +115,7 @@ def main():
             mime = "application/x-hellophotons"
             kind = subprocess.check_output(["xdg-mime", "query", "filetype", str(FIXTURE)], text=True).strip()
             if kind != mime:
-                raise RuntimeError(f"Association du projet absente du paquet DEB ({kind}).")
+                raise RuntimeError(f"xdg-mime a détecté {kind} pour le projet de test au lieu de {mime}.")
             desktop = [f.read_text() for f in Path("/usr/share/applications").glob("*.desktop")
                        if "hellophotons" in f.name.lower()]
             if not any(mime in entry and any(line.startswith("Exec=") and "%F" in line

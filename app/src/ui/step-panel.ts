@@ -551,6 +551,7 @@ export class StepPanel extends HTMLElement {
   }
 
   get stretchPreviewReady(): boolean { return this.#stretch.displayReady; }
+  get initialStretchPreview(): Promise<void> { return this.#stretch.initialPreview; }
 
   get stretchComparisonDraft(): GhsParams | null {
     const step = this.#step;

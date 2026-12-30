@@ -33,7 +33,7 @@ def verify_project(report):
         and (view["starsAmount"], view["starsSize"]) == (65, 80)
         and redo == {"stretched": True, "history": [1, 7]}
     ):
-        raise ValueError("Le projet synthétique ou son étirement n’a pas été rétabli.")
+        raise ValueError(f"État inattendu après réouverture du projet synthétique. Rapport obtenu {json.dumps(report)}")
 
 
 def check_developer_id(path, team):

@@ -1415,9 +1415,16 @@ async function openProject(path: string, recovery = false): Promise<void> {
         setNote(t("ui.app.finishingPreviewUnavailable"));
       }
     }
-    if (typeof savedView?.split === "number" && Number.isFinite(savedView.split) && canCompare()) {
-      setCompare(true, false);
-      moveSplit(savedView.split);
+    if (typeof savedView?.split === "number" && Number.isFinite(savedView.split)) {
+      // À l’étape 7, le comparateur n’est disponible qu’après le calcul de l’aperçu.
+      const selection = stepSelection;
+      if (current === 7 && panel.stretchComparisonDraft && !panel.stretchPreviewReady) {
+        await panel.initialStretchPreview;
+      }
+      if (selection === stepSelection && project === opened && canCompare()) {
+        setCompare(true, false);
+        moveSplit(savedView.split);
+      }
     }
     renderPreviewBadge();
     await reloadCompareLayers();

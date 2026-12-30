@@ -86,6 +86,9 @@ export class StretchForm {
   /** Référence précise conservée avec le brouillon, jamais dans la recette. */
   get origin(): GhsParams | null { return this.#origin; }
 
+  /** L’aperçu initial est mis en file dès load(), avant le retour au projet. */
+  get initialPreview(): Promise<void> { return this.#runningPreview; }
+
   load(params: GhsParams, channels: number, display = true, origin?: GhsParams | null): void {
     this.#bindings.abort();
     this.#params = structuredClone(params);
@@ -304,11 +307,13 @@ export class StretchForm {
     this.displayReady = false;
     clearTimeout(this.#timer);
     const seq = ++this.#seq;
-    this.#timer = window.setTimeout(() => {
+    const enqueue = () => {
       this.#runningPreview = this.#runningPreview.then(() => {
         if (seq === this.#seq) return this.fetch(display, seq);
       });
-    }, ms);
+    };
+    if (ms === 0) enqueue();
+    else this.#timer = window.setTimeout(enqueue, ms);
   }
 
   private async fetch(display: boolean, seq: number): Promise<void> {

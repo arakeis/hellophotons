@@ -72,7 +72,8 @@ if ($result.passed -ne $true -or
     $view.starsSize -ne 80 -or
     $result.afterRedo.stretched -ne $true -or
     ($result.afterRedo.history -join ',') -cne '1,7') {
-    throw "Le projet synthétique ou son étirement n’a pas été rétabli."
+    $observed = $result | ConvertTo-Json -Depth 20 -Compress
+    throw "État inattendu après réouverture du projet synthétique. Rapport obtenu $observed"
 }
 
 $summary = [ordered]@{

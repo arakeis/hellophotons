@@ -52,6 +52,8 @@ Les paquets, les deux rapports de réouverture et le relevé du montage sont con
 
 La tâche Linux de la matrice installe le DEB sur le runner, ouvre le projet synthétique de 32 × 24 pixels sous Xvfb et rétablit l’étirement. Elle désinstalle le DEB, puis répète le scénario avec l’AppImage et vérifie que le noyau signale son montage FUSE. Le script a passé les deux essais sous Ubuntu 22.04.5 x86‑64 émulé. Le rapport `target/verified-linux-current-amd64/linux-runtime.json` associe les résultats aux empreintes des deux paquets vérifiés. Le script s’exécute sur un Ubuntu de test sans installation HelloPhotons existante, avec Xvfb, xauth, FUSE 2 et les dépendances du DEB.
 
+Sur Ubuntu sans session graphique, installer `xdg-utils`, `shared-mime-info` et `libfile-mimeinfo-perl`. Ce dernier fournit `mimetype`, qui permet à `xdg-mime` de reconnaître l’extension `.hellophotons` dans la base MIME partagée.
+
 ```bash
 python3 scripts/test-linux-installers.py chemin/HelloPhotons_0.1.0_amd64.deb \
   chemin/HelloPhotons_0.1.0_amd64.AppImage linux-runtime.json
