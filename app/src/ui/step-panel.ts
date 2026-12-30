@@ -295,6 +295,10 @@ export class StepPanel extends HTMLElement {
     this.render();
   }
 
+  showNoiseFeedback(feedback: Parameters<NoiseForm["showWarning"]>[1]): void {
+    this.keepSliderStill(() => this.noise.showWarning(this, feedback));
+  }
+
   markPreviewRequested(): void {
     this.#previewRequested = true;
     this.updateButton();
@@ -669,7 +673,8 @@ export class StepPanel extends HTMLElement {
   setPreviewStatus(ready: boolean, inLoupe: boolean): void {
     this.#previewReady = ready;
     this.#previewInLoupe = inLoupe;
-    if (this.#step) this.updateProcessingStatus(this.actions(this.#step));
+    const step = this.#step;
+    if (step) this.keepSliderStill(() => this.updateProcessingStatus(this.actions(step)));
   }
 
   private updateProcessingStatus(status: ReturnType<typeof stepStatus>): void {
@@ -894,6 +899,11 @@ export class StepPanel extends HTMLElement {
     const message = this.querySelector<HTMLElement>(".draft-note")!;
     message.hidden = !status.message || !!this.#error || this.#cancelled;
     message.textContent = status.message;
+    if (s.number === 11 || (s.number === 5 && this.bxtSettings)) {
+      const warning = this.querySelector(".processing-warning");
+      if (!this.opticsWarning) warning?.remove();
+      else if (!warning) message.insertAdjacentHTML("afterend", opticsWarningHtml(true));
+    }
     this.updateProcessingStatus(status);
   }
 
@@ -1009,6 +1019,7 @@ export class StepPanel extends HTMLElement {
     const lead = s.number === 3 && this.graxpertGradient ? t("steps.stepPanel.correctVariationsInSkyBackgroundBrightness")
       : !s.lead || sessionLanguage === "fr" ? rich(s.lead)
       : wikiHtml(native.stepLead(s.number, wikiTerm(), s.lead));
+    this.style.removeProperty("padding-bottom");
     this.innerHTML = `
       <div class="sh">
         <span class="stile ${state === "ok" || (this.isExport(s) && s.state === "done" && !this.#running) ? "ok" : s.state === "skipped" ? "skip" : ""}">${picto(s.key, "")}</span>
@@ -1027,13 +1038,11 @@ export class StepPanel extends HTMLElement {
       ${s.number === 9 && (this.boost.params || s.state === "done")
         ? `<p class="boost-scope">${project?.hasStarLayers ? t("steps.stepPanel.adjustObjectAndStarsSeparately") : t("steps.stepPanel.fullImageStarsProtected")}</p>` : ""}
       ${this.isExport(s) ? this.#export.formatsHtml(this.#running) : ""}
-      ${s.number === 6 && this.noise.params ? `<div class="noise-warning" hidden>
-        <div role="status"><strong></strong><p></p></div><button type="button" class="btn ghost" ${this.#running ? "disabled" : ""}></button>
-      </div>` : ""}
       ${this.engineControls(s)}
       ${missingStars && project?.stretched && !project.history.some(entry => entry.step === 9 && entry.action === "applied")
         ? `<button type="button" class="tb" data-star-settings>${t("ui.settings.tools")}…</button>` : ""}
       ${primary ? `<div data-primary-settings>${primary}</div>` : ""}
+      ${s.number === 6 && this.noise.params ? this.noise.feedbackHtml(this.#running) : ""}
       ${s.number === 11 && this.nativeOptics && this.opticsReferences > 0
         ? `<p class="why">${t("steps.stepPanel.referenceStars", { count: this.opticsReferences })}
           ${this.opticsShapeCorrected ? `<br>${t("steps.stepPanel.refinedShapes", { count: this.opticsShapeCorrected })}`
@@ -1074,7 +1083,6 @@ export class StepPanel extends HTMLElement {
         ${why}
         ${s.number === 3 && this.graxpertGradient ? cornerChart(this.graxpertCorners, this.graxpertSettings.division, project?.channels === 1) : ""}
         <p class="draft-note" hidden></p>
-        ${opticsWarningHtml(this.opticsWarning && (s.number === 11 || (s.number === 5 && !!this.bxtSettings)))}
         ${s.number === 7 && s.state === "done" && project?.canRestartStretch && !this.#running
           ? `<button type="button" class="btn ghost" data-a="restart-stretch">${t("steps.stepPanel.returnToBeforeStretching")}</button>` : ""}
         ${s.number === 9 && this.boost.params?.paletteReset
@@ -1377,9 +1385,34 @@ export class StepPanel extends HTMLElement {
   }
 
   /** Les curseurs restent en main pendant la mise à jour des actions. */
-  private updateButton(): void {
+  updateButton(): void {
     const s = this.#step;
-    if (s && !this.#running) this.updateActions(s);
+    if (s && !this.#running) this.keepSliderStill(() => this.updateActions(s));
+  }
+
+  /** Les changements au-dessus du réglage et le raccourcissement du panneau en
+   * bas de défilement peuvent tous deux déplacer le curseur actif. */
+  private keepSliderStill(update: () => void): void {
+    const focused = document.activeElement;
+    const input = this.querySelector<HTMLInputElement>('input[type="range"]:active')
+      ?? (focused instanceof HTMLInputElement && focused.type === "range" && this.contains(focused) ? focused : null);
+    if (!input) return update();
+    const before = input.getBoundingClientRect().top;
+    update();
+    const shift = input.getBoundingClientRect().top - before;
+    if (Math.abs(shift) < 0.5 || !input.isConnected) return;
+    const rect = this.getBoundingClientRect();
+    const scale = rect.width / this.offsetWidth || 1;
+    const target = this.scrollTop + shift / scale;
+    // Aux limites, garder juste la place nécessaire jusqu’au prochain rendu.
+    if (target < 0) {
+      const group = input.closest<HTMLElement>("details, [data-primary-settings]") ?? input;
+      group.style.marginTop = `${parseFloat(getComputedStyle(group).marginTop) - target}px`;
+    } else if (target > this.scrollHeight - this.clientHeight && this.lastElementChild) {
+      const space = (rect.bottom - this.lastElementChild.getBoundingClientRect().bottom) / scale;
+      this.style.paddingBottom = `${Math.ceil(space + target - this.scrollTop)}px`;
+    }
+    this.scrollTop = target;
   }
 
   private adjustmentLabel(s: StepView): string {

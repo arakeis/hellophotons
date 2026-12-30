@@ -547,12 +547,20 @@ body.wiki .img .view-controls { visibility: hidden; }
 .loupe-picking .detail-loupe-marker { pointer-events: none; }
 body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .noise-snr { margin: 0; font-size: 13px; }
-.noise-warning { display: grid; justify-items: start; gap: 7px; padding: 9px 11px; border-radius: 8px;
-  background: #e6aa3112; border: 1px solid #e6aa3155; font-size: 13px; }
-.noise-warning[hidden] { display: none; }
-.noise-warning strong { color: var(--run); }
-.noise-warning p { color: var(--mute); margin: 3px 0 0; }
-.noise-warning .btn { min-height: 31px; }
+.adv label[for="noise-intensity"] { align-items: baseline; color: var(--ink); font-size: 15px; font-weight: 600; }
+.adv label[for="noise-intensity"] output { color: #8fc9ff; font-variant-numeric: tabular-nums; font-size: 19px; }
+/* Même place sous le curseur pendant la mesure, en alerte et après résolution. */
+.noise-warning { display: grid; align-content: start; justify-items: start; gap: 8px; padding: 12px;
+  min-height: 148px; border-radius: 10px; background: var(--panel2); font-size: 13px; }
+.noise-warning strong { display: flex; align-items: center; gap: 7px; font-size: 15px; }
+.noise-warning[data-state="warning"] strong { color: #ffd084; }
+.noise-warning[data-state="warning"] strong::before { content: "⚠︎"; }
+.noise-warning[data-state="clear"] strong { color: var(--ok); }
+.noise-warning[data-state="clear"] strong::before { content: "✓"; }
+.noise-warning p { color: var(--mute); margin: 4px 0 0; }
+.noise-warning .btn { width: auto; min-height: 40px; padding: 6px 12px; color: #8fc9ff;
+  border-color: #415573; background: #242f40; font-weight: 600; }
+.noise-warning .btn[hidden] { display: none; }
 
 .external-dialog {
   box-sizing: border-box;

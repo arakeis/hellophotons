@@ -12,6 +12,7 @@ export interface NoiseParams {
 
 export interface NoisePreparation {
   sky: Frame;
+  reliable: boolean;
   snr: number | null;
   advice: Advice;
   suggested: Omit<NoiseParams, "engine">;
@@ -22,6 +23,8 @@ export interface NoiseWarning {
   frame: Frame;
   intensity: number;
 }
+
+type NoiseFeedback = NoiseWarning | null | "pending" | "unavailable" | "preview";
 
 export class NoiseForm {
   private alternatives = new Map<NoiseParams["engine"],NoiseParams>();
@@ -45,7 +48,7 @@ export class NoiseForm {
   previewing = false;
   previewReady = false;
   expanded = false;
-  private warning: NoiseWarning | null = null;
+  private feedback: NoiseFeedback = "pending";
   onChange: () => void = () => {};
   onEngine: () => void = () => {};
   onLocate: () => void = () => {};
@@ -56,7 +59,7 @@ export class NoiseForm {
     this.params = params && { ...params, engine: params.engine ?? "integrated" };
     this.dirty = this.previewing = this.previewReady = false;
     this.preparation = null;
-    this.warning = null;
+    this.feedback = "pending";
   }
 
   prepare(data: NoisePreparation, applied: boolean): void {
@@ -64,21 +67,38 @@ export class NoiseForm {
     if (this.params && !applied && !this.dirty) Object.assign(this.params, data.suggested);
   }
 
-  showWarning(root: HTMLElement, warning: NoiseWarning | null): void {
-    this.warning = warning;
+  feedbackHtml(running: boolean): string {
+    return `<div class="noise-warning">
+      <div id="noise-feedback" role="status" aria-atomic="true"><strong></strong><p></p></div>
+      <button type="button" class="btn ghost" hidden ${running ? "disabled" : ""}></button>
+    </div>`;
+  }
+
+  showWarning(root: HTMLElement, feedback: NoiseFeedback): void {
+    this.feedback = feedback;
     const box = root.querySelector<HTMLElement>(".noise-warning");
     if (!box) return;
-    box.hidden = !warning;
-    if (!warning) return;
-    const uneven = warning.risk === "unevenGrain";
-    box.querySelector("strong")!.textContent = uneven ? t("steps.noiseForm.unevenGrain") : t("steps.noiseForm.heavySmoothing");
-    box.querySelector("p")!.textContent = uneven
-      ? t("steps.noiseForm.theBackgroundIsMuchSmootherThan")
+    const warning = typeof feedback === "object" ? feedback : null;
+    const uneven = warning?.risk === "unevenGrain";
+    const title = warning ? (uneven ? t("steps.noiseForm.unevenGrain") : t("steps.noiseForm.heavySmoothing"))
+      : feedback === "pending" ? t("steps.noiseForm.checking")
+      : feedback === "preview" ? t("steps.noiseForm.previewFirst")
+      : feedback === "unavailable" ? t("steps.noiseForm.unavailable")
+      : t("steps.noiseForm.noWarning");
+    const detail = feedback === null ? t("steps.noiseForm.verifyDetails")
+      : !warning ? t("steps.noiseForm.compareFaintDetail")
+      : uneven ? t("steps.noiseForm.theBackgroundIsMuchSmootherThan")
       : this.params?.engine === "graxpert" ? t("steps.noiseForm.checkFaintDetail")
       : t("steps.noiseForm.grainIsMarkedlyReducedInSeveral");
+    const label = box.querySelector("strong")!;
+    const hint = box.querySelector("p")!;
+    if (label.textContent !== title) label.textContent = title;
+    if (hint.textContent !== detail) hint.textContent = detail;
+    box.dataset.state = warning ? "warning" : feedback === null ? "clear" : "neutral";
     const button = box.querySelector("button")!;
-    button.textContent = t("steps.noiseForm.tryAt", { strength: String(warning.intensity) });
-    button.onclick = () => this.onGentler(warning);
+    button.hidden = !warning;
+    button.onclick = warning ? () => this.onGentler(warning) : null;
+    if (warning) button.textContent = t("steps.noiseForm.tryAt", { strength: String(warning.intensity) });
   }
 
   engineHtml(running: boolean): string {
@@ -97,8 +117,8 @@ export class NoiseForm {
   private slider(key: "intensity" | "protection", label: string, running: boolean): string {
     if (!this.params) return "";
     return `<label for="noise-${key}">${label} <output>${displayPercent(this.params[key])}</output></label>
-      <input id="noise-${key}" type="range" min="0" max="100" value="${this.params[key]}" data-noise-param="${key}"
-        ${running || this.previewing ? "disabled" : ""}>`;
+      <input id="noise-${key}" type="range" min="0" max="100" value="${this.params[key]}" data-noise-param="${key}" aria-describedby="noise-feedback"
+        ${running || this.previewing || (!this.preparation && this.feedback === "pending") ? "disabled" : ""}>`;
   }
 
   primaryHtml(running: boolean): string {
@@ -116,8 +136,17 @@ export class NoiseForm {
     </details>`;
   }
 
+  setSlider(input: HTMLInputElement, value: number): void {
+    if (!this.params) return;
+    const key = input.dataset.noiseParam === "protection" ? "protection" : "intensity";
+    this.params[key] = input.valueAsNumber = value;
+    input.previousElementSibling!.querySelector("output")!.textContent = displayPercent(value);
+    this.previewReady = false;
+    this.dirty = true;
+  }
+
   bind(root: HTMLElement): void {
-    this.showWarning(root, this.warning);
+    this.showWarning(root, this.feedback);
     root.querySelector<HTMLDetailsElement>(".noise-options")?.addEventListener("toggle", event => {
       this.expanded = (event.target as HTMLDetailsElement).open;
     });
@@ -127,6 +156,8 @@ export class NoiseForm {
         this.alternatives.set(this.params.engine,{...this.params});
         const engine=button.dataset.noiseEngine === "nxt" ? "nxt" : button.dataset.noiseEngine === "graxpert" ? "graxpert" : "integrated";
         this.params={...(this.alternatives.get(engine)??this.params),engine};
+        this.feedback = "pending";
+        this.previewReady = false;
         this.dirty = true;
         this.onEngine();
       });
@@ -134,11 +165,7 @@ export class NoiseForm {
     root.querySelector("[data-noise-locate]")?.addEventListener("click", () => this.onLocate());
     root.querySelectorAll<HTMLInputElement>("[data-noise-param]").forEach(input => {
       input.addEventListener("input", () => {
-        if (!this.params) return;
-        const key = input.dataset.noiseParam === "protection" ? "protection" : "intensity";
-        this.params[key] = Number(input.value);
-        input.previousElementSibling!.querySelector("output")!.textContent = displayPercent(Number(input.value));
-        this.dirty = true;
+        this.setSlider(input, input.valueAsNumber);
         this.onChange();
       });
     });

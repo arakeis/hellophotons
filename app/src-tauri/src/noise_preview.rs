@@ -35,6 +35,7 @@ pub struct NoiseParams {
 #[serde(rename_all = "camelCase")]
 pub struct Preparation {
     sky: Frame,
+    reliable: bool,
     snr: Option<f32>,
     #[serde(serialize_with = "crate::native_message::serialize_advice")]
     advice: Advice,
@@ -76,6 +77,7 @@ async fn prepare_noise(state: State<'_, AppState>) -> Result<Preparation, UiMess
         };
         Ok(Preparation {
             sky,
+            reliable: basis.references.reliable,
             snr: basis.references.snr,
             advice,
             suggested: Settings::suggested(&ctx, basis.references.reliable),

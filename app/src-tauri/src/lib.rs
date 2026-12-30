@@ -1793,6 +1793,7 @@ fn memory_mb() -> f64 {
 struct AutotestConfig {
     association: bool,
     ghs: bool,
+    sliders: bool,
     file: Option<String>,
     contract: bool,
     walkthrough: bool,
@@ -1837,6 +1838,7 @@ fn autotest_config() -> Option<AutotestConfig> {
     Some(AutotestConfig {
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),
         ghs: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("ghs"),
+        sliders: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("sliders"),
         file: std::env::var("HP_FILE").ok(),
         contract,
         walkthrough,

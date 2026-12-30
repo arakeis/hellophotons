@@ -445,7 +445,7 @@ async function showStep(n: number, previewStretch = true, discard = false) {
     void invoke<SharpPreparation>("prepare_sharp").then(data => {
       if (selection !== stepSelection || current !== 5) return;
       panel.sharp = data;
-      panel.refreshAnalysis();
+      if (!panel.bxtSettings) panel.refreshAnalysis();
       syncSharpLoupe();
     }).catch(error => {
       if (selection === stepSelection) panel.error = t("ui.app.sharpnessMeasurementFailed", { detail: errorText(error) });
@@ -634,7 +634,7 @@ async function completeStep(number: number, warning: NoiseWarning | null = null)
   await showStep(number, false);
   if (project !== active || current !== number) return;
   const transition = completedTransition(steps(), number);
-  if (warning && number === 6) panel.noise.showWarning(panel, warning);
+  if (warning && number === 6) panel.showNoiseFeedback(warning);
   if (!transition?.automatic) return;
   const dialog = $<HTMLDialogElement>("step-transition");
   if (document.querySelector("dialog[open]")) return;
@@ -950,7 +950,10 @@ async function prepareNoise(selection: number, image: ProjectView, applied: bool
     scheduleNoiseComparison();
     scheduleNoiseCheck();
   } catch (error) {
-    if (selection === stepSelection && current === 6) panel.error = t("ui.app.noiseMeasurementUnavailable", { detail: errorText(error) });
+    if (selection === stepSelection && current === 6) {
+      panel.showNoiseFeedback("unavailable");
+      panel.error = t("ui.app.noiseMeasurementUnavailable", { detail: errorText(error) });
+    }
   }
 }
 
@@ -1044,7 +1047,7 @@ async function paintNoisePreview(): Promise<void> {
 
 function scheduleNoiseCheck(): void {
   noiseCheckRevision++;
-  panel.noise.showWarning(panel, null);
+  panel.showNoiseFeedback("pending");
   clearTimeout(noiseCheckTimer);
   if (!noiseChecking) noiseCheckTimer = window.setTimeout(() => { void checkNoise(); }, 230);
 }
@@ -1056,9 +1059,18 @@ async function checkNoise(): Promise<void> {
   noiseChecking = true;
   try {
     const applied = project?.steps[5]?.adjustable === true && !panel.noise.dirty;
+    if (params.engine !== "integrated" && !applied && !panel.noise.previewReady) {
+      panel.showNoiseFeedback("preview");
+      return;
+    }
+    if (panel.noise.preparation?.reliable === false) {
+      panel.showNoiseFeedback("unavailable");
+      return;
+    }
     const warning = await invoke<NoiseWarning | null>("assess_noise", { params, applied: applied && nxtPreviewIntensity === null });
-    if (revision === noiseCheckRevision) panel.noise.showWarning(panel, warning);
+    if (revision === noiseCheckRevision) panel.showNoiseFeedback(warning);
   } catch (error) {
+    if (revision === noiseCheckRevision) panel.showNoiseFeedback("unavailable");
     console.warn(t("ui.app.smoothingCheckUnavailable"), error);
   } finally {
     noiseChecking = false;
@@ -1085,11 +1097,11 @@ async function restoreNoisePreview(): Promise<void> {
       || JSON.stringify(params) !== JSON.stringify(panel.noise.params)) return;
     panel.noise.previewReady = ready;
     nxtPreviewIntensity = ready && panel.pendingChanges && params.engine !== "integrated" ? params.intensity : null;
-    panel.refreshAnalysis();
+    panel.updateButton();
     renderPreviewBadge();
+    if (ready && params.engine !== "integrated") scheduleNoiseCheck();
     await reloadCompareLayers();
     scheduleNoisePreview();
-    scheduleNoiseCheck();
   } catch (error) { setNote(t("ui.app.savedPreviewUnavailable", { detail: errorText(error) })); }
 }
 
@@ -1112,13 +1124,11 @@ function scheduleNoiseComparison(): void {
 
 function tryGentler(warning: NoiseWarning): void {
   const params = panel.noise.params;
-  if (!params || busy) return;
-  params.intensity = warning.intensity;
-  panel.noise.previewReady = false;
-  panel.noise.dirty = true;
-  panel.noise.expanded = true;
-  panel.refreshAnalysis();
-  panel.querySelector<HTMLElement>("#noise-intensity")?.focus({ preventScroll: true });
+  const input = panel.querySelector<HTMLInputElement>("#noise-intensity");
+  if (!params || !input || busy) return;
+  input.focus({ preventScroll: true });
+  panel.noise.setSlider(input, warning.intensity);
+  panel.updateButton();
   if (noiseLoupe.frame) noiseLoupe.move(warning.frame.x + warning.frame.width / 2, warning.frame.y + warning.frame.height / 2);
   scheduleNoisePreview();
   scheduleNoiseCheck();
@@ -1986,7 +1996,9 @@ async function restoreOpticsPreview(): Promise<void> {
     panel.opticsRefined=status.report?.refinedStars ?? 0;
     panel.opticsShapeCorrected=status.report?.shapeCorrectedStars ?? 0;
     panel.opticsPsfCorrected=status.report?.psfCorrectedStars ?? 0;
-    opticsPreview=ready && panel.pendingChanges;panel.opticsWarning=status.backgroundWarning;panel.opticsPreviewState=ready?"ready":"idle";panel.refreshAnalysis();
+    opticsPreview=ready && panel.pendingChanges;panel.opticsWarning=status.backgroundWarning;panel.opticsPreviewState=ready?"ready":"idle";
+    if (current === 11 && native) panel.refreshAnalysis();
+    else panel.updateButton();
     if (!ready && native && isPendingOpticsStep()) {
       scheduleAutomatic(() => isPendingOpticsStep() && panel.nativeOptics && panel.opticsPreviewState === "idle",
         cancellation => correctOptics(false, cancellation));
@@ -4266,6 +4278,80 @@ async function receiveDocuments(check: boolean) {
 
 const initialStep = showStep(1);
 
+/** HP_UI_CONTRACT=sliders · M_51.fits, contrôles du panneau et vraies mesures de bruit. */
+async function autotestSliders(file: string): Promise<string> {
+  const {project: opened} = await invoke<Opened>("open_image", {path:file});
+  if (!opened.proposed) throw Error("Identification absente.");
+  const source = await invoke<ProjectView>("confirm_identification", {identity:opened.proposed});
+  setProject(source);
+  viewer.setImage(source.width, source.height);
+  const shifts: Record<string,number> = {};
+  const range = (id: string) => panel.querySelector<HTMLInputElement>("#" + id)!;
+  const move = (input: HTMLInputElement, value: number) => {
+    input.valueAsNumber = value;
+    input.dispatchEvent(new Event("input", {bubbles:true}));
+  };
+  const measure = async (id: string, values: number[], settle: (value: number) => Promise<void>) => {
+    const input = range(id);
+    const options = input.closest("details");
+    if (options) options.open = true;
+    input.focus({preventScroll:true});
+    input.scrollIntoView({block:"center"});
+    await nextFrame();
+    const top = input.getBoundingClientRect().top;
+    const position = () => [input.getBoundingClientRect().top, panel.scrollTop, panel.scrollHeight, panel.clientHeight, panel.style.paddingBottom, input.matches(":focus")];
+    const start = position();
+    for (const value of values) {
+      move(input, value);
+      const moved = position();
+      await settle(value);
+      await nextFrame();
+      const shift = Math.abs(input.getBoundingClientRect().top - top);
+      shifts[id] = Math.max(shifts[id] ?? 0, shift);
+      if (range(id) !== input || document.activeElement !== input || input.valueAsNumber !== value || shift > 1)
+        throw Error(JSON.stringify({id, value, shift, start, moved, end:position(), connected:input.isConnected, focus:document.activeElement?.id}));
+    }
+  };
+
+  await showStep(6);
+  await wait(() => !!panel.noise.preparation, "Mesure du bruit absente.");
+  const state = () => panel.querySelector<HTMLElement>(".noise-warning")?.dataset.state;
+  const stable = () => wait(() => state() === "clear" || state() === "warning", "Contrôle du lissage inachevé.", 15000);
+  await measure("noise-protection", [20, 50], stable);
+  await measure("noise-intensity", [80, 53, 54, 80], async value => {
+    await stable();
+    const warning = value >= 54;
+    if (warning !== (state() === "warning") || panel.querySelector<HTMLButtonElement>(".noise-warning button")!.hidden === warning)
+      throw Error("Alerte incohérente à " + value);
+  });
+  const intensity = range("noise-intensity");
+  panel.querySelector<HTMLButtonElement>(".noise-warning button")!.click();
+  await stable();
+  if (state() !== "clear" || intensity.valueAsNumber !== 48 || document.activeElement !== intensity)
+    throw Error("Réglage plus doux incorrect.");
+
+  // Activer les commandes BXT pour le test sans lancer de logiciel externe.
+  hideNoiseLoupe();
+  const test = {...source, steps: [...source.steps.filter(s => s.number !== 11), {...BLANK[4], number:11, bxtAvailable:true}]};
+  for (const number of [5, 11]) {
+    current = number;
+    const step: StepView = {...BLANK[4], number, optional:true, state:"todo",
+      advice:{level:"available", title:"Test", sentence:"Test"}};
+    panel.show(test, step, {engine:"bxt",stars:35,details:50}, false);
+    panel.nativeOptics = false;
+    panel.opticsWarning = true;
+    panel.refreshAnalysis();
+    const settle = async () => { await restoreOpticsPreview(); };
+    if (number === 5) await measure("bxt-details", [60, 75], settle);
+    panel.opticsWarning = true;
+    panel.updateButton();
+    await measure("bxt-overlap", [30, 45], settle);
+    if (panel.querySelector(".processing-warning") || !panel.querySelector(".optics-options[open]"))
+      throw Error("Options ou alerte incorrectes à l’étape " + number);
+  }
+  return JSON.stringify({passed:true, language:sessionLanguage, shifts});
+}
+
 /** HP_UI_CONTRACT=ghs sur un FITS linéaire en couleurs liées, sans écriture de projet. */
 async function autotestGhs(file: string): Promise<string> {
   const opened = await invoke<Opened>("open_image", {path: file});
@@ -4737,7 +4823,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   if (cfg?.starnet_settings && cfg.file) {
     try { await invoke("finish_autotest", {report: await autotestStarNetSettings(cfg.file, cfg.starnet_settings), passed: true}); }
     catch (error) { await invoke("finish_autotest", {report: JSON.stringify({passed: false, error: errorText(error)}), passed: false}); }
@@ -4749,8 +4835,8 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;wal
     return;
   }
   await startupTools;
-  if (cfg.ghs && cfg.file) {
-    try { await invoke("finish_autotest", {report:await autotestGhs(cfg.file),passed:true}); }
+  if ((cfg.ghs || cfg.sliders) && cfg.file) {
+    try { await invoke("finish_autotest", {report:cfg.sliders ? await autotestSliders(cfg.file) : await autotestGhs(cfg.file),passed:true}); }
     catch (error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false}); }
     return;
   }
