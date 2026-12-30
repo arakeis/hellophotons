@@ -35,6 +35,7 @@ pub fn calculate(p: &Project, e: &Entry, source: &Arc<Shown>, external: bool) ->
             | "optics.integrated.v5",
         ) => hp_process::optics::apply_v5(img, job)?.0,
         (11, "optics.integrated.v6") => hp_process::optics::apply(img, job)?.0,
+        (5, hp_process::deconvolution::LEGACY_ID) => hp_process::deconvolution::run_v1(img, params, job)?,
         (7, "stretch.green") => Green.run(img, params, job)?,
         (4, "color.gaia") => {
             // Geler la calibration validée. Pas de nouvelle requête catalogue.

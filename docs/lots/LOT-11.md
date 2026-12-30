@@ -2,6 +2,16 @@
 
 > Jalon B · mini-plan validé et moteur intégré implémenté et lot accepté par Arnaud le 17/12/2026.
 
+## Netteté multi-échelle · 30/12/2026
+
+La recette `sharp.deconvolution.v2` utilise six itérations pour toute intensité positive. À 0 %, l’image reste intacte, même sans mesure du flou. À 50 %, chaque pixel reçoit la moitié de la correction obtenue à 100 %. Le réglage proposé reste à 50 % avec protection des étoiles. La loupe conserve la dernière carte de gain sur la source, pour la même zone et la même protection. Changer l’intensité réutilise cette carte.
+
+Le masque de signal compare les lissages B3 successifs de pas 1, 2 et 4 pixels. Pour chaque pixel, il garde la plus forte des deux réponses après atténuation selon le bruit et la luminosité du fond. Les étoiles brillantes et leurs ailes restent protégées après cette combinaison. Le même gain s’applique aux trois canaux.
+
+Les anciennes recettes `sharp.deconvolution` se rejouent avec le calcul initial. La modification et l’application de nouveaux réglages créent une opération V2. BlurXTerminator reste indépendant.
+
+Sur M51, le contraste des détails des bras à 81 % augmente de 17,2 % par rapport à l’entrée de l’étape, contre 4,8 % avec le premier calcul. Le bruit fin sur la zone de ciel augmente de 0,24 % dans les deux cas. Ces mesures concernent cette image uniquement. Le contraste quantifie l’amplitude RMS de la différence entre les deux derniers lissages de luminance linéaire, hors noyau et principales étoiles. Le bruit est estimé par l’écart absolu médian des différences entre pixels horizontaux voisins.
+
 ## Deux passes avec BlurXTerminator · 18/12/2026
 
 L’étape 2 bis conserve `--correct-only`. L’étape 5 propose HelloPhotons par défaut ou le CLI RC Astro activé en mode complet, indépendamment de la première passe. Les curseurs commandent `--sharpen-stars` de 0 à 0,70 et `--sharpen-nonstellar` de 0 à 1, avec 0,50 par défaut et PSF automatique. L’aperçu à la demande alimente le comparateur et la loupe. Seul un résultat calculé sur la même source avec le même CLI, le même mode et les mêmes réglages est réutilisable. La recette distingue `sharp.rc-astro.bxt` de `optics.rc-astro.bxt`.
@@ -41,7 +51,7 @@ L'étape est **facultative**, recommandée pour les galaxies.
 ### Le traitement `deconv` (`hp-process`, module `deconvolution.rs`)
 1. Richardson-Lucy sur la luminance de l'image **linéaire** (avant l'étirement, là où le modèle physique est vrai).
 2. Convolutions rapides par **transformée de Fourier** (crate `rustfft`, MIT ou Apache).
-3. **Frein** : régularisation par variation totale (Dey et al. 2006) et nombre de tours limité par la force.
+3. La régularisation par variation totale (Dey et al. 2006) freine l’amplification du bruit. En V2, la force dose le résultat après les six tours.
 4. **Protection des étoiles** : un masque progressif inspiré du lot 8 atténue la correction sur les cœurs brillants et à leur voisinage pour limiter les anneaux.
 5. **Protection du fond** : le masque de signal évite d'amplifier le bruit du ciel.
 6. Annulation vérifiée à chaque tour, progression envoyée à l'interface.

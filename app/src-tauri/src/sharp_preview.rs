@@ -109,13 +109,7 @@ pub async fn render_sharp(
             return Ok(Response::new(pixels));
         } else {
             let params = Settings::parse(&params).map_err(|error| error.to_string())?;
-            let job = Job::new();
-            let psf = if params.strength == 0 {
-                None
-            } else {
-                source.psf(&job).map_err(|error| error.to_string())?
-            };
-            deconvolution::apply(source.image(), frame, psf, params, &job).map_err(|error| error.to_string())?
+            source.sharp_preview(frame, params).map_err(|error| error.to_string())?
         };
         pixels.extend(patch(after));
         Ok(Response::new(pixels))

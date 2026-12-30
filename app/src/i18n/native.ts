@@ -42,6 +42,7 @@ const historyKeys = {
   "color.balance": "history.colour",
   "color.gaia": "history.colourGaia",
   "sharp.deconvolution": "history.sharp",
+  "sharp.deconvolution.v2": "history.sharp",
   "sharp.rc-astro.bxt": "history.sharpBxt",
   "noise.integre": "history.noise",
   "noise.rc-astro.nxt": "history.noiseNxt",
@@ -157,7 +158,7 @@ export function nativeTranslator(language: Language) {
     if (process === "stretch.green" && typeof params.intensity === "number" && Number.isFinite(params.intensity)) {
       return t("history.greenIntensity", { percent: params.intensity });
     }
-    if (process === "sharp.deconvolution") {
+    if (process === "sharp.deconvolution" || process === "sharp.deconvolution.v2") {
       return render({ code: "history.deconvolutionStrength", args: { percent: params.strength } });
     }
     if (process === "noise.integre") {

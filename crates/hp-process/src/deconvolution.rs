@@ -28,6 +28,15 @@ const TILE: usize = SIDE - 2 * MARGIN;
 
 pub struct Deconvolution;
 
+pub const LEGACY_ID: &str = "sharp.deconvolution";
+pub const ID: &str = "sharp.deconvolution.v2";
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Revision {
+    V1,
+    Multiscale,
+}
+
 #[derive(Clone, Copy, Deserialize, Serialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
@@ -93,7 +102,7 @@ pub fn diagnosis(psf: Option<Psf>, object: ObjectKind) -> Advice {
 
 impl Process for Deconvolution {
     fn id(&self) -> &'static str {
-        "sharp.deconvolution"
+        ID
     }
     fn done_label(&self) -> &'static str {
         "Netteté améliorée"
@@ -127,19 +136,29 @@ impl Process for Deconvolution {
         json!(Settings::default())
     }
     fn run(&self, img: &Image, params: &Params, job: &Job) -> Result<Image, ProcessError> {
-        let settings = Settings::parse(params)?;
-        let area = Frame {
-            x: 0,
-            y: 0,
-            width: img.width(),
-            height: img.height(),
-        };
-        if settings.strength == 0 {
-            return apply(img, area, None, settings, job);
-        }
-        let psf = psf::measure(img, job)?;
-        apply(img, area, psf, settings, job)
+        run(img, params, job, Revision::Multiscale)
     }
+}
+
+/// Rejeu des recettes antérieures au masque multi-échelle et au dosage linéaire.
+pub fn run_v1(img: &Image, params: &Params, job: &Job) -> Result<Image, ProcessError> {
+    run(img, params, job, Revision::V1)
+}
+
+fn run(img: &Image, params: &Params, job: &Job, revision: Revision) -> Result<Image, ProcessError> {
+    let settings = Settings::parse(params)?;
+    let area = Frame {
+        x: 0,
+        y: 0,
+        width: img.width(),
+        height: img.height(),
+    };
+    let psf = if settings.strength == 0 {
+        None
+    } else {
+        psf::measure(img, job)?
+    };
+    apply_revision(img, area, psf, settings, job, revision)
 }
 
 fn luma(img: &Image, index: usize) -> f32 {
@@ -153,6 +172,17 @@ fn luma(img: &Image, index: usize) -> f32 {
 
 /// Une même estimation et les mêmes tuiles servent à l’aperçu et au résultat complet.
 pub fn apply(img: &Image, area: Frame, psf: Option<Psf>, settings: Settings, job: &Job) -> Result<Image, ProcessError> {
+    apply_revision(img, area, psf, settings, job, Revision::Multiscale)
+}
+
+fn apply_revision(
+    img: &Image,
+    area: Frame,
+    psf: Option<Psf>,
+    settings: Settings,
+    job: &Job,
+    revision: Revision,
+) -> Result<Image, ProcessError> {
     job.step(0.0)?;
     if settings.strength == 0 {
         let result = if area.width == img.width() && area.height == img.height() {
@@ -163,6 +193,76 @@ pub fn apply(img: &Image, area: Frame, psf: Option<Psf>, settings: Settings, job
         job.step(1.0)?;
         return Ok(result);
     }
+    let restoration = restore(img, area, psf, settings, job, revision)?;
+    // Le gain historique inclut déjà le dosage.
+    let result = restoration.blend(
+        img,
+        if revision == Revision::V1 {
+            100
+        } else {
+            settings.strength
+        },
+    );
+    job.step(1.0)?;
+    Ok(result)
+}
+
+/// Une carte de gain par zone, indépendante du curseur en V2. Elle doit
+/// rester attachée à l'image source dont proviennent les pixels et la PSF.
+pub struct Restoration {
+    area: Frame,
+    protect_stars: bool,
+    gain: Vec<f32>,
+}
+
+impl Restoration {
+    pub fn prepare(
+        img: &Image,
+        area: Frame,
+        psf: Option<Psf>,
+        protect_stars: bool,
+        job: &Job,
+    ) -> Result<Self, ProcessError> {
+        restore(
+            img,
+            area,
+            psf,
+            Settings {
+                strength: 100,
+                protect_stars,
+            },
+            job,
+            Revision::Multiscale,
+        )
+    }
+
+    pub fn matches(&self, area: Frame, protect_stars: bool) -> bool {
+        self.area == area && self.protect_stars == protect_stars
+    }
+
+    pub fn blend(&self, img: &Image, strength: u8) -> Image {
+        let mut result = extract(img, self.area);
+        let fraction = f32::from(strength.min(100)) / 100.0;
+        result.data_mut().par_iter_mut().enumerate().for_each(|(i, value)| {
+            let gain = self.gain[i % self.gain.len()];
+            *value *= if strength >= 100 {
+                gain
+            } else {
+                1.0 + fraction * (gain - 1.0)
+            };
+        });
+        result
+    }
+}
+
+fn restore(
+    img: &Image,
+    area: Frame,
+    psf: Option<Psf>,
+    settings: Settings,
+    job: &Job,
+    revision: Revision,
+) -> Result<Restoration, ProcessError> {
     let psf = psf.ok_or_else(|| {
         ProcessError::Failed(hp_core::UiMessage::new(
             "error.sharp.referencesInsufficient",
@@ -183,8 +283,12 @@ pub fn apply(img: &Image, area: Frame, psf: Option<Psf>, settings: Settings, job
         .collect();
     let noise = (1.048 * median_in_place(&mut differences)).max(1.0e-7);
     let operator = Operator::new(psf);
-    let mut result = extract(img, area);
-    let strength = f32::from(settings.strength) / 100.0;
+    // En V2, restaurer une seule cible. Le curseur dose uniquement le mélange
+    // avec l'original, sans atténuer une seconde fois les faibles intensités.
+    let strength = match revision {
+        Revision::V1 => f32::from(settings.strength.min(100)) / 100.0,
+        Revision::Multiscale => 1.0,
+    };
     let (left, top) = (area.x / TILE, area.y / TILE);
     let right = (area.x + area.width).div_ceil(TILE);
     let bottom = (area.y + area.height).div_ceil(TILE);
@@ -212,7 +316,7 @@ pub fn apply(img: &Image, area: Frame, psf: Option<Psf>, settings: Settings, job
                 let y = (origin_y + (i / SIDE) as isize).clamp(0, height as isize - 1) as usize;
                 *value = luma(img, y * width + x).max(noise * 0.01);
             }
-            buffers.prepare_support(psf, floor, bright, noise, settings.protect_stars);
+            buffers.prepare_support(psf, floor, bright, noise, settings.protect_stars, revision);
             operator.solve(&mut buffers, strength * MAX_TURNS as f32, noise, job)?;
             for y in y0..y1 {
                 for x in (tx * TILE).max(area.x)..((tx + 1) * TILE).min(area.x + area.width) {
@@ -228,12 +332,11 @@ pub fn apply(img: &Image, area: Frame, psf: Option<Psf>, settings: Settings, job
         }
         Ok::<_, ProcessError>(())
     })?;
-    let count = area.width * area.height;
-    result.data_mut().par_iter_mut().enumerate().for_each(|(i, value)| {
-        *value *= gain[i % count];
-    });
-    job.step(1.0)?;
-    Ok(result)
+    Ok(Restoration {
+        area,
+        protect_stars: settings.protect_stars,
+        gain,
+    })
 }
 
 struct Operator {
@@ -271,7 +374,15 @@ impl Buffers {
         }
     }
 
-    fn prepare_support(&mut self, psf: Psf, floor: f32, bright: f32, noise: f32, protect_stars: bool) {
+    fn prepare_support(
+        &mut self,
+        psf: Psf,
+        floor: f32,
+        bright: f32,
+        noise: f32,
+        protect_stars: bool,
+        revision: Revision,
+    ) {
         blur(&self.observed, &mut self.work, &mut self.near, SIDE, SIDE, 1);
         blur(&self.near, &mut self.work, &mut self.far, SIDE, SIDE, 2);
         // Détecter les structures sur des couches déjà lissées : une pointe
@@ -279,6 +390,17 @@ impl Buffers {
         for i in 0..self.support.len() {
             self.support[i] = ramp((self.near[i] - self.far[i]).abs() / noise, 0.6, 2.4)
                 * ramp((self.near[i] - floor) / noise, 1.0, 6.0);
+        }
+        if revision == Revision::Multiscale {
+            // Le lissage supplémentaire révèle les structures étendues peu
+            // contrastées. Réutiliser estimate avant son initialisation par solve.
+            blur(&self.far, &mut self.work, &mut self.estimate, SIDE, SIDE, 4);
+            for i in 0..self.support.len() {
+                let extended = ramp((self.far[i] - self.estimate[i]).abs() / noise, 0.30, 1.2)
+                    * ramp((self.far[i] - floor) / noise, 1.5, 6.0);
+                // Ne pas compter deux fois une structure visible aux deux échelles.
+                self.support[i] = self.support[i].max(extended);
+            }
         }
         if !protect_stars {
             return;
@@ -508,12 +630,85 @@ mod tests {
     }
 
     #[test]
-    fn force_is_continuous_across_iteration_boundaries() {
+    fn strength_blends_one_restoration_even_near_the_sky_floor() {
+        let mut image = star_field(96, 96);
+        add_noise(&mut image, 0.001);
+        let run = |strength| {
+            apply(
+                &image,
+                frame(&image),
+                Some(known_psf(3.4)),
+                Settings {
+                    strength,
+                    protect_stars: false,
+                },
+                &Job::new(),
+            )
+            .unwrap()
+        };
+        let full = run(100);
+        assert_ne!(image, full);
+        for strength in [1, 25, 50, 81, 99] {
+            let result = run(strength);
+            for ((&old, &target), &actual) in image.data().iter().zip(full.data()).zip(result.data()) {
+                let expected = old + (target - old) * f32::from(strength) / 100.0;
+                assert!(
+                    (actual - expected).abs() <= 1.0e-7,
+                    "{strength} % : {actual} vs {expected}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn multiscale_recovers_a_diffuse_ridge_missed_by_the_fine_mask() {
+        // Crête large, contraste local faible devant le bruit du capteur.
+        let mut image = Image::from_planes(
+            128,
+            128,
+            1,
+            (0..128 * 128)
+                .map(|i| {
+                    let x = (i % 128) as f32 - 64.0;
+                    0.06 + 0.011 * (-0.5 * (x / 6.0).powi(2)).exp()
+                })
+                .collect(),
+        )
+        .unwrap();
+        add_noise(&mut image, 0.001);
+        let ridge = |img: &Image| {
+            (16..112)
+                .map(|y| img.plane(0)[y * 128 + 62..y * 128 + 67].iter().sum::<f32>())
+                .sum::<f32>()
+                / 480.0
+        };
+        let gain = |revision| {
+            let result = apply_revision(
+                &image,
+                frame(&image),
+                Some(known_psf(5.5)),
+                Settings {
+                    strength: 100,
+                    protect_stars: true,
+                },
+                &Job::new(),
+                revision,
+            )
+            .unwrap();
+            ridge(&result) - ridge(&image)
+        };
+        let legacy = gain(Revision::V1);
+        let current = gain(Revision::Multiscale);
+        assert!(current > 0.0005 && current > 2.0 * legacy, "V2 {current}, V1 {legacy}");
+    }
+
+    #[test]
+    fn legacy_force_is_continuous_across_iteration_boundaries() {
         let image = star_field(96, 96);
         for boundary in [16, 33, 50, 66, 83] {
             let outputs: Vec<_> = (boundary - 1..=boundary + 2)
                 .map(|strength| {
-                    apply(
+                    apply_revision(
                         &image,
                         frame(&image),
                         Some(known_psf(3.4)),
@@ -522,6 +717,7 @@ mod tests {
                             protect_stars: false,
                         },
                         &Job::new(),
+                        Revision::V1,
                     )
                     .unwrap()
                 })

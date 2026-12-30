@@ -44,3 +44,11 @@ test("l’aide astronomique adapte les décimales sans modifier les coordonnées
     assert.deepEqual(values(french[i].summary), values(english[i].summary));
   }
 });
+
+test("l’historique conserve l’intensité pour les deux versions de la déconvolution", () => {
+  const en = nativeTranslator("en");
+  for (const process of ["sharp.deconvolution", "sharp.deconvolution.v2"]) {
+    const entry = { step: 5, action: "applied", process, params: { strength: 81 }, label: "Netteté améliorée" };
+    assert.equal(en.history(entry).text, "Image sharpened (deconvolution, 81%)");
+  }
+});

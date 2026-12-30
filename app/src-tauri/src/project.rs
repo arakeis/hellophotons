@@ -119,6 +119,7 @@ pub struct Shown {
     pub graxpert_gradient: GraXpertGradientCache,
     pub(crate) graxpert_display_cache: crate::graxpert::display::Cache,
     psf: Arc<OnceLock<Option<hp_analyze::psf::Psf>>>,
+    sharp_patch: Arc<Mutex<Option<hp_process::deconvolution::Restoration>>>,
     pub integrated_noise: IntegratedNoiseCache,
     pub integrated_color: IntegratedColorCache,
     pub star_previews: StarPreviewsCache,
@@ -148,6 +149,7 @@ impl Shown {
             graxpert_display_cache: Default::default(),
             graxpert_gradient: Arc::default(),
             psf: Arc::default(),
+            sharp_patch: Arc::default(),
             integrated_noise: Arc::default(),
             integrated_color: Arc::default(),
             star_previews: Arc::default(),
@@ -172,6 +174,7 @@ impl Shown {
             graxpert_display_cache: Default::default(),
             graxpert_gradient: self.graxpert_gradient.clone(),
             psf: self.psf.clone(),
+            sharp_patch: self.sharp_patch.clone(),
             integrated_noise: self.integrated_noise.clone(),
             integrated_color: self.integrated_color.clone(),
             star_previews: self.star_previews.clone(),
@@ -238,6 +241,32 @@ impl Shown {
         let measured = hp_analyze::psf::measure(self.image(), job)?;
         let _ = self.psf.set(measured);
         Ok(measured)
+    }
+
+    /// La loupe ne garde que sa dernière zone, sur cette source linéaire.
+    pub fn sharp_preview(
+        &self,
+        frame: hp_analyze::Frame,
+        settings: hp_process::deconvolution::Settings,
+    ) -> Result<Image, ProcessError> {
+        if settings.strength == 0 {
+            return Ok(hp_process::denoise::extract(self.image(), frame));
+        }
+        let mut cache = self.sharp_patch.lock().expect("verrou");
+        let patch = match cache.as_ref() {
+            Some(patch) if patch.matches(frame, settings.protect_stars) => patch,
+            _ => {
+                let job = Job::new();
+                cache.insert(hp_process::deconvolution::Restoration::prepare(
+                    self.image(),
+                    frame,
+                    self.psf(&job)?,
+                    settings.protect_stars,
+                    &job,
+                )?)
+            }
+        };
+        Ok(patch.blend(self.image(), settings.strength))
     }
 
     pub fn image(&self) -> &Image {
@@ -950,7 +979,11 @@ impl Project {
                                     entry.process.as_str(),
                                     "noise.rc-astro.nxt" | "denoise.graxpert" | crate::graxpert::DENOISE
                                 ))
-                            || (step == 5 && entry.process == "sharp.rc-astro.bxt")
+                            || (step == 5
+                                && matches!(
+                                    entry.process.as_str(),
+                                    hp_process::deconvolution::LEGACY_ID | "sharp.rc-astro.bxt"
+                                ))
                             || (step == 3
                                 && matches!(
                                     entry.process.as_str(),
@@ -1575,21 +1608,87 @@ mod tests {
     }
 
     #[test]
-    fn bxt_sharp_settings_are_adjustable_from_the_original_source() {
-        let mut p = project();
-        let original = p.current.clone();
-        let settings = serde_json::json!({"engine":"bxt","stars":35,"details":65,"correctOnly":false});
-        p.apply(
-            5,
-            "sharp.rc-astro.bxt",
-            "Netteté",
-            settings.clone(),
-            Shown::new(original.image().clone(), false),
-            1,
+    fn sharp_preview_reuses_only_the_same_source_area_and_star_protection() {
+        use hp_analyze::{Frame, psf::Psf};
+        use hp_process::deconvolution::{Settings, apply};
+
+        let source = project().current;
+        let psf = Some(Psf {
+            fwhm: 3.4,
+            beta: 2.8,
+            count: 24,
+        });
+        assert!(source.psf.set(psf).is_ok());
+        let mut frame = Frame {
+            x: 15,
+            y: 30,
+            width: 80,
+            height: 64,
+        };
+        for (x, strength, protect_stars) in [(15, 50, true), (15, 81, true), (15, 81, false), (85, 81, false)] {
+            frame.x = x;
+            let settings = Settings {
+                strength,
+                protect_stars,
+            };
+            let preview = source.sharp_preview(frame, settings).unwrap();
+            assert_eq!(
+                preview,
+                apply(source.image(), frame, psf, settings, &Job::new()).unwrap()
+            );
+            assert!(
+                source
+                    .sharp_patch
+                    .lock()
+                    .unwrap()
+                    .as_ref()
+                    .unwrap()
+                    .matches(frame, protect_stars)
+            );
+        }
+        let other = project().current;
+        assert!(other.sharp_patch.lock().unwrap().is_none());
+        let zero = Settings {
+            strength: 0,
+            ..Settings::default()
+        };
+        assert_eq!(
+            other.sharp_preview(frame, zero).unwrap(),
+            hp_process::denoise::extract(other.image(), frame)
         );
-        assert!(p.can_adjust(5));
-        assert!(Arc::ptr_eq(&original, &p.source(5)));
-        assert_eq!(p.default_params(5, None, &Registry::new()).unwrap(), settings);
+        assert!(other.psf.get().is_none());
+    }
+
+    #[test]
+    fn sharp_settings_are_adjustable_from_the_original_source() {
+        for (id, settings) in [
+            (
+                "sharp.rc-astro.bxt",
+                serde_json::json!({"engine":"bxt","stars":35,"details":65,"correctOnly":false}),
+            ),
+            (
+                "sharp.deconvolution",
+                serde_json::json!({"strength":81,"protectStars":true}),
+            ),
+            (
+                "sharp.deconvolution.v2",
+                serde_json::json!({"strength":89,"protectStars":false}),
+            ),
+        ] {
+            let mut p = project();
+            let original = p.current.clone();
+            p.apply(
+                5,
+                id,
+                "Netteté",
+                settings.clone(),
+                Shown::new(original.image().clone(), false),
+                1,
+            );
+            assert!(p.can_adjust(5));
+            assert!(Arc::ptr_eq(&original, &p.source(5)));
+            assert_eq!(p.default_params(5, None, &Registry::new()).unwrap(), settings);
+        }
     }
 
     #[test]
