@@ -359,7 +359,7 @@ mod tests {
         assert_eq!(
             select(
                 include_bytes!("../../../website/app-versions.json"),
-                &Version::new(0, 3, 0),
+                &Version::parse(env!("CARGO_PKG_VERSION")).unwrap(),
                 Channel::Alpha,
                 TARGET
             ),

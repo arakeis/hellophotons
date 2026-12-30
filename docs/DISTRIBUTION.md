@@ -1,6 +1,14 @@
 # Construire les installeurs
 
-## Alpha du 30 décembre 2026
+## Alpha 0.3.5 du 30 décembre 2026
+
+La version 0.3.5 propose cinq installeurs et une archive des sources. Le dossier `/downloads/alpha-0-3-5/` contient aussi les empreintes SHA-256, l’inventaire et les notices de l’AppImage. [Téléchargements](https://www.hellophotons.org/#alpha) · [Notes de version](ROADMAP.md#035)
+
+Les sources et les paquets correspondent au tag `v0.3.5` (commit `2a08ec8`). L’installeur NSIS, le DEB et l’AppImage proviennent des builds GitHub. Les deux DMG ont été construits sur le Mac à partir de l’archive des sources du tag. Les deux DMG finaux ont reçu une signature ad hoc et ont passé l’essai de montage, de copie et de réouverture sur Apple Silicon, en natif et sous Rosetta pour Intel. [Builds](https://github.com/arakeis/hellophotons/actions/runs/52843944495) · [CI](https://github.com/arakeis/hellophotons/actions/runs/52843936670)
+
+Le fichier d’annonce public couvre les quatre cibles alpha. La 0.3.5 est la première version distribuée qui le consulte. Les personnes équipées d’une version antérieure doivent installer la 0.3.5 manuellement. [Fichier d’annonce](https://www.hellophotons.org/app-versions.json)
+
+## Alpha 0.3.0 du 30 décembre 2026
 
 La version **0.3.0 alpha** de [HelloPhotons](https://www.hellophotons.org/#alpha) propose deux DMG (Apple Silicon et Intel), un installeur Windows x64, un DEB et une AppImage Linux x64. Les versions Mac ne sont pas notarisées. L’installeur Windows n’est pas signé. Cette distribution se télécharge manuellement, sans manifeste de mise à jour automatique. [Notes de version](ROADMAP.md#030)
 
@@ -274,7 +282,7 @@ Au lancement, la vérification s’effectue au maximum une fois par 24 h. Une re
 4. Installer la règle ciblant `app-versions.json` depuis `tools/suivi-php/apache/racine.htaccess`, en préservant les règles déjà présentes sur le serveur. Elle fournit `Cache-Control: no-cache` et `Content-Type: application/json; charset=utf-8` ; ne pas mettre ce JSON sous les règles de comptage des téléchargements.
 5. Vérifier le fichier et ses en-têtes sur les deux hôtes HTTPS. L’adresse canonique avec www doit répondre directement en 200, sans redirection ; le client refuse les redirections, les autres statuts et les corps de plus de 64 Kio. Vérifier aussi la page annoncée et ses paquets. En cas d’erreur, restaurer le JSON précédent.
 
-Le fichier local initial annonce uniquement les paquets 0.3.0 déjà référencés par le site. Il n’est pas publié par une compilation ou par les tests. Les anciennes installations ne contenant pas le client doivent d’abord être mises à niveau manuellement.
+L’annonce correspond aux paquets effectivement disponibles. La compilation et les tests ne la publient pas. Les anciennes installations ne contenant pas le client doivent d’abord être mises à niveau manuellement.
 
 ### Contrôles de développement
 
