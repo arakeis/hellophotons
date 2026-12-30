@@ -161,7 +161,7 @@ fn run_pipeline(
                 let intensity = params["intensity"].as_u64().ok_or("Intensité absente")? as u8;
                 params["engine"] = json!("graxpert");
                 params["version"] = json!(cli.version);
-                process_id = "denoise.graxpert".into();
+                process_id = crate::graxpert::DENOISE.into();
                 label = format!("Bruit réduit (GraXpert, {intensity} %)");
                 let image = crate::graxpert::run(
                     p.current.image(),
@@ -326,12 +326,17 @@ pub fn restretch_graxpert(reference: &Path, output: &Path) -> Result<serde_json:
         .params
         .clone();
     if p.star_layers.is_some()
-        || !p.recipe.entries().iter().any(|e| e.process == "denoise.graxpert")
         || !p
             .recipe
             .entries()
             .iter()
-            .any(|e| matches!(e.process.as_str(), "gradient.graxpert" | crate::graxpert::GRADIENT))
+            .any(|e| matches!(e.process.as_str(), "denoise.graxpert" | crate::graxpert::DENOISE))
+        || !p.recipe.entries().iter().any(|e| {
+            matches!(
+                e.process.as_str(),
+                "gradient.graxpert" | "gradient.graxpert.v2" | crate::graxpert::GRADIENT
+            )
+        })
     {
         return Err("Ce parcours attend le projet GraXpert sans séparation des étoiles.".into());
     }

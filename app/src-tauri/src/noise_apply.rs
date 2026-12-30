@@ -130,7 +130,7 @@ fn apply_in_project(
     let (shown, id, label) = if let Some((cli, runner)) = external {
         let pyramid = noise_preview::rc_result(&source, cli, runner, settings.intensity, &segment)?;
         let (id, name) = if params["engine"] == "graxpert" {
-            ("denoise.graxpert", "GraXpert")
+            (crate::graxpert::DENOISE, "GraXpert")
         } else {
             ("noise.rc-astro.nxt", "NoiseXTerminator")
         };

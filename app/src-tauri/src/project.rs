@@ -29,7 +29,7 @@ type PreviewTimes = Arc<Mutex<Vec<(std::sync::Weak<Pyramid>, u64)>>>;
 pub mod file;
 
 /// Luminosité du fond de ciel à l'écran pour une image encore linéaire.
-const DISPLAY_TARGET: f32 = 0.25;
+pub(crate) const DISPLAY_TARGET: f32 = 0.25;
 
 type IntegratedNoiseCache = Arc<Mutex<Option<(Settings, Arc<Pyramid>)>>>;
 type IntegratedColorCache = Arc<Mutex<Option<(ColorParams, ColorAnalysis, Arc<Pyramid>)>>>;
@@ -117,6 +117,7 @@ pub struct Shown {
     pub optics: OpticsCache,
     pub gaia: GaiaCache,
     pub graxpert_gradient: GraXpertGradientCache,
+    pub(crate) graxpert_display_cache: crate::graxpert::display::Cache,
     psf: Arc<OnceLock<Option<hp_analyze::psf::Psf>>>,
     pub integrated_noise: IntegratedNoiseCache,
     pub integrated_color: IntegratedColorCache,
@@ -144,6 +145,7 @@ impl Shown {
             rc_noise: Arc::default(),
             optics: Arc::default(),
             gaia: Arc::default(),
+            graxpert_display_cache: Default::default(),
             graxpert_gradient: Arc::default(),
             psf: Arc::default(),
             integrated_noise: Arc::default(),
@@ -167,6 +169,7 @@ impl Shown {
             rc_noise: self.rc_noise.clone(),
             optics: self.optics.clone(),
             gaia: self.gaia.clone(),
+            graxpert_display_cache: Default::default(),
             graxpert_gradient: self.graxpert_gradient.clone(),
             psf: self.psf.clone(),
             integrated_noise: self.integrated_noise.clone(),
@@ -943,10 +946,16 @@ impl Project {
                     entry.step == step
                         && (entry.process == p.id()
                             || (step == 6
-                                && matches!(entry.process.as_str(), "noise.rc-astro.nxt" | "denoise.graxpert"))
+                                && matches!(
+                                    entry.process.as_str(),
+                                    "noise.rc-astro.nxt" | "denoise.graxpert" | crate::graxpert::DENOISE
+                                ))
                             || (step == 5 && entry.process == "sharp.rc-astro.bxt")
                             || (step == 3
-                                && matches!(entry.process.as_str(), "gradient.graxpert" | crate::graxpert::GRADIENT))
+                                && matches!(
+                                    entry.process.as_str(),
+                                    "gradient.graxpert" | "gradient.graxpert.v2" | crate::graxpert::GRADIENT
+                                ))
                             || (step == 4 && entry.process == "color.gaia"))
                 })
                 .ok_or(UiMessage::new(
@@ -1380,10 +1389,9 @@ impl Project {
         if matches!(step, 3 | 4 | 5 | 6 | 11 | 12) && !self.ctx.stretched {
             // Garder l’éclaircissement vu avant le traitement : le recalculer
             // masquerait la correction du gradient et changerait le « avant ».
-            result.stretch = if step == 3 && process == crate::graxpert::GRADIENT {
-                source
-                    .graxpert_display(params["division"].as_bool().unwrap_or(false))
-                    .clone()
+            use crate::graxpert::display::Pair;
+            result.stretch = if let Some(linked) = Pair::linked(step, process, &params) {
+                Pair::new(source.clone(), result.pyramid.clone(), linked).stretch()
             } else if step == 4 {
                 source.linked_stretch().clone()
             } else {

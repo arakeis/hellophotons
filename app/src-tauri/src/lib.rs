@@ -1361,6 +1361,9 @@ async fn render_view_ipc(
     optics_options: Option<rc_astro::BlurOptions>,
     graxpert_gradient_preview: Option<bool>,
     graxpert_noise_preview: Option<bool>,
+    graxpert_step: Option<u8>,
+    on_display: Option<tauri::ipc::JavaScriptChannelId>,
+    webview: tauri::Webview,
     star_layer: Option<String>,
     star_preview: Option<String>,
     gaia_preview: Option<bool>,
@@ -1400,6 +1403,8 @@ async fn render_view_ipc(
             optics_options,
             graxpert_gradient_preview,
             graxpert_noise_preview,
+            graxpert_step,
+            on_display.map(|id| id.channel_on(webview)),
             star_layer,
             star_preview,
             gaia_preview,
@@ -1442,6 +1447,8 @@ async fn render_view(
     optics_options: Option<rc_astro::BlurOptions>,
     graxpert_gradient_preview: Option<bool>,
     graxpert_noise_preview: Option<bool>,
+    graxpert_step: Option<u8>,
+    on_display: Option<Channel<bool>>,
     star_layer: Option<String>,
     star_preview: Option<String>,
     gaia_preview: Option<bool>,
@@ -1464,6 +1471,28 @@ async fn render_view(
         out_w: out_w.clamp(1, 8192),
         out_h: out_h.clamp(1, 8192),
     };
+    if let Some(step) = graxpert_step
+        && graxpert_gradient_preview != Some(true)
+        && nxt_preview.is_none()
+        && gradient_preview.is_none()
+        && gradient_sky != Some(true)
+        && noise_comparison.as_ref().is_none_or(|c| c.applied)
+        && display_preview != Some(true)
+    {
+        let pair = if let Some(saved) = recorded_step {
+            state
+                .timeline
+                .lock()
+                .expect("verrou")
+                .snapshot(saved)
+                .and_then(|p| graxpert::display::Pair::applied(p, step))
+        } else {
+            with_project(&state, |p| Ok(graxpert::display::Pair::applied(p, step)))?
+        };
+        if let Some(pair) = pair {
+            return pair.render(after, raw, region, on_display).await;
+        }
+    }
     if let Some(step) = recorded_step {
         let (shown, (dx, dy), stretch, automatic) = {
             let history = state.timeline.lock().expect("verrou");
@@ -1550,7 +1579,7 @@ async fn render_view(
         return star_layers::render_stars(&state, if after { &layer } else { "original" }, region).await;
     }
     if graxpert_gradient_preview == Some(true) {
-        return graxpert::render_gradient(&state, after, raw, region).await;
+        return graxpert::render_gradient(&state, after, raw, region, on_display).await;
     }
     if let Some(display) = dust_view {
         return dust::render(&state, display, after, raw, region).await;
@@ -1575,6 +1604,7 @@ async fn render_view(
             after,
             raw,
             region,
+            on_display,
         )
         .await;
     }

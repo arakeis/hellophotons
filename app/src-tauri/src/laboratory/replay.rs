@@ -79,8 +79,8 @@ pub fn calculate(p: &Project, e: &Entry, source: &Arc<Shown>, external: bool) ->
         | (5, "sharp.rc-astro.bxt")
         | (6, "noise.rc-astro.nxt")
         | (8, "stars.rc-astro.sxt")
-        | (6, "denoise.graxpert")
-        | (3, "gradient.graxpert" | graxpert::GRADIENT)
+        | (6, "denoise.graxpert" | graxpert::DENOISE)
+        | (3, "gradient.graxpert" | "gradient.graxpert.v2" | graxpert::GRADIENT)
         | (8, "stars.starnet") => {
             if !external {
                 return Err(format!("{id} nécessite --externes ou un instantané de référence").into());
@@ -96,7 +96,13 @@ pub fn calculate(p: &Project, e: &Entry, source: &Arc<Shown>, external: bool) ->
             if id == "stars.starnet" {
                 return crate::star_layers::laboratory_run(img, job, runner);
             }
-            if matches!(id, "denoise.graxpert" | "gradient.graxpert" | graxpert::GRADIENT) {
+            let exchange = match id {
+                "gradient.graxpert" | "denoise.graxpert" => Some(graxpert::ExchangeMode::Direct),
+                "gradient.graxpert.v2" => Some(graxpert::ExchangeMode::GradientV2),
+                graxpert::GRADIENT | graxpert::DENOISE => Some(graxpert::ExchangeMode::Linear),
+                _ => None,
+            };
+            if let Some(mode) = exchange {
                 let cli = graxpert::probe_cli(None)
                     .cli(e.step == 6)
                     .ok_or("GraXpert indisponible")?;
@@ -109,11 +115,7 @@ pub fn calculate(p: &Project, e: &Entry, source: &Arc<Shown>, external: bool) ->
                         smoothing: serde_json::from_value(params["smoothing"].clone())?,
                     }
                 };
-                return Ok(if id == "gradient.graxpert" {
-                    graxpert::run_cli(img, &cli, op, job, runner, 1.0)?
-                } else {
-                    graxpert::run(img, &cli, op, job, runner)?
-                });
+                return Ok(graxpert::run_cli(img, &cli, op, job, runner, mode)?);
             }
             use rc_astro::Tool;
             let tool = match e.step {

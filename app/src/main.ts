@@ -127,6 +127,7 @@ noiseLoupe.onLocate = (frame) => {
 };
 let opticsPreview = false;
 let graxpertGradientPreview = false;
+let graxpertAdjusted = false;
 let gaiaPreview = false;
 let finishPreview = false;
 let finishPreviewRequest = 0;
@@ -233,7 +234,17 @@ async function fetchLayer(side: Side, kind: "base" | "detail", rect: Rect, outW:
   const detail = detailGen;
   const saved = recordedStep();
   const outdated = () => generation !== renderGeneration || (kind === "detail" && detail !== detailGen);
+  const graxpertStep = current === 3 || current === 6 ? current : null;
+  const onDisplay = graxpertStep && side === "after" && kind === "base" && !raw
+    ? new Channel<boolean>() : null;
+  let adjusted = false;
+  let uploaded = false;
+  if (onDisplay) onDisplay.onmessage = value => {
+    adjusted = value;
+    if (uploaded && !outdated()) showDisplayAdjustment(adjusted);
+  };
   const buf = await invoke<ArrayBuffer>("render_view", {
+    graxpertStep, onDisplay,
     recordedStep: saved?.frame ? current : null,
     sharedStretch: viewer.split !== null && current !== 4 && current !== 7
       && steps().find(step => step.number === current)?.state === "done",
@@ -260,6 +271,8 @@ async function fetchLayer(side: Side, kind: "base" | "detail", rect: Rect, outW:
   });
   if (!buf || outdated()) return;
   viewer.upload(side, kind, rect, outW, outH, new Uint8Array(buf));
+  uploaded = true;
+  if (kind === "base" && side === "after") showDisplayAdjustment(adjusted);
 }
 
 const sides = (): Side[] => (viewer.split === null ? ["after"] : ["before", "after"]);
@@ -391,6 +404,7 @@ async function showStep(n: number, previewStretch = true, discard = false) {
     await invoke("dust_close").catch(() => null);
     if (selection !== stepSelection) return;
   }
+  graxpertAdjusted = false;
   current = n;
   renderSteps();
   updateGreenSuggestion();
@@ -422,7 +436,7 @@ async function showStep(n: number, previewStretch = true, discard = false) {
     showImageDimensions(project.name, width, height);
   }
   if (viewer.split !== null) renderCompareLabels();
-  if (discard || saved || wasRecorded || leavingStretch || leavingOptics || viewer.split !== null || (n === 6 && project?.noiseReplaysLater)
+  if (discard || saved || wasRecorded || leavingStretch || leavingOptics || viewer.split !== null || ((n === 3 || n === 6) && s.adjustable)
       || wasOpticsPreview || wasDust || wasNxtPreview || wasSky || wasGreen || greenDraft !== null || wasStars || wasBoost || (wasColor !== (n === 4) && !project?.lastColor && project)) await refreshImage();
   if (saved || selection !== stepSelection) return;
   if (n === 5 && panel.sharpParams && project && selection === stepSelection) {
@@ -728,6 +742,12 @@ function canCompare(): boolean {
   return comparisonState().labels !== null;
 }
 
+function showDisplayAdjustment(adjusted: boolean) {
+  if (graxpertAdjusted === adjusted) return;
+  graxpertAdjusted = adjusted;
+  renderPreviewBadge();
+}
+
 function renderPreviewBadge() {
   const state = comparisonState();
   const nativeLoupe = current === 5 && noiseLoupeReady && !!panel.sharp?.reliable && !panel.bxtSettings
@@ -755,6 +775,11 @@ function renderPreviewBadge() {
   b.hidden = !project || displayedStretch() === true || gradientTab === "model"
     || dustShown() && dustDisplay === "sky" || (viewer.split !== null && stretchComparison() !== null);
   b.setAttribute("aria-pressed", String(!raw));
+  if (graxpertAdjusted && !raw && (current === 3 || current === 6)) {
+    $("pvTitle").textContent = t("ui.app.displayAdjusted");
+    $("pvSub").textContent = viewer.split !== null ? t("ui.app.sameDisplayBothSides") : t("ui.app.fileUnchanged");
+    return;
+  }
   $("pvTitle").textContent = raw ? t("ui.app.actualImageLinear") : t("ui.app.stretchedDisplay");
   $("pvSub").textContent = raw
     ? t("ui.app.theImageIsAlmostBlackBefore")
@@ -920,7 +945,7 @@ async function prepareNoise(selection: number, image: ProjectView, applied: bool
     const data = await invoke<NoisePreparation>("prepare_noise");
     if (selection !== stepSelection || current !== 6) return;
     panel.prepareNoise(data, applied);
-    noiseLoupe.show(image.width, image.height, data.sky);
+    syncNoiseLoupe(image);
     void restoreNoisePreview();
     scheduleNoiseComparison();
     scheduleNoiseCheck();
@@ -940,6 +965,14 @@ function hideNoiseLoupe(): void {
   noiseCheckRevision++;
   clearTimeout(noiseCheckTimer);
   clearTimeout(noiseComparisonTimer);
+}
+
+function syncNoiseLoupe(image: ProjectView): void {
+  if (panel.noise.params?.engine === "graxpert") {
+    hideNoiseLoupe();
+  } else if (panel.noise.preparation && !noiseLoupe.frame) {
+    noiseLoupe.show(image.width, image.height, panel.noise.preparation.sky);
+  }
 }
 
 function syncSharpLoupe(): void {
@@ -965,6 +998,7 @@ function changeSharpSettings(): void {
 }
 
 function scheduleNoisePreview(): void {
+  if (current === 6 && panel.noise.params?.engine === "graxpert") return;
   publishNoisePreview(null);
   noiseRevision++;
   clearTimeout(noiseTimer);
@@ -1085,7 +1119,7 @@ function tryGentler(warning: NoiseWarning): void {
   panel.noise.expanded = true;
   panel.refreshAnalysis();
   panel.querySelector<HTMLElement>("#noise-intensity")?.focus({ preventScroll: true });
-  noiseLoupe.move(warning.frame.x + warning.frame.width / 2, warning.frame.y + warning.frame.height / 2);
+  if (noiseLoupe.frame) noiseLoupe.move(warning.frame.x + warning.frame.width / 2, warning.frame.y + warning.frame.height / 2);
   scheduleNoisePreview();
   scheduleNoiseCheck();
   if (clearNxtPreview()) void reloadCompareLayers();
@@ -1103,7 +1137,7 @@ async function previewNxt(): Promise<void> {
   panel.noise.previewing = true;
   const generation = panel.startCalculation("preview", true);
   scheduleNoiseCheck();
-  noiseLoupe.message(t("ui.app.isProcessingTheFullImage", { engine: String(panel.noise.engineName) }));
+  if (noiseLoupe.frame) noiseLoupe.message(t("ui.app.isProcessingTheFullImage", { engine: String(panel.noise.engineName) }));
   const onProgress = new Channel<number>();
   onProgress.onmessage = progress => panel.reportProgress(progress, generation);
   try {
@@ -2331,6 +2365,7 @@ panel.addEventListener("panel", (e) => {
   else if (ev.type === "boost") scheduleBoostPreview();
   else if (ev.type === "sharp") changeSharpSettings();
   else if (ev.type === "noise") {
+    if (project) syncNoiseLoupe(project);
     void restoreNoisePreview();
     scheduleNoisePreview();
     scheduleNoiseCheck();
@@ -3952,7 +3987,7 @@ async function autotestOptics(path: string, folder: string) {
   return JSON.stringify({passed:true,previewMs,memoryStartMB:memoryStart,memoryPeakMB:memoryPeak,bxtWaitsForClick,changed,regionsChecked,entry},null,2);
 }
 
-// HP_UI_GRAXPERT accepte le bilan sans flat de NGC 7023 ou un ancien projet à l'étape 3.
+// HP_UI_GRAXPERT · NGC 7023 (bilan ou projet) ou NGC 6960 (FITS au fond sombre).
 async function autotestGraXpert(path: string, folder: string): Promise<string> {
   const upload = viewer.upload;
   const layers = new Map<Side, Uint8Array>();
@@ -3969,7 +4004,12 @@ async function autotestGraXpert(path: string, folder: string): Promise<string> {
   const reports = [];
   try {
     const fromReport = path.endsWith(".json");
-    if (fromReport) {
+    const darkSky = /\.fits?$/i.test(path);
+    if (darkSky) {
+      if (!await openWith("open_image", {path}) || !project?.proposed) throw Error("FITS indisponible.");
+      await invoke("confirm_identification", {identity: project.proposed});
+      setProject(await invoke<ProjectView>("skip_step", { step: 2 }));
+    } else if (fromReport) {
       await stack.smoke(path, folder, false);
       if (!project?.proposed || stackOrigin?.flatCoverage !== "none") throw Error("Bilan sans flat attendu.");
       await invoke("confirm_identification", {identity: project.proposed});
@@ -3979,7 +4019,7 @@ async function autotestGraXpert(path: string, folder: string): Promise<string> {
       setProject(corrected.project);
       viewer.setImage(corrected.project.width, corrected.project.height);
     } else await openProject(path);
-    if (!project || (!fromReport && (projectPath !== path || !project.steps[2].adjustable)) || !panel.graxpertAvailable)
+    if (!project || (!darkSky && !fromReport && (projectPath !== path || !project.steps[2].adjustable)) || !panel.graxpertAvailable)
       throw Error("Projet modifiable à l’étape 3 et GraXpert requis.");
     const measured = async () => {
       for (let i = 0; i < 300 && panel.gradient.pending; i++) await nextFrame();
@@ -3991,7 +4031,7 @@ async function autotestGraXpert(path: string, folder: string): Promise<string> {
     panel.querySelector<HTMLButtonElement>('[data-gradient-engine="graxpert"]')!.click();
     await restoreAlternativePreview(3);
     await reloadCompareLayers();
-    const before = layers.get(fromReport ? "after" : "before")!;
+    const reference = layers.get(fromReport || darkSky ? "after" : "before")!;
     const menu = panel.querySelector<HTMLSelectElement>("#graxpert-correction")!;
     const proposed = menu.value, menuHeight = menu.getBoundingClientRect().height;
     if (menuHeight < 40 || fromReport && (proposed !== "division" || !panel.querySelector('.diag.vignette[data-flat-coverage="none"]')))
@@ -4009,7 +4049,10 @@ async function autotestGraXpert(path: string, folder: string): Promise<string> {
       }
       await restoreAlternativePreview(3);
       await previewGraXpertGradient();
-      if (!graxpertGradientPreview || viewer.split === null || !identical(before, layers.get("before")!))
+      const before = layers.get("before")!;
+      const adjusted = darkSky && mode === "subtraction";
+      const greenChanged = reference.some((v, i) => i % 4 === 1 && v !== before[i]);
+      if (!graxpertGradientPreview || viewer.split === null || graxpertAdjusted !== adjusted || greenChanged !== adjusted)
         throw Error("Comparaison incorrecte en " + mode + " " + panel.querySelector(".err")?.textContent);
       const after = layers.get("after")!;
       const measuredGaps = panel.graxpertCorners;
@@ -4026,13 +4069,29 @@ async function autotestGraXpert(path: string, folder: string): Promise<string> {
       const size = Math.round(128 * width / project.width);
       const sky = median(0, width, height);
       const corners = [median(0, size, size), median(height - size, size, size)];
-      if (sky < 30 || corners.some(level => Math.abs(level - sky) > 10)) throw Error("Fond anormal " + [mode, sky, ...corners]);
+      if (sky < 16 || (!darkSky && (sky < 30 || corners.some(level => Math.abs(level - sky) > 10))))
+        throw Error("Fond anormal " + [mode, sky, ...corners]);
+      if (adjusted) {
+        moveSplit(0.34);
+        await reloadCompareLayers();
+        if (viewer.split !== 0.34 || $("pvSub").textContent !== t("ui.app.sameDisplayBothSides")) throw Error("Séparation modifiée.");
+        setCompare(false, false);
+        await reloadCompareLayers();
+        if (!identical(after, layers.get("after")!) || $("pvSub").textContent !== t("ui.app.fileUnchanged")) throw Error("Affichage seul incorrect.");
+        setCompare(true, false);
+        raw = true;
+        await reloadCompareLayers();
+        if (graxpertAdjusted || identical(after, layers.get("after")!)) throw Error("Affichage linéaire incorrect.");
+        raw = false;
+        await reloadCompareLayers();
+        if (!identical(before, layers.get("before")!) || !identical(after, layers.get("after")!)) throw Error("Réglage instable.");
+      }
       await runStep(3, panel.graxpertSettings);
       const verify = async () => {
         await measured();
         await reloadCompareLayers();
         if (fromReport && stackOrigin?.flatCoverage !== "none") throw Error("État des flats perdu.");
-        if (graxpertGradientPreview || !panel.graxpertGradient || panel.graxpertSettings.division !== (mode === "division")
+        if (graxpertAdjusted !== adjusted || graxpertGradientPreview || !panel.graxpertGradient || panel.graxpertSettings.division !== (mode === "division")
           || !identical(before, layers.get("before")!) || !identical(after, layers.get("after")!))
           throw Error("Comparaison différente de l’aperçu en " + mode);
       };
@@ -4043,7 +4102,18 @@ async function autotestGraXpert(path: string, folder: string): Promise<string> {
       await openProject(saved);
       if (projectPath !== saved) throw Error("Échec de réouverture");
       await verify();
-      reports.push({mode, sky, corners, measuredGaps, saved});
+      reports.push({mode, sky, adjusted, corners, measuredGaps, saved});
+    }
+    if (darkSky) {
+      for (const step of [4, 5]) setProject(await invoke<ProjectView>("skip_step", {step}));
+      await showStep(6, false);
+      await wait(() => !!panel.noise.preparation, "Mesure du bruit absente.");
+      for (const engine of ["graxpert", "integrated", "graxpert"]) {
+        panel.querySelector<HTMLButtonElement>(`[data-noise-engine="${engine}"]`)!.click();
+        await nextFrame();
+        if (panel.noise.params?.engine !== engine || !!noiseLoupe.frame !== (engine === "integrated"))
+          throw Error("Loupe incorrecte pour " + engine);
+      }
     }
     return JSON.stringify({passed: true, proposed, menuHeight, reports});
   } finally { viewer.upload = upload; }
@@ -4738,7 +4808,7 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;wal
     }
     return;
   }
-  if (cfg.file && (cfg.file.toLowerCase().endsWith(".hellophotons") || cfg.graxpert && cfg.file.endsWith(".json"))) {
+  if (cfg.file && (cfg.file.toLowerCase().endsWith(".hellophotons") || cfg.graxpert && /\.(json|fits?)$/i.test(cfg.file))) {
     try {
       const recent=localStorage.getItem("hp.recentProjects");
       let result:string;

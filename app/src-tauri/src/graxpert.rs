@@ -1,4 +1,5 @@
 //! Appel du CLI GraXpert à partir de sa documentation publique.
+pub(crate) mod display;
 use hp_core::UiMessage;
 use std::{
     path::{Path, PathBuf},
@@ -24,7 +25,8 @@ use crate::{
     with_project,
 };
 
-pub const GRADIENT: &str = "gradient.graxpert.v2";
+pub const GRADIENT: &str = "gradient.graxpert.v3";
+pub const DENOISE: &str = "denoise.graxpert.v2";
 
 const NAMES: &[&str] = if cfg!(windows) {
     &["GraXpert-win64.exe", "GraXpert.exe"]
@@ -272,26 +274,24 @@ fn command(cli: &Cli, input: &Path, output: &Path, operation: Operation) -> Comm
 }
 
 pub fn run(img: &Image, cli: &Cli, operation: Operation, job: &Job, runner: &Runner) -> Result<Image, ProcessError> {
-    // Après correction optique, quelques cœurs d'étoiles peuvent dépasser 1.
-    // GraXpert change alors aussi l'origine du ciel, ce qui fausse la division.
-    // Un gain unique préserve le zéro et les rapports RVB, sans écrêter les pics.
-    let peak = if matches!(operation, Operation::Gradient { .. }) {
-        job.step(0.0)?;
-        img.data().par_iter().copied().reduce(|| 1.0, f32::max)
-    } else {
-        1.0
-    };
-    run_cli(img, cli, operation, job, runner, peak)
+    run_cli(img, cli, operation, job, runner, ExchangeMode::Linear)
 }
 
-/// Les anciens gradients du laboratoire conservent leur échange direct (facteur 1).
+/// Les deux premières variantes sont réservées au rejeu des anciennes recettes.
+#[derive(Clone, Copy)]
+pub(crate) enum ExchangeMode {
+    Direct,
+    GradientV2,
+    Linear,
+}
+
 pub(crate) fn run_cli(
     img: &Image,
     cli: &Cli,
     operation: Operation,
     job: &Job,
     runner: &Runner,
-    peak: f32,
+    mode: ExchangeMode,
 ) -> Result<Image, ProcessError> {
     let failed = |error| runner.fail("GraXpert", error);
     if !executable_matches(&cli.path) {
@@ -302,13 +302,24 @@ pub(crate) fn run_cli(
         job.step(1.0)?;
         return Ok(img.clone());
     }
+    // Au-delà de 1, GraXpert déplace le fond du ciel dès la lecture, y compris
+    // en débruitage. Un seul gain pour tout le champ conserve le zéro et les
+    // rapports RVB. Le retour flottant est déjà dans l'unité d'envoi.
+    let peak = match mode {
+        ExchangeMode::Direct => 1.0,
+        _ => img.data().par_iter().copied().reduce(|| 1.0, f32::max),
+    };
+    let format = match mode {
+        ExchangeMode::Linear => Format::LinearFits,
+        _ => Format::Fits,
+    };
     let work = Workspace::new().map_err(failed)?;
     let exchange = if peak > 1.0 {
         let mut scaled = img.clone();
         scaled.data_mut().par_iter_mut().for_each(|v| *v /= peak);
-        work.exchange(&scaled, Format::Fits)
+        work.exchange(&scaled, format)
     } else {
-        work.exchange(img, Format::Fits)
+        work.exchange(img, format)
     }
     .map_err(failed)?;
     job.step(0.1)?;
@@ -548,26 +559,33 @@ async fn graxpert_gradient(
     committed
 }
 
-pub async fn render_gradient(state: &AppState, after: bool, raw: bool, region: Region) -> Result<Response, UiMessage> {
+pub async fn render_gradient(
+    state: &AppState,
+    after: bool,
+    raw: bool,
+    region: Region,
+    notify: Option<Channel<bool>>,
+) -> Result<Response, UiMessage> {
     let source = with_project(state, |p| Ok(p.source(3)))?;
     let cli = state.graxpert_cli(false);
-    let corrected = after
-        .then(|| {
-            source
-                .graxpert_gradient
-                .lock()
-                .expect("verrou")
-                .as_ref()
-                .filter(|p| Some(&p.cli) == cli.as_ref())
-                .map(|p| (p.settings.0, p.image.clone()))
-        })
-        .flatten();
+    let corrected = source
+        .graxpert_gradient
+        .lock()
+        .expect("verrou")
+        .as_ref()
+        .filter(|p| Some(&p.cli) == cli.as_ref())
+        .map(|p| (p.settings.0, p.image.clone()));
+    if let Some((division, image)) = corrected {
+        return display::Pair::new(source, image, !division)
+            .render(after, raw, region, notify)
+            .await;
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        let (pyramid, display) = match &corrected {
-            Some((division, image)) => (image, source.graxpert_display(*division)),
-            None => (&source.pyramid, &source.stretch),
-        };
-        Response::new(render(pyramid, if raw { &source.raw } else { display }, region))
+        Response::new(render(
+            &source.pyramid,
+            if raw { &source.raw } else { &source.stretch },
+            region,
+        ))
     })
     .await
     .map_err(UiMessage::unknown)
@@ -648,7 +666,7 @@ fi
 {cpu}
 "#,
             cpu = if cpu_success {
-                "cp \"$input\" \"$output.fits\""
+                "cp \"$input\" \"$0.input.fits\" && cp \"$input\" \"$output.fits\""
             } else {
                 "exit 8"
             }
@@ -666,22 +684,50 @@ fi
 
     #[cfg(unix)]
     #[test]
-    fn gradient_round_trip_preserves_rgb_sky_and_overrange_stars() {
+    fn linear_round_trip_preserves_rgb_sky_and_overrange_stars() {
         let (_directory, cli) = fixture("Failed to create MLModel", true);
         // Le CLI factice recopie le FITS. Un seul pic hors plage suffisait
         // à déclencher un changement d'échelle pour la totalité du champ.
         let image = Image::from_planes(2, 1, 3, vec![0.012, 0.9, 0.013, 1.019, 0.015, 1.003]).unwrap();
         let runner = Runner::default();
-        for division in [false, true] {
-            let operation = Operation::Gradient {
-                division,
+        for operation in [
+            Operation::Gradient {
+                division: false,
                 smoothing: 10,
-            };
+            },
+            Operation::Gradient {
+                division: true,
+                smoothing: 10,
+            },
+            Operation::Noise(60),
+        ] {
             let result = run(&image, &cli, operation, &Job::new(), &runner).unwrap();
             for (a, b) in image.data().iter().zip(result.data()) {
                 assert!((a - b).abs() <= f32::EPSILON * a, "{a} devenu {b}");
             }
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn denoise_bounds_cli_input_and_preserves_legacy_replay() {
+        let (_directory, cli) = fixture("Failed to create MLModel", true);
+        let image = Image::from_planes(3, 1, 1, vec![0.0, 0.015, 1.25]).unwrap();
+        let runner = Runner::default();
+        let sent = || {
+            hp_io::read_linear_fits(&cli.path.with_extension("input.fits"))
+                .unwrap()
+                .image
+        };
+        let noise = Operation::Noise(60);
+        let output = run(&image, &cli, noise, &Job::new(), &runner).unwrap();
+        assert_eq!(sent().data(), &[0.0, 0.015 / 1.25, 1.0]);
+        assert_eq!(output.data()[0], 0.);
+        assert!((output.data()[1] - 0.015).abs() <= 0.015 * f32::EPSILON);
+        assert_eq!(output.data()[2], 1.25);
+        let legacy = run_cli(&image, &cli, noise, &Job::new(), &runner, ExchangeMode::Direct).unwrap();
+        assert_eq!(sent(), image);
+        assert!(legacy.data()[1] < 0.000001);
     }
 
     #[test]
@@ -955,3 +1001,6 @@ mod version4_probe_tests {
         assert_eq!(status.version.as_deref(), Some("4.0.0"));
     }
 }
+
+#[cfg(test)]
+mod audit;

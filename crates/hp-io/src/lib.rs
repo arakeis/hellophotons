@@ -23,7 +23,7 @@ mod xisf_write;
 
 pub use any::{Format, OpenError, SaveError, read_image, save_image};
 pub use export::{ExportError, ExportFormat, export, to_u8, to_u16, write_jpeg, write_png, write_tiff16};
-pub use fits_read::{FitsFile, ImageFile, ReadError, read_fits, read_fits_bytes, read_sensor_fits};
+pub use fits_read::{FitsFile, ImageFile, ReadError, read_fits, read_fits_bytes, read_linear_fits, read_sensor_fits};
 pub use fits_write::{WriteError, write_fits};
 pub use tiff_read::{TiffError, read_tiff, read_tiff_bytes};
 pub use xisf_codec::Codec;

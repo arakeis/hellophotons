@@ -74,6 +74,7 @@ export class NoiseForm {
     box.querySelector("strong")!.textContent = uneven ? t("steps.noiseForm.unevenGrain") : t("steps.noiseForm.heavySmoothing");
     box.querySelector("p")!.textContent = uneven
       ? t("steps.noiseForm.theBackgroundIsMuchSmootherThan")
+      : this.params?.engine === "graxpert" ? t("steps.noiseForm.checkFaintDetail")
       : t("steps.noiseForm.grainIsMarkedlyReducedInSeveral");
     const button = box.querySelector("button")!;
     button.textContent = t("steps.noiseForm.tryAt", { strength: String(warning.intensity) });

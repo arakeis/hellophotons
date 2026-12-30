@@ -53,6 +53,20 @@ fn command(case: &str) -> Command {
 }
 
 #[test]
+fn linear_fits_keeps_the_sky_and_outliers_and_rejects_nonfinite_pixels() {
+    let work = Workspace::new().unwrap();
+    let mut image = Image::from_planes(2, 1, 3, vec![-0.001, 0.01, 0.013, 1.02, 0.015, 0.8]).unwrap();
+    let exchange = work.exchange(&image, Format::LinearFits).unwrap();
+    std::fs::copy(&exchange.input, &exchange.output).unwrap();
+    assert_eq!(exchange.read_result().unwrap(), image);
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        image.data_mut()[1] = bad;
+        hp_io::save_image(&exchange.output, &image, &[]).unwrap();
+        assert!(matches!(exchange.read_result(), Err(Error::Image(_))));
+    }
+}
+
+#[test]
 fn exchanges_fits_and_xisf_and_reads_progress() {
     let image = Image::from_planes(2, 1, 1, vec![0.25, 0.75]).unwrap();
     for format in [Format::Fits, Format::Xisf] {

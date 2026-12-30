@@ -133,13 +133,15 @@ pub struct Workspace(tempfile::TempDir);
 #[derive(Clone, Copy)]
 pub enum Format {
     Fits,
+    /// Le logiciel renvoie les flottants dans la même unité que l'entrée.
+    LinearFits,
     Xisf,
 }
 
 impl Format {
     fn extension(self) -> &'static str {
         match self {
-            Self::Fits => "fits",
+            Self::Fits | Self::LinearFits => "fits",
             Self::Xisf => "xisf",
         }
     }
@@ -162,7 +164,7 @@ impl Workspace {
         let input = self.directory().join(format!("input.{}", format.extension()));
         let mut file = File::create(&input).map_err(Error::Workspace)?;
         match format {
-            Format::Fits => {
+            Format::Fits | Format::LinearFits => {
                 hp_io::write_fits(&mut file, image, &[]).map_err(|error| Error::Image(error.to_string()))?
             }
             Format::Xisf => hp_io::write_xisf(&mut file, image, &[], hp_io::XisfOptions::default())
@@ -316,6 +318,11 @@ pub struct Exchange {
 impl Exchange {
     pub fn read_result(&self) -> Result<Image, Error> {
         let image = match self.format {
+            Format::LinearFits => {
+                hp_io::read_linear_fits(&self.output)
+                    .map_err(|error| Error::Image(error.to_string()))?
+                    .image
+            }
             Format::Fits => {
                 hp_io::read_fits(&self.output)
                     .map_err(|error| Error::Image(error.to_string()))?

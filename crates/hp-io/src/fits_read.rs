@@ -47,16 +47,28 @@ pub fn read_fits(path: &Path) -> Result<FitsFile, ReadError> {
 
 /// Lit un FITS déjà en mémoire.
 pub fn read_fits_bytes(bytes: &[u8]) -> Result<FitsFile, ReadError> {
-    read_primary(bytes, false)
+    read_primary(bytes, Scale::Auto)
 }
 
 /// Acquisitions et masters : conserver l'échelle physique, y compris les valeurs
 /// négatives et les pixels manquants, pour une calibration entre plusieurs fichiers.
 pub fn read_sensor_fits(bytes: &[u8]) -> Result<FitsFile, ReadError> {
-    read_primary(bytes, true)
+    read_primary(bytes, Scale::Sensor)
 }
 
-fn read_primary(bytes: &[u8], sensor: bool) -> Result<FitsFile, ReadError> {
+/// Échange à échelle connue. Les flottants sont déjà dans l'unité de travail,
+/// même si quelques étoiles dépassent 1. L'appelant valide les pixels non finis.
+pub fn read_linear_fits(path: &Path) -> Result<FitsFile, ReadError> {
+    read_primary(&std::fs::read(path)?, Scale::Linear)
+}
+
+enum Scale {
+    Auto,
+    Sensor,
+    Linear,
+}
+
+fn read_primary(bytes: &[u8], scale: Scale) -> Result<FitsFile, ReadError> {
     let mut fits = Fits::from_reader(Cursor::new(bytes));
     let hdu = match fits.next() {
         Some(Ok(HDU::Primary(hdu))) => hdu,
@@ -90,7 +102,8 @@ fn read_primary(bytes: &[u8], sensor: bool) -> Result<FitsFile, ReadError> {
     let (bzero, bscale) = (num("BZERO", 0.0), num("BSCALE", 1.0));
 
     let mut data = decode(raw, bitpix, bzero, bscale);
-    if sensor {
+    if matches!(scale, Scale::Sensor) || (matches!(scale, Scale::Linear) && matches!(bitpix, Bitpix::F32 | Bitpix::F64))
+    {
         if !matches!(bitpix, Bitpix::F32 | Bitpix::F64)
             && let Some(Value::Integer { value, .. }) = header.get("BLANK")
         {
@@ -199,6 +212,7 @@ mod tests {
         write_fits(&mut bytes, &img, &[]).unwrap();
         let f = read_fits_bytes(&bytes).unwrap();
         assert_eq!(f.image.data(), &[0.0, 1.0]);
+        assert_eq!(read_primary(&bytes, Scale::Linear).unwrap().image, img);
     }
 
     #[test]
@@ -224,6 +238,7 @@ mod tests {
         bytes.resize(2 * 2880, 0);
         let f = read_fits_bytes(&bytes).unwrap();
         assert_eq!(f.image.data(), &[0.0, 1.0]);
+        assert_eq!(read_primary(&bytes, Scale::Linear).unwrap().image, f.image);
     }
 
     #[test]

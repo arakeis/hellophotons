@@ -924,6 +924,11 @@ export class StepPanel extends HTMLElement {
       ? {level: "available", title: t("steps.stepPanel.blurxterminatorFullMode"), sentence: t("steps.stepPanel.adjustStarsAndObjectDetailSeparately")} as const
       : {level: "unavailable", title: t("steps.stepPanel.blurxterminatorUnavailable"), sentence: t("steps.stepPanel.checkTheCliAndItsLicence")} as const;
     if (s.number === 5 && this.sharp) return adviceText(this.sharp.advice);
+    if (s.number === 6 && this.noise.params?.engine === "graxpert") {
+      const replay = this.#project?.noiseReplaysLater;
+      const advice = adviceText(replay ? s.advice : this.noise.preparation?.advice ?? s.advice);
+      return { ...advice, sentence: replay ? t("steps.noiseForm.linearComparison") : t("steps.noiseForm.compareFaintDetail") };
+    }
     if (s.number === 6 && this.noise.preparation && !this.#project?.noiseReplaysLater) return adviceText(this.noise.preparation.advice);
     if (s.number === 3 && this.graxpertGradient) return graxpertAdvice(this.flatCoverage, this.gradient.view?.analysis);
     if (s.number === 3 && this.gradient.view) return adviceText(this.gradient.view.advice);

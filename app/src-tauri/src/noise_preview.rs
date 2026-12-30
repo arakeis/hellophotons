@@ -397,7 +397,7 @@ async fn render_noise(
 #[derive(Deserialize)]
 pub struct NoiseComparison {
     params: NoiseParams,
-    applied: bool,
+    pub(crate) applied: bool,
 }
 
 pub async fn render_comparison(
@@ -441,6 +441,7 @@ pub async fn render_nxt_preview(
     after: bool,
     raw: bool,
     region: Region,
+    notify: Option<Channel<bool>>,
 ) -> Result<Response, UiMessage> {
     let source = with_project(state, |p| Ok(p.source(6)))?;
     let path = if graxpert {
@@ -448,12 +449,17 @@ pub async fn render_nxt_preview(
     } else {
         state.noise_cli()
     };
-    let result = if after {
+    let result = if after || graxpert {
         path.as_ref()
             .and_then(|cli| source.rc_noise.lock().expect("verrou").get(cli, intensity))
     } else {
         None
     };
+    if graxpert && let Some(image) = &result {
+        return crate::graxpert::display::Pair::new(source, image.clone(), false)
+            .render(after, raw, region, notify)
+            .await;
+    }
     tauri::async_runtime::spawn_blocking(move || {
         let stretch = if raw { &source.raw } else { &source.stretch };
         let pyramid = result.as_deref().unwrap_or(&source.pyramid);
@@ -572,6 +578,103 @@ mod cache_tests {
             path: format!("/missing/{name}").into(),
             version: Some("1".into()),
         }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn graxpert_view_at_100_percent_through_apply_and_reopen() {
+        for dark in [false, true] {
+            check_graxpert_view(dark);
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn check_graxpert_view(dark: bool) {
+        use crate::graxpert::display::Pair;
+        use crate::project::{Project, file};
+        use tauri::Manager;
+        use tauri::ipc::{InvokeResponseBody, IpcResponse};
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+
+        fn pixels(response: Response) -> Vec<u8> {
+            let InvokeResponseBody::Raw(data) = response.body().unwrap() else {
+                panic!("pixels RGBA attendus");
+            };
+            data
+        }
+
+        let app = mock_builder()
+            .manage(AppState::default())
+            .build(mock_context(noop_assets()))
+            .unwrap();
+        let state = app.state::<AppState>();
+        let project = Project::open("test.fits".into(), genfits::generate(128, 128));
+        let src = project.source(6);
+        let mut output = src.image().clone();
+        if dark {
+            output.data_mut().iter_mut().for_each(|v| *v *= 0.1);
+        }
+        output.plane_mut(1)[51 * 128 + 42] = 1.019;
+        output.plane_mut(0)[51 * 128 + 41] = -0.001;
+        let preview = Arc::new(Pyramid::build(output, 1024));
+        let engine = cli("GraXpert");
+        *state.graxpert_status.write().unwrap() = crate::graxpert::Status {
+            path: Some(engine.path.clone()),
+            version: engine.version.clone(),
+            noise: true,
+            gradient: true,
+        };
+        src.rc_noise.lock().unwrap().insert(engine, 60, preview.clone());
+        state.record(&project);
+        *state.project.write().unwrap() = Some(project);
+        let params = serde_json::json!({"engine":"graxpert","intensity":60});
+        let area = Region {
+            x: 13.,
+            y: 17.,
+            w: 80.,
+            h: 72.,
+            out_w: 80,
+            out_h: 72,
+        };
+        let curve = Pair::new(src.clone(), preview.clone(), false).stretch();
+        assert_eq!(curve.transitions() != src.stretch.transitions(), dark);
+        let expected = [render(&src.pyramid, &curve, area), render(&preview, &curve, area)];
+        assert_ne!(expected[0], expected[1]);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("graxpert.hellophotons");
+        tauri::async_runtime::block_on(async {
+            for stage in 0..3 {
+                let applied = stage != 0;
+                for after in [false, true] {
+                    let view = if applied {
+                        let pair = with_project(&state, |p| Ok(Pair::applied(p, 6).unwrap())).unwrap();
+                        pair.render(after, false, area, None).await
+                    } else {
+                        render_nxt_preview(&state, 60, true, after, false, area, None).await
+                    };
+                    assert_eq!(pixels(view.unwrap()), expected[usize::from(after)]);
+                }
+                if stage == 0 {
+                    crate::noise_apply::apply(&state, params.clone(), Channel::new(|_| Ok(())))
+                        .await
+                        .unwrap();
+                    let applied = state.project.read().unwrap();
+                    let project = applied.as_ref().unwrap();
+                    assert!(Arc::ptr_eq(&project.current.pyramid, &preview));
+                    assert_eq!(
+                        project.recipe.entries().last().unwrap().process,
+                        crate::graxpert::DENOISE
+                    );
+                } else if stage == 1 {
+                    file::save(&path, &state.timeline.lock().unwrap().past, &[], 6, None).unwrap();
+                    let (mut timeline, _, _) = file::load(&path).unwrap();
+                    let reopened = timeline.past.pop().unwrap();
+                    assert!(reopened.current.image() == preview.full());
+                    assert!(reopened.source(6).image() == src.image());
+                    *state.project.write().unwrap() = Some(reopened);
+                }
+            }
+        });
     }
 
     #[test]
