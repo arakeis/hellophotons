@@ -72,7 +72,7 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 
 ## Notes de version
 
-### 0.30.5
+### 0.3.5
 
 - HelloPhotons signale les nouvelles versions. Ouvrez À propos pour les consulter ou choisissez « Plus tard ».
 - La netteté répartit ses corrections selon la taille des détails. La correction optique s’adapte mieux aux champs pauvres en étoiles.
@@ -103,7 +103,7 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 
 ## Release notes
 
-### 0.30.5
+### 0.3.5
 
 - HelloPhotons lets you know when a new version is available. Open About to view it or choose “Later”.
 - Sharpening works at several detail scales. Optical correction adapts better to fields with few stars.

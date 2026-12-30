@@ -1442,7 +1442,7 @@ dependencies = [
 
 [[package]]
 name = "genfits"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "hp-core",
  "hp-io",
@@ -1657,7 +1657,7 @@ checksum = "2304e00983f87ffb38b55b444b5e3b60a884b5d30c0fca7d82fe33449bbe55ea"
 
 [[package]]
 name = "hellophotons"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "base64 0.22.1",
  "cdshealpix",
@@ -1707,7 +1707,7 @@ checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
 name = "hp-analyze"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "genfits",
  "hp-core",
@@ -1717,7 +1717,7 @@ dependencies = [
 
 [[package]]
 name = "hp-core"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -1726,7 +1726,7 @@ dependencies = [
 
 [[package]]
 name = "hp-dust"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "serde",
  "serde_json",
@@ -1734,7 +1734,7 @@ dependencies = [
 
 [[package]]
 name = "hp-dust-detect"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "flate2",
  "hp-dust",
@@ -1748,7 +1748,7 @@ dependencies = [
 
 [[package]]
 name = "hp-external"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "hp-core",
  "hp-io",
@@ -1759,7 +1759,7 @@ dependencies = [
 
 [[package]]
 name = "hp-io"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "fitsrs",
  "flate2",
@@ -1802,7 +1802,7 @@ dependencies = [
 
 [[package]]
 name = "hp-preview"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "hp-core",
  "hp-io",
@@ -1812,7 +1812,7 @@ dependencies = [
 
 [[package]]
 name = "hp-process"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "genfits",
  "hp-analyze",
@@ -1826,7 +1826,7 @@ dependencies = [
 
 [[package]]
 name = "hp-stack"
-version = "0.30.5"
+version = "0.3.5"
 dependencies = [
  "base64 0.22.1",
  "chrono",
