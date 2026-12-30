@@ -33,7 +33,7 @@ Extraire le parcours signé existant dans un contrôleur séparé en conservant 
 
 ## Contrat du fichier d’annonce
 
-URL proposée : `https://www.hellophotons.org/app-versions.json`. Source future : `website/app-versions.json`. Le nom diffère volontairement du `latest.json` signé.
+URL proposée : `https://www.hellophotons.org/app-versions.json`. Source : `website/app-versions.json`. Le nom diffère volontairement du `latest.json` signé.
 
 Exemple de contrat avec la version réellement publiée aujourd’hui ; ce bloc est documentaire, il n’est pas une annonce en ligne :
 
@@ -135,9 +135,9 @@ Le rappel masqué est transmis comme préférence locale à la commande native, 
 Contrôles réussis :
 
 - Compilation TypeScript/Vite et 286 tests d’interface, dont les tests du nouveau contrôleur et du parcours signé extrait.
-- Sept tests Rust du signalement : contrat, précédence SemVer, canaux/cibles, préférence de rappel, liens, erreurs HTTP et taille bornée, interruption d’un corps lent et fichier du site. Clippy strict réussi.
+- Sept tests Rust du signalement : contrat, précédence SemVer, canaux/cibles, préférence de rappel, liens, erreurs HTTP et taille bornée, interruption d’un corps lent et fichier du site. Clippy strict réussi. Les deux tests de démarrage de l’updater passent également depuis une copie physique de leur exécutable hors du lien `target`, qui provoque la limitation Tauri déjà documentée.
 - 72 configurations du composant compilé isolé dans Chromium, en FR/EN, à 728, 900 et 1 280 px, avec les tailles de lecture 100 %, 115 % et 130 %. Quatre réponses, aucun débordement horizontal du dialogue, hauteur de barre stable, aucun appel réseau ni erreur JavaScript.
 - Huit parcours dans la vraie fenêtre Tauri macOS sur `M_51.fits`, quatre réponses dans chacune des deux langues. Focus, ouverture et fermeture d’À propos, masquage, nouvelle consultation et absence d’installation signée vérifiés. Les 49 152 octets de l’aperçu de contrôle (128 × 96 pixels) sont identiques avant/après ; empreinte du projet et historique inchangés. Les réponses d’annonce sont simulées, la lecture et le rendu de l’image sont réels.
 - Fichier `website/app-versions.json`, versions du dépôt et liens de paquets contrôlés localement par `scripts/check-version-notice.mjs` et ses deux tests.
 
-L’application installée et le site public restent inchangés. Le JSON et la règle de cache sont prêts pour une publication demandée séparément ; aucune URL publique absente n’a été sondée. Les plateformes Windows/Linux n’ont pas été exécutées dans cette validation. Les contrôles et captures sont conservés dans `target/diagnostics/version-notice-16/`.
+L’application installée et le site public restent inchangés. Le JSON et la règle de cache sont prêts pour une publication demandée séparément ; aucune URL publique absente n’a été sondée. Les plateformes Windows/Linux n’ont pas été exécutées dans cette validation. Le parcours de nouvelle version a aussi été rejoué en FR/EN sur le binaire final après les ajustements visuels. Les contrôles et captures sont conservés dans `target/diagnostics/version-notice-16/`.
