@@ -331,7 +331,7 @@ mod tests {
         let reopened = open(d.path());
         let index = reopened.current.lock().unwrap().index.clone();
         let result = index.resolve(Some("ROUE-3"));
-        assert_eq!(result.ids, [id.clone()]);
+        assert_eq!(result.ids, std::slice::from_ref(&id));
         assert_eq!(result.kind, FilterKind::Unknown);
         let mut p = Project::open("x".into(), hp_core::Image::black(32, 32, 3).unwrap());
         p.analysis = Some(hp_analyze::analyze(

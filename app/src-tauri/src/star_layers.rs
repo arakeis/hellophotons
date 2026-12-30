@@ -20,8 +20,7 @@ use crate::{
     AppState,
     project::{ProjectView, Shown, StepView},
     rc_astro::{self, Tool},
-    starnet,
-    with_project,
+    starnet, with_project,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, serde::Deserialize, Serialize)]
@@ -155,7 +154,12 @@ impl Layers {
 
 #[tauri::command]
 pub fn external_stars_step(state: State<'_, AppState>) -> Option<StepView> {
-    state.project.read().expect("verrou").as_ref().map(|project| project.stars_step(&state.registry))
+    state
+        .project
+        .read()
+        .expect("verrou")
+        .as_ref()
+        .map(|project| project.stars_step(&state.registry))
 }
 
 fn starnet_progress(line: &[u8]) -> Option<f32> {
@@ -168,7 +172,7 @@ fn starnet_progress(line: &[u8]) -> Option<f32> {
     }
     let current = event["current"].as_u64()?;
     let total = event["total"].as_u64()?;
-    (total > 0 && current <= total).then(|| current as f32 / total as f32)
+    (total > 0 && current <= total).then_some(current as f32 / total as f32)
 }
 
 fn run_starnet(img: &Image, path: &std::path::Path, job: &Job, runner: &Runner) -> Result<Image, ProcessError> {
@@ -223,22 +227,36 @@ async fn separate_stars(
     })?;
     let (starnet, sxt) = match engine.as_str() {
         "sxt" => {
-            let cli = state.external_status.read().expect("verrou").cli(Tool::Stars)
-                .ok_or(UiMessage::new("error.stars.sxtUnavailable", "StarXTerminator indisponible."))?;
+            let cli = state
+                .external_status
+                .read()
+                .expect("verrou")
+                .cli(Tool::Stars)
+                .ok_or(UiMessage::new(
+                    "error.stars.sxtUnavailable",
+                    "StarXTerminator indisponible.",
+                ))?;
             (None, Some(cli))
         }
         "starnet" => {
             let cli = state.starnet.read().expect("verrou").clone().ok_or(UiMessage::new(
-                "error.stars.acceptLicence", "Consulte et accepte la licence StarNet dans les réglages.",
+                "error.stars.acceptLicence",
+                "Consulte et accepte la licence StarNet dans les réglages.",
             ))?;
             if source.image().width().min(source.image().height()) < 256 {
                 return Err(UiMessage::new(
-                    "error.stars.imageTooSmall", "StarNet exige une image d’au moins 256 pixels de chaque côté.",
+                    "error.stars.imageTooSmall",
+                    "StarNet exige une image d’au moins 256 pixels de chaque côté.",
                 ));
             }
             (Some(cli), None)
         }
-        _ => return Err(UiMessage::new("error.stars.unknownEngine", "Moteur de séparation inconnu.")),
+        _ => {
+            return Err(UiMessage::new(
+                "error.stars.unknownEngine",
+                "Moteur de séparation inconnu.",
+            ));
+        }
     };
     let using_sxt = sxt.is_some();
     let job = Arc::new(Job::with_progress(move |progress| {
@@ -263,13 +281,19 @@ async fn separate_stars(
     let input = source.clone();
     let work = job.clone();
     let runner = state.external_runner.clone();
-    let version = sxt.as_ref().and_then(|cli| cli.version.clone())
+    let version = sxt
+        .as_ref()
+        .and_then(|cli| cli.version.clone())
         .or_else(|| starnet.as_ref().map(starnet::Installation::version));
     let starnet_root = state.starnet_root.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        if starnet.as_ref().is_some_and(|cli| !cli.still_valid(starnet_root.as_deref())) {
+        if starnet
+            .as_ref()
+            .is_some_and(|cli| !cli.still_valid(starnet_root.as_deref()))
+        {
             return Err(ProcessError::Failed(UiMessage::new(
-                "error.stars.licenceChanged", "L’installation ou la licence StarNet a changé. Consulte les réglages.",
+                "error.stars.licenceChanged",
+                "L’installation ou la licence StarNet a changé. Consulte les réglages.",
             )));
         }
         let cached = input
@@ -288,7 +312,12 @@ async fn separate_stars(
         let image = if let Some(cli) = sxt {
             rc_astro::remove_stars(input.image(), &cli, &work, &runner)?
         } else {
-            run_starnet(input.image(), &starnet.expect("moteur sélectionné").path, &work, &runner)?
+            run_starnet(
+                input.image(),
+                &starnet.expect("moteur sélectionné").path,
+                &work,
+                &runner,
+            )?
         };
         let layers = Layers::new(input, Arc::new(Shown::new(image, true)));
         if work.is_cancelled() {

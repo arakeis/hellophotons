@@ -370,7 +370,7 @@ pub fn measure(source: &Source, zone: &Zone, locked: bool, rescale: bool) -> Res
     if !(peak > 0.52 && peak < 3.5) {
         return Err(Refusal::Unstable);
     }
-    item.inner_radius = (inner > (0.85 * blur).max(0.08)).then(|| item.radius * inner / outer);
+    item.inner_radius = (inner > (0.85 * blur).max(0.08)).then_some(item.radius * inner / outer);
     // Une croix manuelle n'a pas encore de profil à conserver.
     if zone.log_profile.iter().any(|&v| v != 0.0) {
         item.seed_profile.get_or_insert(zone.log_profile);

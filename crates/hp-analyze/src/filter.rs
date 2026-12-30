@@ -358,7 +358,7 @@ mod tests {
             assert_eq!((got.status, got.ids.len()), (status, count), "{raw}");
         }
         for item in catalogue() {
-            assert_eq!(r.resolve(Some(&item.title())).ids, [item.id.clone()]);
+            assert_eq!(r.resolve(Some(&item.title())).ids, std::slice::from_ref(&item.id));
             assert_eq!(item.origin, Origin::BuiltIn);
         }
         assert_eq!(PhysicalKind::Dual.processing(), FilterKind::Multiband);
