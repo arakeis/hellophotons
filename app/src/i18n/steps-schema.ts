@@ -499,6 +499,7 @@ export const stepsSchema = {
   "steps.filter.specify": {},
   "steps.filter.canContinue": {},
   "steps.filter.scopeImage": {},
+  "steps.filter.noVariant": {},
   "steps.filter.scopeFrames": {count: "number"},
   "steps.filter.invalidName": {},
   "steps.filter.colorUnknown": {},

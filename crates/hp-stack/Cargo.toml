@@ -8,6 +8,7 @@ version.workspace = true
 
 [dependencies]
 hp-core.workspace = true
+hp-analyze.workspace = true
 hp-io.workspace = true
 rayon.workspace = true
 serde.workspace = true

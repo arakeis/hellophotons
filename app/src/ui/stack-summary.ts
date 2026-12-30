@@ -1,3 +1,4 @@
+import { resolveFilter } from "./filter-model.ts";
 import { st, civilNight, nightDate, stackCount, stackList, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { sessionLanguage } from "../i18n/session.ts";
 import { locales } from "../i18n/language.ts";
@@ -14,6 +15,7 @@ import {
   choice,
   clashes,
   fileName,
+  filterKey,
   flatExclusion,
   compatibilityLabel,
   groupKey,
@@ -30,6 +32,7 @@ import {
   refusal,
   retained,
   sameLinks,
+  sameOptics,
   sameLength,
   seconds,
   selected,
@@ -462,6 +465,42 @@ export function carry(p: StackProject, f: Frame, target: string, group: string) 
   if (!others.some((x) => groupKey(x) === key)) delete p.choices[key];
   if (!untouched(c)) p.choices[key] ??= { links: structuredClone(c.links), confirmed: false, auto: false };
 }
+/** Changer de fiche n’autorise pas à remplacer les flats d’une recette.
+ * Conserver les liens à contrôler et invalider les accords concernés. */
+export function assignFilter(p: StackProject, frames: Frame[], value: NonNullable<Frame["filterChoice"]>) {
+  for (const f of frames) {
+    const raw = p.originals[f.hash]?.filter ?? f.filter;
+    const next = { ...value, raw };
+    if (!next.record && next.snapshot && resolveFilter(raw).status === "ambiguous") {
+      next.snapshot = { ...next.snapshot, status: "ambiguous" };
+    }
+    const target = targetKey(f), group = groupKey(f);
+    const changed = JSON.stringify(filterKey(f.filterChoice)) !== JSON.stringify(filterKey(next));
+    (p.filterChoices ??= {})[f.hash] = f.filterChoice = next;
+    if (!changed) continue;
+    if (f.kind === "light") {
+      const previous = p.choices[group];
+      carry(p, f, target, group);
+      if (p.target === target) p.target = targetKey(f);
+      const current = choice(p, f);
+      if (previous && !Object.keys(current.links).length) current.links = structuredClone(previous.links);
+      current.auto = current.confirmed = false;
+      const r = p.recipes[targetKey(f)];
+      if (r) { r.nights = ""; delete r.flats; }
+    }
+    if (f.kind === "flat") {
+      // Un flat renommé ne doit pas non plus remplacer automatiquement
+      // le lot déjà retenu dans sa nouvelle série.
+      for (const light of p.frames) {
+        if (light.kind !== "light") continue;
+        const c = p.choices[groupKey(light)];
+        if (c && (c.links.flat?.includes(f.hash) || (c.auto && sameOptics(f, light))))
+          c.auto = c.confirmed = false;
+      }
+    }
+  }
+}
+
 /** Le tri de la cible devient celui de la personne et n’est plus recalculé. */
 export function ownTriage(p: StackProject) {
   own(p, false);

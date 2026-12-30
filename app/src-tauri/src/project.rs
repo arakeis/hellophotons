@@ -335,6 +335,7 @@ impl Identity {
                 kind: hp_analyze::filter::classify(a.header.filter.as_deref()),
                 confirmed: false,
                 record: None,
+                snapshot: None,
             }),
         }
     }
@@ -782,6 +783,7 @@ impl Project {
             proposed: self.analysis.as_ref().map(|analysis| {
                 let mut identity = Identity::proposed(analysis);
                 if let Some(choice) = &self.filter_proposal {
+                    identity.image_type = Self::proposed_type(identity.image_type, choice);
                     identity.filter_choice = Some(choice.clone());
                 }
                 identity
@@ -1107,15 +1109,36 @@ impl Project {
         });
     }
 
+    fn proposed_type(estimate: ImageType, filter: &hp_analyze::filter::FilterChoice) -> ImageType {
+        if estimate == ImageType::Mono {
+            return estimate;
+        }
+        if filter.kind == hp_analyze::filter::FilterKind::DualBand {
+            ImageType::BiBand
+        } else if filter.confirmed {
+            ImageType::Osc
+        } else {
+            estimate
+        }
+    }
+
     fn image_type(&self) -> Option<ImageType> {
-        self.identity
-            .as_ref()
-            .map(|id| id.image_type)
-            .or_else(|| self.analysis.as_ref().map(|analysis| analysis.image_type.kind))
+        self.identity.as_ref().map(|id| id.image_type).or_else(|| {
+            let estimate = self.analysis.as_ref()?.image_type.kind;
+            Some(
+                self.filter_proposal
+                    .as_ref()
+                    .map_or(estimate, |c| Self::proposed_type(estimate, c)),
+            )
+        })
     }
 
     fn project_filter(&self) -> Filter {
-        if let Some(choice) = self.identity.as_ref().and_then(|id| id.filter_choice.as_ref()) {
+        let choice = match &self.identity {
+            Some(id) => id.filter_choice.as_ref(),
+            None => self.filter_proposal.as_ref(),
+        };
+        if let Some(choice) = choice {
             // Une composition déjà décrite par le fichier garde son mode couleur.
             if !choice.confirmed {
                 match hp_analyze::filter::normalize(&choice.raw).as_str() {
@@ -1124,11 +1147,6 @@ impl Project {
                     _ => {}
                 }
             }
-            return Filter::from_kind(choice.kind);
-        }
-        if self.identity.is_none()
-            && let Some(choice) = &self.filter_proposal
-        {
             return Filter::from_kind(choice.kind);
         }
         Filter::from_header(
@@ -1602,6 +1620,7 @@ mod tests {
             kind: hp_analyze::filter::FilterKind::DualBand,
             confirmed: true,
             record: None,
+            snapshot: None,
         });
         p.confirm(identity.clone());
         assert_eq!(p.current.image(), &original);

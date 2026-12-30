@@ -1,6 +1,6 @@
 //! Bibliothèque personnelle hors ligne. Les projets et les fiches intégrées restent indépendants.
 use super::{AppState, Project};
-use hp_analyze::filter::{FilterChoice, FilterRecord, Origin, PhysicalKind, Reference, Resolver, Status, normalize};
+use hp_analyze::filter::{FilterChoice, FilterRecord, Origin, PhysicalKind, Resolver, Status, normalize};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashSet,
@@ -231,32 +231,15 @@ impl Library {
     /// Une proposition est locale à la nouvelle acquisition. Aucun ancien projet n'est réinterprété.
     pub fn propose(&self, p: &mut Project) {
         let Some(a) = p.analysis.as_mut() else { return };
-        let Some(raw) = a.header.filter.as_deref() else { return };
+        let raw = a.header.filter.as_deref().unwrap_or_default();
         let library = self.current.lock().expect("verrou");
         let result = library.index.resolve(Some(raw));
-        if !result.ids.iter().any(|id| id.starts_with("user-")) {
-            return;
-        }
-        let single = if result.status == Status::Unique {
-            library.data.records.iter().find(|r| r.id == result.ids[0])
-        } else {
-            None
-        };
-        if let Some(sim) = a.image_type.similarity {
+        if result.ids.iter().any(|id| id.starts_with("user-"))
+            && let Some(sim) = a.image_type.similarity
+        {
             a.image_type = hp_analyze::image_type::decide(sim, None);
         }
-        p.filter_proposal = Some(FilterChoice {
-            raw: raw.into(),
-            name: single
-                .map(FilterRecord::title)
-                .unwrap_or_else(|| raw.chars().take(66).collect()),
-            kind: result.kind,
-            confirmed: false,
-            record: single.map(|r| Reference {
-                id: r.id.clone(),
-                revision: r.revision,
-            }),
-        });
+        p.filter_proposal = Some(FilterChoice::from_metadata(raw, &result, &library.data.records));
     }
 
     fn update(&self, token: &str, change: Change) -> Result<Snapshot> {

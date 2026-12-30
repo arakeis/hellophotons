@@ -25,12 +25,114 @@ pub struct FilterChoice {
     pub confirmed: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub record: Option<Reference>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub snapshot: Option<FilterSnapshot>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Reference {
     pub id: String,
     pub revision: u32,
+}
+
+/// Origine du choix, distincte de celle de la fiche (fabricant ou utilisateur).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ChoiceSource {
+    Metadata,
+    Selection,
+    Manual,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct FilterSnapshot {
+    pub version: u32,
+    pub source: ChoiceSource,
+    pub status: Status,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Definition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub candidates: Vec<String>,
+}
+
+/// Les données documentaires (bandes, sources et notes) appartiennent à cette
+/// révision. Conserver même les propriétés non exploitées par le moteur.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Definition {
+    #[serde(flatten)]
+    pub record: FilterRecord,
+    #[serde(flatten)]
+    pub properties: BTreeMap<String, serde_json::Value>,
+}
+
+impl FilterChoice {
+    pub fn from_metadata(raw: &str, resolution: &Resolution, personal: &[FilterRecord]) -> Self {
+        static DEFINITIONS: LazyLock<Vec<Definition>> =
+            LazyLock::new(|| serde_json::from_str(include_str!("filter-catalogue.json")).expect("fiches embarquées"));
+        let lookup = |id: &String| {
+            DEFINITIONS.iter().find(|d| d.record.id == *id).cloned().or_else(|| {
+                personal.iter().find(|r| r.id == *id).map(|r| Definition {
+                    record: r.clone(),
+                    properties: BTreeMap::new(),
+                })
+            })
+        };
+        let definition = match resolution.ids.as_slice() {
+            [id] => lookup(id),
+            _ => None,
+        };
+        let candidates = if resolution.status == Status::Ambiguous {
+            resolution
+                .ids
+                .iter()
+                .filter_map(lookup)
+                .map(|d| d.record.title())
+                .collect()
+        } else {
+            Vec::new()
+        };
+        Self {
+            raw: raw.into(),
+            name: definition
+                .as_ref()
+                .map(|d| d.record.title())
+                .unwrap_or_else(|| raw.chars().take(66).collect()),
+            kind: resolution.kind,
+            confirmed: false,
+            record: definition.as_ref().map(|d| Reference {
+                id: d.record.id.clone(),
+                revision: d.record.revision,
+            }),
+            snapshot: Some(FilterSnapshot {
+                version: 1,
+                source: ChoiceSource::Metadata,
+                status: resolution.status,
+                definition,
+                candidates,
+            }),
+        }
+    }
+
+    pub fn valid_snapshot(&self) -> bool {
+        let Some(s) = &self.snapshot else { return true };
+        if s.version != 1 || self.raw.len() > 16384 || self.name.chars().count() > 66 {
+            return false;
+        }
+        match (&self.record, &s.definition) {
+            (Some(reference), Some(d)) => {
+                s.status == Status::Unique
+                    && reference.id == d.record.id
+                    && reference.revision == d.record.revision
+                    && reference.revision > 0
+                    && !reference.id.is_empty()
+                    && self.kind == d.record.processing_kind
+                    && self.name == d.record.title()
+                    && (d.record.origin == Origin::BuiltIn || self.kind == d.record.physical_kind.processing())
+            }
+            (None, None) => s.status != Status::Unique,
+            _ => false,
+        }
+    }
 }
 
 pub fn normalize(name: &str) -> String {
@@ -111,7 +213,7 @@ impl FilterRecord {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Status {
     Absent,

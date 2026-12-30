@@ -256,6 +256,7 @@ async fn open_with(
     name: String,
     state: &AppState,
     try_astrometry: bool,
+    from_stack: Option<hp_analyze::filter::FilterChoice>,
     load: impl FnOnce() -> Result<hp_io::ImageFile, UiMessage> + Send + 'static,
 ) -> Result<Opened, UiMessage> {
     let (mut project, read_ms, prepare_ms, analyze_ms) = tauri::async_runtime::spawn_blocking(move || {
@@ -277,7 +278,19 @@ async fn open_with(
     })
     .await
     .map_err(|e| e.to_string())??;
-    state.filters.propose(&mut project);
+    if let Some(choice) = from_stack {
+        // Le FILTER du FITS empilé est un libellé de groupe. Il ne doit pas
+        // réinterpréter un choix antérieur à partir du catalogue installé.
+        if let Some(a) = project.analysis.as_mut()
+            && let Some(sim) = a.image_type.similarity
+            && !matches!(hp_analyze::filter::normalize(&choice.raw).as_str(), "hoo" | "sho")
+        {
+            a.image_type = hp_analyze::image_type::decide(sim, None);
+        }
+        project.filter_proposal = Some(choice);
+    } else {
+        state.filters.propose(&mut project);
+    }
     let solve_on_open =
         try_astrometry && project.wcs.is_none() && (astrometry::bundled().is_some() || astrometry::locate().is_some());
     let mut guard = state.project.write().expect("verrou");
@@ -320,7 +333,8 @@ async fn open_image(
     let solve = stack_input.is_none()
         || std::env::var_os("HP_AUTOTEST").is_none()
         || std::env::var("HP_UI_STACK").as_deref() == Ok("solve");
-    open_with(name, &state, solve, move || {
+    let from_stack = stack_input.as_ref().and_then(|input| input.filter_choice.clone());
+    open_with(name, &state, solve, from_stack, move || {
         if let Some(input) = stack_input {
             return input.read(&path);
         }
@@ -489,11 +503,9 @@ fn confirm_identification_ipc(
 }
 
 fn confirm_identification(identity: Identity, state: State<'_, AppState>) -> Result<ProjectView, UiMessage> {
-    if identity
-        .filter_choice
-        .as_ref()
-        .is_some_and(|c| c.confirmed && (c.name.chars().count() > 66 || c.name.chars().any(char::is_control)))
-    {
+    if identity.filter_choice.as_ref().is_some_and(|c| {
+        !c.valid_snapshot() || c.confirmed && (c.name.chars().count() > 66 || c.name.chars().any(char::is_control))
+    }) {
         return Err(UiMessage::new(
             "error.filter.name",
             "Utilise au plus 66 caractères, sans caractère de contrôle.",

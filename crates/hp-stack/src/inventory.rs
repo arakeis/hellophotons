@@ -27,6 +27,8 @@ pub struct Frame {
     pub master: bool,
     pub object: String,
     pub filter: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub filter_choice: Option<hp_analyze::filter::FilterChoice>,
     pub camera: String,
     pub date: String,
     pub night: String,
@@ -151,6 +153,45 @@ impl Frame {
         }
         Ok(f.image)
     }
+    /// Le nom de regroupement reste nécessaire. Une fiche ou un alias ne
+    /// peut que restreindre les rapprochements, jamais les élargir.
+    pub fn same_filter(&self, other: &Self) -> bool {
+        use hp_analyze::filter::{Resolver, Status};
+        let usable = |f: &Frame| {
+            let choice = f.filter_choice.as_ref();
+            if choice.is_some_and(|c| !c.valid_snapshot()) {
+                return false;
+            }
+            if choice.is_some_and(|c| c.record.is_some()) {
+                return true;
+            }
+            if let Some(snapshot) = choice.and_then(|c| c.snapshot.as_ref()) {
+                return snapshot.status != Status::Ambiguous;
+            }
+            Resolver::builtins().resolve(Some(&f.filter)).status != Status::Ambiguous
+        };
+        if !self.filter.eq_ignore_ascii_case(&other.filter) || !usable(self) || !usable(other) {
+            return false;
+        }
+        let a = self.filter_choice.as_ref();
+        let b = other.filter_choice.as_ref();
+        match (a.and_then(|c| c.record.as_ref()), b.and_then(|c| c.record.as_ref())) {
+            (Some(x), Some(y)) => {
+                x == y
+                    && a.and_then(|c| c.snapshot.as_ref()?.definition.as_ref())
+                        == b.and_then(|c| c.snapshot.as_ref()?.definition.as_ref())
+            }
+            (None, None) => {
+                let left = a.map_or(self.filter.as_str(), |c| c.raw.as_str());
+                let right = b.map_or(other.filter.as_str(), |c| c.raw.as_str());
+                left.eq_ignore_ascii_case(right)
+                    && a.filter(|c| c.confirmed).map(|c| (&c.name, c.kind))
+                        == b.filter(|c| c.confirmed).map(|c| (&c.name, c.kind))
+            }
+            _ => false,
+        }
+    }
+
     pub fn compatible(&self, other: &Self) -> bool {
         (self.gain.is_none() || other.gain.is_none() || self.gain == other.gain) && self.compatible_except_gain(other)
     }
@@ -215,6 +256,7 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
         master,
         object,
         filter: key("FILTER"),
+        filter_choice: None,
         camera: key("INSTRUME"),
         date,
         night,

@@ -192,7 +192,7 @@ impl Calibrations {
             .into());
         }
         if let Some(flat) = self.flat.first() {
-            if !self.confirm_setup || flat.filter.is_empty() || !flat.filter.eq_ignore_ascii_case(&light.filter) {
+            if !self.confirm_setup || flat.filter.is_empty() || !flat.same_filter(light) {
                 return Err(hp_core::UiMessage::new(
                     "error.stack.calibration.confirmFlatSetup",
                     "Confirme le filtre et le montage communs aux brutes et aux flats.",
@@ -234,7 +234,7 @@ impl Calibrations {
                     || (matches!(kind, Kind::Dark | Kind::DarkFlat) && !same_exposure(reference.exposure, x.exposure))
                     || (kind == Kind::Flat
                         && (wrong_flat_focal
-                            || !x.filter.eq_ignore_ascii_case(&light.filter)
+                            || !x.same_filter(light)
                             || (!self.dark_flat.is_empty() && !same_exposure(first.exposure, x.exposure))))
                     || (kind != Kind::Flat && !x.master && reference.bits != x.bits)
                 {
@@ -301,7 +301,11 @@ fn master(
     let Some(f) = items.first() else { return Ok(None) };
     let sources: Vec<_> = items.iter().map(|f| f.hash.clone()).collect();
     let correction = sub.map(|p| p.0.frame.hash.clone());
-    let key = signature(&("master-v1", f.kind, &f.filter, &sources, &correction))?;
+    let key = if f.kind == Kind::Flat && f.filter_choice.is_some() {
+        signature(&("master-flat-v2", &f.filter, &f.filter_choice, &sources, &correction))?
+    } else {
+        signature(&("master-v1", f.kind, &f.filter, &sources, &correction))?
+    };
     // Un même master peut servir à deux échelles (brutes et flats).
     let entry_key = format!("{key}-{}", target.bits);
     if let Some(m) = pool.get(&entry_key) {
@@ -319,7 +323,7 @@ fn master(
         }
     };
     let path = root.join(format!("Master-{kind}-{key}.fits"));
-    let (frame, mut image) = if f.master {
+    let (mut frame, mut image) = if f.master {
         (f.clone(), f.load()?)
     } else if path.exists() {
         // Un master choisi directement reste autonome. Une recette pointant
@@ -388,6 +392,7 @@ fn master(
         .into());
     }
     if f.kind == Kind::Flat {
+        frame.filter_choice.clone_from(&f.filter_choice);
         if f.master {
             normalize_flat(&mut image, !f.bayer.is_empty())?;
         }

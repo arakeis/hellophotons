@@ -10,7 +10,7 @@ import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
 import { Stacking } from "./ui/stacking";
-import { applyFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
+import { changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
 import { installNaming, suggestedStem } from "./ui/project-name";
 import { listen } from "@tauri-apps/api/event";
@@ -1188,7 +1188,7 @@ function setStackOrigin(origin: Origin | null) {
   $("stack-origin").hidden = !origin;
 }
 const stack = new Stacking(
-  (path, origin, stackInput) => openWith("open_image", {path, stackInput}, origin),
+  (path, origin, stackInput) => openWith("open_image", {path, stackInput: {...stackInput, filterChoice: origin.filterChoice}}, origin),
   () => stackOrigin, setStackOrigin, recentProjects, openProject,
 );
 function showStacking() { if (!busy) stack.show(); }
@@ -1230,7 +1230,6 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
     panel.starsAmount = 100;
     panel.starsSize = 100;
     panel.starsV2={brightness:100,saturation:100};
-    if (origin?.filterChoice && o.project.proposed) applyFilterChoice(o.project.proposed, origin.filterChoice);
     setProject(o.project);
     void syncOpticsStep();
     viewer.setImage(o.project.width, o.project.height);
@@ -2123,6 +2122,15 @@ async function runStep(step: number, params: unknown, reduceGreen = false, green
 
 async function confirmIdentity(identity: Identity) {
   if (busy) return;
+  if (project?.identity && !sameFilterChoice(project.identity.filterChoice ?? undefined, identity.filterChoice ?? undefined)
+    && project.history.some(e => e.action === "applied" && e.step !== 1 && e.step !== 10)) {
+    // Réutiliser la confirmation qui nomme chaque étape à refaire et sauvegarde l’original.
+    if (!variantPlan(project.history, project.restorable, 1)) {
+      panel.error = t("steps.filter.noVariant");
+      return;
+    }
+    if (!await createVariant(1)) return;
+  }
   busy = true;
   panel.startCalculation("apply", false, false);
   try {
@@ -4291,6 +4299,54 @@ async function autotestLibrary(file:string,folder:string,create:boolean):Promise
   return JSON.stringify({passed:true,language:sessionLanguage,id:r.id,checks});
 }
 
+/** #8 · Pile réelle puis réouverture dans un second processus sans bibliothèque. */
+async function autotestFilterProject(file: string, folder: string, mode: string) {
+  const legacy = mode === "project-legacy";
+  const create = mode === "project-create";
+  if (library.readOnly || library.records.length) throw Error("Bibliothèque de test non isolée");
+  let path = file;
+  if (create) {
+    const fields = { manufacturer: "", model: "Filtre de contrôle", physicalKind: "unknown", shared: false } as const;
+    await changeFilter({ action: "save", ...fields, aliases: ["Roue 8"] });
+    const id = library.records[0].id;
+    const result = await stack.smoke(file, folder, false, false, false, id);
+    path = result.path;
+    if (project?.proposed?.filterChoice?.record?.id !== id) throw Error("Choix de la pile perdu avant identification");
+    await invoke("save_project", {path: await join(folder,"Proposition.hellophotons"),step:1,workspace:workspace()});
+    const proposed = project.proposed;
+    setProject(await invoke<ProjectView>("confirm_identification", {identity: proposed}));
+    await invoke("save_project", {path:await join(folder,"Projet.hellophotons"),step:1,workspace:workspace()});
+    await changeFilter({ action: "save", ...fields, id, model: "Autre filtre", aliases: [] });
+    if (library.records[0].revision !== 2) throw Error("Modification absente");
+    await changeFilter({ action: "delete", id });
+  }
+  const stackChoice = create ? stackOrigin?.filterChoice : await stack.smokeSavedFilter(path);
+  if (!stackChoice || library.records.length) throw Error("Choix absent ou suppression non enregistrée");
+  const sample = async (p: ProjectView) => {
+    const buffer = await invoke<ArrayBuffer>("render_view", {after:true,raw:true,x:0,y:0,w:p.width,h:p.height,outW:256,outH:192});
+    return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", buffer))).map(n=>n.toString(16).padStart(2,"0")).join("");
+  };
+  const expected = create && project ? await sample(project) : null;
+  if (!legacy) {
+    const proposalPath = await join(await dirname(path), "Proposition.hellophotons");
+    const [unconfirmed] = await invoke<[ProjectView]>("open_project",{path:proposalPath});
+    if (unconfirmed.identity || !sameFilterChoice(unconfirmed.proposed?.filterChoice ?? undefined,stackChoice))
+      throw Error("Proposition non restaurée");
+  }
+  const [reopened,,saved] = await invoke<[ProjectView,number,Workspace]>("open_project",{path:path.replace(/\.hpstack$/, ".hellophotons")});
+  const c = reopened.identity?.filterChoice;
+  if (!c || c.raw !== stackChoice.raw) throw Error("Nom source perdu");
+  if (!legacy && (!sameFilterChoice(c,stackChoice) || c.snapshot?.definition?.model !== "Filtre de contrôle"
+      || c.snapshot.definition.aliases[0] !== "Roue 8" || !sameFilterChoice(c,saved.stackOrigin?.filterChoice)
+      || !saved.stackOrigin?.filterSources?.includes(c.raw))) throw Error("Fiche ou provenance perdue");
+  const pixels = await sample(reopened);
+  if (expected && expected !== pixels) throw Error("Aperçu modifié");
+  setProject(reopened);
+  await showStep(1,false);
+  if (!panel.querySelector(".filter-choice")?.textContent?.includes(c.name)) throw Error("Libellé enregistré absent");
+  return JSON.stringify({passed:true,language:sessionLanguage,path,choice:c,pixels,poses:reopened.analysis?.header.frames});
+}
+
 /** HP_UI_FILTERS : formulaire réel, choix persisté et garde des couleurs. */
 async function autotestFilters(file: string, folder: string): Promise<string> {
   const checks: string[] = [];
@@ -4411,7 +4467,9 @@ void invoke<{ file?: string;association:boolean;ghs:boolean;contract:boolean;wal
   }
   if (cfg.filters && cfg.file) {
     try {
-      const report=cfg.filters.startsWith("library-")
+      const report=cfg.filters.startsWith("project-")
+        ?await autotestFilterProject(cfg.file,cfg.folder,cfg.filters)
+        :cfg.filters.startsWith("library-")
         ?await autotestLibrary(cfg.file,cfg.folder,cfg.filters==="library-create")
         :await autotestFilters(cfg.file,cfg.folder);
       await invoke("finish_autotest",{report,passed:true});

@@ -5,6 +5,8 @@ import {
   classifyFilter,
   sameFilterChoice,
   filterChoice,
+  manualFilter,
+  validFilterChoice,
   filterKinds,
   filterResolved,
   matchFilters,
@@ -32,6 +34,7 @@ const kindKeys = {
 /** Formulaire commun, sans effet sur l'en-tête source. */
 export class FilterForm {
   private raw = "";
+  private proposal?: FilterChoice;
   private saved: FilterChoice | null = null;
   private scope = "";
   private key = "";
@@ -64,6 +67,7 @@ export class FilterForm {
     this.key = key;
     this.raw = raw ?? "";
     this.saved = saved;
+    this.proposal = choice ?? undefined;
     this.scope = scope;
     this.mixed = mixed;
   }
@@ -71,12 +75,17 @@ export class FilterForm {
     return this.editing;
   }
   html(): string {
-    const c = this.saved ?? filterChoice(this.raw);
+    const c = this.saved ?? this.proposal ?? filterChoice(this.raw);
     const draft = this.draft ?? c;
     const resolved = filterResolved(c.kind);
-    const records = c.record
-      ? entries().filter((r) => r.id === c.record!.id && r.revision === c.record!.revision)
-      : matchFilters(c.name);
+    const records = c.snapshot
+      ? c.snapshot.definition && validFilterChoice(c)
+        ? [c.snapshot.definition]
+        : []
+      : c.record
+        ? entries().filter((r) => r.id === c.record!.id && r.revision === c.record!.revision)
+        : filterCatalogue.filter((r) => title(r) === c.name && r.processingKind === c.kind);
+    const candidates = c.snapshot?.candidates ?? [];
     const personal = records.length === 1 && isPersonal(records[0]);
     const knownMulti = c.kind === "multiband" && records.length === 1;
     const composition = !this.saved && ["sho", "hoo"].includes(normalizeFilter(this.raw));
@@ -88,7 +97,7 @@ export class FilterForm {
           ? "absent"
           : knownMulti
             ? "unsupported"
-            : c.kind === "multiband" || records.length > 1
+            : c.kind === "multiband" || candidates.length > 1
               ? "ambiguous"
               : resolved
                 ? "known"
@@ -116,14 +125,16 @@ export class FilterForm {
             ? `<button type="button" class="btn reco" data-filter-edit>${e(t("steps.filter.specify"))}</button>`
             : ""
       }
-      <div data-filter-details>${this.details(draft.name, this.editing ? undefined : records)}</div>
+      <div data-filter-details>${!this.editing && candidates.length ? this.candidates(candidates) : this.details(draft.name, this.editing ? undefined : records)}</div>
       <small>${e(this.scope)}</small>${!resolved && !composition && (!knownMulti || this.saved) ? `<p class="filter-warning">${e(t(knownMulti ? "steps.filter.description.unsupported" : "steps.filter.canContinue"))}</p>` : ""}
     </section>`;
   }
+  private candidates(names: string[]) {
+    return `<p class="filter-warning">${e(t("steps.filter.multipleModels"))} ${names.map((name) => e(name)).join(" · ")}</p>`;
+  }
   private details(name: string, records: Entry[] = matchFilters(name)): string {
     if (!records.length) return "";
-    if (records.length > 1)
-      return `<p class="filter-warning">${e(t("steps.filter.multipleModels"))} ${records.map((r) => e(title(r))).join(" · ")}</p>`;
+    if (records.length > 1) return this.candidates(records.map(title));
     const r = records[0],
       number = (v: number) => display.number(v, { maximumFractionDigits: 2 });
     if (isPersonal(r)) return `<p>${e(physical(r))} · ${e(t("steps.library.noSpectrum"))}</p>`;
@@ -144,7 +155,7 @@ export class FilterForm {
       root.querySelector<HTMLButtonElement>("[data-filter-edit]")?.focus();
     };
     const manual = () => {
-      this.draft = { ...(this.saved ?? filterChoice(this.raw)) };
+      this.draft = { ...(this.saved ?? this.proposal ?? filterChoice(this.raw)) };
       this.onChange();
       root.querySelector<HTMLInputElement>("[data-filter-name]")?.focus();
     };
@@ -197,7 +208,7 @@ export class FilterForm {
         return;
       }
       this.reset();
-      this.onSave({ raw: this.raw, name: value === "none" ? "" : name, kind: value, confirmed: true });
+      this.onSave(manualFilter(this.raw, value === "none" ? "" : name, value));
       root.querySelector<HTMLButtonElement>("[data-filter-edit]")?.focus();
     };
     root.querySelector<HTMLButtonElement>("[data-filter-save]")?.addEventListener("click", save);

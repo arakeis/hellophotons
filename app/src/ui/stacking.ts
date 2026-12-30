@@ -1,7 +1,6 @@
 import { gainActions, gainOptions, gainSheet, type GainStage } from "./stack-gain";
 import { FilterForm } from "./filter-form.ts";
 import { sameFilterChoice, validFilterChoice } from "./filter-model.ts";
-import { reportFilterChoice } from "./stack-model.ts";
 import { st, sh, errorText, reasonText, reasonDetail, nightDate, nightTitle, stackCount, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { catalogueObjectLabel } from "../wiki/sky-names.ts";
 import { native, display, sessionLanguage, t } from "../i18n/session.ts";
@@ -20,6 +19,8 @@ import {
   approveGain,
   clearDark,
   gainMatches,
+  bindFrameFilters,
+  reportFilterChoice,
   originIndex,
   reportLights,
   reportNights,
@@ -84,6 +85,7 @@ import {
 import {
   answer,
   carry,
+  assignFilter,
   hours,
   shots,
   ownTriage,
@@ -214,6 +216,7 @@ function validateReport(r: Report) {
     !r.comparison?.after ||
     r.plan?.groups.some(g => g.calibration.darkGainOverride &&
       !gainMatches(g.calibration.darkGainOverride, g.lights, g.calibration.dark)) ||
+    r.plan?.groups.some(g => [...g.lights, ...roles.flatMap(k => g.calibration[k])].some(f => f.filterChoice && !validFilterChoice(f.filterChoice))) ||
     !r.preparation?.frames.length ||
     allLights(r.plan).length !== r.preparation.frames.length
   )
@@ -234,6 +237,7 @@ function validateProject(p: StackProject) {
     throw Error(st("stack.workflow.incompleteProject"));
   if (p.filterChoices && (typeof p.filterChoices !== "object" || Array.isArray(p.filterChoices) || Object.values(p.filterChoices).some(c => !validFilterChoice(c))))
     throw Error(st("stack.workflow.incompleteProject"));
+  bindFrameFilters(p);
   p.reports.forEach(validateReport);
   if (p.scope && (!Array.isArray(p.scope.hashes) || !["one","separate","together"].includes(p.scope.mode)))
     throw Error(st("stack.workflow.unreadableExposureSelection"));
@@ -790,7 +794,10 @@ export class Stacking {
     p.paths = inputs;
     delete p.scope;
     this.pick = undefined;
+    const previous = new Set(p.frames.map(f => f.hash));
+    const fresh = new Set(frames.filter(f => !previous.has(f.hash)).map(f => f.hash));
     merge(p, frames, issues);
+    bindFrameFilters(p, fresh);
     validateProject(p);
     this.selectedIds.clear();
     this.invalidate();
@@ -1352,8 +1359,9 @@ export class Stacking {
       mixed);
     this.filterForm.onChange = () => this.render();
     this.filterForm.onSave = c => {
-      for (const f of this.chosen()) (p.filterChoices ??= {})[f.hash] = { ...c, raw: raw(f) };
-      this.dirty = true;
+      assignFilter(p, this.chosen(), c);
+      this.settled();
+      this.refreshPick();
       this.render();
     };
     const groups = this.inventoryGroups();
@@ -1894,7 +1902,9 @@ export class Stacking {
     path ??= (!asNew && this.path) || (await save({ defaultPath: "Empilement.hpstack", filters: projectFilters })) || undefined;
     if (!path) return;
     if (!path.endsWith(".hpstack")) path += ".hpstack";
-    await this.task("save", { path, project: { ...this.p, activeReport: this.version } });
+    // Une seule copie par empreinte dans l’inventaire. Chaque bilan garde sa propre version.
+    const frames = this.p.frames.map(({ filterChoice: _, ...frame }) => frame);
+    await this.task("save", { path, project: { ...this.p, frames, activeReport: this.version } });
     this.path = path;
     this.remember(path);
     this.dirty = false;
@@ -1957,7 +1967,11 @@ export class Stacking {
       { plan } = r;
     const frames = new Map(p.frames.map((f) => [f.hash, f]));
     for (const g of plan.groups) {
-      for (const f of [...g.lights, ...roles.flatMap((k) => g.calibration[k])]) if (!frames.has(f.hash)) frames.set(f.hash, f);
+      for (const f of [...g.lights, ...roles.flatMap((k) => g.calibration[k])]) if (!frames.has(f.hash)) {
+        const copy = structuredClone(f);
+        frames.set(f.hash, copy);
+        if (copy.filterChoice) (p.filterChoices ??= {})[f.hash] = copy.filterChoice;
+      }
       const c = choice(p, g.lights[0]);
       for (const role of roles) c.links[role] = g.calibration[role].map((x) => x.hash);
       c.darkGainOverride = structuredClone(g.calibration.darkGainOverride);
@@ -2006,7 +2020,9 @@ export class Stacking {
     info.innerHTML = `<article><h2>${sh("stack.workflow.openingAndAnalysingTheFits")}</h2><progress></progress></article>`;
     this.dialog.append(info);
     try {
-      const origin: Origin = { path: r.path, hash: r.hash, project: this.path, flatCoverage: flatCoverage(r), filterChoice: reportFilterChoice(this.p, r) };
+      const filterChoice = reportFilterChoice(this.p, r);
+      const filterSources = unique(reportLights(r).map(f => f.filterChoice?.raw ?? f.filter));
+      const origin: Origin = { path: r.path, hash: r.hash, project: this.path, flatCoverage: flatCoverage(r), filterChoice, filterSources };
       if (await this.handoff(r.fits, origin, stackInput(r))) this.dialog.close();
     } finally {
       this.locked = false;
@@ -2028,7 +2044,7 @@ export class Stacking {
         target = targetKey(f),
         group = groupKey(f);
       if (reset) {
-        if (p.filterChoices) delete p.filterChoices[f.hash];
+        // Le nom de regroupement est indépendant de la fiche physique.
         if (p.originals[f.hash]) Object.assign(f, p.originals[f.hash]);
       } else {
         const edits: Partial<Labels> = {};
@@ -2039,7 +2055,6 @@ export class Stacking {
         const filter = this.dialog.querySelector<HTMLSelectElement>('[data-field="filterChoice"]')!.value;
         const custom = this.dialog.querySelector<HTMLInputElement>("[data-filter-custom]")!.value.trim();
         if (filter === "*" && !custom) throw Error(st("stack.workflow.specifyTheFilterModel"));
-        if (filter && p.filterChoices) delete p.filterChoices[f.hash];
         if (filter) edits.filter = filter === "?" ? "" : filter === "*" ? custom : filter;
         if (kind && !f.master && f.kind !== "result") edits.kind = kind;
         Object.assign(f, edits);
@@ -2098,6 +2113,7 @@ export class Stacking {
         p.originals[f.hash] = labels(f);
         f.creator = prior.creator;
       }
+      f.filterChoice = p.filterChoices?.[f.hash];
       p.frames[i] = f;
     }
     this.selectedIds.clear();
@@ -2974,7 +2990,7 @@ export class Stacking {
     for (const {hash} of this.p.frames) {
       const choice = reopened.filterChoices?.[hash];
       if (!choice?.confirmed || choice.kind !== (personalId?"unknown":"light-pollution") || choice.name !== name ||
-          choice.record?.id !== personalId ||
+          (personalId ? choice.record?.id !== personalId : !choice.snapshot?.definition) ||
           choice.raw !== raw || !sameFilterChoice(choice, this.p.filterChoices?.[hash]))
         throw Error("Choix du filtre d’empilement perdu.");
     }
@@ -3091,7 +3107,20 @@ export class Stacking {
     return { language: sessionLanguage, path, report: r.path, poses: r.preparation.frames.length, approval: a };
   }
 
-  async smoke(file: string, folder: string, separate: boolean, auto = false, review = false) {
+  async smokeSavedFilter(path: string) {
+    this.testing = true;
+    this.library = [];
+    this.recent = [];
+    this.show();
+    await this.load(path);
+    const report = this.p.reports[this.version];
+    const c = report ? reportFilterChoice(this.p, report) : this.p.filterChoices?.[this.p.frames[0].hash];
+    if (!c || !sameFilterChoice(c, this.p.filterChoices?.[this.p.frames[0].hash])) throw Error("Fiche absente de la pile");
+    this.dialog.close();
+    return c;
+  }
+
+  async smoke(file: string, folder: string, separate: boolean, auto = false, review = false, filterId?: string) {
     this.testing = true;
     this.library = [];
     this.recent = [];
@@ -3111,7 +3140,17 @@ export class Stacking {
       setTriage(this.p, false);
       const all = selected(this.p);
       if (all.length < 2) throw Error("Inventaire vide");
+      if (filterId) this.selectedIds = new Set(all.map(f => f.hash));
       this.navigate(1);
+      if (filterId) {
+        this.dialog.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
+        document.querySelector<HTMLButtonElement>('.filter-picker [data-tab="mine"]')!.click();
+        document.querySelector<HTMLButtonElement>(`.filter-picker [data-id="${filterId}"]`)!.click();
+        document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="use"]')!.click();
+        if (selected(this.p).length !== all.length || all.some(f => f.filterChoice?.record?.id !== filterId))
+          throw Error("Choix de la pile incomplet");
+        this.selectedIds.clear();
+      }
       if (review) {
         const pick = pickFor(this.p, all);
         pick.confirmed = true;

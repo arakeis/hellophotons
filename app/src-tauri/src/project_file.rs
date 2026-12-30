@@ -211,6 +211,8 @@ struct StateRecord {
     #[serde(default)]
     preview_ids: Vec<Option<usize>>,
     identity: Option<Identity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    filter_proposal: Option<hp_analyze::filter::FilterChoice>,
     stretched: bool,
     header: Vec<(String, String)>,
     wcs: Option<hp_analyze::wcs::Wcs>,
@@ -314,6 +316,7 @@ fn stored(project: &Project, frames: &mut Frames) -> StateRecord {
         recipe: project.recipe.clone(),
         preview_ids: Vec::new(),
         identity: project.identity.clone(),
+        filter_proposal: project.filter_proposal.clone(),
         stretched,
         header: project.header.clone(),
         wcs: project.wcs,
@@ -379,7 +382,21 @@ fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, UiMessage> {
     }
     let mut p = Project::open_shown(meta.name, image);
     p.ctx = context(meta.identity.as_ref(), meta.stretched);
+    if meta
+        .identity
+        .as_ref()
+        .and_then(|i| i.filter_choice.as_ref())
+        .into_iter()
+        .chain(meta.filter_proposal.as_ref())
+        .any(|c| !c.valid_snapshot())
+    {
+        return Err(UiMessage::new(
+            "error.project.invalidProcessingHistory",
+            "Historique des traitements invalide dans le projet.",
+        ));
+    }
     p.identity = meta.identity;
+    p.filter_proposal = meta.filter_proposal;
     p.recipe = meta.recipe;
     p.previous = meta
         .previous
@@ -477,6 +494,10 @@ struct StackOrigin {
     project: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     flat_coverage: Option<FlatCoverage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    filter_choice: Option<hp_analyze::filter::FilterChoice>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    filter_sources: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1100,6 +1121,52 @@ mod tests {
     }
 
     #[test]
+    fn filter_snapshots_reopen_without_the_original_catalogue() {
+        use hp_analyze::filter::{ChoiceSource, FilterChoice, Resolver};
+        let raw = "L-eXtreme";
+        let result = Resolver::builtins().resolve(Some(raw));
+        let proposal = FilterChoice::from_metadata(raw, &result, &[]);
+        let mut choice = proposal.clone();
+        choice.confirmed = true;
+        // Révision qui n’existe plus dans l’application installée.
+        choice.record.as_mut().unwrap().revision = 17;
+        let s = choice.snapshot.as_mut().unwrap();
+        s.source = ChoiceSource::Selection;
+        let d = s.definition.as_mut().unwrap();
+        d.record.revision = 17;
+        d.record.aliases.push("Ancien nom".into());
+        assert_eq!(d.properties["passbands"][0]["centerNm"], 656.3);
+        assert!(d.properties["sourceUrls"][0].as_str().unwrap().starts_with("https://"));
+        let image = genfits::generate(128, 96);
+        let mut p = Project::open("ancienne.fits".into(), image.clone());
+        p.header = vec![("FILTER".into(), raw.into())];
+        p.analysis = Some(hp_analyze::analyze(&image, &p.header, &[]));
+        p.filter_proposal = Some(proposal.clone());
+        let mut history = Timeline::default();
+        history.record(&p);
+        let mut identity = Identity::proposed(p.analysis.as_ref().unwrap());
+        identity.filter_choice = Some(choice.clone());
+        p.confirm(identity);
+        history.record(&p);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("autonome.hellophotons");
+        save(&path, &history.past, &[], 1, None).unwrap();
+        let (mut loaded, _, _) = load(&path).unwrap();
+        let restored = loaded.past.last().unwrap();
+        assert_eq!(restored.current.image(), &image);
+        assert_eq!(restored.header, p.header);
+        assert_eq!(restored.recipe, p.recipe);
+        assert_eq!(
+            restored.identity.as_ref().unwrap().filter_choice.as_ref(),
+            Some(&choice)
+        );
+        assert_eq!(loaded.undo().unwrap().filter_proposal, Some(proposal));
+        let mut broken = choice;
+        broken.record.as_mut().unwrap().revision = 18;
+        assert!(!broken.valid_snapshot());
+    }
+
+    #[test]
     fn project_restores_the_gaia_profile_from_the_applied_recipe() {
         let image = hp_core::Image::black(90, 60, 3).unwrap();
         let mut project = Project::open("couleurs.fits".into(), image);
@@ -1201,6 +1268,8 @@ mod tests {
                 hash: "a".repeat(64),
                 project: None,
                 flat_coverage: Some(FlatCoverage::None),
+                filter_choice: None,
+                filter_sources: Vec::new(),
             }),
             fitted: false,
             center: [1432.0, 1932.0],

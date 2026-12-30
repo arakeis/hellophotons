@@ -216,6 +216,7 @@ impl Plan {
                     || !first.compatible(f)
                     || f.object != first.object
                     || f.filter != first.filter
+                    || !f.same_filter(first)
                     || f.bits != first.bits
                 {
                     return Err(UiMessage::new(

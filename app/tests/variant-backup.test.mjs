@@ -41,3 +41,34 @@ test("la variante sans rejeu annonce que les étapes attendent encore un traitem
   assert.match(t("ui.app.variantConfirmation", { outcome: t("ui.app.doneAgain"), steps: "Crop" }), /will need to be redone/);
   assert.match(t("ui.app.variantConfirmation", { outcome: t("ui.app.recalculated"), steps: "Crop" }), /will be recalculated/);
 });
+
+test("changer de filtre après traitement passe par la variante sans rejeu et respecte l’annulation", async () => {
+  const { sameFilterChoice } = await import("../src/ui/filter-model.ts");
+  const { variantPlan } = await import("../src/ui/variant-plan.ts");
+  const body = source.slice(source.indexOf("async function confirmIdentity("), source.indexOf("async function skipStep("));
+  const history = [1, 1, 2, 4].map(step => ({ step, action: "applied" }));
+  const original = { name: "Ancien", raw: "Roue", confirmed: true, kind: "broadband" };
+  const draft = { filterChoice: { ...original, name: "Nouveau" } };
+  const calls = [];
+  let proceed = false;
+  const context = {
+    project: { identity: { filterChoice: original }, history, restorable: [1, 2, 3] },
+    panel: { startCalculation() {} }, busy: false, sameFilterChoice, variantPlan, t: key => key,
+    async createVariant(step, replay = false) { calls.push([step, replay]); return proceed; },
+    async invoke(command) { calls.push(command); },
+    setProject() {}, async completeStep() {},
+  };
+  const confirm = runInNewContext(stripTypeScriptTypes(body) + "\nconfirmIdentity", context);
+  assert.deepEqual(variantPlan(history, [1, 2, 3], 1), { index: 2, redo: [2, 4] });
+  await confirm(draft);
+  assert.deepEqual(calls, [[1, false]]);
+  proceed = true;
+  await confirm(draft);
+  assert.deepEqual(calls.splice(1), [[1, false], "confirm_identification"]);
+  context.project.restorable = [];
+  await confirm(draft);
+  assert.equal(context.panel.error, "steps.filter.noVariant");
+  assert.equal(calls.length, 1);
+  await confirm(context.project.identity);
+  assert.equal(calls.at(-1), "confirm_identification");
+});

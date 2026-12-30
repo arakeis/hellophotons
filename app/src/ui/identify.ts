@@ -1,4 +1,4 @@
-import { applyFilterChoice, resolveFilter } from "./filter-model.ts";
+import { applyFilterChoice } from "./filter-model.ts";
 import { FilterForm } from "./filter-form.ts";
 import { display, escapeHtml, native, rich, sessionLanguage, t } from "../i18n/session.ts";
 // Étape 1 · « Voici ce que j'ai trouvé » : la proposition de l'appli, modifiable au crayon.
@@ -105,15 +105,8 @@ export class IdentifyForm {
   }
 
   get draft(): Identity | null {
-    // Une nouvelle collision peut apparaître pendant l’édition de la bibliothèque.
-    // Ne jamais confirmer implicitement l’ancienne proposition devenue ambiguë.
-    const d = this.#draft, c = d?.filterChoice;
-    if (d && c && !this.#project?.identity && !c.confirmed) {
-      const match = resolveFilter(c.raw);
-      if (match.status === "ambiguous" && match.kind === "unknown") {
-        return { ...d, filterChoice: { raw:c.raw, name:c.raw.slice(0,66), kind:"unknown", confirmed:false } };
-      }
-    }
+    // La proposition a été figée à l’import. Seul un nouveau choix dans le
+    // volet peut désormais modifier l’identification de cette acquisition.
     return this.#draft;
   }
 

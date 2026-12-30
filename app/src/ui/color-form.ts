@@ -1,5 +1,7 @@
 import { display, errorText, escapeHtml, sessionLanguage, t } from "../i18n/session.ts";
 import { invoke } from "../i18n/ipc.ts";
+import { profileKeys, readProfile } from "./filter-profile.ts";
+import type { FilterChoice } from "./filter-model.ts";
 import type { Advice, HeaderInfo } from "../types";
 import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import { ImageOverlay, type Painter } from "./image-overlay";
@@ -90,10 +92,12 @@ export class ColorForm {
   pending = false;
   dirty = false;
   private expanded = false;
+  private choice?: FilterChoice | null;
   private capture: HeaderInfo | null = null;
   onChange = () => {};
 
-  load(params: ColorParams | null, measure: boolean, capture: HeaderInfo | null, useSaved: boolean) {
+  load(params: ColorParams | null, measure: boolean, capture: HeaderInfo | null, useSaved: boolean, choice?: FilterChoice | null) {
+    this.choice = choice;
     this.params = params;
     this.capture = capture;
     if (params && useSaved && !params.responseProfile) params.responseProfile = this.savedProfile();
@@ -102,24 +106,20 @@ export class ColorForm {
     this.pending = measure;
   }
 
-  private profileKey(): string | null {
-    const camera = this.capture?.camera?.trim().toLowerCase();
-    if (!camera || !this.params) return null;
-    return "hp.color.response." + JSON.stringify([camera, this.capture?.filter?.trim().toLowerCase() ?? "", this.params.filter]);
+  private profileKeys() {
+    return this.params ? profileKeys(this.capture?.camera, this.capture?.filter, this.params.filter, this.choice) : [];
   }
 
   private savedProfile(): ResponseProfile | null {
-    const key = this.profileKey();
-    if (!key) return null;
-    try { return JSON.parse(localStorage.getItem(key) ?? "null") as ResponseProfile | null; }
+    try { return readProfile(localStorage, this.profileKeys()) as ResponseProfile | null; }
     catch { return null; }
   }
 
   private saveProfile(profile: ResponseProfile | null) {
-    const key = this.profileKey();
+    const [key, fallback] = this.profileKeys();
     if (!key) return;
     try {
-      if (profile) localStorage.setItem(key, JSON.stringify(profile));
+      if (profile || fallback) localStorage.setItem(key, JSON.stringify(profile));
       else localStorage.removeItem(key);
     } catch { /* Le profil reste utilisable pour cette image. */ }
   }

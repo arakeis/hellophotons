@@ -356,8 +356,10 @@ mod tests {
         file.properties.clear();
         let pixels = file.image.clone();
         let opened =
-            tauri::async_runtime::block_on(crate::open_with("iris.fits".into(), &state, true, move || Ok(file)))
-                .unwrap();
+            tauri::async_runtime::block_on(crate::open_with("iris.fits".into(), &state, true, None, move || {
+                Ok(file)
+            }))
+            .unwrap();
         assert!(opened.solve_on_open);
         assert!(opened.project.sky.is_none());
         let resolved =
@@ -381,6 +383,7 @@ mod tests {
             "iris-fichier-resolu.fits".into(),
             &state,
             true,
+            None,
             move || Ok(solved),
         ))
         .unwrap();

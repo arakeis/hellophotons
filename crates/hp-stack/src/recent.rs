@@ -39,6 +39,18 @@ fn waiting(project: &Value) -> Vec<&Value> {
     items(&project["frames"])
         .filter(|f| f["kind"] == "light" && f["hash"].as_str().is_none_or(|h| !excluded.contains(h)))
         .filter(|f| keys.iter().enumerate().all(|(i, k)| f[k] == target[i]))
+        .filter(|f| {
+            let choice = &project["filterChoices"][text(&f["hash"])];
+            let id = &choice["record"];
+            let key = if !id.is_null() {
+                serde_json::json!([id["id"], id["revision"]])
+            } else if choice["confirmed"] == true {
+                serde_json::json!(["manual", choice["name"], choice["kind"]])
+            } else {
+                Value::Null
+            };
+            target[9] == key
+        })
         .collect()
 }
 pub fn card(path: &Path) -> Result<Card> {

@@ -300,6 +300,55 @@ fn scan_truncation_duplicate_and_project_filter() {
     assert!(bad.prepare(&no_progress).is_err());
 }
 #[test]
+fn filter_identity_restricts_lights_flats_and_survives_reports() {
+    use hp_analyze::filter::{FilterChoice, Resolver};
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = recipe(dir.path());
+    let selected = |model: &str| {
+        let res = Resolver::builtins().resolve(Some(model));
+        FilterChoice::from_metadata("SV220", &res, &[])
+    };
+    let a = selected("SVBONY SV220 3nm Ha OIII");
+    let b = selected("SVBONY SV220 7nm Ha OIII");
+    assert_ne!(a.record, b.record);
+    assert_eq!(a.kind, b.kind);
+    for f in &mut p.groups[0].lights {
+        f.filter = "SV220".into();
+        f.filter_choice = Some(selected("SV220"));
+    }
+    assert!(p.prepare(&no_progress).is_err());
+    for f in &mut p.groups[0].lights {
+        f.filter_choice = Some(a.clone());
+    }
+    p.groups[0].lights[1].filter_choice = Some(b.clone());
+    p.confirmed_filter = true;
+    assert!(p.prepare(&no_progress).is_err());
+    p.groups[0].lights[1].filter_choice = Some(a.clone());
+    let light = &p.groups[0].lights[0];
+    let mut flat = light.clone();
+    flat.kind = Kind::Flat;
+    flat.metrics = None;
+    let mut cal = Calibrations {
+        flat: vec![flat],
+        confirm_setup: true,
+        ..Default::default()
+    };
+    assert!(cal.validate(light).is_ok());
+    cal.flat[0].filter_choice = Some(b);
+    assert!(cal.validate(light).is_err());
+    cal.flat[0].filter_choice = None;
+    assert!(cal.validate(light).is_err());
+    cal.flat[0].filter_choice = Some(a.clone());
+    cal.flat[0].gain = Some(20.);
+    let mut changed = light.clone();
+    changed.gain = Some(21.);
+    assert!(cal.validate(&changed).is_err());
+    let report = p.run(&no_progress).unwrap();
+    let loaded = load_report(&report.path).unwrap();
+    assert!(loaded.plan.frames().all(|f| f.filter_choice.as_ref() == Some(&a)));
+}
+
+#[test]
 fn recent_cards_describe_reports_and_waiting_projects() {
     let dir = tempfile::tempdir().unwrap();
     let p = recipe(dir.path());

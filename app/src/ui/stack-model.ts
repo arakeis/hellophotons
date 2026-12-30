@@ -1,4 +1,4 @@
-import { sameFilterChoice, type FilterChoice } from "./filter-model.ts";
+import { filterChoice, resolveBuiltIn, sameFilterChoice, type FilterChoice } from "./filter-model.ts";
 import { st, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { locales } from "../i18n/language.ts";
 import type { NativeMessage } from "../i18n/native.ts";
@@ -39,6 +39,8 @@ export interface Labels {
   creator: string;
 }
 export interface Frame extends Labels {
+  /** Copie dans le plan de calcul et son bilan, indépendante de l’inventaire. */
+  filterChoice?: FilterChoice;
   path: string;
   hash: string;
   bytes: number;
@@ -172,6 +174,7 @@ export interface Report {
   };
 }
 export interface Origin {
+  filterSources?: string[];
   filterChoice?: FilterChoice;
   path: string;
   hash: string;
@@ -211,7 +214,7 @@ export interface Recipe {
   flats?: "yes" | "no";
 }
 export interface StackProject {
-  /** Interprétation locale par empreinte, sans modifier les en-têtes ou les groupes. */
+  /** Interprétation locale par empreinte. Les en-têtes restent intacts. */
   filterChoices?: Record<string, FilterChoice>;
   /** Périmètre choisi avant le tri. Les autres poses ne sont pas des rejets. */
   scope?: { hashes: string[]; mode: "together" | "one" | "separate" };
@@ -323,8 +326,56 @@ export const sameLinks = (a: Choice["links"], b: Choice["links"]) =>
   roles.every((k) => (a[k]?.length ?? 0) === (b[k]?.length ?? 0) && !a[k]?.some((h, i) => h !== b[k]?.[i]));
 export const fileName = (path: string) => path.split(/[\\/]/).pop()!;
 export const seconds = (frames: Frame[]) => frames.reduce((s, f) => s + f.exposure, 0);
-export const targetKey = (f: Frame) =>
-  JSON.stringify([f.object, f.filter, f.camera, f.width, f.height, f.channels, f.bin, f.bayer, f.bits]);
+/** Une identité physique peut séparer des séries homonymes, jamais fusionner deux groupes. */
+export function filterKey(c?: FilterChoice) {
+  if (c?.record) return [c.record.id, c.record.revision];
+  if (c?.confirmed) return ["manual", c.name, c.kind];
+  return null;
+}
+export function targetKey(f: Frame) {
+  const identity = filterKey(f.filterChoice);
+  const fields: unknown[] = [f.object, f.filter, f.camera, f.width, f.height, f.channels, f.bin, f.bayer, f.bits];
+  if (identity) fields.push(identity);
+  return JSON.stringify(fields);
+}
+
+function usable(f: Frame) {
+  const c = f.filterChoice;
+  return !!c?.record || (c?.snapshot?.status ?? resolveBuiltIn(c?.raw ?? f.filter).status) !== "ambiguous";
+}
+
+export function sameOptics(a: Frame, b: Frame) {
+  if (!usable(a) || !usable(b) || a.filter.toLowerCase() !== b.filter.toLowerCase()) return false;
+  const x = a.filterChoice, y = b.filterChoice;
+  if (JSON.stringify(filterKey(x)) !== JSON.stringify(filterKey(y))) return false;
+  if (!x?.record) return (x?.raw ?? a.filter).toLowerCase() === (y?.raw ?? b.filter).toLowerCase();
+  const first = x.snapshot?.definition, second = y?.snapshot?.definition;
+  return first?.origin === second?.origin && first?.manufacturer === second?.manufacturer &&
+    first?.model === second?.model && first?.physicalKind === second?.physicalKind &&
+    first?.processingKind === second?.processingKind;
+}
+
+/** Reconnaître uniquement les nouvelles acquisitions. Une relecture conserve les choix par empreinte. */
+export function bindFrameFilters(p: StackProject, fresh: Set<string> = new Set()) {
+  for (const f of p.frames) {
+    if (fresh.has(f.hash) && !p.filterChoices?.[f.hash] && (f.kind === "flat" || f.kind === "light")) {
+      (p.filterChoices ??= {})[f.hash] = filterChoice(p.originals[f.hash]?.filter ?? f.filter);
+    }
+    const c = p.filterChoices?.[f.hash];
+    if (!c || f.filterChoice === c) continue;
+    const target = targetKey(f), group = groupKey(f);
+    f.filterChoice = c;
+    // Un ancien projet #6/#7 utilisait seulement le libellé de regroupement.
+    if (!c.snapshot && target !== targetKey(f)) {
+      const next = targetKey(f);
+      if (p.target === target) p.target = next;
+      if (p.recipes[target]) p.recipes[next] ??= structuredClone(p.recipes[target]);
+      if (p.triage?.[target]) p.triage[next] ??= structuredClone(p.triage[target]);
+      const old = p.choices[group];
+      if (old) p.choices[groupKey(f)] ??= { links: structuredClone(old.links), auto: false, confirmed: false };
+    }
+  }
+}
 export const groupKey = (f: Frame) => JSON.stringify([targetKey(f), f.night, f.exposure, f.gain, f.offset]);
 export const batchKey = (f: Frame) =>
   JSON.stringify([
@@ -336,7 +387,7 @@ export const batchKey = (f: Frame) =>
     f.path.slice(0, -fileName(f.path).length),
   ]);
 export const targetName = (f: Frame) =>
-  [f.object || st("stack.home.unknownTarget"), filterLabel(f.filter) || st("stack.calibration.unknownFilter"), f.camera || st("stack.calibration.unknownCamera")].join(" · ");
+  [f.object || st("stack.home.unknownTarget"), f.filterChoice?.record ? f.filterChoice.name : filterLabel(f.filter) || st("stack.calibration.unknownFilter"), f.camera || st("stack.calibration.unknownCamera")].join(" · ");
 export function batches<T>(frames: T[], key: (f: T) => string): T[][] {
   const groups = new Map<string, T[]>();
   for (const f of frames) {
@@ -635,7 +686,7 @@ export function mismatch(role: Role, f: Frame, r: Frame, filter: string) {
     f.camera && r.camera && f.camera.toLowerCase() !== r.camera.toLowerCase() ? "camera" : "",
     differs(f.gain, r.gain) ? "gain" : "",
     differs(f.offset, r.offset) ? "offset" : "",
-    role === "flat" && (!f.filter || f.filter.toLowerCase() !== filter.toLowerCase()) ? "filter" : "",
+    role === "flat" && (!f.filter || f.filter.toLowerCase() !== filter.toLowerCase() || !sameOptics(f, r)) ? "filter" : "",
     // Un master flottant est remis à l’échelle, pas un entier d’une autre profondeur.
     role !== "flat" && f.bits !== r.bits && (!f.master || (f.bits > 0 && r.bits > 0)) ? "depth" : "",
     // Des images entre 0 et 1 et un master flottant plus grand : unité inconnue.
@@ -786,6 +837,7 @@ export function plans(p: StackProject, economic: boolean): Plan[] {
   if (nights.length > 1 && !r.nights) throw Error(st("stack.calibration.confirmTheFilterOrSplitTheNights"));
   return (r.nights === "separate" ? nights : [keep]).map((set) => {
     if (set.length < 2) throw Error(st("stack.calibration.eachResultNeedsAtLeastTwoExposures"));
+    if (set.some(f => !sameOptics(set[0], f))) throw Error(st("stack.workflow.specifyTheFilterModel"));
     if (!knownBayer(set[0])) throw Error(st("stack.calibration.unknownBayerPattern"));
     if (set.some((f) => !(f.exposure > 0))) throw Error(st("stack.calibration.missingExposureTime"));
     const settings = batches(set, (f) => JSON.stringify([f.gain, f.offset])).map((g) => g[0]);
@@ -821,11 +873,13 @@ export function weights(prep: Prep, s: Settings) {
   return values.map((v) => v / mean);
 }
 
-/** Ne transmettre un choix explicite que si toutes les poses retenues portent le même choix. */
+/** Le choix enregistré au calcul prime toujours sur l’inventaire éditable. */
 export function reportFilterChoice(p: StackProject, r: Report): FilterChoice | undefined {
-  const kept = r.preparation.frames;
-  if (!kept.length) return undefined;
-  const first = p.filterChoices?.[kept[0].hash];
-  if (!first?.confirmed || !kept.every(f => sameFilterChoice(p.filterChoices?.[f.hash], first))) return undefined;
-  return { ...first };
+  const frozen = new Map((r.plan ? reportLights(r) : []).map(f => [f.hash, f.filterChoice]));
+  const choices = r.preparation.frames.map(f => frozen.has(f.hash) ? frozen.get(f.hash) : p.filterChoices?.[f.hash]);
+  const first = choices[0];
+  if (!first || (!first.confirmed && !first.snapshot)) return undefined;
+  if (!choices.every(c => sameFilterChoice(c, first) || (first.record && c?.record?.id === first.record.id &&
+      c.record.revision === first.record.revision && c.kind === first.kind && c.name === first.name))) return undefined;
+  return structuredClone(first);
 }

@@ -21,6 +21,8 @@ pub struct StackState(Mutex<Option<Arc<AtomicBool>>>);
 /// être hors ligne si le FITS a été retrouvé à un autre emplacement.
 #[derive(Deserialize)]
 pub struct StackInput {
+    #[serde(default, rename = "filterChoice")]
+    pub filter_choice: Option<hp_analyze::filter::FilterChoice>,
     hash: String,
     width: usize,
     height: usize,
@@ -49,7 +51,11 @@ impl StackInput {
         let file = hp_io::read_fits_bytes(&bytes).map_err(UiMessage::from)?;
         let h = hp_analyze::HeaderInfo::read(&file.header, &file.properties);
         let im = &file.image;
-        if !file.header.iter().any(|(k, v)| k == "HPSTACK" && v == "T")
+        if self
+            .filter_choice
+            .as_ref()
+            .is_some_and(|choice| !choice.valid_snapshot())
+            || !file.header.iter().any(|(k, v)| k == "HPSTACK" && v == "T")
             || (im.width(), im.height(), im.channels()) != (self.width, self.height, self.channels)
             || self.poses < 2
             || h.frames.map(|n| n as usize) != Some(self.poses)
@@ -374,6 +380,7 @@ mod tests {
         )
         .unwrap();
         let mut input = StackInput {
+            filter_choice: None,
             hash: stack::file_hash(file.path()).unwrap(),
             width: 3,
             height: 2,

@@ -471,7 +471,7 @@ export class StepPanel extends HTMLElement {
     this.color.load(
       step.number === 4 && (step.state !== "done" || step.adjustable) ? params as unknown as ColorParams | null : null,
       step.number === 4 && step.advice.level !== "unavailable" && (!!params || project?.lastColor === true),
-      capture ?? null, step.state === "todo",
+      capture ?? null, step.state === "todo", (project?.identity ?? project?.proposed)?.filterChoice,
     );
 
     if (project && step.number === 1) this.#identify.load(project);
@@ -502,7 +502,7 @@ export class StepPanel extends HTMLElement {
         if(step.number===5 || step.number===11) {this.opticsOptions=d.opticsOptions;this.opticsDirty=d.opticsDirty;}
         if(step.number===5) {this.#params=d.params;this.#sharpBxt=d.sharpBxt;this.sharpDirty=d.sharpDirty;}
         if(step.number===3) {this.graxpertGradient=d.graxpert;this.graxpertSettings=d.graxpertSettings;this.gradient.load(d.gradient);this.gradient.dirty=d.gradientDirty;}
-        if(step.number===4) {this.color.load(d.color,!!d.color,capture??null,false);this.color.dirty=d.colorDirty;this.#colorChoice=d.colorChoice;}
+        if(step.number===4) {this.color.load(d.color,!!d.color,capture??null,false,(project?.identity ?? project?.proposed)?.filterChoice);this.color.dirty=d.colorDirty;this.#colorChoice=d.colorChoice;}
         if(step.number===6) {this.noise.params=d.noise;this.noise.dirty=d.noiseDirty;}
         if(step.number===2 && d.crop) {this.#crop.load(d.crop,d.cropEditing);this.#crop.dirty=d.cropDirty;}
         if(step.number===7 && d.stretch) {this.#stretch.load(d.stretch,project?.channels??3,step.state === "todo" || !sameSettings(d.stretch, this.#stretch.params), d.stretchOrigin);this.#stretch.dirty=d.stretchDirty;this.#stretch.greenDraft=d.greenDraft;}
