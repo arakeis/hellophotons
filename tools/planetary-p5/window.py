@@ -1,4 +1,4 @@
-"""Contrôles locaux du binaire Tauri, sans installation ni données privées."""
+"""Contrôles du binaire Tauri, sans installation ni données privées."""
 import argparse
 import hashlib
 import json
@@ -14,6 +14,31 @@ import tempfile
 
 root = Path(__file__).resolve().parents[2]
 diagnostics = root / "target/diagnostics"
+
+
+def jupiter_sample(folder):
+    """Les 96 premières images de MONO-01, en six prises contiguës, avec les UTC d'origine."""
+    manifest = json.loads((root / "docs/PLAN-PLANETAIRE-V2-SER.json").read_text(encoding="utf-8"))
+    entry = next(item for item in manifest if item["id"] == "MONO-01")
+    local = diagnostics / "planetary-p0/corpus/ser-tests" / entry["source"].split("/")[-1]
+    if local.is_file():
+        data = local.read_bytes()
+    else:
+        data = subprocess.check_output(["curl", "-fsSL", "--proto", "=https", "--retry", "2",
+                                        "--max-time", "90", "--max-filesize", str(entry["bytes"]), entry["source"]])
+    if len(data) != entry["bytes"] or hashlib.sha256(data).hexdigest() != entry["sha256"]:
+        raise ValueError("Empreinte de MONO-01 incorrecte")
+    header = bytearray(data[:178])
+    assert struct.unpack_from("<6I", header, 18) == (0, 0, 640, 480, 8, 100)
+    struct.pack_into("<I", header, 38, 16)
+    header[162:] = bytes(16)
+    ticks = struct.unpack_from("<100Q", data, len(data) - 800)
+    size = 16 * 640 * 480
+    for i in range(6):
+        pixels = data[178 + i * size:178 + (i + 1) * size]
+        times = struct.pack("<16Q", *ticks[i * 16:(i + 1) * 16])
+        (folder / f"part-{i + 1}.ser").write_bytes(header + pixels + times)
+    return ticks, entry["sha256"]
 
 
 def fixture(path, partial):
@@ -37,7 +62,9 @@ def fixture(path, partial):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--corpus", action="store_true", help="Ajouter Jupiter P0 et le lot daté P4 (FFmpeg requis)")
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument("--corpus", action="store_true", help="Ajouter Jupiter P0 et le lot daté P4 (FFmpeg requis)")
+    sources.add_argument("--sample", action="store_true", help="Tester le lot Jupiter MONO-01 (téléchargé si absent)")
     parser.add_argument("--languages", nargs="+", choices=("fr", "en"), default=["fr", "en"])
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
@@ -50,11 +77,16 @@ def main():
     report = {"os": platform.platform(), "binarySha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "corpus": args.corpus, "tests": {}}
     verify_project = runpy.run_path(str(root / "scripts/test-macos-installer.py"))["verify_project"]
+    review = runpy.run_path(str(root / "tools/planetary-p4/review.py"))
+    if args.sample:
+        timestamps, report["mono01Sha256"] = jupiter_sample(folder)
+        review["mono_fixtures"](folder)
+        series_path = folder / "part-1.ser"
     if args.corpus:
         source = diagnostics / "planetary-p0/jupiter-robin-1200.ser"
         p4 = diagnostics / "planetary-p4"
         case = next(c for c in json.loads((p4 / "cases.json").read_text(encoding="utf-8")) if c["id"] == "jup")
-        verify_series = runpy.run_path(str(root / "tools/planetary-p4/review.py"))["verify_native"]
+        series_path = p4 / case["folder"] / "series.json"
         if not source.exists() or not shutil.which("ffmpeg"):
             parser.error("Le corpus P0 et FFmpeg sont nécessaires pour --corpus")
 
@@ -93,12 +125,23 @@ def main():
         verify_project(run(lang, "", legacy))
         finished = run(lang, "planetary-p3", capture)
         assert len(finished["halves"]) == 2 and Path(finished["writes"]["save"]).is_file()
-        if args.corpus:
-            series = run(lang, "planetary-p4", p4 / case["folder"] / "series.json")
-            verify_series(case, series)
+        if args.corpus or args.sample:
+            series = run(lang, "planetary-p4", series_path)
+            if args.sample:
+                rows = review["verify_exports"](series)
+                assert [row["id"] for row in rows] == [5, 4, 3, 2, 1, 0]
+                assert all(row["count"] == 4 for row in rows)
+                review["verify_dates"](Path(series["index"]).parent, rows, timestamps, 16)
+                review["verify_metadata"](Path(series["dest"]), [rows[i] for i in (0, 2, 3, 4, 5)])
+                dates = [row["dates"]["mean"] for row in rows]
+                assert dates == report.setdefault("meanUtc", dates)
+                print(lang, "MONO-01", dates[0], dates[-1], "UTC, FITS, APNG OK", flush=True)
+            else:
+                review["verify_native"](case, series)
             # La zone Web exclut les décorations natives de la fenêtre 800 × 600.
             assert series["language"] == lang
-            assert 740 <= series["width"] <= 800 and 500 <= series["height"] <= 600
+            assert 740 <= series["width"] <= 800 and 500 <= series["height"] <= 600, (
+                lang, series["width"], series["height"])
             report["viewport"] = [series["width"], series["height"]]
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 

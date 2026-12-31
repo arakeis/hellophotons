@@ -22,6 +22,20 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   const frame=()=>get<HTMLCanvasElement>("canvas").toDataURL();
   const size=()=>get("canvas").getBoundingClientRect();
   const count=()=>dialog()!.querySelectorAll(".ps-track button").length;
+  const field=(n:string)=>get<HTMLInputElement>(`[name="${n}"]`);
+  const sample=path.endsWith(".ser");
+  if(sample){
+    // Les six extraits de Jupiter arrivent dans l'ordre inverse de leurs heures.
+    const root=await dirname(path);
+    const captures=await Promise.all([6,5,4,3,2,1].map(i=>join(root,`part-${i}.ser`)));
+    await openSeries(captures,{directory:folder});
+    field("object").value="Jupiter";field("filter").value="R";field("setup").value="MONO-01";
+    click("[data-build]");
+    await until("captures",ready);
+    check(count()===6 && !get(".ps-errors") && !!dialog()?.dataset.path,"six captures");
+    path=dialog()!.dataset.path!;
+    click("[data-close]");await until("close batch",()=>!dialog());
+  }
   await inspector.show(path);
   check(ready()&&count()===6&&dialog()?.dataset.ready==="true","reopen");
   const baseline=frame(),view=size().toJSON();
@@ -64,8 +78,7 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   const fits=await join(folder,"field.fits"),rgb=await join(folder,"rgb.fits");
   const projects=await Promise.all([0,1,2,3,4,5].map(i=>join(parent,"capture-00"+i+".hellophotons")));
   await openSeries([...projects,await join(folder,"missing.ser")],{directory:folder,destination:dest,fits});
-  const field=(n:string)=>get<HTMLInputElement>(`[name="${n}"]`);
-  field("object").value=object;field("filter").value="RGB";field("setup").value="P0";
+  field("object").value=object;field("filter").value=sample?"R":"RGB";field("setup").value=sample?"MONO-01":"P0";
   click("[data-build]");
   await until("batch",ready);
   check(count()===6 && !!get(".ps-errors") && frame()===baseline,"preserve");
@@ -124,7 +137,7 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   document.querySelector<HTMLElement>(".pf-dialog [data-close]")!.click();
   await until("return",()=>!document.querySelector(".pf-dialog[open]"));
   click("[data-close]");await until("end",()=>!dialog());
-  const base=await dirname(parent);
+  const base=sample?await dirname(folder):await dirname(parent);
   const bands=["R","G","B"];
   const paths=await Promise.all(bands.map(b=>join(base,"synthetic-"+b+".ser")));
   await openSeries(paths,{directory:folder,fits:rgb});

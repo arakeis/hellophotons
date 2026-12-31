@@ -4,6 +4,7 @@ import hashlib
 import json
 import struct
 import subprocess
+import zlib
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -34,42 +35,64 @@ def verify(case):
     with (diagnostics / "planetary-p0" / case["original"]).open("rb") as ser:
         ser.seek(-1200 * 8, 2)
         timestamps = struct.unpack("<1200Q", ser.read())
+    verify_dates(folder, rows, timestamps, 200)
+    verify_movie(folder / "animation.png", rows, case["images"])
+    print(case["object"], rows[0]["dates"]["first"], rows[-1]["dates"]["last"], "UTC et 6 images vérifiées")
+
+
+def verify_dates(folder, rows, timestamps, length):
     for i, row in enumerate(rows):
         archive = (folder / f"capture-{row['id']:03}.hellophotons").read_bytes()
         assert hashlib.sha256(archive).hexdigest() == row["projectSha256"]
         start = 12 + struct.unpack_from("<I", archive, 8)[0]
         size = struct.unpack_from("<I", archive, start)[0]
         proof = json.loads(archive[start + 4:start + 4 + size])
-        ticks = [timestamps[200 * i + c["index"]] for c in proof["contributions"]]
+        assert all(0 <= c["index"] < length for c in proof["contributions"])
+        ticks = [timestamps[length * i + c["index"]] for c in proof["contributions"]]
         assert all(c["weight"] == 1 for c in proof["contributions"])
         assert list(map(int, proof["utcTicks"])) == ticks
         dates = row["dates"]
         assert dates["first"] == utc(min(ticks)) and dates["last"] == utc(max(ticks))
         assert dates["mean"] == utc((sum(ticks) + len(ticks) // 2) // len(ticks))
 
-    verify_movie(folder / "animation.png", rows, case["images"])
-    print(case["object"], rows[0]["dates"]["first"], rows[-1]["dates"]["last"], "UTC et 6 images vérifiées")
 
-
-def verify_movie(path, rows, images):
+def verify_metadata(path, rows):
     png = path.read_bytes()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
     width, height = struct.unpack_from(">II", png, 16)
     pos = 8
     delays = []
+    frames = []
+    declared = None
     metadata = None
     while pos < len(png):
         size, kind = struct.unpack_from(">I4s", png, pos)
         data = png[pos + 8:pos + 8 + size]
+        assert zlib.crc32(kind + data) == struct.unpack_from(">I", png, pos + 8 + size)[0]
+        if kind == b"acTL":
+            declared = struct.unpack_from(">I", data)[0]
         if kind == b"fcTL":
+            assert struct.unpack_from(">II", data, 4) == (width, height)
+            frames.append(bytearray())
             delays.append(struct.unpack_from(">HH", data, 20))
+        if kind in (b"IDAT", b"fdAT"):
+            frames[-1].extend(data if kind == b"IDAT" else data[4:])
         if kind == b"iTXt" and data.startswith(b"HelloPhotons\0"):
             metadata = json.loads(data.split(b"\0", 5)[5])
         pos += size + 12
-    assert delays == [(1, 3)] * len(rows)
+    assert kind == b"IEND" and declared == len(rows) and delays == [(1, 3)] * len(rows)
+    for frame in frames:
+        # Le contrat d’export impose des vues RVB 8 bits et un filtre par ligne.
+        assert len(zlib.decompress(frame)) == height * (width * 3 + 1)
     for actual, expected in zip(metadata["captures"], rows, strict=True):
         # Le rayon f32 est sérialisé directement dans l'index, via un f64 dans json!().
         assert struct.pack(">f", actual["radius"]) == struct.pack(">f", expected["radius"])
         assert {**actual, "radius": expected["radius"]} == expected
+    return width, height
+
+
+def verify_movie(path, rows, images):
+    width, height = verify_metadata(path, rows)
     movie = decode(path)
     stride = width * height * 3
     assert len(movie) == len(rows) * stride
@@ -117,24 +140,29 @@ def verify_fits(path, rgb):
         assert math.isnan(values[0])
 
 
-def verify_native(case, report=None):
-    if report is None:
-        report = json.loads((output / f"native-{case['id']}.json").read_text())
+def verify_exports(report):
     assert report["passed"] and set(report["seen"]) == {"0", "1", "3", "4", "5"}
     verify_fits(report["fits"], False)
     verify_fits(report["rgb"], True)
-    index = json.loads(Path(report["index"]).read_text())
+    index = json.loads(Path(report["index"]).read_text(encoding="utf-8"))
     assert len(index["rows"]) == 6 and len(index["errors"]) == 1
-    assert [r["dates"] for r in index["rows"]] == [r["dates"] for r in case["rows"]]
+    return index["rows"]
+
+
+def verify_native(case, report=None):
+    if report is None:
+        report = json.loads((output / f"native-{case['id']}.json").read_text())
+    exported = verify_exports(report)
+    assert [r["dates"] for r in exported] == [r["dates"] for r in case["rows"]]
     keep = [0, 2, 3, 4, 5]
-    rows = [index["rows"][i] for i in keep]
+    rows = [exported[i] for i in keep]
     images = [case["images"][i] for i in keep]
     assert max(r["half"] for r in rows) == max(r["half"] for r in case["rows"])
     verify_movie(Path(report["dest"]), rows, images)
     print(case["object"], "sélection, UTC et 5 vues exportées dans Tauri vérifiées")
 
 
-def mono_fixtures():
+def mono_fixtures(directory=output):
     """Disques synthétiques pour le contrat UI, distincts des mesures HST."""
     for channel, band in enumerate("RGB"):
         header = struct.pack("<14s7I", b"LUCAM-RECORDER", 0, 0, 0, 64, 64, 8, 24).ljust(178, b"\0")
@@ -145,7 +173,7 @@ def mono_fixtures():
                     r = (x - 32 - i % 3)**2 + (y - 32)**2
                     pixels.append(85 + channel * 30 + r // 4 if r < 225 else 4)
         ticks = [638713702242561773 + channel * 1000000000 + i * 10000 for i in range(24)]
-        (output / f"synthetic-{band}.ser").write_bytes(header + pixels + struct.pack("<24Q", *ticks))
+        (directory / f"synthetic-{band}.ser").write_bytes(header + pixels + struct.pack("<24Q", *ticks))
 
 
 if __name__ == "__main__":
