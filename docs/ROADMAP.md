@@ -67,7 +67,7 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 
 ## Versions du produit
 - **V1** : post-stacking, 10 étapes, galaxies, nébuleuses et amas. Moteurs RC Astro, GraXpert, StarNet et ASTAP facultatifs, installés séparément.
-- **V2** : stacking (calibration + empilement).
+- **V2** : stacking (calibration + empilement), complété par le [parcours planétaire depuis les vidéos de caméra](PLAN-PLANETAIRE-V2.md), milestone `v2` : lecture SER/AVI, sélection, alignement local, empilement, traitement puis séries et dérotation. Plan rédigé le 31/12/2026 ; développement planétaire non commencé.
 - **Plus tard** : étoiles doubles.
 
 ## Notes de version
