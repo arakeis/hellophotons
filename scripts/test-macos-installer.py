@@ -9,6 +9,7 @@ from pathlib import Path
 import platform
 import re
 import subprocess
+import sys
 from tempfile import TemporaryDirectory
 
 
@@ -75,7 +76,7 @@ def check_distribution(disk, installed, updater, team, work):
     }
 
 
-def test_disk(disk, architecture, updater=None, team=None):
+def test_disk(disk, architecture, updater=None, team=None, *, planetary=False):
     if platform.system() != "Darwin" or platform.machine() != architecture:
         raise RuntimeError(f"Le test exige un processus macOS de l’architecture {architecture}.")
     translated = subprocess.check_output(
@@ -117,6 +118,10 @@ def test_disk(disk, architecture, updater=None, team=None):
         )
         report = json.loads(runtime.read_text(encoding="utf-8"))
         verify_project(report)
+        if planetary:
+            # Avec --bundles dmg, Tauri supprime le .app intermédiaire.
+            check = Path(__file__).resolve().parents[1] / "tools/planetary-p5/window.py"
+            subprocess.run([sys.executable, str(check), "--sample", str(installed)], check=True, timeout=720)
     result = {
         "architecture": architecture,
         "rosetta": translated,
@@ -133,6 +138,7 @@ def main():
     parser.add_argument("architecture", choices=["arm64", "x86_64"])
     parser.add_argument("disk", type=Path)
     parser.add_argument("report", type=Path)
+    parser.add_argument("--planetary", action="store_true", help="Tester le planétaire sur la copie du DMG.")
     parser.add_argument("--distribution-team", help="Identifiant Apple de l’équipe Developer ID.")
     parser.add_argument("--updater", type=Path, help="Archive macOS signée destinée aux mises à jour.")
     args = parser.parse_args()
@@ -142,6 +148,7 @@ def main():
     result = test_disk(
         args.disk.resolve(strict=True), args.architecture,
         args.updater.resolve(strict=True) if args.updater else None, args.distribution_team,
+        planetary=args.planetary,
     )
     args.report.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     print("Montage, copie et rétablissement du projet validés.")

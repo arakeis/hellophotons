@@ -65,23 +65,15 @@ jobs:
         working-directory: app
         run: npm run tauri build -- --bundles "${{ matrix.bundles }}"
       - name: Vérifier le parcours planétaire et les séries de Jupiter en français et en anglais
-        if: github.event_name == 'workflow_dispatch' && !inputs.signed
+        if: github.event_name == 'workflow_dispatch' && !inputs.signed && runner.os != 'macOS'
         shell: bash
         timeout-minutes: 12
         run: |
           case "$RUNNER_OS" in
-            macOS) python3 tools/planetary-p5/window.py --sample target/release/bundle/macos/HelloPhotons.app ;;
             Windows) python tools/planetary-p5/window.py --sample target/release/hellophotons.exe ;;
             Linux) LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
               xvfb-run -a python3 tools/planetary-p5/window.py --sample target/release/hellophotons ;;
           esac
-      - name: Conserver le bilan planétaire sans les images
-        if: github.event_name == 'workflow_dispatch' && !inputs.signed
-        uses: actions/upload-artifact@v4
-        with:
-          name: P5-${{ matrix.platform }}
-          if-no-files-found: error
-          path: target/diagnostics/planetary-p5/windows-*/report.json
       - name: Préparer la configuration de mise à jour signée
         if: github.event_name == 'workflow_dispatch' && inputs.signed
         working-directory: app
@@ -167,7 +159,7 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Tester la copie du DMG et la réouverture sous macOS
+      - name: Tester la copie du DMG, la réouverture et le parcours planétaire sous macOS
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -177,12 +169,14 @@ jobs:
         run: |
           architecture=x86_64
           if [[ "$HP_PLATFORM" == darwin-aarch64 ]]; then architecture=arm64; fi
-          distribution=()
+          options=()
           if [[ "$HP_SIGNED" == true ]]; then
-            distribution=(--distribution-team "$APPLE_TEAM_ID" --updater target/release/bundle/macos/*.app.tar.gz)
+            options=(--distribution-team "$APPLE_TEAM_ID" --updater target/release/bundle/macos/*.app.tar.gz)
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            options=(--planetary)
           fi
           python3 scripts/test-macos-installer.py "$architecture" target/release/bundle/dmg/*.dmg \
-            target/release/bundle/dmg/macos-runtime.json "${distribution[@]}"
+            target/release/bundle/dmg/macos-runtime.json "${options[@]}"
       - name: Tester l’installation et la réouverture sous Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -197,6 +191,13 @@ jobs:
         run: |
           python3 scripts/test-linux-installers.py target/release/bundle/deb/*.deb \
             target/release/bundle/appimage/*.AppImage target/release/bundle/appimage/linux-runtime.json
+      - name: Conserver le bilan planétaire sans les images
+        if: github.event_name == 'workflow_dispatch' && !inputs.signed
+        uses: actions/upload-artifact@v4
+        with:
+          name: P5-${{ matrix.platform }}
+          if-no-files-found: error
+          path: target/diagnostics/planetary-p5/windows-*/report.json
       - name: Conserver les fichiers du build
         uses: actions/upload-artifact@v4
         with:
