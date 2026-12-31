@@ -30,6 +30,12 @@ Sur le Mac M1 Pro 32 Gio, compilation de développement optimisée, une exécuti
 
 Le test sur corpus suppose les acquisitions P0 présentes et le dossier de rapport créé. Sans le corpus, lancer simplement `cargo test -p hp-planetary`.
 
+## Lecture AVI reportée (F04)
+
+La lecture des AVI non compressés est reportée sans phase fixée. La commande « Inspecter une vidéo planétaire… » reste active pour les SER. Il n’existe pas de bouton AVI dédié à griser.
+
+Conserver [AVI-01](PLAN-PLANETAIRE-V2-P0.md#cas-avi-et-fichiers-incomplets) pour vérifier plus tard la navigation dans les 620 positions du fichier I420, dont 418 images et 202 positions vides.
+
 ## Suite de P1
 
-Ajouter le lecteur AVI I420 et la navigation qui respecte les positions vides. Compléter l’identification caméra et filtre, les corrections de temps et leur provenance, puis les contrôles de mémoire sur de très grands fichiers. Vérifier les autres plateformes. La qualification des variantes non couvertes, l’empilement et la création du projet de finition restent ouverts.
+Compléter l’identification caméra et filtre, les corrections de temps et leur provenance, puis les contrôles de mémoire sur de très grands fichiers. Vérifier les autres plateformes. La qualification des variantes non couvertes, l’empilement et la création du projet de finition restent ouverts.

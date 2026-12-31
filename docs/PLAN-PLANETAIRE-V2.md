@@ -14,7 +14,7 @@ Ce chantier rejoint le milestone produit `v2`. Il complète l’empilement ciel 
 
 ## Périmètre et priorités
 
-- Priorité aux vidéos **SER**, couleur à matrice Bayer et monochromes, en respectant la profondeur stockée et les bits utiles déclarés ou confirmés. Ajouter les variantes **AVI non compressées** représentées dans le corpus ; un conteneur AVI ne garantit pas la prise en charge de tous ses codecs.
+- Priorité aux vidéos **SER**, couleur à matrice Bayer et monochromes, en respectant la profondeur stockée et les bits utiles déclarés ou confirmés. La lecture des **AVI non compressés** (F04) est reportée sans phase fixée. Elle ne conditionne ni la clôture de P1 ni le démarrage de P2.
 - Jupiter en premier, Saturne dès la validation de l’empilement local, puis Mars pour vérifier la généralisation au disque et aux détails contrastés. Les cas pris en charge seront explicitement documentés avant diffusion.
 - Caméras couleur et séries monochromes avec filtres R, V, B. Conserver les acquisitions et les résultats intermédiaires nécessaires à la reprise.
 - Acquisitions réalisées avec FireCapture, SharpCap ou d’autres logiciels, selon les fichiers effectivement disponibles. Aucun couplage obligatoire avec un logiciel ou une marque de caméra.
@@ -51,14 +51,13 @@ Manifeste du corpus, protocole de comparaison, décisions d’architecture et pr
 ### Travaux
 
 - Développer un lecteur SER progressif et indexé : en-tête, dimensions, nombre d’images, profondeur, ordre des octets, mono/Bayer/RVB selon les variantes retenues et temps par image lorsqu’ils existent.
-- Prendre en charge les AVI non compressés du corpus au moyen d’un décodeur dont la licence et la distribution sont compatibles. Lister les codecs acceptés et donner un motif précis pour les autres.
 - Afficher une image réelle à un instant choisi, les informations de capture disponibles et les problèmes de structure. Contrôler le nombre réellement lisible d’images dans un fichier incomplet.
 - Préparer le dématriçage et l’interprétation du signal. Étudier l’ordre classement/alignement/dématriçage sur les données, sans figer ce choix avant les essais.
 - Définir la provenance des dates UTC, les corrections manuelles et les associations caméra/filtre. Une cadence nominale ne remplace pas automatiquement les temps réels.
 
 ### Sortie et validation
 
-Import SER et AVI retenus, inspection et navigation fluides avec mémoire bornée. Comparaison des pixels décodés et des métadonnées avec un lecteur de référence et des petits fichiers à contenu connu. Les variantes non vérifiées sont explicitement signalées. Maquette d’import validée puis vérifiée dans Tauri.
+Import des variantes SER retenues, inspection et navigation fluides avec mémoire bornée. Comparaison des pixels décodés et des métadonnées avec un lecteur de référence et des petits fichiers à contenu connu. Les variantes non vérifiées sont explicitement signalées. Maquette d’import validée puis vérifiée dans Tauri.
 
 ## P2 — sélectionner, aligner et empiler
 
@@ -163,7 +162,7 @@ Origine des fonctionnalités, indiquée dans la première colonne : **Vidéo · 
 | F01 · Corpus et références<br>Choix HelloPhotons. | Constituer, comparer | Valider le décodage | Comparer les piles | Vérifier les détails | Vérifier les rotations | Bilan complet |
 | F02 · Parcours et mini-wiki<br>**Vidéo · retour — Parcours simplifié.** Gain de temps souligné avec LuckyStackWorker (13:47). Mini-wiki et parcours guidé : choix HelloPhotons. Repère : [13:47](https://www.youtube.com/watch?v=rYGbPUud9RM&t=827s). | Concevoir le parcours | Import et inspection | Sélection et calcul | Finition guidée | Lots et chronologie | FR/EN et accessibilité |
 | F03 · Lecture SER<br>Choix HelloPhotons. | Définir les variantes | Lire et indexer | Alimenter le moteur | — | Lire les lots | Couverture réelle |
-| F04 · Lecture AVI<br>Choix HelloPhotons. | Choisir les variantes | AVI non compressés | Alimenter le moteur | — | Lire les lots | Autres codecs si justifiés |
+| F04 · Lecture AVI non compressée<br>Choix HelloPhotons. Reportée sans phase fixée. | Référence I420 conservée | — | — | — | — | — |
 | F05 · Signal, Bayer et profondeur<br>Choix HelloPhotons. | Fixer les règles | Décoder sans perte | Valider le dématriçage | Préserver le signal | Cohérence intercaptures | Matrice de compatibilité |
 | F06 · Dates et métadonnées<br>Choix HelloPhotons. | Définir la provenance | Lire et corriger | Tracer la sélection | Conserver la provenance | Temps et filtres | Vérifier les exports |
 | F07 · Tri et qualité estimée<br>**Vidéo · nouveauté — PLD · sélection entre captures.** PLD : tri et pondération des empilements par qualité (19:02). Classement des images vidéo : à concevoir. Repère : [19:02](https://www.youtube.com/watch?v=rYGbPUud9RM&t=1142s). | Choisir les témoins | Inspecter les images | Classer et sélectionner | Comparer les sélections | Sélection entre captures | Vérifier les cas limites |
