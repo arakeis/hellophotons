@@ -28,14 +28,31 @@ async function fixture(t) {
     await rm(raw);
   };
   const files = {
-    "darwin-aarch64": ["Hello Photons.app.tar.gz", "Hello Photons.app.tar.gz.sig", "Hello Photons.dmg"],
-    "darwin-x86_64": ["Hello Photons.app.tar.gz", "Hello Photons.app.tar.gz.sig", "Hello Photons.dmg"],
-    "windows-x86_64": ["HelloPhotons-setup.exe", "HelloPhotons-setup.exe.sig"],
-    "linux-x86_64": ["HelloPhotons.AppImage", "HelloPhotons.AppImage.sig", "HelloPhotons.deb"],
+    "darwin-aarch64": ["HelloPhotons.app.tar.gz", "HelloPhotons.app.tar.gz.sig", "HelloPhotons.dmg"],
+    "darwin-x86_64": ["HelloPhotons.app.tar.gz", "HelloPhotons.app.tar.gz.sig", "HelloPhotons.dmg"],
+    "windows-x86_64": ["HelloPhotons_0.1.1_x64-setup.exe", "HelloPhotons_0.1.1_x64-setup.exe.sig"],
+    "linux-x86_64": ["HelloPhotons_0.1.1_amd64.AppImage", "HelloPhotons_0.1.1_amd64.AppImage.sig", "HelloPhotons_0.1.1_amd64.deb"],
   };
   for (const [platform, list] of Object.entries(files)) {
     const folder = join(artifacts, `HelloPhotons-${platform}`, "bundle");
     await mkdir(folder, {recursive: true});
+    const digest = createHash("sha256").update(platform + "\n").digest("hex");
+    const runtime = { passed: true };
+    if (platform.startsWith("darwin")) {
+      // Données de test uniquement. Aucun certificat ni service Apple sollicité.
+      await writeFile(join(folder, "macos-runtime.json"), JSON.stringify({
+        version: "0.1.1", minimumSystemVersion: "13.0", runtime, dmgSha256: digest,
+        architecture: platform.endsWith("aarch64") ? "arm64" : "x86_64", rosetta: false,
+        distribution: { hardenedRuntime: true, notarized: true, team: "TESTTEAM01",
+          appCodeDirectoryHash: digest.slice(0, 40), astapCodeDirectoryHash: digest.slice(0, 40), updaterSha256: digest },
+      }));
+    } else if (platform.startsWith("windows")) {
+      await writeFile(join(folder, "windows-runtime.json"), JSON.stringify({ runtime, installerSha256: digest }));
+    } else {
+      await writeFile(join(folder, "linux-runtime.json"), JSON.stringify({
+        deb: { runtime, sha256: digest }, appimage: { runtime, sha256: digest, fuseMounts: ["fixture"] },
+      }));
+    }
     for (const name of list) {
       if (name.endsWith(".sig")) await sign(join(folder, name.slice(0, -4)));
       else await writeFile(join(folder, name), platform + "\n");
@@ -48,7 +65,7 @@ async function fixture(t) {
     sha256: createHash("sha256").update("linux-x86_64\n").digest("hex"),
     noticeArchiveSha256: createHash("sha256").update(notices).digest("hex"),
   }));
-  const windows = join(artifacts, "HelloPhotons-windows-x86_64", "bundle", "HelloPhotons-setup.exe");
+  const windows = join(artifacts, "HelloPhotons-windows-x86_64", "bundle", "HelloPhotons_0.1.1_x64-setup.exe");
   return { artifacts, destination, linux, windows, stage, sign };
 }
 
@@ -113,7 +130,7 @@ test("refuse de préparer la version sans l’installeur Intel", async t => {
 
 test("interrompt la préparation quand une signature manque", async t => {
   const { artifacts, destination, stage } = await fixture(t);
-  await rm(join(artifacts, "HelloPhotons-linux-x86_64", "bundle", "HelloPhotons.AppImage.sig"));
+  await rm(join(artifacts, "HelloPhotons-linux-x86_64", "bundle", "HelloPhotons_0.1.1_amd64.AppImage.sig"));
   await assert.rejects(stage(), /Signature absente/);
   await assert.rejects(readdir(destination), { code: "ENOENT" });
 });
@@ -124,8 +141,12 @@ test("refuse les notices manquantes ou associées à une autre AppImage", async 
   await writeFile(notices, "Archive différente.");
   await assert.rejects(stage(), /correspondre à l’inventaire/);
   await writeFile(notices, "Notices Ubuntu\n");
-  await writeFile(join(linux, "HelloPhotons.AppImage"), "Autre AppImage.");
-  await sign(join(linux, "HelloPhotons.AppImage"));
+  await writeFile(join(linux, "HelloPhotons_0.1.1_amd64.AppImage"), "Autre AppImage.");
+  await sign(join(linux, "HelloPhotons_0.1.1_amd64.AppImage"));
+  const file = join(linux, "linux-runtime.json");
+  const report = JSON.parse(await readFile(file));
+  report.appimage.sha256 = createHash("sha256").update("Autre AppImage.").digest("hex");
+  await writeFile(file, JSON.stringify(report));
   await assert.rejects(stage(), /correspondre à l’inventaire/);
   await rm(notices);
   await assert.rejects(stage(), /exige un fichier appimage-notices/);
@@ -135,6 +156,11 @@ test("refuse les notices manquantes ou associées à une autre AppImage", async 
 test("refuse un installeur Windows modifié ou signé pour une autre version", async t => {
   const { destination, windows, stage, sign } = await fixture(t);
   await writeFile(windows, "Installeur remplacé.");
+  await assert.rejects(stage(), /ne correspond pas au test réussi/);
+  const digest = createHash("sha256").update("Installeur remplacé.").digest("hex");
+  await writeFile(join(windows, "..", "windows-runtime.json"), JSON.stringify({
+    runtime: { passed: true }, installerSha256: digest,
+  }));
   await assert.rejects(stage(), /Signature invalide pour windows-x86_64/);
   await sign(windows, "0.1.0");
   await assert.rejects(stage(), /windows-x86_64 ne couvre pas la version 0.1.1/);

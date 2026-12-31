@@ -49,7 +49,10 @@ export class ExternalTools {
   ) {
     dialog.querySelector("[data-graxpert-choose]")?.addEventListener("click", async () => {
       if (this.busy()) return;
-      const path = await open({ title: t("ui.externalTools.chooseTheGraxpertExecutable"), directory: false, multiple: false }).catch(() => null);
+      const path = await open({ title: t("ui.externalTools.chooseTheGraxpertExecutable"), directory: false, multiple: false }).catch(() => {
+        this.dialog.querySelector("[data-graxpert-status]")!.textContent = t("ui.externalTools.graxpertSelectionFailed");
+        return null;
+      });
       if (typeof path === "string") {
         localStorage.setItem(graxpertKey, path);
         void this.detectGraXpert();
@@ -61,7 +64,9 @@ export class ExternalTools {
       void this.detectGraXpert();
     });
     dialog.querySelector("[data-graxpert-install]")?.addEventListener("click", () => {
-      void openUrl("https://graxpert.com/");
+      void openUrl("https://graxpert.com/").catch(() => {
+        this.dialog.querySelector("[data-graxpert-status]")!.textContent = t("ui.externalTools.couldNotOpenTheInstallationInstructions");
+      });
     });
     this.pathMode = dialog.querySelector("[data-path-mode]")!;
     this.path = dialog.querySelector("[data-path]")!;
@@ -115,8 +120,15 @@ export class ExternalTools {
     const search = this.dialog.querySelector<HTMLElement>("[data-graxpert-status]")!;
     search.textContent = t("ui.window.checking");
     const status = await invoke<GraXpertStatus>("graxpert_status", {path: localStorage.getItem(graxpertKey), language: sessionLanguage})
-      .catch(() => ({path: null, version: null, gradient: false, noise: false}));
+      .catch(() => null);
     if (revision !== this.graxpertRevision) return;
+    if (!status) {
+      this.dialog.querySelector("[data-graxpert-path]")!.textContent = localStorage.getItem(graxpertKey) ?? "—";
+      this.dialog.querySelector("[data-graxpert-version]")!.textContent = "—";
+      search.textContent = t("ui.externalTools.verificationUnavailable");
+      this.onGraXpert({path: null, version: null, gradient: false, noise: false});
+      return;
+    }
     this.dialog.querySelector("[data-graxpert-path]")!.textContent = status.path ?? t("ui.externalTools.executableNotFound");
     this.dialog.querySelector("[data-graxpert-version]")!.textContent = status.version ?? t("ui.externalTools.unknown");
     search.textContent = status.gradient && status.noise ? t("ui.externalTools.gradientAndNoise")

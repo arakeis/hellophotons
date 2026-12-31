@@ -1,4 +1,4 @@
-import { invoke as tauriInvoke, type InvokeArgs } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke, type InvokeArgs, type InvokeOptions } from "@tauri-apps/api/core";
 import { nativeInvokeOptions } from "./native.ts";
 import { sessionLanguage } from "./session.ts";
 
@@ -16,7 +16,14 @@ const localisedCommands = new Set([
 ]);
 
 /** La demande ne change que le format des rejets des commandes compatibles. */
-export function invoke<T>(command: string, args?: InvokeArgs): Promise<T> {
-  const options = sessionLanguage === "en" && localisedCommands.has(command) ? nativeInvokeOptions : undefined;
-  return tauriInvoke<T>(command, args, options);
+export function invoke<T>(command: string, args?: InvokeArgs, explicit?: InvokeOptions): Promise<T> {
+  const options = explicit ?? (sessionLanguage === "en" && localisedCommands.has(command) ? nativeInvokeOptions : undefined);
+  return tauriInvoke<T>(command, args, options).catch(error => {
+    // Un rejet peut être traité localement sans atteindre unhandledrejection.
+    // Ne jamais transmettre les paramètres ou le texte de l'erreur.
+    if (command !== "diagnostic_event") {
+      void tauriInvoke("diagnostic_event", { issue: { kind: "refused", command } }).catch(() => {});
+    }
+    throw error;
+  });
 }

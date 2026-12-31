@@ -915,13 +915,17 @@ export class StepPanel extends HTMLElement {
       : s.number === 3 && (this.graxpertGradient || !s.adjustable && applied && last?.params?.engine === "graxpert") ? "GraXpert"
       : s.number === 4 && (this.colorUsesGaia || !s.adjustable && applied && appliedColor(this.#project?.history ?? [])?.includes("gaia")) ? "Gaia DR3"
       : s.number === 6 ? this.noise.engineName : s.number === 8 ? this.starEngineName : "HelloPhotons";
+    // Sans filtre identifié, l’équilibrage reste bloqué. L’utilisateur peut
+    // poursuivre sans choisir arbitrairement un filtre pour son image.
+    const unresolvedColor = s.number === 4 && !this.colorUsesGaia && this.color.unresolved
+      && this.color.view?.canApply === false;
     const status = stepStatus({
       applied, skipped: s.state === "skipped", pending: this.pendingChanges, running, cancellable: this.#cancellable,
       changed: this.settingsChanged, previewRequested: this.#previewRequested,
       canModify: s.number === 1 ? !!this.#project?.analysis : s.adjustable && (s.number !== 12 || !!this.dust.zones.length),
       canSkip: !!this.#project && s.state === "todo" && !this.nothingToRemove(s) && (!running || this.#automatic) && !(s.number === 4 && this.color.pending && !this.colorUsesGaia)
         && (this.chooseSky(s) || s.number === 8 && s.advice.level !== "unavailable"
-          || advice.level !== "unavailable" && (s.optional || s.skippable && advice.level === "available")),
+          || advice.level !== "unavailable" && (s.optional || s.skippable && (advice.level === "available" || unresolvedColor))),
       state, label, engine, exportPreview: s.number === 10,
       previewReady: this.#previewReady, inLoupe: this.#previewInLoupe,
       condition: s.number === 8 && !this.starEngineAvailable && (applied || s.advice.level !== "unavailable") ? "missing"

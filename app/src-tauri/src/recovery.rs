@@ -1,6 +1,7 @@
 //! Secours privé par document. Seul l'index change à chaque écriture. Les
 //! projets ouverts par chemin restent autonomes et ne lisent aucun bloc externe.
 use super::{AppState, Project, ProjectView, Shown, Timeline, Workspace, err};
+use crate::locks::RecoverMutex;
 use crate::native_message::NativeMessages;
 use hp_core::UiMessage;
 use serde::{Deserialize, Serialize};
@@ -158,9 +159,6 @@ impl Session {
             return Ok(key.as_bytes().to_vec());
         }
         let bytes = super::encode_frame(shown)?;
-        if bytes.len() as u64 > super::MAX_FRAME {
-            return Err(err("Image de secours trop volumineuse"));
-        }
         let mut tmp = tempfile::NamedTempFile::new_in(&self.dir).map_err(err)?;
         tmp.write_all(&bytes).map_err(err)?;
         tmp.as_file().sync_all().map_err(err)?;
@@ -175,7 +173,7 @@ impl Session {
             return Err(err("Référence de secours invalide"));
         }
         let path = self.dir.join(format!("{key}.xisf"));
-        if !regular(&path)? || path.metadata().map_err(err)?.len() > super::MAX_FRAME {
+        if !regular(&path)? || !super::block_fits(path.metadata().map_err(err)?.len(), super::MAX_FRAME) {
             return Err(err("Image de secours absente ou invalide"));
         }
         let data = fs::read(path).map_err(err)?;
@@ -322,7 +320,7 @@ pub async fn save_ipc(
         blocking(move || {
             let (past, future) = snapshot?;
             let store = app.state::<Sessions>();
-            let mut sessions = store.0.lock().expect("secours");
+            let mut sessions = store.0.acquire();
             if let Some(id) = id {
                 let session = sessions
                     .get_mut(&id)
@@ -359,7 +357,7 @@ pub async fn open_ipc(
             let mut session =
                 Session::claim(&paths(&app)?.0, &id)?.ok_or_else(|| err("Sauvegarde déjà ouverte ou indisponible"))?;
             let loaded = session.load()?;
-            app.state::<Sessions>().0.lock().expect("secours").insert(id, session);
+            app.state::<Sessions>().0.acquire().insert(id, session);
             Ok(loaded)
         })
         .await
@@ -373,7 +371,7 @@ pub async fn open_ipc(
 pub async fn finish_ipc(app: tauri::AppHandle, id: String, messages: NativeMessages) -> Result<(), InvokeError> {
     messages.reply(
         blocking(move || {
-            if let Some(session) = app.state::<Sessions>().0.lock().expect("secours").remove(&id) {
+            if let Some(session) = app.state::<Sessions>().0.acquire().remove(&id) {
                 session.finish()?;
             }
             Ok(())

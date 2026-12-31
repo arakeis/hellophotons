@@ -2,6 +2,7 @@
 //!
 //! L'établi garde l'image corrigée à jour pendant les réglages. L'application au projet
 //! reprend ces mêmes pixels, que `Dust::run` retrouve à l'identique depuis la recette.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use crate::project::{Project, Shown};
 use crate::{AppState, ProjectView, with_project};
 use hp_core::{Image, Job, Params, Process, UiMessage};
@@ -505,6 +506,7 @@ fn inputs(state: &AppState, project: &Project) -> Result<Inputs, UiMessage> {
         ));
     }
     let step = DUST.number;
+    project.can_run(step)?;
     Ok(Inputs {
         source: project.source(step),
         applied: project.default_params(step, None, &state.registry)?,
@@ -577,22 +579,22 @@ fn put_away(bench: Bench) -> Draft {
 fn search_now(desk: &RwLock<Desk>, what: Search, inputs: Inputs, job: &Job) -> Result<View, UiMessage> {
     let Inputs { source, applied } = &inputs;
     let current = |bench: &Bench| Arc::ptr_eq(&bench.source, source) && bench.applied == *applied;
-    let ready = desk.read().expect("verrou").bench.as_ref().is_some_and(current);
+    let ready = desk.read_safe().bench.as_ref().is_some_and(current);
     if !ready {
         let draft = {
-            let mut desk = desk.write().expect("verrou");
+            let mut desk = desk.write_safe();
             desk.bench = None;
             desk.parcel = None;
             let known = |d: &Draft| d.source.as_ptr() == Arc::as_ptr(source) && d.applied == *applied;
             desk.draft.take().filter(known)
         };
         let bench = open(inputs.clone(), draft, job)?;
-        desk.write().expect("verrou").bench = Some(bench);
+        desk.write_safe().bench = Some(bench);
     }
     if what != Search::Open {
         // La recherche se fait sans bloquer l'affichage de l'aperçu en place.
         let next = {
-            let desk = desk.read().expect("verrou");
+            let desk = desk.read_safe();
             let bench = desk.bench.as_ref().ok_or_else(missing)?;
             let engine = engine!(bench);
             match what {
@@ -611,7 +613,7 @@ fn search_now(desk: &RwLock<Desk>, what: Search, inputs: Inputs, job: &Job) -> R
         if what != Search::Discard {
             job.step(0.9).map_err(UiMessage::from)?;
         }
-        let mut desk = desk.write().expect("verrou");
+        let mut desk = desk.write_safe();
         desk.parcel = None;
         let bench = desk.bench.as_mut().ok_or_else(missing)?;
         if what == Search::Discard {
@@ -622,7 +624,7 @@ fn search_now(desk: &RwLock<Desk>, what: Search, inputs: Inputs, job: &Job) -> R
         }
         bench.show(None);
     }
-    let desk = desk.read().expect("verrou");
+    let desk = desk.read_safe();
     Ok(desk.bench.as_ref().ok_or_else(missing)?.view(None))
 }
 
@@ -643,7 +645,7 @@ async fn search(what: Search, state: &AppState, job: Job) -> Result<View, UiMess
     let inputs = with_project(state, |p| inputs(state, p))?;
     let job = Arc::new(job);
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -651,7 +653,7 @@ async fn search(what: Search, state: &AppState, job: Job) -> Result<View, UiMess
     }
     let desk = state.dust.clone();
     let result = tauri::async_runtime::spawn_blocking(move || search_now(&desk, what, inputs, &job)).await;
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     result.map_err(|e| e.to_string())?
 }
 
@@ -663,7 +665,7 @@ pub async fn dust_edit_ipc(
 ) -> Result<Edited, tauri::ipc::InvokeError> {
     let desk = state.dust.clone();
     let result = tauri::async_runtime::spawn_blocking(move || {
-        let mut desk = desk.write().expect("verrou");
+        let mut desk = desk.write_safe();
         desk.parcel = None;
         Ok(desk.bench.as_mut().ok_or_else(missing)?.edit(edit))
     })
@@ -674,7 +676,7 @@ pub async fn dust_edit_ipc(
 /// Quitter l'étape : libérer les images et garder les réglages pour un retour.
 #[tauri::command]
 pub fn dust_close(state: State<'_, AppState>) {
-    let mut desk = state.dust.write().expect("verrou");
+    let mut desk = state.dust.write_safe();
     desk.parcel = None;
     if let Some(bench) = desk.bench.take() {
         desk.draft = Some(put_away(bench));
@@ -687,7 +689,7 @@ pub async fn apply(state: &AppState) -> Result<ProjectView, UiMessage> {
     let desk = state.dust.clone();
     let started = Instant::now();
     let prepared = tauri::async_runtime::spawn_blocking(move || {
-        let mut desk = desk.write().expect("verrou");
+        let mut desk = desk.write_safe();
         let bench = desk
             .bench
             .as_mut()
@@ -704,13 +706,14 @@ pub async fn apply(state: &AppState) -> Result<ProjectView, UiMessage> {
     .map_err(|e| e.to_string())?;
     let (source, params, result) = prepared?;
     let view = {
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let project = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
         if !project.dust_available() || !Arc::ptr_eq(&source, &project.source(DUST.number)) {
             return Err(missing());
         }
+        project.can_run(DUST.number)?;
         let shown = Shown::with_pyramid(result, source.stretch.clone());
         project.apply(
             DUST.number,
@@ -722,7 +725,7 @@ pub async fn apply(state: &AppState) -> Result<ProjectView, UiMessage> {
         );
         state.record(project)
     };
-    if let Some(bench) = state.dust.write().expect("verrou").bench.as_mut() {
+    if let Some(bench) = state.dust.write_safe().bench.as_mut() {
         bench.applied = params;
         bench.start = bench.session.clone();
         bench.undo.clear();
@@ -748,7 +751,7 @@ pub async fn render(
 ) -> Result<Response, UiMessage> {
     let desk = state.dust.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let desk = desk.read().expect("verrou");
+        let desk = desk.read_safe();
         let bench = desk.bench.as_ref().ok_or_else(missing)?;
         let pyramid = if after { &bench.result } else { &bench.source.pyramid };
         let stretch = if raw { &bench.source.raw } else { &bench.source.stretch };

@@ -1,4 +1,5 @@
 //! Préparation commune à la loupe et au traitement complet de l'étape 6.
+use crate::locks::RecoverMutex;
 use hp_core::UiMessage;
 use std::sync::Arc;
 
@@ -96,7 +97,7 @@ pub fn rc_result(
 ) -> Result<Arc<Pyramid>, ProcessError> {
     let intensity = intensity.min(100);
     job.step(0.0)?;
-    if let Some(cached) = src.rc_noise.lock().expect("verrou").get(cli, intensity) {
+    if let Some(cached) = src.rc_noise.acquire().get(cli, intensity) {
         job.step(1.0)?;
         return Ok(cached);
     }
@@ -116,10 +117,7 @@ pub fn rc_result(
         )?
     };
     let result = Arc::new(Pyramid::build(output, 1024));
-    src.rc_noise
-        .lock()
-        .expect("verrou")
-        .insert(cli.clone(), intensity, result.clone());
+    src.rc_noise.acquire().insert(cli.clone(), intensity, result.clone());
     Ok(result)
 }
 
@@ -129,7 +127,7 @@ pub fn integrated_result(src: &Shown, settings: Settings, job: &Job) -> Result<A
         protection: settings.protection.min(100),
     };
     job.step(0.0)?;
-    let mut cache = src.integrated_noise.lock().expect("verrou");
+    let mut cache = src.integrated_noise.acquire();
     if let Some((saved, preview)) = &*cache
         && *saved == settings
     {
@@ -173,18 +171,11 @@ async fn noise_preview_ready(params: NoiseParams, state: State<'_, AppState>) ->
     tauri::async_runtime::spawn_blocking(move || {
         if params.engine == Engine::Integrated {
             src.integrated_noise
-                .lock()
-                .expect("verrou")
+                .acquire()
                 .as_ref()
                 .is_some_and(|(saved, _)| *saved == params.settings)
         } else {
-            cli.is_some_and(|cli| {
-                src.rc_noise
-                    .lock()
-                    .expect("verrou")
-                    .get(&cli, params.settings.intensity)
-                    .is_some()
-            })
+            cli.is_some_and(|cli| src.rc_noise.acquire().get(&cli, params.settings.intensity).is_some())
         }
     })
     .await
@@ -234,7 +225,7 @@ async fn preview_noise(
         let _ = on_progress.send(progress);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -247,7 +238,7 @@ async fn preview_noise(
         None => integrated_result(&src, settings, &job),
     })
     .await;
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     match result.map_err(|e| e.to_string())? {
         Ok(pyramid) => {
             expected_source.remember_preview(&pyramid, started);
@@ -365,8 +356,7 @@ async fn render_noise(
                     };
                     let saved = src
                         .integrated_noise
-                        .lock()
-                        .expect("verrou")
+                        .acquire()
                         .as_ref()
                         .filter(|(key, _)| *key == settings)
                         .map(|(_, image)| image.clone());
@@ -379,7 +369,7 @@ async fn render_noise(
                 Engine::Nxt | Engine::Graxpert => {
                     if let Some(result) = path
                         .as_ref()
-                        .and_then(|cli| src.rc_noise.lock().expect("verrou").get(cli, params.settings.intensity))
+                        .and_then(|cli| src.rc_noise.acquire().get(cli, params.settings.intensity))
                     {
                         denoise::extract(result.full(), frame)
                     } else {
@@ -453,7 +443,7 @@ pub async fn render_nxt_preview(
     };
     let result = if after || graxpert {
         path.as_ref()
-            .and_then(|cli| source.rc_noise.lock().expect("verrou").get(cli, intensity))
+            .and_then(|cli| source.rc_noise.acquire().get(cli, intensity))
     } else {
         None
     };
@@ -511,10 +501,7 @@ async fn assess_noise(
             return Ok(None);
         }
         let external = if params.engine != Engine::Integrated && result.is_none() {
-            let Some(image) = path
-                .as_ref()
-                .and_then(|cli| src.rc_noise.lock().expect("verrou").get(cli, intensity))
-            else {
+            let Some(image) = path.as_ref().and_then(|cli| src.rc_noise.acquire().get(cli, intensity)) else {
                 return Ok(None);
             };
             Some(image)

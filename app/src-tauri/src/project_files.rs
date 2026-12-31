@@ -1,4 +1,5 @@
 //! Documents ouverts par le système et propositions de noms sans collision.
+use crate::locks::RecoverMutex;
 use hp_io::ExportFormat;
 use std::{
     path::{Path, PathBuf},
@@ -29,7 +30,7 @@ impl LaunchProjects {
 
 #[tauri::command]
 pub fn take_projects(queue: State<'_, LaunchProjects>) -> Vec<PathBuf> {
-    std::mem::take(&mut *queue.0.lock().expect("file des projets"))
+    std::mem::take(&mut *queue.0.acquire())
 }
 
 #[cfg(target_os = "macos")]
@@ -39,11 +40,7 @@ pub fn opened(app: &tauri::AppHandle, urls: Vec<tauri::Url>) {
         .into_iter()
         .filter_map(|url| url.to_file_path().ok())
         .filter_map(project_path);
-    app.state::<LaunchProjects>()
-        .0
-        .lock()
-        .expect("file des projets")
-        .extend(paths);
+    app.state::<LaunchProjects>().0.acquire().extend(paths);
     let _ = app.emit("projects-ready", ());
 }
 

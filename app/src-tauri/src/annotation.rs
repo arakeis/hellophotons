@@ -1,4 +1,5 @@
 //! Calques d'export non destructifs. L'aperçu et les fichiers partagent le même rendu.
+use crate::locks::RecoverRwLock;
 use hp_core::UiMessage;
 use std::sync::Arc;
 
@@ -68,6 +69,21 @@ pub struct LabelArea {
 }
 
 impl Source {
+    pub fn from_project(
+        p: &crate::Project,
+        stars_v2: Option<crate::star_layers::StarFinish>,
+    ) -> Result<Self, UiMessage> {
+        if let Some(layers) = &p.star_layers {
+            layers.validate_for(p.current.image())?;
+        }
+        Ok(Self {
+            image: p.current.clone(),
+            layers: p.star_layers.clone(),
+            stars_v2,
+            wcs: p.wcs,
+        })
+    }
+
     pub fn rasterize(&self, options: &Options, amount: u8, size: u8) -> Image {
         self.render(options, amount, size).0
     }
@@ -292,14 +308,7 @@ async fn prepare_finish_preview(
 ) -> Result<Vec<LabelArea>, UiMessage> {
     use std::sync::atomic::Ordering;
     let ticket = state.finish_revision.fetch_add(1, Ordering::SeqCst) + 1;
-    let source = with_project(&state, |p| {
-        Ok(Source {
-            image: p.current.clone(),
-            layers: p.star_layers.clone(),
-            stars_v2,
-            wcs: p.wcs,
-        })
-    })?;
+    let source = with_project(&state, |p| Source::from_project(p, stars_v2))?;
     let input = source.clone();
     let (preview, areas) = tauri::async_runtime::spawn_blocking(move || {
         let (image, areas) = input.render(&options.drawn(), stars_amount, stars_size);
@@ -307,7 +316,7 @@ async fn prepare_finish_preview(
     })
     .await
     .map_err(|e| e.to_string())?;
-    let mut guard = state.project.write().expect("verrou");
+    let mut guard = state.project.write_safe();
     let p = guard
         .as_mut()
         .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
@@ -396,6 +405,57 @@ mod tests {
             ..options
         };
         assert!(!clean.drawn().overlays());
+    }
+
+    #[test]
+    fn save_image_uses_the_same_stars_and_annotations_as_the_finish_preview() {
+        use crate::{FinishExport, Project, save_image};
+        let state = AppState::default();
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("image.fits");
+        let mut original = Image::black(90, 40, 1).unwrap();
+        original.data_mut()[100] = 0.8;
+        let object = Image::black(90, 40, 1).unwrap();
+        let mut p = Project::open("ciel.fits".into(), object.clone());
+        p.star_layers = Some(Layers::new(
+            Arc::new(Shown::new(original.clone(), true)),
+            p.current.clone(),
+        ));
+        let settings = FinishExport {
+            stars_amount: Some(50),
+            annotation: Some(Options {
+                signature: "M51".into(),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        let source = Source::from_project(&p, settings.stars_v2).unwrap();
+        let (preview, _) = source.render(settings.annotation.as_ref().unwrap(), 50, 100);
+        assert_eq!(preview.data()[100], 0.4);
+        assert!(preview.data().iter().filter(|v| **v > 0.).count() > 1);
+        *state.project.write_safe() = Some(p);
+        tauri::async_runtime::block_on(save_image(path.clone(), Some(settings), &state)).unwrap();
+        assert_eq!(hp_io::read_image(&path).unwrap().image, preview);
+        tauri::async_runtime::block_on(save_image(path.clone(), None, &state)).unwrap();
+        assert_eq!(hp_io::read_image(&path).unwrap().image, original);
+        let guard = state.project.read_safe();
+        let p = guard.as_ref().unwrap();
+        assert_eq!(p.current.image(), &object);
+        assert_eq!(p.recipe.entries().len(), 1);
+    }
+
+    #[test]
+    fn mismatched_layers_cannot_overwrite_an_image() {
+        let state = AppState::default();
+        let mut p = crate::Project::open("test.fits".into(), Image::black(80, 40, 1).unwrap());
+        let frame = Arc::new(Shown::new(Image::black(40, 80, 1).unwrap(), true));
+        p.star_layers = Some(Layers::new(frame.clone(), frame));
+        *state.project.write_safe() = Some(p);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("image.xisf");
+        std::fs::write(&path, b"intact").unwrap();
+        assert!(tauri::async_runtime::block_on(crate::save_image(path.clone(), None, &state)).is_err());
+        assert_eq!(std::fs::read(path).unwrap(), b"intact");
     }
 
     #[test]

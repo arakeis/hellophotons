@@ -74,6 +74,8 @@ export async function installAppMenu(actions: Actions): Promise<AppMenu> {
   const help = await Submenu.new({
     text: t("ui.appMenu.help"), items: [
       { id: "help", text: t("ui.window.helpAndPreferences"), action: action(actions.help) },
+      // L'action native reste disponible pendant les calculs, même si la fenêtre ne répond plus.
+      { id: "copy-diagnostic", text: t("ui.appMenu.copyDiagnostic") },
       ...(!mac ? [{ id: "about", text: t("ui.window.aboutHellophotons"), action: action(actions.about) }] : []),
     ],
   });

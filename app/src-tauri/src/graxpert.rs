@@ -1,5 +1,6 @@
 //! Appel du CLI GraXpert à partir de sa documentation publique.
 pub(crate) mod display;
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::{
     path::{Path, PathBuf},
@@ -156,7 +157,7 @@ async fn graxpert_status(path: Option<PathBuf>, state: State<'_, AppState>) -> R
     let status = tauri::async_runtime::spawn_blocking(move || probe_cli(path))
         .await
         .map_err(|e| e.to_string())?;
-    *state.graxpert_status.write().expect("verrou") = status.clone();
+    *state.graxpert_status.write_safe() = status.clone();
     Ok(status)
 }
 
@@ -340,7 +341,7 @@ pub(crate) fn run_cli(
     .map_err(failed)?;
     job.step(0.1)?;
     let key = (cli.clone(), matches!(operation, Operation::Noise(_)));
-    let cpu = CPU_FALLBACK.lock().expect("verrou").contains(&key);
+    let cpu = CPU_FALLBACK.acquire().contains(&key);
     let mut core_ml_failed = false;
     let execution = work.execute(
         execution_command(cli, &exchange.input, &exchange.output, operation, cpu),
@@ -389,7 +390,7 @@ pub(crate) fn run_cli(
             format!("GraXpert · {summary}"),
             UiMessage::new("external.graxpert.cpuFallback", summary),
         );
-        let mut fallback = CPU_FALLBACK.lock().expect("verrou");
+        let mut fallback = CPU_FALLBACK.acquire();
         if !fallback.contains(&key) {
             fallback.push(key);
         }
@@ -484,6 +485,7 @@ async fn graxpert_gradient(
                 "La correction du gradient utilise l’image linéaire.",
             ));
         }
+        p.can_run(3)?;
         Ok((p.source(3), p.recipe.clone()))
     })?;
     let cli = state.graxpert_cli(false).ok_or(UiMessage::new(
@@ -498,7 +500,7 @@ async fn graxpert_gradient(
         let _ = on_progress.send(progress);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -512,8 +514,7 @@ async fn graxpert_gradient(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let cache = input
             .graxpert_gradient
-            .lock()
-            .expect("verrou")
+            .acquire()
             .as_ref()
             .filter(|p| p.cli == chosen && p.settings.1 == settings.1)
             .cloned();
@@ -548,10 +549,11 @@ async fn graxpert_gradient(
             Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
             Err(e) => return Err(UiMessage::from(e)),
         };
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let project = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
+        project.can_run(3)?;
         if project.recipe != recipe
             || !Arc::ptr_eq(&project.source(3), &source)
             || state.graxpert_cli(false).as_ref() != Some(&cli)
@@ -567,7 +569,7 @@ async fn graxpert_gradient(
         if !apply {
             source.remember_preview(&pyramid, started);
         }
-        *source.graxpert_gradient.lock().expect("verrou") = Some(GradientPreview {
+        *source.graxpert_gradient.acquire() = Some(GradientPreview {
             cli: cli.clone(),
             settings,
             image: pyramid.clone(),
@@ -581,7 +583,7 @@ async fn graxpert_gradient(
         }
         Ok(state.record(project))
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 
@@ -596,8 +598,7 @@ pub async fn render_gradient(
     let cli = state.graxpert_cli(false);
     let corrected = source
         .graxpert_gradient
-        .lock()
-        .expect("verrou")
+        .acquire()
         .as_ref()
         .filter(|p| Some(&p.cli) == cli.as_ref())
         .map(|p| (p.settings.0, p.image.clone()));

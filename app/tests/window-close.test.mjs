@@ -148,6 +148,8 @@ test("menu Windows et Linux pendant un calcul, Ctrl+Q et les deux sauvegardes re
   assert.equal(enabled.get(commands.get("save-project").rid), true);
   assert.equal(enabled.get(commands.get("save-image").rid), false);
   assert.equal(commands.get("quit").accelerator, "CmdOrCtrl+Q");
+  assert.notEqual(commands.get("copy-diagnostic").enabled, false);
+  assert.match(commands.get("copy-diagnostic").text, /diagnostic/i);
   for (const id of ["save-project", "save-project-as", "quit"]) commands.get(id).handler.onmessage(id);
   assert.deepEqual(calls, ["save", "saveAs", "quit"]);
 });

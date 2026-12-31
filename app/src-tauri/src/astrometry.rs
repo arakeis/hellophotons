@@ -1,4 +1,5 @@
 //! ASTAP indépendant, via le format de sortie WCS documenté par son auteur.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::{
     fs::File,
@@ -263,7 +264,7 @@ async fn solve_sky(
         let _ = on_progress.send(Some(progress));
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -306,7 +307,7 @@ async fn solve_sky(
             return Err(UiMessage::cancelled());
         }
         let wcs = result.map_err(|e| e.to_string())??;
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let p = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
@@ -322,7 +323,7 @@ async fn solve_sky(
         p.set_wcs(wcs);
         Ok(state.record(p))
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 

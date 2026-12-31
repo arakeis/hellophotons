@@ -8,7 +8,7 @@ const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
 const root = resolve(__dirname, '../website');
 const title = 'HelloPhotons – Deep-Sky Astrophotography Stacking & Processing';
 const description = 'From stacking to final image processing, HelloPhotons helps you bring out the best in your deep-sky images. Explore, compare and refine your results.';
-const frenchDescription = 'HelloPhotons vous guide de l’empilement à l’image finale. Essayez les réglages sur vos astrophotos, comparez le résultat et affinez le traitement.';
+const frenchDescription = 'HelloPhotons empile vos photos du ciel profond et vous accompagne étape par étape jusqu’à l’image finale. Logiciel libre pour Mac, Windows et Linux.';
 const canonical = 'https://www.hellophotons.org/';
 const imageURL = canonical + 'images/og-image.jpg';
 const expected = {
@@ -95,7 +95,7 @@ async function main() {
         assert.equal(await page.locator('html').getAttribute('lang'), wanted);
         await checkMetadata(page, false);
         assert.equal(await page.locator('meta[name=description]').getAttribute('content'), wanted === 'fr' ? frenchDescription : description);
-        assert.match(await page.locator('h1').innerText(), wanted === 'fr' ? /Laissez-vous guider/ : /Take it step by step/);
+        assert.match(await page.locator('h1').innerText(), wanted === 'fr' ? /Traitez vos photos du ciel/ : /Process your sky photos/);
         const other = wanted === 'fr' ? 'en' : 'fr';
         await page.locator(`[data-lang=${other}]`).click();
         assert.equal(await page.locator('html').getAttribute('lang'), other);
@@ -116,6 +116,11 @@ async function main() {
         await page.locator(`[data-lang=${language}]`).click();
         await page.reload();
         assert.equal(await page.locator('html').getAttribute('lang'), language);
+        await page.locator('#alpha details.info summary').click();
+        const help = await page.locator('#alpha details.info').innerText();
+        assert.match(help, language === 'fr' ? /Confidentialité et sécurité.*Ouvrir quand même/ : /Privacy & Security.*Open Anyway/);
+        assert.match(help, /macOS 15/);
+        assert.match(help, /SHA-256/);
         await checkMetadata(page, false);
       }
     } finally { await context.close(); }

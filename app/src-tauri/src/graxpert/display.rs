@@ -1,4 +1,5 @@
 //! Une seule courbe d'écran par couple source/résultat, indépendante du cadrage.
+use crate::locks::RecoverMutex;
 use std::sync::{Arc, Mutex, Weak};
 
 use hp_core::{
@@ -84,7 +85,7 @@ impl Pair {
     }
 
     fn adjusted(&self) -> Option<Arc<DisplayStretch>> {
-        let mut cache = self.source.graxpert_display_cache.0.lock().expect("verrou");
+        let mut cache = self.source.graxpert_display_cache.0.acquire();
         let result = Arc::downgrade(&self.result);
         if let Some(hit) = cache.as_ref()
             && hit.linked == self.linked

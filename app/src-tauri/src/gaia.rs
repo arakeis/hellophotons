@@ -1,4 +1,5 @@
 //! Étalonnage photométrique large bande sur les magnitudes synthétiques B/V/R de Gaia DR3.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::{path::Path, sync::Arc, time::Duration};
 
@@ -467,6 +468,7 @@ async fn calibrate_gaia(
                 "Gaia utilise une image couleur linéaire en large bande.",
             ));
         }
+        p.can_run(4)?;
         let settings = p.color_settings(&params).map_err(UiMessage::from)?;
         check_filter(p.project_filter(), &settings)?;
         Ok((
@@ -488,7 +490,7 @@ async fn calibrate_gaia(
         let _ = on_progress.send(value);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -498,8 +500,7 @@ async fn calibrate_gaia(
     let calculation = async {
         let cached = source
             .gaia
-            .lock()
-            .expect("verrou")
+            .acquire()
             .clone()
             .filter(|(saved, options, _, _)| saved == &wcs && options == &settings);
         if let Some((_, _, report, result)) = cached {
@@ -562,7 +563,7 @@ async fn calibrate_gaia(
             return Err(UiMessage::cancelled());
         }
         let (report, result) = calculation?;
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let p = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
@@ -572,10 +573,11 @@ async fn calibrate_gaia(
                 "L’image a changé pendant l’étalonnage.",
             ));
         }
+        p.can_run(4)?;
         if !apply {
             source.remember_preview(&result.pyramid, started);
         }
-        *source.gaia.lock().expect("verrou") = Some((wcs, settings.clone(), report.clone(), result.clone()));
+        *source.gaia.acquire() = Some((wcs, settings.clone(), report.clone(), result.clone()));
         if apply {
             let shown = Shown::with_pyramid(result.pyramid.clone(), source.linked_stretch().clone());
             let label = format!("Couleurs étalonnées (Gaia DR3, {} étoiles)", report.stars.len());
@@ -601,7 +603,7 @@ async fn calibrate_gaia(
             report,
         })
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 
@@ -616,8 +618,7 @@ pub async fn render_preview(
         let result = if after {
             source
                 .gaia
-                .lock()
-                .expect("verrou")
+                .acquire()
                 .as_ref()
                 .filter(|(wcs, _, _, _)| Some(*wcs) == p.wcs)
                 .map(|(_, _, _, shown)| shown.clone())

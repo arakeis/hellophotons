@@ -1,4 +1,5 @@
 //! Les calculs d'empilement n'empruntent ni le verrou ni l'historique du traitement.
+use crate::locks::RecoverMutex;
 use hp_core::UiMessage;
 use hp_stack::{self as stack, Calibrations, Frame, Plan, Preparation, headers};
 use serde::Deserialize;
@@ -176,7 +177,7 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
             )
             .into());
         }
-        let mut disk = last.lock().unwrap();
+        let mut disk = last.acquire();
         if disk.as_ref().is_none_or(|(t, _)| t.elapsed().as_secs() >= 4) {
             *disk = Some((Instant::now(), folder.as_deref().and_then(stack::free_space)));
         }
@@ -308,20 +309,20 @@ async fn stack_task(
 ) -> Result<Value, UiMessage> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
-        let mut current = state.0.lock().unwrap();
+        let mut current = state.0.acquire();
         if current.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *current = Some(cancel.clone());
     }
     let result = tauri::async_runtime::spawn_blocking(move || execute(request, progress, cancel)).await;
-    *state.0.lock().unwrap() = None;
+    *state.0.acquire() = None;
     result.map_err(UiMessage::unknown)?.map_err(stack_error)
 }
 
 #[tauri::command]
 pub fn stack_cancel(state: State<'_, StackState>) {
-    if let Some(cancel) = state.0.lock().unwrap().as_ref() {
+    if let Some(cancel) = state.0.acquire().as_ref() {
         cancel.store(true, Ordering::Relaxed)
     }
 }

@@ -42,6 +42,18 @@ test("les étapes terminées, passées et indisponibles ne sont pas proposées",
   assert.equal(nextPendingStep(steps, 4).number, 9);
 });
 
+test("Passer l’étirement ouvre la séparation ou la finition si aucun moteur n’est disponible", () => {
+  for (const [level, next] of [["available", 8], ["unavailable", 9]]) {
+    const steps = [step(7, "skipped"), step(8, "todo", level), step(9), step(10)];
+    const transition = completedTransition(steps, 7);
+    assert.equal(transition.automatic, true);
+    assert.equal(transition.next.number, next);
+    assert.equal(nextPendingStep(steps, 7).number, next);
+    steps[1].state = "skipped";
+    assert.equal(nextPendingStep(steps, 8).number, 9);
+  }
+});
+
 test("aucune transition après un aperçu, un échec ou la dernière étape", () => {
   assert.equal(completedTransition([step(3, "todo"), step(4)], 3), null);
   assert.equal(completedTransition([step(10, "done")], 10), null);

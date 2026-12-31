@@ -4,12 +4,13 @@
 import argparse
 import hashlib
 import json
-import plistlib
 from pathlib import Path
 import platform
 import re
 import subprocess
 from tempfile import TemporaryDirectory
+
+from macos_dmg import CONFIG, MINIMUM, README, ROOT, check_bundle, instructions
 
 
 def verify_project(report):
@@ -45,32 +46,43 @@ def check_developer_id(path, team):
     subprocess.run(["codesign", "--verify", "--strict", f"-R={requirement}", str(path)], check=True)
 
 
-def check_notarized_app(app, team):
-    check_developer_id(app, team)
-    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
-    subprocess.run(["/usr/bin/syspolicy_check", "distribution", str(app)], check=True, timeout=90)
+def check_runtime(path, team):
+    check_developer_id(path, team)
     signature = subprocess.run(
-        ["codesign", "--display", "--verbose=4", str(app)], check=True, capture_output=True, text=True,
-    )
-    digest = re.search(r"^CDHash=([0-9a-f]+)$", signature.stderr, re.MULTILINE)
+        ["codesign", "--display", "--verbose=4", str(path)], check=True, capture_output=True, text=True,
+    ).stderr
+    flags = re.search(r"\bflags=(0x[0-9a-fA-F]+)", signature)
+    if not flags or not int(flags[1], 16) & 0x10000 or not re.search(r"^Timestamp=.+", signature, re.MULTILINE):
+        raise ValueError(f"Runtime durci ou horodatage sécurisé absent pour {path}.")
+    digest = re.search(r"^CDHash=([0-9a-f]+)$", signature, re.MULTILINE)
     if not digest:
-        raise ValueError(f"Empreinte de signature introuvable pour {app}.")
+        raise ValueError(f"Empreinte de signature introuvable pour {path}.")
     return digest[1]
+
+
+def check_notarized_app(app, team):
+    subprocess.run(["codesign", "--verify", "--deep", "--strict", str(app)], check=True)
+    subprocess.run(["xcrun", "stapler", "validate", str(app)], check=True, timeout=90)
+    subprocess.run(["/usr/bin/syspolicy_check", "distribution", str(app)], check=True, timeout=90)
+    return check_runtime(app, team), check_runtime(app / "Contents/MacOS/hp-astap", team)
 
 
 def check_distribution(disk, installed, updater, team, work):
     check_developer_id(disk, team)
     subprocess.run(["xcrun", "stapler", "validate", str(disk)], check=True, timeout=90)
-    installed_hash = check_notarized_app(installed, team)
+    installed_hashes = check_notarized_app(installed, team)
     extracted = work / "update"
     extracted.mkdir()
     subprocess.run(["/usr/bin/tar", "-xzf", str(updater), "-C", str(extracted)], check=True)
-    update_hash = check_notarized_app(extracted / installed.name, team)
-    if installed_hash != update_hash:
+    check_bundle(extracted / installed.name, platform.machine())
+    if installed_hashes != check_notarized_app(extracted / installed.name, team):
         raise ValueError("Le DMG et l’archive de mise à jour contiennent des applications différentes.")
     return {
         "team": team,
-        "appCodeDirectoryHash": installed_hash,
+        "appCodeDirectoryHash": installed_hashes[0],
+        "astapCodeDirectoryHash": installed_hashes[1],
+        "hardenedRuntime": True,
+        "notarized": True,
         "updaterSha256": hashlib.sha256(updater.read_bytes()).hexdigest(),
     }
 
@@ -94,16 +106,20 @@ def test_disk(disk, architecture, updater=None, team=None):
             check=True,
         )
         try:
+            if (mount / README).read_text(encoding="utf-8") != instructions(architecture, bool(updater)):
+                raise ValueError("Aide d’installation absente ou incorrecte.")
+            for name in ("LICENSE", "CREDITS.md"):
+                if (mount / name).read_bytes() != (ROOT / name).read_bytes():
+                    raise ValueError(f"{name} ne correspond pas au dépôt.")
+            if (mount / "Applications").readlink() != Path("/Applications"):
+                raise ValueError("Le lien Applications est incorrect.")
             subprocess.run(["ditto", str(mount / installed.name), str(installed)], check=True)
         finally:
             subprocess.run(["diskutil", "eject", str(mount)], check=True)
-        executable = installed / "Contents" / "MacOS" / "hellophotons"
-        built = subprocess.check_output(["lipo", "-archs", str(executable)], text=True).strip()
-        if built != architecture:
-            raise ValueError(f"Le DMG contient un binaire {built} au lieu de {architecture}.")
+        info = check_bundle(installed, architecture)
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", installed], check=True)
         distribution = check_distribution(disk, installed, updater, team, work) if updater else None
         runtime = work / "runtime.json"
-        info = plistlib.loads((installed / "Contents" / "Info.plist").read_bytes())
         uti = "fr.boostedminds.hellophotons.project"
         if not any(uti in item.get("LSItemContentTypes", []) and item.get("CFBundleTypeRole") == "Editor"
                    for item in info.get("CFBundleDocumentTypes", [])):
@@ -118,6 +134,8 @@ def test_disk(disk, architecture, updater=None, team=None):
         report = json.loads(runtime.read_text(encoding="utf-8"))
         verify_project(report)
     result = {
+        "version": CONFIG["version"],
+        "minimumSystemVersion": MINIMUM,
         "architecture": architecture,
         "rosetta": translated,
         "dmgSha256": hashlib.sha256(disk.read_bytes()).hexdigest(),

@@ -1,5 +1,6 @@
 //! Un nom de fichier ne prouve pas qu'un programme a été choisi par l'utilisateur.
 //! L'accord natif est lié au chemin réel et au contenu, hors du stockage WebView.
+use crate::locks::RecoverMutex;
 use hp_core::UiMessage;
 use sha2::{Digest, Sha256};
 use std::{
@@ -30,7 +31,7 @@ fn fingerprint(path: &std::path::Path) -> Result<String, UiMessage> {
 
 pub async fn approve(app: AppHandle, path: PathBuf, english: bool) -> Result<PathBuf, UiMessage> {
     tauri::async_runtime::spawn_blocking(move || {
-        let _guard = PROMPT.lock().expect("accord de lancement");
+        let _guard = PROMPT.acquire();
         let path = std::fs::canonicalize(path).map_err(UiMessage::unknown)?;
         let hash = fingerprint(&path)?;
         let root = app.path().app_local_data_dir().map_err(UiMessage::unknown)?;

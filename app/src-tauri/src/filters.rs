@@ -1,5 +1,6 @@
 //! Bibliothèque personnelle hors ligne. Les projets et les fiches intégrées restent indépendants.
 use super::{AppState, Project};
+use crate::locks::RecoverMutex;
 use hp_analyze::filter::{FilterChoice, FilterRecord, Origin, PhysicalKind, Resolver, Status, normalize};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -240,7 +241,7 @@ impl Library {
     pub fn propose(&self, p: &mut Project) {
         let Some(a) = p.analysis.as_mut() else { return };
         let raw = a.header.filter.as_deref().unwrap_or_default();
-        let library = self.current.lock().expect("verrou");
+        let library = self.current.acquire();
         let result = library.index.resolve(Some(raw));
         if result.ids.iter().any(|id| id.starts_with("user-"))
             && let Some(sim) = a.image_type.similarity

@@ -3,6 +3,7 @@
 //! `prepare` calcule le lot sans réseau. Seul `send` se connecte, sur demande explicite,
 //! et envoie exactement le lot annoncé à l'écran. Aucun renvoi automatique.
 use crate::dust::{Bench, Desk, missing, pixels};
+use crate::locks::RecoverRwLock;
 use crate::{AppState, native_message::NativeMessages};
 use hp_core::UiMessage;
 use hp_dust_detect::Model;
@@ -189,7 +190,7 @@ fn pack(bench: &Bench, recipe: bool) -> Result<Result<(Vec<Point>, Packet), Unsh
 }
 
 fn offer_now(desk: &RwLock<Desk>) -> Result<Reply, UiMessage> {
-    let desk = desk.read().expect("verrou");
+    let desk = desk.read_safe();
     let bench = desk.bench().ok_or_else(missing)?;
     let session = bench.applied_session().ok_or_else(missing)?;
     Ok(match cutouts(session, &pixels(bench.source().image())?) {
@@ -199,7 +200,7 @@ fn offer_now(desk: &RwLock<Desk>) -> Result<Reply, UiMessage> {
 }
 
 fn prepare_now(desk: &RwLock<Desk>, destination: Destination) -> Result<Reply, UiMessage> {
-    let mut desk = desk.write().expect("verrou");
+    let mut desk = desk.write_safe();
     let bench = desk.bench().ok_or_else(missing)?;
     let model = bench.applied_session().ok_or_else(missing)?.options().model;
     let (points, packet) = match pack(bench, true)? {
@@ -219,7 +220,7 @@ fn prepare_now(desk: &RwLock<Desk>, destination: Destination) -> Result<Reply, U
 
 /// Préparer les deux extraits de chaque point pour un nouvel essai, encore à demander.
 fn fall_back(desk: &RwLock<Desk>, refused: Arc<Parcel>) -> Result<Reply, UiMessage> {
-    let mut desk = desk.write().expect("verrou");
+    let mut desk = desk.write_safe();
     let same = desk.parcel.as_ref().is_some_and(|p| Arc::ptr_eq(p, &refused));
     let bench = desk.bench().filter(|_| same).ok_or_else(missing)?;
     let packet = match pack(bench, false)? {
@@ -233,10 +234,10 @@ fn fall_back(desk: &RwLock<Desk>, refused: Arc<Parcel>) -> Result<Reply, UiMessa
 }
 
 async fn send_now(desk: Arc<RwLock<Desk>>) -> Result<Reply, UiMessage> {
-    let parcel = desk.read().expect("verrou").parcel.clone().ok_or_else(missing)?;
+    let parcel = desk.read_safe().parcel.clone().ok_or_else(missing)?;
     match parcel.destination.send(&parcel.packet).await {
         Ok(already) => {
-            let mut desk = desk.write().expect("verrou");
+            let mut desk = desk.write_safe();
             if desk.parcel.as_ref().is_some_and(|p| Arc::ptr_eq(p, &parcel)) {
                 desk.parcel = None;
             }

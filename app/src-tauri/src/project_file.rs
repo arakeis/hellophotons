@@ -1,6 +1,8 @@
 //! Projet autonome : manifeste JSON versionné et images XISF flottantes dans un seul fichier.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::{
+    borrow::Cow,
     cell::RefCell,
     collections::{HashMap, HashSet},
     fs::File,
@@ -14,7 +16,7 @@ use hp_preview::DisplayStretch;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
-use super::{BeforeStretch, HistoryLine, Identity, NoiseCheckpoint, Project, ProjectView, Shown};
+use super::{BeforeStretch, HistoryLine, Identity, NoiseCheckpoint, Project, ProjectView, Shown, SkyGeometry};
 use crate::{AppState, star_layers::Layers};
 
 #[path = "recovery.rs"]
@@ -30,6 +32,7 @@ const DEFAULT_CACHE_MIB: usize = 1024;
 const MIB: usize = 1024 * 1024;
 const MAX_MANIFEST: u64 = 16 * 1024 * 1024;
 const MAX_FRAME: u64 = 1_200_000_000;
+const MAX_PREVIEW: u64 = 4 * 1024 * 1024;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -107,8 +110,9 @@ impl Timeline {
 
     /// Consultation sans déplacement du curseur. Une reprise des réglages remplace
     /// le résultat de l’étape, mais conserve sa véritable image de départ.
-    pub fn snapshot(&self, step: u8) -> Option<&Project> {
-        let entries = self.past.last()?.recipe.entries();
+    pub fn snapshot(&self, step: u8) -> Option<Cow<'_, Project>> {
+        let active = self.past.last()?;
+        let entries = active.recipe.entries();
         let target = if step == 1 {
             entries.iter().position(|e| e.process == "load")?
         } else {
@@ -117,12 +121,16 @@ impl Timeline {
         // Identification, export et étapes passées conservent les mêmes pixels.
         let limit = entries[target + 1..]
             .iter()
-            .position(|e| e.action == Action::Applied && !matches!(e.step, 1 | 10))
+            .position(|e| e.step == 7 || e.action == Action::Applied && !matches!(e.step, 1 | 10))
             .map_or(entries.len(), |i| target + 1 + i);
-        self.past.iter().rev().find(|p| {
+        let snapshot = self.past.iter().rev().find(|p| {
             let prefix = p.recipe.entries();
             (target + 1..=limit).contains(&prefix.len()) && entries.starts_with(prefix)
-        })
+        });
+        if snapshot.is_none() && step == 6 {
+            return active.replayed_noise_snapshot().map(Cow::Owned);
+        }
+        snapshot.map(Cow::Borrowed)
     }
 
     pub fn view(&self, project: &Project, registry: &hp_process::Registry) -> ProjectView {
@@ -144,9 +152,13 @@ impl Timeline {
             .iter()
             .rev()
             .skip(1)
+            .filter(|snapshot| recipe.starts_with(snapshot.recipe.entries()))
             .map(|snapshot| snapshot.recipe.entries().len())
             .filter(|&len| len < recipe.len())
+            .chain(project.replayed_noise_index())
             .collect();
+        view.restorable.sort_unstable_by(|a, b| b.cmp(a));
+        view.restorable.dedup();
         view.can_redo = !self.future.is_empty();
         view.can_undo = self.past.len() > 1;
         if let Some(last) = self.future.last() {
@@ -161,6 +173,33 @@ impl Timeline {
 
     fn restore(&mut self, index: Option<usize>) -> Option<Project> {
         if let Some(index) = index {
+            let active = self.past.last()?;
+            let prefix = active.recipe.entries().get(..index)?;
+            let intermediate = if self.past.iter().any(|p| p.recipe.entries() == prefix) {
+                None
+            } else if active.replayed_noise_index() == Some(index) {
+                // Le rejeu est une seule action. Insérer son intermédiaire à la demande.
+                Some(active.replayed_noise_snapshot()?)
+            } else {
+                return None;
+            };
+            // Un retour explicite suit la branche courante, y compris pour
+            // Rétablir. Annuler seul continue de suivre la chronologie réelle.
+            let active = self.past.pop()?;
+            self.past
+                .retain(|p| active.recipe.entries().starts_with(p.recipe.entries()));
+            self.past.push(active);
+            if let Some(snapshot) = intermediate {
+                let at = self.past.iter().position(|p| p.recipe.entries().len() > index)?;
+                self.past.insert(at, snapshot);
+                if self.past.len() + self.future.len() > HISTORY_LIMIT {
+                    if at > 0 {
+                        self.past.remove(0);
+                    } else if self.future.pop().is_none() {
+                        self.past.pop();
+                    }
+                }
+            }
             let at = self.past.iter().rposition(|p| p.recipe.entries().len() == index)?;
             self.restore_at(at)
         } else if let Some(project) = self.future.first().cloned() {
@@ -229,8 +268,12 @@ struct StateRecord {
     previous: Option<FrameRef>,
     offset: Option<(usize, usize)>,
     before_stretch: Option<(FrameRef, usize)>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    before_geometry: Option<SkyGeometry>,
     noise: Option<(FrameRef, FrameRef, usize, Option<Identity>)>,
     stars: Option<[FrameRef; 3]>,
+    #[serde(default)]
+    stars_aligned: bool,
     green: Option<(FrameRef, u8)>,
     #[serde(default)]
     green_suggested: bool,
@@ -263,6 +306,7 @@ impl Frames {
             original,
             object,
             stars,
+            aligned: true,
         })
     }
 
@@ -333,12 +377,13 @@ fn stored(project: &Project, frames: &mut Frames) -> StateRecord {
         previous: project
             .previous
             .as_ref()
-            .map(|p| frames.reference(p, stretched, linked && !project.can_adjust(4))),
+            .map(|p| frames.reference(p, stretched, linked && !project.can_adjust_last(4))),
         offset: project.previous_offset,
         before_stretch: project
             .before_stretch
             .as_ref()
             .map(|b| (frames.reference(&b.image, false, linked), b.recipe_len)),
+        before_geometry: project.before_stretch.as_ref().map(|b| b.geometry),
         noise: project.noise_checkpoint.as_ref().map(|n| {
             (
                 frames.reference(&n.before, false, linked),
@@ -354,6 +399,7 @@ fn stored(project: &Project, frames: &mut Frames) -> StateRecord {
                 frames.reference(&l.stars, true, false),
             ]
         }),
+        stars_aligned: project.star_layers.as_ref().is_some_and(|l| l.aligned),
         green: project
             .green_original
             .as_ref()
@@ -433,6 +479,7 @@ fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, UiMessage> {
             Ok::<_, UiMessage>(BeforeStretch {
                 image: frames.shown(frame)?,
                 recipe_len,
+                geometry: meta.before_geometry.unwrap_or_else(|| legacy_geometry(&p, recipe_len)),
             })
         })
         .transpose()?;
@@ -451,17 +498,100 @@ fn restored(meta: StateRecord, frames: &Frames) -> Result<Project, UiMessage> {
     p.star_layers = meta
         .stars
         .map(|[original, object, _stars]| {
-            // Le calque est une différence signée. Le lecteur d'image normalise
-            // les pixels : le reconstruire évite de perdre ses valeurs négatives
-            // et garantit la même recomposition avant et après sauvegarde.
-            frames.star_layers(original, object)
+            let mut layers = frames.star_layers(original, object)?;
+            if meta.stars_aligned {
+                layers.validate_for(p.current.image())?;
+            } else {
+                // Ne pas bloquer l'accès à l'historique si le vieux projet
+                // ne contient plus le cadre. Interdire toute recomposition.
+                match align_legacy_layers(layers.clone(), &p.recipe) {
+                    Ok(fixed) if fixed.validate_for(p.current.image()).is_ok() => layers = fixed,
+                    _ => layers.aligned = false,
+                }
+            }
+            Ok::<_, UiMessage>(layers)
         })
         .transpose()?;
     if let Some((frame, intensity)) = meta.green {
         p.green_original = Some(frames.shown(frame)?);
         p.green_intensity = intensity;
     }
+    if !p.ctx.stretched && p.recipe.last_action(7) == Some(Action::Skipped) && p.last_image_step() == Some(7) {
+        p.accept_existing_stretch();
+    }
     Ok(p)
+}
+
+/// Deux ajustements successifs du cadre repartent de la même image.
+fn legacy_crops(entries: &[hp_core::Entry]) -> Vec<&hp_core::Entry> {
+    let mut changes = entries
+        .iter()
+        .filter(|e| e.action == Action::Applied && !matches!(e.step, 1 | 10))
+        .peekable();
+    let mut crops = Vec::new();
+    while let Some(entry) = changes.next() {
+        if entry.step == 2 && changes.peek().is_none_or(|next| next.step != 2) {
+            crops.push(entry);
+        }
+    }
+    crops
+}
+
+/// Les anciens fichiers conservaient le repère avant le dernier recadrage.
+/// Remonter les éventuels recadrages antérieurs, en sens inverse.
+fn legacy_geometry(p: &Project, recipe_len: usize) -> SkyGeometry {
+    let mut crops = legacy_crops(&p.recipe.entries()[recipe_len..]);
+    if crops.pop().is_none() {
+        return SkyGeometry {
+            wcs: p.wcs,
+            crop_source_wcs: p.crop_source_wcs,
+        };
+    }
+    let wcs = p.crop_source_wcs.and_then(|sky| {
+        crops.into_iter().rev().try_fold(sky, |wcs, entry| {
+            let crop = hp_process::crop::CropParams::from_params(&entry.params).ok()?;
+            let f = crop.frame;
+            let (w, h) = (f.width as f64 - 1., f.height as f64 - 1.);
+            let pixel = |x: f64, y: f64| {
+                let (u, v) = (x - f.x as f64, y - f.y as f64);
+                let (x, y, right) = match crop.rotate {
+                    90 => (h - v, u, h),
+                    180 => (w - u, h - v, w),
+                    270 => (v, w - u, h),
+                    _ => (u, v, w),
+                };
+                [if crop.mirror { right - x } else { x }, y]
+            };
+            Some(wcs.remap(pixel(0., 0.), pixel(1., 0.), pixel(0., 1.)))
+        })
+    });
+    SkyGeometry {
+        wcs,
+        crop_source_wcs: None,
+    }
+}
+
+/// Les anciens projets pouvaient recadrer le fond seul. Répercuter la
+/// géométrie sur les deux composants, même pour un miroir ou une rotation
+/// à dimensions égales.
+fn align_legacy_layers(mut layers: Layers, recipe: &Recipe) -> Result<Layers, UiMessage> {
+    use hp_core::{Job, Process};
+    let entries = recipe.entries();
+    let Some(index) = entries.iter().rposition(|e| e.step == 8 && e.action == Action::Applied) else {
+        return Ok(layers);
+    };
+    for entry in legacy_crops(&entries[index + 1..]) {
+        layers.validate_for(layers.original.image())?;
+        let crop = hp_process::crop::Crop::default();
+        let transform = |shown: &Shown| {
+            let image = crop
+                .run(shown.image(), &entry.params, &Job::new())
+                .map_err(UiMessage::from)?;
+            Ok::<_, UiMessage>(Arc::new(Shown::new(image, true)))
+        };
+        layers = Layers::new(transform(&layers.original)?, transform(&layers.object)?);
+    }
+    Ok(layers)
 }
 
 #[derive(Serialize, Deserialize)]
@@ -543,8 +673,40 @@ pub(crate) fn save(
     save_with(path, past, future, step, workspace, encode_frame)
 }
 
+fn block_fits(size: u64, limit: u64) -> bool {
+    (1..=limit).contains(&size)
+}
+
+// Le lecteur limite le XISF complet, en-tête compris. Contrôler les octets
+// réellement encodés avant de recopier un très gros bloc dans le tampon.
+struct FrameBuffer {
+    bytes: Vec<u8>,
+    limit: u64,
+}
+
+impl Write for FrameBuffer {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        let size = self.bytes.len() as u64 + buf.len() as u64;
+        if !buf.is_empty() && !block_fits(size, self.limit) {
+            return Err(std::io::ErrorKind::FileTooLarge.into());
+        }
+        self.bytes.write(buf)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 fn encode_frame(shown: &Shown) -> Result<Vec<u8>, UiMessage> {
-    let mut chunk = Vec::new();
+    encode_frame_with_limit(shown, MAX_FRAME)
+}
+
+fn encode_frame_with_limit(shown: &Shown, limit: u64) -> Result<Vec<u8>, UiMessage> {
+    let mut chunk = FrameBuffer {
+        bytes: Vec::new(),
+        limit,
+    };
     hp_io::write_xisf(
         &mut chunk,
         shown.image(),
@@ -554,8 +716,21 @@ fn encode_frame(shown: &Shown) -> Result<Vec<u8>, UiMessage> {
             shuffle: true,
         },
     )
-    .map_err(err)?;
-    Ok(chunk)
+    .map_err(|error| {
+        if error.kind() == std::io::ErrorKind::FileTooLarge {
+            let mb = limit / 1_000_000;
+            UiMessage::new(
+                "error.project.frameTooLarge",
+                format!(
+                    "Enregistrement impossible. Une image du projet dépasse la limite de {mb} Mo après compression."
+                ),
+            )
+            .arg("limit", mb)
+        } else {
+            err(error)
+        }
+    })?;
+    Ok(chunk.bytes)
 }
 
 fn save_with(
@@ -642,6 +817,12 @@ fn save_with(
         }
         for preview in previews {
             let bytes = serde_json::to_vec(&preview).map_err(err)?;
+            if !block_fits(bytes.len() as u64, MAX_PREVIEW) {
+                return Err(UiMessage::new(
+                    "error.project.previewTooLarge",
+                    "Enregistrement impossible. Un aperçu est trop volumineux pour le projet.",
+                ));
+            }
             out.write_all(&(bytes.len() as u64).to_le_bytes()).map_err(err)?;
             out.write_all(&bytes).map_err(err)?;
         }
@@ -656,7 +837,7 @@ fn read_size(reader: &mut impl Read, max: u64) -> Result<usize, UiMessage> {
     let mut buf = [0; 8];
     reader.read_exact(&mut buf).map_err(err)?;
     let size = u64::from_le_bytes(buf);
-    if size == 0 || size > max {
+    if !block_fits(size, max) {
         return Err(UiMessage::new(
             "error.project.invalidBlockSize",
             "Taille de bloc invalide dans le projet.",
@@ -747,7 +928,7 @@ fn load_with(
     let mut previews = Vec::<Arc<SdPreview>>::new();
     for _ in 0..manifest.preview_count {
         let remaining = total.saturating_sub(input.stream_position().map_err(err)? + 8);
-        let mut bytes = vec![0; read_size(&mut input, remaining.min(4 * 1024 * 1024))?];
+        let mut bytes = vec![0; read_size(&mut input, remaining.min(MAX_PREVIEW))?];
         input.read_exact(&mut bytes).map_err(err)?;
         previews.push(serde_json::from_slice(&bytes).map_err(err)?);
     }
@@ -817,11 +998,11 @@ async fn save_project(
 }
 
 fn snapshot(state: &AppState) -> Result<(Vec<Project>, Vec<Project>), UiMessage> {
-    let guard = state.project.read().expect("verrou");
+    let guard = state.project.read_safe();
     let project = guard
         .as_ref()
         .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
-    let mut history = state.timeline.lock().expect("verrou");
+    let mut history = state.timeline.acquire();
     history.record(project);
     Ok((history.past.clone(), history.future.clone()))
 }
@@ -852,22 +1033,22 @@ fn install(mut timeline: Timeline, state: &AppState) -> Result<ProjectView, UiMe
         .cloned()
         .ok_or(UiMessage::new("error.project.empty", "Projet vide."))?;
     configure(&mut active, state);
-    let mut project = state.project.write().expect("verrou");
-    let mut history = state.timeline.lock().expect("verrou");
+    let mut project = state.project.write_safe();
+    let mut history = state.timeline.acquire();
     timeline.cache_mib = history.cache_mib;
     timeline.revision = history.revision + 1;
     timeline.trim();
     let view = timeline.view(&active, &state.registry);
     *project = Some(active);
     *history = timeline;
-    *state.generation.lock().expect("verrou") += 1;
+    *state.generation.acquire() += 1;
     Ok(view)
 }
 
 pub(crate) fn configure(project: &mut Project, state: &AppState) {
-    let external = state.external_status.read().expect("verrou");
+    let external = state.external_status.read_safe();
     project.optics_cli = external.cli(crate::rc_astro::Tool::Correct);
-    project.star_engine_available = external.stars.available || state.starnet.read().expect("verrou").is_some();
+    project.star_engine_available = external.stars.available || state.starnet.read_safe().is_some();
 }
 
 #[tauri::command(rename = "restore_history")]
@@ -885,8 +1066,8 @@ fn restore_history(
     previous: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<ProjectView, UiMessage> {
-    let mut target = state.project.write().expect("verrou");
-    let mut history = state.timeline.lock().expect("verrou");
+    let mut target = state.project.write_safe();
+    let mut history = state.timeline.acquire();
     let restored = if previous == Some(true) {
         history.undo()
     } else {
@@ -899,14 +1080,14 @@ fn restore_history(
     configure(&mut project, &state);
     let view = history.view(&project, &state.registry);
     *target = Some(project);
-    *state.generation.lock().expect("verrou") += 1;
+    *state.generation.acquire() += 1;
     Ok(view)
 }
 
 #[tauri::command]
 pub fn history_cache(limit_mib: usize, state: State<'_, AppState>) -> Option<ProjectView> {
-    let project = state.project.read().expect("verrou");
-    let mut history = state.timeline.lock().expect("verrou");
+    let project = state.project.read_safe();
+    let mut history = state.timeline.acquire();
     history.cache_mib = limit_mib.clamp(128, 4096);
     history.trim();
     project.as_ref().map(|p| history.view(p, &state.registry))
@@ -921,8 +1102,8 @@ pub fn resume_history_step_ipc(
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<ProjectView, tauri::ipc::InvokeError> {
     native_messages.reply((|| {
-        let mut target = state.project.write().expect("verrou");
-        let mut history = state.timeline.lock().expect("verrou");
+        let mut target = state.project.write_safe();
+        let mut history = state.timeline.acquire();
         if history.revision != revision {
             return Err(UiMessage::new(
                 "error.history.snapshotUnavailable",
@@ -939,7 +1120,7 @@ pub fn resume_history_step_ipc(
         configure(&mut project, &state);
         let view = history.view(&project, &state.registry);
         *target = Some(project);
-        *state.generation.lock().expect("verrou") += 1;
+        *state.generation.acquire() += 1;
         Ok(view)
     })())
 }
@@ -947,6 +1128,29 @@ pub fn resume_history_step_ipc(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saving_and_reopening_still_work_after_a_panic_under_both_locks() {
+        let state = AppState::default();
+        let image = hp_core::Image::from_planes(2, 1, 1, vec![0.1, 1.02]).unwrap();
+        let project = Project::open("test.fits".into(), image.clone());
+        *state.project.write_safe() = Some(project);
+        let failure = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _project = state.project.write_safe();
+            let _history = state.timeline.acquire();
+            panic!("test de récupération des verrous");
+        }));
+        assert!(failure.is_err() && state.project.is_poisoned() && state.timeline.is_poisoned());
+
+        let (past, future) = snapshot(&state).unwrap();
+        assert!(!state.project.is_poisoned() && !state.timeline.is_poisoned());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.hellophotons");
+        save(&path, &past, &future, 1, None).unwrap();
+        let (timeline, _, _) = load(&path).unwrap();
+        assert_eq!(timeline.past.last().unwrap().current.image(), &image);
+        assert!(snapshot(&state).is_ok());
+    }
 
     #[test]
     fn calibrated_sky_stays_neutral_without_changing_the_previous_view() {
@@ -1011,6 +1215,148 @@ mod tests {
         history.record(&project);
         assert_eq!(history.past.len(), 1);
         assert!(Arc::ptr_eq(&history.past[0].current, &project.current));
+    }
+
+    #[test]
+    fn replay_restores_the_revised_noise_not_a_matching_length() {
+        let image = |value| hp_core::Image::from_planes(2, 1, 1, vec![value, 0.9]).unwrap();
+        let mut p = Project::open("test.fits".into(), image(0.1));
+        let mut history = Timeline::default();
+        history.record(&p);
+        for (intensity, value) in [(70, 0.2), (25, 0.3)] {
+            let first = intensity == 70;
+            if !first {
+                p.rewind_noise_for_replay().unwrap();
+            }
+            p.apply(
+                6,
+                "noise.integre",
+                "Bruit",
+                serde_json::json!({"intensity":intensity}),
+                Shown::new(image(value), false),
+                0,
+            );
+            if first {
+                history.record(&p);
+            }
+            p.skip(7).unwrap();
+            if first {
+                history.record(&p);
+            }
+            p.skip(8).unwrap();
+            history.record(&p);
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("branche.hellophotons");
+        save(&path, &history.past, &[], 9, None).unwrap();
+        let (mut history, _, _) = load(&path).unwrap();
+        let active = history.past.last().unwrap();
+        let view = history.view(active, &hp_process::Registry::new());
+        assert_eq!(view.restorable, [2, 1]);
+        assert_eq!(history.snapshot(6).unwrap().current.image(), &image(0.3));
+        assert!(history.restore(Some(3)).is_none());
+        let revised = history.restore(Some(2)).unwrap();
+        assert_eq!(revised.current.image(), &image(0.3));
+        assert_eq!(revised.source(6).image(), &image(0.1));
+        assert_eq!(revised.recipe.entries()[1].params["intensity"], 25);
+        assert!(revised.can_adjust(6) && !revised.ctx.stretched);
+        assert_eq!(history.undo().unwrap().current.image(), &image(0.1));
+        assert_eq!(history.restore(None).unwrap().recipe, revised.recipe);
+        assert_eq!(history.restore(None).unwrap().recipe, p.recipe);
+    }
+
+    #[test]
+    fn legacy_late_crop_realigns_stars_and_restart_restores_sky() {
+        use hp_analyze::wcs::Wcs;
+        use hp_core::{Image, Params};
+        let image = Image::from_planes(3, 2, 1, vec![0.2, 0.3, 0.4, 0.5, 0.6, 0.7]).unwrap();
+        let mut p = Project::open("sky.fits".into(), image.clone());
+        let sky = Wcs {
+            reference: [1., 1.],
+            sky: [35., 45.],
+            cd: [[-0.001, 0.], [0., 0.001]],
+        };
+        p.set_wcs(sky);
+        p.apply(
+            7,
+            "stretch.ghs",
+            "Étirement",
+            Params::Null,
+            Shown::new(image.clone(), true),
+            0,
+        );
+        let original = p.current.clone();
+        let object = Image::black(3, 2, 1).unwrap();
+        p.apply(
+            8,
+            "stars.starnet",
+            "Étoiles",
+            Params::Null,
+            Shown::new(object.clone(), true),
+            0,
+        );
+        let old_layers = Layers::new(original, p.current.clone());
+        let frame = hp_analyze::Frame {
+            x: 1,
+            y: 0,
+            width: 2,
+            height: 2,
+        };
+        let cut = |img: &Image| hp_process::crop::transform(img, frame, 90, true);
+        let crop = serde_json::json!({
+            "frame":frame, "auto":frame, "rotate":90, "ratio":"free", "mirror":true
+        });
+        p.apply(2, "crop", "Recadrage", crop, Shown::new(cut(&object), true), 0);
+        p.apply(9, "boost.objet", "Finition", Params::Null, p.current.as_is(), 0);
+        let frame = hp_analyze::Frame::full(p.current.image());
+        let turn = |img: &Image| hp_process::crop::transform(img, frame, 180, false);
+        let crop = serde_json::json!({
+            "frame":frame, "auto":frame, "rotate":180, "ratio":"free", "mirror":false
+        });
+        p.apply(2, "crop", "Rotation", crop, Shown::new(turn(&cut(&object)), true), 0);
+        p.star_layers = Some(old_layers);
+        assert_ne!(p.wcs, Some(sky));
+        let mut frames = Frames(vec![], RefCell::default(), RefCell::default());
+        let mut incomplete = stored(&p, &mut frames);
+        incomplete.stars_aligned = false;
+        incomplete.recipe.last_mut().unwrap().params = Params::Null;
+        let mut blocked = restored(incomplete, &frames).unwrap();
+        assert!(blocked.can_run(9).is_err());
+        assert!(crate::annotation::Source::from_project(&blocked, None).is_err());
+        blocked.restart_stretch().unwrap();
+        assert_eq!(blocked.current.image(), &image);
+        let mut record = stored(&p, &mut frames);
+        record.stars_aligned = false;
+        record.before_geometry = None;
+        let repaired = restored(record, &frames).unwrap();
+        let saved = stored(&repaired, &mut frames);
+        for mut opened in [repaired, restored(saved, &frames).unwrap()] {
+            assert!(opened.linear_guide().is_none());
+            let layers = opened.star_layers.as_ref().unwrap();
+            assert_eq!(layers.compose(opened.current.image(), 100, 100), turn(&cut(&image)));
+            opened.restart_stretch().unwrap();
+            assert_eq!(opened.current.image(), &image);
+            assert_eq!(opened.wcs, Some(sky));
+            assert_eq!(Wcs::from_header(&opened.header), Some(sky));
+            assert!(opened.star_layers.is_none());
+        }
+    }
+
+    #[test]
+    fn old_skipped_stretch_restores_the_original_display_without_reprocessing() {
+        let image = hp_core::Image::from_planes(2, 1, 1, vec![0.2, 0.8]).unwrap();
+        let mut p = Project::open("test.fits".into(), image.clone());
+        let mut frames = Frames(vec![], RefCell::default(), RefCell::default());
+        let mut record = stored(&p, &mut frames);
+        p.skip(7).unwrap();
+        record.recipe = p.recipe;
+        let reopened = restored(record, &frames).unwrap();
+        assert_eq!(reopened.current.image(), &image);
+        assert_eq!(
+            reopened.current.stretch.transitions(),
+            reopened.current.raw.transitions()
+        );
+        assert!(reopened.can_run(8).is_ok() && reopened.can_run(9).is_ok());
     }
 
     #[test]
@@ -1195,7 +1541,7 @@ mod tests {
         project.star_layers = Some(layers);
         let mut timeline = Timeline::default();
         timeline.record(&project);
-        project.skip(2).unwrap();
+        project.exported(&[], &[], 0);
         timeline.record(&project);
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("stars.hellophotons");
@@ -1242,6 +1588,60 @@ mod tests {
         save(&path, &[project], &[], 4, None).unwrap();
         let (timeline, _, _) = load(&path).unwrap();
         assert_eq!(timeline.past.last().unwrap().current.image(), &image);
+    }
+
+    #[test]
+    fn block_limits_include_the_last_byte() {
+        for limit in [MAX_FRAME, MAX_PREVIEW] {
+            for size in [0, limit - 1, limit, limit + 1, u64::MAX] {
+                let accepted = size != 0 && size <= limit;
+                assert_eq!(block_fits(size, limit), accepted);
+                assert_eq!(read_size(&mut size.to_le_bytes().as_slice(), limit).is_ok(), accepted);
+            }
+        }
+    }
+
+    #[test]
+    fn frame_limit_applies_to_encoded_bytes_and_keeps_the_previous_project() {
+        let project = Project::open("M51.fits".into(), hp_core::Image::black(256, 256, 1).unwrap());
+        let encoded = encode_frame(&project.current).unwrap().len() as u64;
+        assert!(encoded < project.current.image().bytes() as u64);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("m51.hellophotons");
+        // Même chemin que la sauvegarde réelle, avec une limite ramenée à quelques Ko.
+        let write = |limit, step| {
+            save_with(&path, std::slice::from_ref(&project), &[], step, None, |shown| {
+                encode_frame_with_limit(shown, limit)
+            })
+        };
+        write(encoded, 2).unwrap();
+        let before = std::fs::read(&path).unwrap();
+        let error = write(encoded - 1, 3).unwrap_err();
+        assert_eq!(error.code, "error.project.frameTooLarge");
+        assert_eq!(std::fs::read(&path).unwrap(), before);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
+        let (timeline, step, _) = load_with(&path, encoded, decode_frame).unwrap();
+        assert_eq!(step, 2);
+        assert_eq!(timeline.past[0].current.image(), project.current.image());
+        assert!(load_with(&path, encoded - 1, decode_frame).is_err());
+    }
+
+    #[test]
+    fn oversized_preview_prevents_publication() {
+        let mut project = Project::open("M51.fits".into(), hp_core::Image::black(2, 1, 1).unwrap());
+        project.recipe.last_mut().unwrap().preview_sd = Some(Arc::new(SdPreview {
+            width: 2,
+            height: 1,
+            screen_stretch: true,
+            data_url: "a".repeat(MAX_PREVIEW as usize),
+        }));
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("m51.hellophotons");
+        assert_eq!(
+            save(&path, &[project], &[], 2, None).unwrap_err().code,
+            "error.project.previewTooLarge"
+        );
+        assert!(!path.exists());
     }
 
     #[test]

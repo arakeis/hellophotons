@@ -329,7 +329,7 @@ function scheduleDetail() {
     viewer.drop("before", "detail");
     viewer.drop("after", "detail");
   }
-  detailTimer = window.setTimeout(fetchDetail, 120);
+  detailTimer = window.setTimeout(() => void fetchDetail().catch(showViewError), 120);
 }
 async function fetchDetail() {
   if (!project || gradientTab === "model") return;
@@ -427,14 +427,14 @@ async function showStep(n: number, previewStretch = true, discard = false) {
   const leavingStretch = current === 7 && (n !== 7 || discard) && !!project;
   if (leavingStretch) {
     if (discard) panel.stopStretchPreview();
-    await invoke("clear_preview").catch(() => null);
+    await invoke("clear_preview").catch(showViewError);
   }
   if (selection !== stepSelection) return;
   if (current === 12 && n !== 12) {
     clearDustCursor();
     clearTimeout(detailTimer);
     dustShareDue = false;
-    await invoke("dust_close").catch(() => null);
+    await invoke("dust_close").catch(error => setNote(errorText(error)));
     if (selection !== stepSelection) return;
   }
   graxpertAdjusted = false;
@@ -455,12 +455,21 @@ async function showStep(n: number, previewStretch = true, discard = false) {
   const saved = recordedStep();
   if (isPendingOpticsStep(s)) setCompare(false, false);
   let params: Record<string, unknown> | null = recordedSettings?.params ?? null;
-  if (!saved && project && s.number !== 1 && s.number !== 12 && s.advice.level !== "unavailable") {
-    params = await invoke<Record<string, unknown>>("default_params", { step: n }).catch(() => null);
+  // Seuls les traitements du registre ont des réglages proposés par le moteur.
+  let settingsError = "";
+  if (!saved && project && [2, 3, 4, 5, 6, 7, 9].includes(n) && s.advice.level !== "unavailable") {
+    try {
+      params = await invoke<Record<string, unknown>>("default_params", { step: n });
+    } catch (error) {
+      settingsError = t("ui.app.settingsUnavailable", {detail: errorText(error)});
+    }
   }
   if (selection !== stepSelection) return;
   const sourceKey = recordedSettings ? `recorded:${recordedSettings.revision}:${n}`
-    : project && (!saved || n===1)?await invoke<string>("draft_source_key",{step:n}).catch(()=>""):"";
+    : project && (!saved || n===1) ? await invoke<string>("draft_source_key",{step:n}).catch(error => {
+      if (selection === stepSelection) setNote(t("ui.app.settingsUnavailable", {detail: errorText(error)}));
+      return "";
+    }) : "";
   if(selection!==stepSelection)return;
   // Deux interprétations du même fichier ne partagent pas leurs brouillons couleur.
   const draftKey = n === 4 && sourceKey && project?.identity
@@ -471,6 +480,7 @@ async function showStep(n: number, previewStretch = true, discard = false) {
   panel.show(recordedView ?? project, editingStep ? {...editingStep, adjustable:true} : reviewingRecordedStep ? {...s,adjustable:false} : s, params, previewStretch, draftKey, reviewingRecordedStep);
   if (recordedSettings?.dust) panel.loadRecordedDust(recordedSettings.dust);
   if (reviewingRecordedStep && !recordedSettings) panel.error = t("ui.review.unavailable");
+  else if (settingsError) panel.error = settingsError;
   if (!reviewingRecordedStep) activeStep = n;
   renderSteps();
   updateDustViews();
@@ -658,7 +668,7 @@ async function syncCrop() {
     viewer.setImage(w, h);
     await refreshImage();
   } else if (!v?.adjusting && sourceMode) {
-    await invoke("clear_preview").catch(() => null);
+    await invoke("clear_preview").catch(showViewError);
     sourceMode = false;
     if (project) viewer.setImage(project.width, project.height);
     await refreshImage();
@@ -942,7 +952,7 @@ const externalTools = new ExternalTools(externalDialog, status => {
   const hadPreview = clearNxtPreview();
   if (current === 6) {
     panel.refreshAnalysis();
-    if (hadPreview) void reloadCompareLayers();
+    if (hadPreview) void reloadCompareLayers().catch(showViewError);
     scheduleNoisePreview();
     scheduleNoiseCheck();
   }
@@ -963,7 +973,10 @@ const starNetSettings = new StarNetSettings(externalDialog.querySelector(".starn
 async function syncStarsStep(): Promise<void> {
   const active = project;
   if (!active) return;
-  const stars = await invoke<StepView | null>("external_stars_step").catch(() => null);
+  const stars = await invoke<StepView | null>("external_stars_step").catch(error => {
+    if (active === project) setNote(t("ui.app.starSeparationUnavailable", {detail: errorText(error)}));
+    return null;
+  });
   if (!stars || active !== project) return;
   const index = active.steps.findIndex(step => step.number === 8);
   if (index < 0) return;
@@ -976,7 +989,10 @@ async function syncStarsStep(): Promise<void> {
 async function syncOpticsStep(): Promise<void> {
   const active = project;
   if (!active) return;
-  const optics = await invoke<StepView | null>("external_optics_step").catch(() => undefined);
+  const optics = await invoke<StepView | null>("external_optics_step").catch(error => {
+    if (active === project) setNote(t("ui.app.settingsUnavailable", {detail: errorText(error)}));
+    return undefined;
+  });
   if (optics === undefined || active !== project) return;
   if (optics) optics.frame = active.steps.find(step => step.number === 11)?.frame;
   active.steps = active.steps.filter(step => step.number !== 11);
@@ -992,7 +1008,11 @@ function showExternalDiagnostic(): void {
     const output = $("external-diagnostic");
     output.textContent = diagnostic === null ? "" : typeof diagnostic === "string" ? diagnostic : nativeText(native.message(diagnostic));
     output.hidden = !diagnostic;
-  }).catch(() => undefined);
+  }).catch(error => {
+    const output = $("external-diagnostic");
+    output.textContent = errorText(error);
+    output.hidden = false;
+  });
 }
 
 async function prepareNoise(selection: number, image: ProjectView, applied: boolean): Promise<void> {
@@ -1050,7 +1070,7 @@ function changeSharpSettings(): void {
   opticsPreview = false;
   setCompare(false, false);
   renderPreviewBadge();
-  if (refresh) void reloadCompareLayers();
+  if (refresh) void reloadCompareLayers().catch(showViewError);
   syncSharpLoupe();
   if (panel.bxtSettings) void restoreOpticsPreview();
 }
@@ -1143,7 +1163,7 @@ async function restoreNoisePreview(): Promise<void> {
   const selection = stepSelection;
   panel.noise.previewReady = false;
   const cleared = clearNxtPreview();
-  if (cleared) void reloadCompareLayers();
+  if (cleared) void reloadCompareLayers().catch(showViewError);
   else scheduleNoiseComparison();
   if (current !== 6 || !params) return;
   try {
@@ -1187,7 +1207,7 @@ function tryGentler(warning: NoiseWarning): void {
   if (noiseLoupe.frame) noiseLoupe.move(warning.frame.x + warning.frame.width / 2, warning.frame.y + warning.frame.height / 2);
   scheduleNoisePreview();
   scheduleNoiseCheck();
-  if (clearNxtPreview()) void reloadCompareLayers();
+  if (clearNxtPreview()) void reloadCompareLayers().catch(showViewError);
   else scheduleNoiseComparison();
   if (params.engine !== "integrated") {
     panel.markPreviewRequested();
@@ -1230,6 +1250,10 @@ async function previewNxt(): Promise<void> {
     panel.finishCalculation();
     scheduleNoiseCheck();
   }
+}
+
+function showViewError(error: unknown): void {
+  setNote(t("ui.app.couldNotDisplayThePreview", { detail: errorText(error) }));
 }
 
 async function reloadCompareLayers() {
@@ -1585,7 +1609,7 @@ async function chooseProject(path?: string): Promise<void> {
   const selected = path ?? await open({
     title: t("ui.app.openAHellophotonsProject"), multiple: false,
     filters: [{name: t("ui.app.hellophotonsProject"), extensions: ["hellophotons", "hpstack"]}],
-  });
+  }).catch(error => { setNote(t("ui.app.filePickerFailed", {detail: errorText(error)})); return null; });
   if (typeof selected !== "string") return;
   if (selected.toLowerCase().endsWith(".hpstack")) await stack.openSavedProject(selected);
   else await openProject(selected);
@@ -1729,7 +1753,7 @@ async function openFile() {
       { name: "XISF (PixInsight)", extensions: ["xisf"] },
       { name: "TIFF", extensions: ["tif", "tiff"] },
     ],
-  });
+  }).catch(error => { setNote(t("ui.app.filePickerFailed", {detail: errorText(error)})); return null; });
   if (typeof path === "string") await openWith("open_image", { path });
 }
 
@@ -1747,7 +1771,8 @@ async function saveFile() {
     });
     if (typeof path !== "string") return;
     setNote(t("ui.app.saving"));
-    await invoke("save_image", { path });
+    const finish = current === 10 ? panel.finishOptions : project.hasStarLayers ? panel.starMix : null;
+    await invoke("save_image", { path, finish });
     setNote(t("ui.app.imageSaved", { file: String(path.split(/[\\/]/).pop()) }), true);
   } catch (e) {
     setNote(t("ui.app.couldNotSaveTheImage", { detail: errorText(e) }));
@@ -1940,7 +1965,7 @@ function refreshColorMethod() {
   if (colorTab === "stars") void selectColorTab("image");
   else {
     updateColorViews();
-    if (hadGaiaPreview) void reloadCompareLayers();
+    if (hadGaiaPreview) void reloadCompareLayers().catch(showViewError);
   }
   if (panel.color.pending) void measureColors(false);
   else if(panel.colorUsesGaia)void restoreAlternativePreview(4);
@@ -1955,7 +1980,7 @@ async function previewGraXpertGradient(): Promise<void> {
   onProgress.onmessage = progress => panel.reportProgress(progress, generation);
   try {
     await invokeCancellable("graxpert_gradient", {params: panel.graxpertSettings, apply: false, onProgress}, generation);
-    const metrics = await invoke<{corners?: CornerGaps}>("alternative_preview", {step: 3, params: panel.graxpertSettings}).catch(() => null);
+    const metrics = await invoke<{corners?: CornerGaps}>("alternative_preview", {step: 3, params: panel.graxpertSettings});
     panel.graxpertCorners = metrics?.corners ?? null;
     graxpertGradientPreview = true;panel.graxpertPreviewReady=true;
     updateGradientViews();
@@ -2032,7 +2057,7 @@ function showDustAs(display: DustDisplay): void {
   if (display === dustDisplay) return;
   dustDisplay = display;
   updateDustViews();
-  void refreshImage();
+  void refreshImage().catch(showViewError);
 }
 dustTabs.onSelect = showDustAs;
 
@@ -2046,7 +2071,7 @@ $("dust-guides").addEventListener("click", toggleDustGuides);
 async function forgetDust(): Promise<void> {
   panel.dust.reset();
   updateDustViews();
-  await invoke("dust_close").catch(() => null);
+  await invoke("dust_close").catch(error => setNote(errorText(error)));
 }
 
 /** Cadre le point choisi, ou l’image entière. */
@@ -2074,7 +2099,7 @@ function focusDust(): void {
     });
   } else viewer.fit();
   updateDustViews();
-  if (redraw) void refreshImage();
+  if (redraw) void refreshImage().catch(showViewError);
   else scheduleDetail();
 }
 
@@ -2278,7 +2303,7 @@ async function correctOptics(apply: boolean, automatic?: PreviewCancellation): P
     if (automatic?.stopping || selection !== stepSelection) return;
     if (!apply && panel.opticsPreviewState !== "ready" && opticsPreview) {
       opticsPreview = false;
-      await reloadCompareLayers().catch(() => undefined);
+      await reloadCompareLayers().catch(showViewError);
     }
     if (!reportCancellation(error)) {
       panel.error = t("ui.app.opticsFailed", { operation: String(apply ? (sharpen ? t("ui.app.blurxterminatorSharpening") : t("ui.app.opticalCorrection")) : t("steps.stepPanel.previewWithEngine", { engine: panel.opticsName })), detail: errorText(error) });
@@ -2293,7 +2318,7 @@ async function correctOptics(apply: boolean, automatic?: PreviewCancellation): P
         if (opticsPreview) {
           opticsPreview = false;
           setCompare(false, false);
-          await reloadCompareLayers().catch(() => undefined);
+          await reloadCompareLayers().catch(showViewError);
         }
       }
       if (panel.opticsPreviewState === "running") panel.opticsPreviewState = "idle";
@@ -2343,7 +2368,10 @@ async function runStep(step: number, params: unknown, reduceGreen = false, green
     await nextFrame();
     stepMs.add(performance.now() - t0);
     const noiseWarning = step === 6 && !adjusting && params
-      ? await invoke<NoiseWarning | null>("assess_noise", { params: params as NoiseParams, applied: true }).catch(() => null)
+      ? await invoke<NoiseWarning | null>("assess_noise", { params: params as NoiseParams, applied: true }).catch(error => {
+          setNote(t("ui.app.noiseMeasurementUnavailable", {detail: errorText(error)}));
+          return null;
+        })
       : null;
     await completeStep(step, noiseWarning);
     if (reduceGreen && p.greenIntensity) {
@@ -2352,7 +2380,7 @@ async function runStep(step: number, params: unknown, reduceGreen = false, green
     }
   } catch (e) {
     panel.finishCalculation();
-    if (step === 6 && clearNxtPreview()) await reloadCompareLayers().catch(() => undefined);
+    if (step === 6 && clearNxtPreview()) await reloadCompareLayers().catch(showViewError);
     if (!reportCancellation(e)) {
       panel.error = t("ui.app.processingFailed", { detail: errorText(e) });
       if (step === 6) showExternalDiagnostic();
@@ -2649,7 +2677,7 @@ panel.addEventListener("panel", (e) => {
   else if (ev.type === "solve-sky") void skyOperation("solve", ev.height);
   else if (ev.type === "gaia") void skyOperation(ev.apply ? "apply" : "preview");
   else if (ev.type === "optics-options") {
-    opticsPreview=false;panel.opticsPreviewState="idle";setCompare(false,false);renderPreviewBadge();void reloadCompareLayers();void restoreOpticsPreview();
+    opticsPreview=false;panel.opticsPreviewState="idle";setCompare(false,false);renderPreviewBadge();void reloadCompareLayers().catch(showViewError);void restoreOpticsPreview();
   }
   else if (ev.type === "optics-preview") void correctOptics(false);
   else if(ev.type==="star-preview")void previewStars();
@@ -2657,7 +2685,7 @@ panel.addEventListener("panel", (e) => {
   else if (ev.type === "star-layer") {
     renderPreviewBadge();
     setCompare(false, false);
-    void reloadCompareLayers();
+    void reloadCompareLayers().catch(showViewError);
   }
   else if (ev.type === "graxpert-gradient-preview") void previewGraXpertGradient();
   else if (ev.type === "gradient-engine") {
@@ -2668,7 +2696,7 @@ panel.addEventListener("panel", (e) => {
     updateGradientViews();
     if (!panel.graxpertGradient) scheduleGradient();
     else if (!panel.gradient.pending && !ev.sliding) void restoreAlternativePreview(3);
-    void refreshImage();
+    void refreshImage().catch(showViewError);
   }
   else if (ev.type === "skip") void skipStep(ev.step);
   else if (ev.type === "restart-stretch") void restartStretch();
@@ -2678,8 +2706,8 @@ panel.addEventListener("panel", (e) => {
     greenDraft = panel.greenComparisonDraft;
     updateGreenSuggestion();
     renderPreviewBadge();
-    if (viewer.split !== null && stretchComparison()) void reloadCompareLayers();
-    else void refreshImage();
+    if (viewer.split !== null && stretchComparison()) void reloadCompareLayers().catch(showViewError);
+    else void refreshImage().catch(showViewError);
   }
   else if (ev.type === "green-preview") {
     clearTimeout(greenTimer);
@@ -2689,7 +2717,7 @@ panel.addEventListener("panel", (e) => {
     updateGreenSuggestion();renderPreviewBadge();
     if (ev.compare && viewer.split === null) setCompare(true, false);
     renderGeneration++;
-    greenTimer = window.setTimeout(() => { void reloadCompareLayers(); }, 40);
+    greenTimer = window.setTimeout(() => { void reloadCompareLayers().catch(showViewError); }, 40);
   }
   else if (ev.type === "green-apply") void runStep(7, { intensity: ev.intensity }, true);
   else if (ev.type === "cancel") void panel.cancelCalculation(() => invoke<boolean>("cancel_step"));
@@ -2766,8 +2794,8 @@ function setCompare(on: boolean, redraw = true) {
   comparisonButton().setAttribute("aria-pressed", String(on));
   splitEl.hidden = !on;
   renderPreviewBadge();
-  if (redraw && changed) void reloadCompareLayers();
-  else if (on && viewer.hasDetail("after")) void fetchDetail();
+  if (redraw && changed) void reloadCompareLayers().catch(showViewError);
+  else if (on && viewer.hasDetail("after")) void fetchDetail().catch(showViewError);
 }
 
 bindDivider(splitEl, () => viewer.split, moveSplit);
@@ -3394,8 +3422,12 @@ function report(): string {
 }
 
 $("report").addEventListener("click", async () => {
-  await navigator.clipboard.writeText(report());
-  setNote(t("ui.app.reportCopiedToTheClipboard"));
+  try {
+    await navigator.clipboard.writeText(report());
+    setNote(t("ui.app.reportCopiedToTheClipboard"));
+  } catch {
+    setNote(t("ui.app.reportCopyFailed"));
+  }
 });
 
 // ---------- Test automatique : le même parcours sur toutes les machines ----------
@@ -3424,7 +3456,7 @@ async function autotest(file?: string) {
   await frames(120, () => viewer.pan(6, 3)); // déplacement
   await fetchDetail();
   await showStep(7);
-  const params = await invoke("default_params", { step: 7 }).catch(() => null);
+  const params = await invoke("default_params", { step: 7 });
   if (params) await runStep(7, params); // un vrai traitement, avec progression
   setCompare(true);
   viewer.split = 0.2;
@@ -3435,8 +3467,6 @@ async function autotest(file?: string) {
   renderHud();
   setNote(t("ui.app.automaticTestCompleteUseCopyReport"));
 }
-
-$("auto").addEventListener("click", () => void autotest());
 
 /** Contrôle sur une copie de M51 avec deux étalonnages successifs. */
 async function autotestProjectVersions(file: string, folder: string): Promise<string> {
@@ -3929,7 +3959,8 @@ async function autotestStarFinish(path:string,folder:string) {
   }
   const base=await join(folder,"etoiles");
   const saved=await join(folder,"etoiles.hellophotons");
-  await invoke("export_image",{base,formats:["png","fits"],jpegQuality:92,recipe:true,finish:panel.starMix});
+  await invoke("save_image", {path: await join(folder, "etoiles-enregistrees.fits"), finish: panel.finishOptions});
+  await invoke("export_image",{base,formats:["png","fits"],jpegQuality:92,recipe:true,finish:panel.finishOptions});
   await invoke("autotest_trace",{message:"Export des étoiles terminé"});
   await invoke("save_project",{path:saved,step:10,workspace:workspace()});
   await invoke("autotest_trace",{message:"Projet de contrôle enregistré"});
@@ -4205,6 +4236,15 @@ async function autotestWalkthrough(path: string, folder: string): Promise<string
         await correctOptics(true);
       } else if (step === 12 || step === 8) {
         if (view.advice.level !== "unavailable") await skipStep(step);
+      } else if (step === 4 && panel.color.unresolved) {
+        await wait(() => !panel.color.pending, "Vérification du filtre en cours.");
+        const skip = panel.querySelector<HTMLButtonElement>('[data-a="skip"]');
+        if (panel.color.view?.canApply !== false || !skip || skip.hidden || skip.disabled)
+          throw new Error("Un filtre indéterminé doit permettre de passer sans équilibrage.");
+        skip.click();
+        await wait(() => !busy, "Passage des couleurs en cours.");
+        if (steps().find(item => item.number === 4)?.state !== "skipped")
+          throw new Error("Équilibrage inattendu sans filtre identifié.");
       } else {
         const button = () => panel.querySelector<HTMLButtonElement>("hp-action-button button");
         await wait(() => {
@@ -5282,6 +5322,21 @@ function restoreTestRecents(recent: string | null): void {
 }
 
 void invoke<{ versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  // Seul le lancement explicite avec HP_AUTOTEST autorise ce traitement réel.
+  if (cfg) {
+    $("auto").hidden = false;
+    $("auto").addEventListener("click", () => void autotest().catch(error => setNote(errorText(error))));
+  } else {
+    // Une seule indication par rafale, y compris si l’affichage de la note échoue.
+    let nextNotice = 0;
+    const unexpected = () => {
+      if (Date.now() < nextNotice) return;
+      nextNotice = Date.now() + 5000;
+      setNote(t("ui.appMenu.unexpectedError"));
+    };
+    window.addEventListener("error", unexpected);
+    window.addEventListener("unhandledrejection", unexpected);
+  }
   if (cfg?.security) {
     try { await invoke("finish_autotest", {report:await (await import("./security-contract.ts")).securityContract(cfg.file),passed:true}); }
     catch(error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error)}),passed:false}); }
@@ -5394,7 +5449,12 @@ void invoke<{ versions:boolean;security:boolean;version_notice?:string;file?: st
   }
   await autotest(cfg.file);
   await invoke("finish_autotest", { report: report() });
-});
+}, error => setNote(errorText(error)));
+
+// La copie est prise en charge par le menu natif, même pendant un calcul.
+void listen<boolean>("diagnostics-copied", ({ payload }) => {
+  setNote(payload ? t("ui.appMenu.diagnosticCopied") : t("ui.appMenu.diagnosticCopyFailed"), payload);
+}).catch(error => setNote(t("ui.app.couldNotCreateTheApplicationMenu", { detail: errorText(error) })));
 
 // Les actions de la barre système réutilisent les mêmes contrôles que l’interface.
 void installAppMenu({

@@ -28,9 +28,9 @@ Il teste les réponses sans JavaScript pour Discord, LinkedIn, Facebook, X et Wh
 
 Après validation du visuel par Arnaud et autorisation de mise en ligne :
 
-1. Sauvegarder la page publique et l’image précédente si elle existe.
-2. Transférer `../images/og-image.jpg` vers `/images/og-image.jpg`, vérifier sa réponse publique et son type `image/jpeg`.
-3. Remplacer `/index.html` par `../index.html`. Conserver les téléchargements, les images du site et les services existants.
+1. Suivre la [préparation du site](../../docs/DISTRIBUTION.md#préparer-le-lot-et-le-site). Sauvegarder la page, les règles Apache et l’image précédente. Vérifier les changements en ligne avant remplacement.
+2. Utiliser l’archive créée par `scripts/stage-website.py`, y compris `/.htaccess` et `/downloads/.htaccess`. Transférer `images/og-image.jpg` vers `/images/og-image.jpg`, vérifier sa réponse HTTPS et son type `image/jpeg`.
+3. Remplacer `/index.html` par la page de l’archive. Conserver les téléchargements, les images du site et les services existants.
 4. Vérifier les réponses sans paramètre de cache, avec et sans `www`, et les en-têtes HTTP. Relancer le contrôle public :
 
 ```sh

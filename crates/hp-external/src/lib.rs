@@ -95,7 +95,7 @@ impl Runner {
     pub fn diagnostic(&self) -> Option<String> {
         self.diagnostic
             .lock()
-            .expect("verrou")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .map(|(legacy, _)| legacy.clone())
     }
@@ -103,14 +103,17 @@ impl Runner {
     pub fn diagnostic_message(&self) -> Option<UiMessage> {
         self.diagnostic
             .lock()
-            .expect("verrou")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .map(|(_, message)| message.clone())
     }
 
     /// Conserve un diagnostic préparé par l’appelant, sans recopier la sortie brute.
     pub fn record_diagnostic(&self, legacy: String, message: UiMessage) {
-        *self.diagnostic.lock().expect("verrou") = Some((legacy, message));
+        *self
+            .diagnostic
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((legacy, message));
     }
 
     pub fn fail(&self, tool: &str, error: Error) -> ProcessError {

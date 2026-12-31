@@ -1,3 +1,4 @@
+use crate::locks::RecoverMutex;
 use hp_analyze::Frame;
 use hp_core::UiMessage;
 use hp_core::{Advice, Job};
@@ -63,7 +64,7 @@ pub async fn render_sharp(
             Some(
                 p.optics_cli
                     .as_ref()
-                    .and_then(|cli| source.optics.lock().expect("verrou").get(cli, Some(sharp), options))
+                    .and_then(|cli| source.optics.acquire().get(cli, Some(sharp), options))
                     .ok_or(UiMessage::new(
                         "error.optics.bxtPreviewRequired",
                         "Lance l’aperçu BlurXTerminator.",
