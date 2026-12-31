@@ -273,9 +273,9 @@ details[open] > .advanced-summary::after { transform: rotate(225deg); }
 
 /* ===== Console technique cachée ===== */
 .status-bar { position: relative; border-top: 1px solid var(--line); background: var(--panel); }
-.status-version { white-space: nowrap; }
+.status-version { position: absolute; left: 16px; top: 7px; color: var(--mute); font-size: 12px; white-space: nowrap; }
 .console { font-size: 13px; }
-.console summary { padding: 0 16px; min-height: 34px; }
+.console summary { padding: 7px 16px 7px 100px; min-height: 34px; text-align: right; }
 .cons { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 4px 16px 12px; max-height: 40vh; overflow: auto; }
 #hud { display: grid; grid-template-columns: auto auto; gap: 0 16px; justify-content: start; color: var(--mute); font-variant-numeric: tabular-nums; }
 #hud b { font-weight: 500; color: var(--ink); }
