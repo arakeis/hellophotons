@@ -1,6 +1,6 @@
 # Planétaire V2 — corpus et conception P0
 
-31 décembre 2026 · Branche `planetary` · Conception P0.1 à P0.4 livrée · Validation visuelle en attente
+31 décembre 2026 · Branche `planetary` · Conception P0.1 à P0.4 livrée · Parcours validé par Arnaud
 
 Ce dossier accompagne le [plan V2](PLAN-PLANETAIRE-V2.md). Le premier raccordement porte sur l’ouverture, l’inspection et la navigation dans un SER de Jupiter. Les résultats d’alignement et d’empilement suivront en P2.
 
@@ -13,7 +13,7 @@ Ce dossier accompagne le [plan V2](PLAN-PLANETAIRE-V2.md). Le premier raccordeme
 | [P0.3 · Séance](planetary-p0/seance.md) | Schéma versionné et dépendances de recalcul | Exemple Jupiter contrôlé sur les fichiers, deux cas valides et dix rejets attendus |
 | [P0.4 · Parcours](planetary-p0/parcours.md) | Maquette interactive et états d’erreur | Trois planètes, mono 16 bits, fichier tronqué, 243 états vérifiés. Avis d’Arnaud attendu |
 
-**Prêt pour le lecteur P1 côté moteur.** L’intégration visuelle est suspendue à la validation de la maquette. La première preuve attendue dans HelloPhotons est la lecture indexée de JUP-01. Aucun lecteur planétaire n’a encore été ajouté à l’application.
+**Passage en P1 validé.** La lecture indexée de JUP-01 et le premier écran sont décrits dans le [bilan P1](PLAN-PLANETAIRE-V2-P1.md).
 
 La collecte continue en parallèle. Il manque notamment une véritable série de filtres R, V, B, un SER de planète sur deux octets, des captures saturées ou coupées, des conditions de turbulence documentées et des AVI modernes. Les formats non vérifiés restent hors du périmètre initial. Les performances mesurées concernent le banc sur Mac. Les cibles Windows et Linux et la réouverture native restent à vérifier lors des phases prévues.
 
@@ -133,6 +133,6 @@ Le banc local `ser-tests/reference_mono.py` reprend la comparaison OpenCV avec e
 | LUNE-08 | 20/20 | 962 × 604 | 0,48 s | 93 Mio |
 | SOL-01 | 10/10 | 2 094 × 2 096 | 2,22 s | 325 Mio |
 
-## Choix d’interface à valider
+## Choix d’interface
 
-La première maquette locale `mockups/planetary-p0-inspection.html` montrait cinq images de Jupiter. La [maquette du parcours complet](planetary-p0/parcours.md) la prolonge avec le tri, la comparaison et le passage de la pile vers la finition. Sa validation visuelle reste à faire avant intégration.
+La première maquette locale `mockups/planetary-p0-inspection.html` montrait cinq images de Jupiter. La [maquette du parcours complet](planetary-p0/parcours.md) la prolonge avec le tri, la comparaison et le passage de la pile vers la finition. Arnaud a validé ce parcours pour démarrer P1.

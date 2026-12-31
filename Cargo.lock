@@ -1669,11 +1669,13 @@ dependencies = [
  "hp-dust-detect",
  "hp-external",
  "hp-io",
+ "hp-planetary",
  "hp-preview",
  "hp-process",
  "hp-stack",
  "jpeg-decoder",
  "jpeg-encoder",
+ "png 0.18.1",
  "quick-xml",
  "rayon",
  "reqwest",
@@ -1798,6 +1800,16 @@ dependencies = [
  "serde_json",
  "tempfile",
  "tokio",
+]
+
+[[package]]
+name = "hp-planetary"
+version = "0.3.5"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

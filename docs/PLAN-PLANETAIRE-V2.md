@@ -2,7 +2,7 @@
 
 Date : 31 décembre 2026. **Milestone : `v2`.**
 
-Les quatre lots de conception sont documentés sur la branche `planetary`. Le [bilan P0](PLAN-PLANETAIRE-V2-P0.md) ouvre la voie au lecteur P1. La maquette reste à valider par Arnaud avant intégration visuelle.
+Les quatre lots de conception sont documentés sur la branche `planetary`. Arnaud a validé la maquette du [bilan P0](PLAN-PLANETAIRE-V2-P0.md). [P1 est en cours](PLAN-PLANETAIRE-V2-P1.md) avec le premier lot SER.
 
 ## Objectif
 

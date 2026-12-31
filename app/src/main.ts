@@ -11,6 +11,7 @@ import { comparisonPresentation } from "./ui/step-comparison";
 import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
+import { Planetary } from "./ui/planetary/controller";
 import { Stacking } from "./ui/stacking";
 import { filterCatalogue, isPersonal, changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
@@ -1214,9 +1215,12 @@ const stack = new Stacking(
   (path, origin, stackInput) => openWith("open_image", {path, stackInput: {...stackInput, filterChoice: origin.filterChoice}}, origin),
   () => stackOrigin, setStackOrigin, recentProjects, openProject,
 );
+const planetary = new Planetary();
+function showPlanetary() { if (!busy) void planetary.show(); }
 function showStacking() { if (!busy) stack.show(); }
 panel.addEventListener("click", event => {
   if ((event.target as Element).closest("[data-stack-start]")) showStacking();
+  if ((event.target as Element).closest("[data-planetary-start]")) showPlanetary();
 });
 $("stack-origin").onclick = () => { if (!busy) stack.showOrigin(); };
 
@@ -4883,7 +4887,18 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ planetary:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  if (cfg?.planetary && cfg.file) {
+    try {
+      await initialStep;
+      const { inspectCapture } = await import("./ui/planetary/autotest");
+      const report = await inspectCapture(planetary, cfg.file);
+      await invoke("finish_autotest", {report: JSON.stringify(report), passed: true});
+    } catch (error) {
+      await invoke("finish_autotest", {report: JSON.stringify({passed:false, error:String(error)}), passed:false});
+    }
+    return;
+  }
   if (cfg?.starnet_settings && cfg.file) {
     try { await invoke("finish_autotest", {report: await autotestStarNetSettings(cfg.file, cfg.starnet_settings), passed: true}); }
     catch (error) { await invoke("finish_autotest", {report: JSON.stringify({passed: false, error: errorText(error)}), passed: false}); }
@@ -4983,6 +4998,7 @@ void invoke<{ version_notice?:string;file?: string;association:boolean;ghs:boole
 void installAppMenu({
   open: () => void openFile(),
   stack: showStacking,
+  planetary: showPlanetary,
   saveImage: () => void saveFile(),
   saveProject: asNew => void saveProject(asNew),
   openProject: path => void chooseProject(path),

@@ -1,0 +1,58 @@
+use crate::video::{Format, Frame};
+
+/// RVB d'affichage uniquement. Aucune balance des blancs ou normalisation par image.
+pub struct Preview {
+    pub width: u32,
+    pub height: u32,
+    pub rgb: Vec<u8>,
+}
+
+impl Frame {
+    /// Ne dématrice que les positions échantillonnées par cet aperçu.
+    pub fn preview(&self, max_side: u32, swap: bool) -> Preview {
+        let longest = self.width.max(self.height);
+        let side = (max_side.clamp(1, 1600) as usize).min(longest);
+        let scale = |n: usize| (n as u64 * side as u64).div_ceil(longest as u64) as usize;
+        let sample = |i: usize, n: usize, size: usize| ((2 * i + 1) as u64 * n as u64 / (2 * size) as u64) as usize;
+        let (width, height) = (scale(self.width), scale(self.height));
+        let mut rgb = Vec::with_capacity(width * height * 3);
+        for row in 0..height {
+            let y = sample(row, self.height, height);
+            for col in 0..width {
+                let x = sample(col, self.width, width);
+                let i = y * self.width + x;
+                let pixel = match self.format {
+                    Format::Mono8 => [self.bytes[i]; 3],
+                    Format::Mono16 => [self.bytes[2 * i + usize::from(!(self.big_endian ^ swap))]; 3],
+                    Format::Bgr8 => [self.bytes[3 * i + 2], self.bytes[3 * i + 1], self.bytes[3 * i]],
+                    Format::Rggb8 | Format::Grbg8 => self.bayer(x, y),
+                };
+                rgb.extend_from_slice(&pixel);
+            }
+        }
+        Preview {
+            width: width as u32,
+            height: height as u32,
+            rgb,
+        }
+    }
+
+    fn bayer(&self, x: usize, y: usize) -> [u8; 3] {
+        let phase = usize::from(self.format == Format::Grbg8);
+        let channel = |x: usize, y: usize| ((x ^ phase) & 1) + (y & 1);
+        let own = channel(x, y);
+        let mut sum = [0u16; 3];
+        let mut count = [0u16; 3];
+        for row in y.saturating_sub(1)..=(y + 1).min(self.height - 1) {
+            for col in x.saturating_sub(1)..=(x + 1).min(self.width - 1) {
+                let c = channel(col, row);
+                if c != own || (col == x && row == y) {
+                    sum[c] += u16::from(self.bytes[row * self.width + col]);
+                    count[c] += 1;
+                }
+            }
+        }
+        // Pour un Bayer d'au moins 2 × 2, les trois couleurs existent même au bord.
+        std::array::from_fn(|c| ((sum[c] + count[c] / 2) / count[c]) as u8)
+    }
+}

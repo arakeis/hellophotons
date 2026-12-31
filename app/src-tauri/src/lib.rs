@@ -21,6 +21,7 @@ mod native_message;
 mod noise_apply;
 mod noise_preview;
 mod optics;
+mod planetary;
 mod project;
 mod project_files;
 mod quality;
@@ -1796,6 +1797,7 @@ struct AutotestConfig {
     association: bool,
     ghs: bool,
     sliders: bool,
+    planetary: bool,
     file: Option<String>,
     contract: bool,
     walkthrough: bool,
@@ -1842,6 +1844,7 @@ fn autotest_config() -> Option<AutotestConfig> {
             .then(|| std::env::var("HP_VERSION_NOTICE_SCENARIO").unwrap_or_else(|_| "unavailable".into())),
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),
         ghs: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("ghs"),
+        planetary: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary"),
         sliders: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("sliders"),
         file: std::env::var("HP_FILE").ok(),
         contract,
@@ -1960,9 +1963,13 @@ pub fn run() {
         })
         .manage(project_files::LaunchProjects::from_args())
         .manage(stacking::StackState::default())
+        .manage(planetary::PlanetaryState::default())
         .invoke_handler(tauri::generate_handler![
             filters::filter_library,
             filters::change_filter,
+            planetary::planetary_inspect,
+            planetary::planetary_frame,
+            planetary::planetary_close,
             stacking::stack_task_ipc,
             stacking::stack_cancel,
             stacking::stack_space,

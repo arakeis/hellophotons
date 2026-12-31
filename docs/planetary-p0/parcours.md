@@ -1,6 +1,6 @@
 # P0.4 · De la vidéo au projet planétaire
 
-[Retour au dossier P0](../PLAN-PLANETAIRE-V2-P0.md) · Proposition à valider avant intégration
+[Retour au dossier P0](../PLAN-PLANETAIRE-V2-P0.md) · Parcours validé par Arnaud pour démarrer P1
 
 ## Parcours retenu pour la maquette
 
@@ -26,4 +26,4 @@ Générer `mockups/planetary-p0-parcours.html` depuis la racine avec `python3 to
 - Les commandes « Voir » ouvrent des résultats précalculés. La maquette ne lit pas de nouveau fichier et ne lance pas un calcul. Le dernier écran montre la pile transmise, sans simuler un traitement de finition.
 - Contrôle local dans Chrome à 360, 728 et 1 140 px, 243 états vérifiés. Ouverture via Fichier, cinq positions, alertes, témoins, fractions, comparaisons, séparation au clavier, touche C, grossissement et retour au tri. Aucune erreur de page ni débordement horizontal constaté.
 
-**Validation encore attendue.** Arnaud examine le libellé et l’accès, la lisibilité des temps et alertes, le choix des images et le passage de la pile au projet. Les captures sont celles du corpus public. Revoir sur ses propres acquisitions avant intégration de l’écran concerné. Le contrôle dans la fenêtre Tauri aura lieu après développement. Les écrans détaillés de P2 et P3 auront leur propre validation.
+**Parcours validé par Arnaud.** Le [premier lot P1](../PLAN-PLANETAIRE-V2-P1.md) intègre l’inspection dans la fenêtre Tauri. Les essais utilisent les acquisitions du corpus public. Les écrans détaillés de P2 et P3 auront leur propre validation.
