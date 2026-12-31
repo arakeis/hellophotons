@@ -322,12 +322,16 @@ pub async fn planetary_stack_preview(
     .map_err(|_| "unreadableFrame")?
 }
 
-fn preview(image: &hp_core::Image) -> Result<Vec<u8>, String> {
+fn rgb8(image: &hp_core::Image) -> Vec<u8> {
     let mut rgb = Vec::with_capacity(image.plane_len() * 3);
     for i in 0..image.plane_len() {
         for c in 0..3 {
             rgb.push((image.plane(c.min(image.channels() - 1))[i].clamp(0., 1.) * 255.).round() as u8);
         }
     }
-    encode(Vec::new(), image.width() as u32, image.height() as u32, &rgb)
+    rgb
+}
+
+fn preview(image: &hp_core::Image) -> Result<Vec<u8>, String> {
+    encode(Vec::new(), image.width() as u32, image.height() as u32, &rgb8(image))
 }

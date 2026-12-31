@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HelloPhotons · Comparer les corrections</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.48 var(--font-sans,system-ui,sans-serif);color:var(--foreground,#212936)}
+main{--line:#30394a;--ink:#eef3ff;--muted-text:#b7c4d8;--reco:#8fc9ff;max-width:980px;margin:auto;color:var(--ink);background:#121722;border-radius:var(--radius,10px);overflow:hidden;font-variant-numeric:tabular-nums}
+header,nav,footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{padding:14px 16px 9px}
+strong{font-size:17px;letter-spacing:-.3px}
+time{margin-left:auto;color:var(--muted-text);font-size:13px}
+nav{padding:0 16px 14px}
+button{color:inherit;background:#1a2130;border:1px solid #394357;border-radius:7px;padding:8px 12px;font:inherit;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:var(--reco);border-color:var(--reco);background:#1b3046}
+button:focus-visible,summary:focus-visible{outline:2px solid white;outline-offset:2px}
+figure{margin:0;background:#030406;display:grid;grid-template-columns:1fr 1fr}
+section{text-align:center;min-width:0}
+section+section{border-left:1px solid var(--line)}
+h3{font-size:13px;margin:12px 0 2px;color:var(--muted-text);font-weight:550}
+section+section h3{color:var(--reco)}
+.view{overflow:hidden;aspect-ratio:1.04;display:grid;place-items:center}
+img{display:block;width:94%;transform:translateX(var(--offset,0%)) scale(var(--zoom,1))}
+footer{justify-content:center;padding:10px;border-bottom:1px solid var(--line)}
+footer button{padding:5px 12px;font-size:13px}
+article{padding:13px 16px}
+article b{color:var(--reco);font-size:15px}
+p{margin:4px 0 0;color:var(--muted-text)}
+details{border-top:1px solid var(--line);padding:11px 16px;color:var(--muted-text);font-size:13px}
+summary{cursor:pointer;color:var(--ink)}
+small{display:block;font-size:12px;max-width:980px;margin:8px auto;color:var(--muted-foreground,#788397)}
+@media(max-width:500px){time{margin-left:0}button{padding:7px 8px}nav,header{padding-left:10px}h3{font-size:12px}}
+</style>
+<main>
+<header><strong>Comparer les corrections</strong><time></time></header>
+<nav aria-label="Opération"><button>Globe de Jupiter</button><button>Assemblage RVB</button><button>Champ de Saturne</button></nav>
+<figure>
+<section><h3></h3><div class="view"><img alt=""></div></section>
+<section><h3></h3><div class="view"><img alt=""></div></section>
+</figure>
+<footer aria-label="Cadrage commun"><button>Vue entière</button><button>Centre × 3</button><button>Bord × 3</button></footer>
+<article aria-live="polite"><b></b><p></p></article>
+<details><summary>Prises et orientation</summary><p></p></details>
+</main>
+<small>Maquette · Hubble WFC3, programmes 17495 et 16995 · NASA / ESA / STScI · Angles JPL Horizons</small>
+<script>
+const data=/*DATA*/{};
+const modes=[
+ ["10 déc. 2023 · 28 min 26 s","Champ aligné","Globe aligné","field-meanbin","globe-meanbin",
+ "Regarde les petits tourbillons au centre.","Jupiter a tourné de 17,2° entre les prises. En ramenant les nuages à la même heure, on distingue mieux les détails des bandes.",
+ "Près du bord, la correction est moins fiable.","Les nuages vus de biais changent d’aspect. Ici, leurs détails coïncident moins bien après correction. Le croissant noir à droite correspond à la surface cachée dans la seconde prise.",
+ "Deux vues rouges F631N à 08:05:21 et 08:33:47 UTC. La première donne l’heure de référence. Le méridien central passe de 31,75° à 48,94° ouest. La moyenne garde uniquement les zones visibles aux deux heures."],
+ ["10 déc. 2023 · 6 min 55 s","Filtres superposés","Globe aligné","field-rgbbin","globe-rgbbin",
+ "Les trois filtres ont vu Jupiter à des instants différents.","Au centre, le décalage entre le rouge et le bleu-violet passe de 11 à 1 pixel. Les couleurs représentent les filtres choisis.",
+ "Les teintes du bord restent incertaines.","Le globe a tourné entre les prises. Une partie du bord n’est visible que dans certaines couleurs. Les pixels incomplets restent noirs.",
+ "Rouge F631N à 08:05:21, vert F502N à 08:08:52, bleu-violet F395N à 08:12:17 UTC. La vue rouge sert de référence. L’intensité de chaque filtre a été normalisée pour cet exemple."],
+ ["22 oct. 2023 · 09:07 UTC","Champ d’origine","Nord en haut","saturnraw","saturnbin",
+ "Toute la scène pivote ensemble.","Les anneaux et le globe gardent leur position relative. Cette correction de 66,2° redresse le cadrage de la caméra.",
+ "Suis la pointe des anneaux.","Elle pivote avec le globe. Les anneaux ne suivent pas la rotation des nuages. La dérotation du globe est donc désactivée pour Saturne.",
+ "Une seule prise rouge F631N. L’orientation de la caméra et la direction du pôle de Saturne donnent l’angle de correction. L’axe des anneaux est ensuite à 0,02° de l’horizontale."]
+];
+let mode=0,zoom=0;
+const all=s=>[...document.querySelectorAll(s)],one=s=>document.querySelector(s);
+function draw(){
+ const m=modes[mode],edge=zoom===2;
+ one("time").textContent=m[0];
+ all("h3").forEach((el,i)=>el.textContent=m[1+i]);
+ all("img").forEach((img,i)=>{img.src=data[m[3+i]];img.alt=m[1+i]});
+ one("figure").style.setProperty("--zoom",zoom?3:1);
+ one("figure").style.setProperty("--offset",edge?"-108%":"0%");
+ one("article b").textContent=m[edge?7:5];one("article p").textContent=m[edge?8:6];
+ one("details p").textContent=m[9];
+ for(const [key,n] of [["nav",mode],["footer",zoom]])all(key+" button").forEach((b,i)=>b.setAttribute("aria-pressed",i===n));
+}
+all("nav button").forEach((b,i)=>b.onclick=()=>{mode=i;zoom=0;draw()});
+all("footer button").forEach((b,i)=>b.onclick=()=>{zoom=i;draw()});
+draw();
+</script></html>

@@ -150,3 +150,32 @@ test("P3 · un profil ne peut importer les décalages, gains ou valeurs invalide
   for (const patch of [{details:[1,2]}, {version:"2"}, {details:[0,-1,2,0]}, {contrast:NaN}, {denoise:1.1}])
     assert.throws(()=>applyProfile(neutral(),{...stored,...patch}));
 });
+
+import { conflict, groupRows, ticks, timeline } from "../src/ui/planetary/series-model.ts";
+
+const seriesCapture = (id, filter, start) => ({
+  id, sourceSha256: String(id), group:{object:"Mars",setup:"C8",filter,camera:"ASI",channels:1,width:352,height:352},
+  radius:62, dates:start === null ? null : Object.fromEntries(["first","mean","last"].map((key,i)=>
+    [key,"2026-01-02T03:04:05."+String(start+i).padStart(7,"0")+"Z"]))
+});
+
+test("Séries · UTC à 100 ns et chronologie proportionnelle, y compris au changement de jour",()=>{
+  assert.equal(ticks("2026-01-01T00:00:00.0000000Z")-ticks("2025-12-31T23:59:59.9999999Z"),1n);
+  const a=seriesCapture(1,"R",0), b=seriesCapture(2,"R",8);
+  const line=timeline([a,b]);
+  assert.equal(line.seconds,0.000001);
+  assert.deepEqual(line.bars,[{start:0,point:10,end:20},{start:80,point:90,end:100}]);
+  assert.equal(timeline([seriesCapture(3,"R",null)]),null);
+  const instant={...a,dates:{...a.dates,first:a.dates.mean,last:a.dates.mean}};
+  assert.equal(timeline([instant]).bars[0].point,50);
+});
+
+test("Séries · séparer les filtres et contrôler les doublons, les recouvrements et la géométrie",()=>{
+  const a=seriesCapture(1,"R",0), b=seriesCapture(2,"R",3), c=seriesCapture(3,"G",0), d=seriesCapture(4,"R",null);
+  assert.deepEqual(groupRows([b,d,c,a]),[[a,b,d],[c]]);
+  assert.equal(conflict([a,b]),null);
+  assert.equal(conflict([a,d]),"missingSeriesTime");
+  assert.equal(conflict([a,a]),"duplicateCapture");
+  assert.equal(conflict([a,seriesCapture(5,"R",2)]),"overlappingCaptures");
+  assert.equal(conflict([a,{...b,radius:90}]),"invalidSeriesGeometry");
+});

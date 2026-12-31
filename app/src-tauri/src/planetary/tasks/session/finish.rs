@@ -1,5 +1,6 @@
 //! Racine planétaire indépendante de la capture et de l'historique ciel profond.
 mod import;
+mod series;
 use super::super::{PlanetaryState, preview};
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -10,6 +11,7 @@ use hp_planetary::{
     stack::stack,
 };
 use import::{External, Measurement, Origin, Psf, Stage};
+pub use series::*;
 use std::sync::{Arc, Mutex};
 use tauri::{State, ipc::Channel};
 

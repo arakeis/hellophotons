@@ -114,13 +114,30 @@ export class Planetary {
     this.urls.clear();
   }
 
+  async series(paths?: string[]) {
+    const { openSeries } = await import("./series.ts");
+    await openSeries(paths);
+  }
+
   async show(path?: string, resume?: string, chooseDirectory?:()=>Promise<string|null>, files?:FinishFiles) {
     if (this.opening) return;
     this.opening = true;
     const generation = this.generation;
     try {
-      const file = path ?? await open({multiple:false, title:t(resume?"ui.planetary.resume":"ui.planetary.openSession"), filters:[{name:resume?"SER":"SER / TIFF / FITS / session.json / HelloPhotons",extensions:resume?["ser","SER"]:["ser","SER","tif","tiff","fit","fits","fts","json","hellophotons"]}]});
-      if (!file || generation !== this.generation) return;
+      const selected = path ?? await open({
+        multiple: !resume,
+        title: t(resume ? "ui.planetary.resume" : "ui.planetary.openSession"),
+        filters: [{name: resume ? "SER" : "SER / TIFF / FITS / JSON / HelloPhotons",
+          extensions: resume ? ["ser","SER"] : ["ser","SER","tif","tiff","fit","fits","fts","json","hellophotons"]}]
+      });
+      if (!selected || generation !== this.generation) return;
+      const paths = Array.isArray(selected) ? selected : [selected];
+      const file = paths[0];
+      if (!file) return;
+      if (!resume && (paths.length > 1 || /(?:^|[\\/])series\.json$/i.test(file))) {
+        await this.series(paths);
+        return;
+      }
       if (!resume && file.toLowerCase().endsWith(".hellophotons")) {
         await openFinish({kind:"project",path:file},files);
         return;

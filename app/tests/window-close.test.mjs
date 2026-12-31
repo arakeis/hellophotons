@@ -10,14 +10,15 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 // Exécute le gestionnaire de l’application et celui du SDK réellement installé.
 // Le pont IPC refuse les commandes absentes des droits de la fenêtre principale.
-for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", "stack-cancelled", "planetary-finish"]) {
+for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", "stack-cancelled", "planetary-finish", "planetary-series"]) {
   test(`fermeture native : ${scenario}`, async () => {
     let listener;
     let destroyed = 0, finishClosed = 0;
     const finish = new EventTarget();
     finish.addEventListener("cancel", () => { finishClosed++; });
     const document = { querySelector: selector =>
-      selector === ".pf-dialog[open]" && scenario === "planetary-finish" ? finish : null };
+      (selector === ".pf-dialog[open]" && scenario === "planetary-finish") ||
+      (selector === ".ps-dialog[open]" && scenario === "planetary-series") ? finish : null };
     const state = { allowClose: false };
     const nativeWindow = {
       label: "main",
@@ -40,7 +41,7 @@ for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", 
     ));
     await nativeWindow.close();
     assert.equal(destroyed, ["discard", "save", "clean"].includes(scenario) ? 1 : 0);
-    assert.equal(finishClosed, scenario === "planetary-finish" ? 1 : 0);
+    assert.equal(finishClosed, scenario.startsWith("planetary-") ? 1 : 0);
     delete globalThis.window;
   });
 }

@@ -5,6 +5,7 @@ interface Actions {
   open(): void;
   stack(): void;
   planetary(): void;
+  series(): void;
   saveImage(): void;
   saveProject(asNew?: boolean): void;
   openProject(path?: string): void;
@@ -66,6 +67,7 @@ export async function installAppMenu(actions: Actions): Promise<AppMenu> {
       { id: "open-image", text: t("ui.appMenu.openAnImage"), accelerator: "CmdOrCtrl+O", action: action(actions.open) },
       { id: "stack", text: t("ui.appMenu.stackImages"), action: action(actions.stack) },
       { id: "planetary", text: t("ui.planetary.open"), action: action(actions.planetary) },
+      { id: "planetary-series", text: t("ui.series.open"), action: action(actions.series) },
       saveImage,
       { item: "Separator" }, project,
       ...(!mac ? [settings, { item: "Separator" as const }, { item: "Quit" as const, text: t("ui.appMenu.quit") }] : []),

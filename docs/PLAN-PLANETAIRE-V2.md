@@ -4,6 +4,8 @@ Date : 31 décembre 2026. **Milestone : `v2`.**
 
 Les quatre lots de conception sont documentés sur la branche `planetary`. Arnaud a validé la maquette du [bilan P0](PLAN-PLANETAIRE-V2-P0.md). [P1 est validé sur Mac](PLAN-PLANETAIRE-V2-P1.md) pour les variantes SER retenues. [P2 est validé sur Mac](PLAN-PLANETAIRE-V2-P2.md) pour le tri, la comparaison des six taux, l’empilement, le FITS brut et la reprise sur Jupiter, Saturne et Mars. [P3 est terminé sur Mac](PLAN-PLANETAIRE-V2-P3.md) pour le premier parcours complet. La finition à quatre échelles, la comparaison de deux groupes, les piles TIFF/FITS, la déconvolution facultative et le projet autonome sont intégrés. Les essais de déconvolution utilisent une PSF synthétique.
 
+[P4 est terminé sur Mac pour le périmètre validé](PLAN-PLANETAIRE-V2-P4.md). Le parcours couvre les lots, la chronologie, l’animation datée, la rotation du champ, l’assemblage RVB et la dérotation d’empilements courts de Jupiter. Les angles et les éphémérides sont renseignés par l’utilisateur. Le globe de Saturne, les transits et la dérotation à l’intérieur d’une vidéo restent exclus.
+
 ## Objectif
 
 Traiter dans HelloPhotons les vidéos produites par les caméras planétaires : ouvrir les acquisitions, sélectionner les images, les aligner, les empiler, traiter le résultat et l’exporter. L’import d’une image déjà empilée reste une entrée complémentaire, notamment pour comparer les moteurs et reprendre un travail externe.

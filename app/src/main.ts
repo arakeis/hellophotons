@@ -1508,7 +1508,7 @@ async function confirmProjectReplacement(): Promise<boolean> {
 }
 
 void getCurrentWindow().onCloseRequested(async event => {
-  const finish = document.querySelector(".pf-dialog[open]");
+  const finish = document.querySelector(".pf-dialog[open]") ?? document.querySelector(".ps-dialog[open]");
   if (!allowClose && finish) {
     event.preventDefault();
     finish.dispatchEvent(new Event("cancel", {cancelable:true}));
@@ -4898,12 +4898,14 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ planetary_finish:boolean;planetary_balance:boolean;planetary_stack:boolean;planetary:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
-  if ((cfg?.planetary_finish || cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_balance) && cfg.file) {
+void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balance:boolean;planetary_stack:boolean;planetary:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  if ((cfg?.planetary_series || cfg?.planetary_finish || cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_balance) && cfg.file) {
     try {
       await initialStep;
       const { inspectCapture } = await import("./ui/planetary/autotest");
-      const report = cfg.planetary_finish
+      const report = cfg.planetary_series
+        ? await (await import("./ui/planetary/series-autotest")).checkSeries(planetary,cfg.file,cfg.folder)
+        : cfg.planetary_finish
         ? await (await import("./ui/planetary/finish-autotest")).checkFinish(planetary,cfg.file,cfg.folder,openProject)
         : cfg.planetary_balance
         ? await (await import("./ui/planetary/stack-autotest")).checkBalance(planetary,cfg.file,cfg.folder)
@@ -5016,6 +5018,7 @@ void installAppMenu({
   open: () => void openFile(),
   stack: showStacking,
   planetary: showPlanetary,
+  series: () => void planetary.series(),
   saveImage: () => void saveFile(),
   saveProject: asNew => void saveProject(asNew),
   openProject: path => void chooseProject(path),
