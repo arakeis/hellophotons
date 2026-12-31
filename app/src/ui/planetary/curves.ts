@@ -61,6 +61,7 @@ export function zoomView(root: HTMLElement) {
   let zoom = false, x = 0, y = 0;
   const view = root.querySelector<HTMLElement>(".pv-view")!;
   const button = root.querySelector<HTMLButtonElement>("[data-zoom]")!;
+  button.title = t("ui.planetary.pan");
   function move(dx: number,dy: number) {
     const canvas=view.querySelector("canvas")!;
     const scale=2*Math.min(view.clientWidth/canvas.width,view.clientHeight/canvas.height);
@@ -74,6 +75,18 @@ export function zoomView(root: HTMLElement) {
     root.classList.toggle("pv-zoomed",zoom);
     button.setAttribute("aria-pressed",String(zoom));
     move(0,0);
+  };
+  button.onkeydown = e => {
+    if (!zoom || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const step = Math.max(1, Math.round(Math.min(view.clientWidth,view.clientHeight)/10));
+    switch (e.key) {
+      case "ArrowLeft": move(x-step,y); break;
+      case "ArrowRight": move(x+step,y); break;
+      case "ArrowUp": move(x,y-step); break;
+      case "ArrowDown": move(x,y+step); break;
+      default: return;
+    }
+    e.preventDefault();
   };
   for (const canvas of root.querySelectorAll("canvas")) {
     let startX=0,startY=0;

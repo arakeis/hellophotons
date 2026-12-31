@@ -77,7 +77,32 @@ Les parcours planétaires utilisent la copie extraite du DMG sur Mac et les exé
 
 Les premiers essais Mac cherchaient le paquet intermédiaire que Tauri supprime après avoir créé le DMG. Le test utilise désormais l’application copiée depuis le disque monté en lecture seule. Sous Windows et Linux, Tauri marque les exécutables selon le format de distribution. Sur une copie en mémoire, rétablir ce marqueur suffit à retrouver l’empreinte du binaire testé pour NSIS et le DEB. Pour l’AppImage, la section de code `.text` correspond à celle du DEB. Les tables de symboles et de liaison diffèrent.
 
-Les contrôles automatiques vérifient la géométrie des vues et la conservation du focus. La feuille de style coupe les transitions si la réduction des animations est demandée. La lecture lancée explicitement reste disponible. La fluidité perçue, la navigation avec lecteur d’écran et les différentes mises à l’échelle de bureau restent à examiner manuellement. Les mesures de performances et le passage complet des trois grandes acquisitions restent propres au Mac local.
+Les mesures de performances et le passage complet des trois grandes acquisitions restent propres au Mac local.
+
+### Accessibilité et fluidité
+
+Les contrôles suivants sont locaux et postérieurs au commit `f120fe9` testé sur les quatre cibles. Les empreintes des paquets ci-dessus restent celles de ce commit.
+
+- **Clavier.** Avec le focus sur Zoom ×2, les quatre flèches déplacent l’image agrandie. La chronologie a un seul arrêt de tabulation. Gauche et droite changent de pile, Début et Fin rejoignent les extrémités. Le focus passe sur Retour à l’ouverture de la comparaison, sur Vue entière après calcul et sur Comparer les corrections au retour.
+- **Informations accessibles.** Chaque pile indique son numéro, son heure et son inclusion. La pile affichée est marquée comme courante. Pendant la lecture, les changements de numéro ne déclenchent plus d’annonce automatique. Les commandes répétées de la liste précisent la pile concernée.
+- **Cadence.** Le lecteur calcule l’échéance suivante à partir de la précédente pour éviter d’ajouter le temps de dessin à chaque intervalle. Si une échéance entière est dépassée, il reprend depuis l’image affichée sans sauter la suivante.
+
+Le [banc d’accessibilité](../tools/planetary-p5/accessibility.cjs) utilise les composants de l’application et les aperçus de Jupiter de P4. Les réponses du moteur, dont le classement et les valeurs des courbes, sont simulées. Il vérifie huit vues avec axe, la navigation au clavier, la largeur utile et la réduction des animations. Le mode réduit conserve la lecture déclenchée volontairement. Les échelles simulées de 100, 125, 150 et 200 % font varier la zone utile de 800 × 568 à 400 × 284 pixels CSS.
+
+La mesure de lecture échantillonne la pile courante au rafraîchissement de la page avec `requestAnimationFrame`. Elle couvre 30 intervalles par parcours à 6 images/s et contrôle l’ordre des cinq piles retenues. Le [scénario natif](../app/src/ui/planetary/series-autotest.ts) consigne séparément les intervalles entre dessins du canevas et la visibilité de la fenêtre dans `playback`.
+
+Sur le Mac Apple Silicon, les 298 tests JavaScript et les 12 parcours Tauri de `--corpus` ont réussi en français et anglais. Les deux parcours de série ont vérifié le focus après les calculs de champ, de globe et de RVB, ainsi que l’ordre des piles. La relecture indépendante retrouve les cinq vues de l’animation et les fichiers FITS attendus.
+
+Sur les pages actives des deux moteurs isolés, axe-core 4.14.1 n’a signalé aucune violation au cours des 128 audits des vues ouvertes. Les 16 parcours combinent deux langues, quatre échelles et deux moteurs. Les 480 intervalles observés respectent l’ordre des piles. L’exclusion de la deuxième pile est conservée.
+
+| Moteur isolé | Navigation entre boutons | Cadence moyenne par parcours | Plus long intervalle |
+|---|---|---:|---:|
+| Chrome 159.0.8154.113 | Tab | 6,00 im/s | 166,8 ms |
+| WebKit 27.2 | Option + Tab | 6,00 à 6,02 im/s | 172 ms |
+
+La session du Mac était verrouillée. Dans Tauri, le document indiquait `hidden`. Les six premiers intervalles ont duré au total 1 003 ms en français et 1 001 ms en anglais. Les quatre suivants ont ralenti, avec un maximum de 367 ms. Sur dix intervalles, les moyennes sont de 4,35 et 4,15 images/s. Ces chiffres décrivent le dessin en arrière-plan dans le scénario de test. L’application interrompt normalement la lecture quand la fenêtre devient masquée.
+
+La restitution vocale avec VoiceOver, la fluidité perçue sur écran physique et les réglages réels de mise à l’échelle du bureau restent hors du périmètre automatisé.
 
 ### Paquet Mac local
 
@@ -104,6 +129,18 @@ cargo build --locked --release -p hp-planetary --examples
 python3 tools/planetary-p1/check_large.py target/release/examples/inspect_ser
 python3 tools/planetary-p5/measure.py target/diagnostics/planetary-p5/optimized.json \
   --reference tools/planetary-p5/reference.json
+```
+
+Pour l’audit isolé, préparer les lots P4 avec leurs aperçus dans `target/diagnostics/planetary-p4/cases.json`. Les outils de test sont installés dans un répertoire temporaire, hors des dépendances de l’application. La première commande de test utilise Chrome installé sur le poste.
+
+```sh
+(cd app && npm run build)
+audit_dir=$(mktemp -d)
+npm install --prefix "$audit_dir" --ignore-scripts --no-audit --no-fund axe-core@4.14.1 playwright-core@1.66.1
+export NODE_PATH="$audit_dir/node_modules" PLAYWRIGHT_BROWSERS_PATH="$audit_dir/browsers"
+node tools/planetary-p5/accessibility.cjs
+node "$NODE_PATH/playwright-core/cli.js" install webkit
+node tools/planetary-p5/accessibility.cjs --webkit
 ```
 
 Le [contrôle en fenêtre](../tools/planetary-p5/window.py) accepte un exécutable ou un paquet .app. Sans corpus, il génère une mire et teste la récupération, l’annulation, les six taux, la finition et l’ancienne recette dans les deux langues. Avec `--sample`, il ajoute six extraits de la capture publique MONO-01 et les contrôles de série. Si elle est absente, le script télécharge uniquement cette capture et vérifie son empreinte avant de la découper. Avec `--corpus`, il utilise Jupiter pour les courbes et la finition. Il ajoute les séries, avec relecture des FITS et décodage indépendant par FFmpeg. Les rapports sont isolés dans un nouveau dossier à chaque exécution.

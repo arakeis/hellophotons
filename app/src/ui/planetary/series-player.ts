@@ -15,7 +15,7 @@ function markup(){
   return `<div class="pv-grid ps-grid">
     <figure>
       <div class="pv-view">
-        <canvas></canvas><span data-stamp></span>
+        <canvas role="img"></canvas><span data-stamp></span>
         <button class="tb" data-zoom aria-pressed="false">${t("ui.planetary.zoom")}</button>
       </div>
       <figcaption hidden></figcaption>
@@ -35,7 +35,7 @@ function markup(){
       </div>
     </figure>
     <aside>
-      <section><div class="ps-line"><h3 data-which></h3><span data-duration></span></div>
+      <section><div class="ps-line"><h3 data-which aria-live="polite"></h3><span data-duration></span></div>
         <p data-origin></p>
         <label><input type="checkbox" data-keep> ${t("ui.series.include")}</label>
       </section>
@@ -87,6 +87,7 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
   let points:(HTMLButtonElement|null)[]=[];
   const selected=()=>rows.filter(r=>!excluded.has(r.id));
   const caption=get("figcaption");
+  const which=get("[data-which]");
   const fps=()=>Number(speed.value);
 
   function movie(frames:SeriesRow[]){
@@ -99,6 +100,8 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
     playing=false;
     window.clearTimeout(timer);
     play.textContent="▶ "+t("ui.series.play");
+    play.setAttribute("aria-label",t("ui.series.play"));
+    which.setAttribute("aria-live","polite");
     dialog.dataset.playing="false";
   }
 
@@ -114,7 +117,7 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
     dialog.dataset.current=String(row.id);
     get("[data-date]").textContent=d?date(d.mean)+" · UTC":t("ui.series.undated");
     get("[data-stamp]").textContent=d?clock(d.mean)+" UTC":t("ui.series.undated");
-    get("[data-which]").textContent=t("ui.series.frame",{n:num(current+1),total:num(rows.length)});
+    which.textContent=t("ui.series.frame",{n:num(current+1),total:num(rows.length)});
     get("[data-duration]").textContent=d?seconds(Number(ticks(d.last)-ticks(d.first))/1e7):"";
     get("[data-origin]").textContent=row.name+" · "+t("ui.series.observed",{count:num(row.count),rate:displayPercent(row.percent)});
     keep.checked=!excluded.has(row.id);keep.disabled=!d;
@@ -124,13 +127,15 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
     get("[data-count]").textContent=valid?t("ui.series.animation",{time:seconds(chosen.length/fps())}):t("ui.series.incomplete");
     get("[data-pace]").textContent=why?seriesError(why):valid?t("ui.series.pace",{n:num(chosen.length)}):t("ui.series.min");
     get("[data-pace]").classList.toggle("pv-alert",!!why);
+    const tabStop=points[current]??points.find(Boolean);
     rows.forEach((r,i)=>{
       const included=!excluded.has(r.id),active=String(i===current);
       const b=points[i];
       if(b){
         b.classList.toggle("ps-skip",!included);
         b.setAttribute("aria-current",active);
-        b.setAttribute("aria-pressed",String(included));
+        b.tabIndex=b===tabStop?0:-1;
+        b.setAttribute("aria-label",b.title+" · "+t(included?"ui.planetary.kept":"ui.planetary.excluded"));
       }
       const item=list.children[i];
       item.querySelector("input")!.checked=included;
@@ -172,7 +177,7 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
     current=i;
     canvas.width=img.width;canvas.height=img.height;
     canvas.getContext("2d")!.drawImage(img,0,0);
-    canvas.setAttribute("aria-label",rows[i].name);
+    canvas.setAttribute("aria-label",[rows[i].group.object,t("ui.series.single",{n:num(i+1)}),rows[i].name].join(" · "));
     resize();sync();
     dialog.dataset.ready="true";
   }
@@ -204,9 +209,15 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
     if(img){paint(i,img);schedule()}
     else void run(t("ui.planetary.loading"),async()=>{await displayFrame(i);schedule()});
   }
-  function schedule(){
+  // Ancrer les échéances sur la cadence, sans accumuler le temps de dessin.
+  // Après un chargement lent, reprendre normalement au lieu de sauter des piles.
+  let deadline=0;
+  function schedule(reset=false){
     window.clearTimeout(timer);
-    if(playing)timer=window.setTimeout(next,1000/fps());
+    if(!playing)return;
+    const now=performance.now(),period=1000/fps();
+    deadline=reset || deadline+period<=now ? now+period : deadline+period;
+    timer=window.setTimeout(next,deadline-now);
   }
   play.onclick=()=>{
     if(playing){stop();return}
@@ -222,7 +233,9 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
         if(generation!==revision)return;
       }
       playing=true;dialog.dataset.playing="true";play.textContent="Ⅱ "+t("ui.series.pause");
-      if(excluded.has(rows[current].id))next();else schedule();
+      play.setAttribute("aria-label",t("ui.series.pause"));
+      which.setAttribute("aria-live","off");
+      if(excluded.has(rows[current].id)){deadline=performance.now();next()}else schedule(true);
     });
   };
   button("[data-compare]").onclick=()=>{
@@ -231,7 +244,7 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
   };
   button("[data-prev]").onclick=()=>pick(current-1);
   button("[data-next]").onclick=()=>pick(current+1);
-  speed.onchange=()=>{sync();schedule()};
+  speed.onchange=()=>{sync();schedule(true)};
   keep.onchange=()=>change(current,keep.checked);
   notes.onchange=author.oninput=updateCaption;
   form.onsubmit=e=>{
@@ -268,6 +281,9 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
         <button class="tb" type="button" data-finish>${t("ui.series.openProject")}</button>`;
       const check=item.querySelector("input")!;
       check.disabled=!r.dates;
+      for(const action of item.querySelectorAll("button")){
+        action.setAttribute("aria-label",action.textContent+" · "+title);
+      }
       check.onchange=()=>change(i,check.checked);
       item.querySelector("span")!.textContent=r.name+" · "+displayPercent(r.percent);
       item.querySelector("time")!.textContent=r.dates?r.dates.mean.replace("T"," ").replace("Z"," UTC"):t("ui.series.noTime");
@@ -282,7 +298,6 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
       if(!bar)return null;
       const b=document.createElement("button");
       b.type="button";b.title=title+" · "+clock(r.dates!.mean)+" UTC";
-      b.setAttribute("aria-label",b.title);
       b.style.left=bar.start+"%";b.style.width=(bar.end-bar.start)+"%";
       b.innerHTML=`<b></b><i></i><span>${i+1}</span>`;
       b.style.setProperty("--point",(bar.end===bar.start?0:100*(bar.point-bar.start)/(bar.end-bar.start))+"%");

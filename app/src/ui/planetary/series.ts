@@ -9,7 +9,7 @@ import "./series.css";
 
 export interface SeriesFiles { directory?:string; destination?:string; fits?:string }
 export interface Controls {
-  run(label:string,work:()=>Promise<void>):Promise<void>;
+  run(label:string,work:()=>Promise<void>,onSuccess?:HTMLElement):Promise<void>;
   request<T>(action:object,step?:number,total?:number):Promise<T>;
   notify(message:string):void;
   fits():Promise<string|null>;
@@ -48,7 +48,7 @@ export async function openSeries(paths?:string[],files:SeriesFiles={}) {
   dialog.innerHTML=`<header><h2 id="ps-title">${t("ui.series.title")}</h2>
       <small data-date></small><select data-group hidden aria-label="${t("ui.series.group")}"></select>
       <button class="tb" data-close>${t("common.close")}</button></header>
-    <div class="pv-progress"><span role="status"></span><progress max="1" hidden></progress>
+    <div class="pv-progress"><span id="ps-status" role="status"></span><progress aria-labelledby="ps-status" max="1" hidden></progress>
       <button class="tb" data-stop hidden>${t("ui.planetary.stop")}</button></div>
     <div class="ps-main"></div>`;
   const body=dialog.querySelector<HTMLElement>(".ps-main")!;
@@ -69,22 +69,24 @@ export async function openSeries(paths?:string[],files:SeriesFiles={}) {
     dispose();dialog.close();dialog.remove();
   };
   dialog.oncancel=e=>{e.preventDefault();if(!stop.hidden)stop.click();else close.click()};
-  async function run(label:string,work:()=>Promise<void>){
+  async function run(label:string,work:()=>Promise<void>,onSuccess?:HTMLElement){
     if(locked||!dialog.open)return;
     const focus=document.activeElement;
+    let destination:HTMLElement|undefined;
     cancelled=false;
     close.disabled=group.disabled=body.inert=locked=true;
     notify(label);
-    try {await work();if(status.textContent===label)notify("")}
+    try {await work();destination=onSuccess;if(status.textContent===label)notify("")}
     catch(error){notify(seriesError(error))}
     finally {
       progress.hidden=stop.hidden=true;
       close.disabled=body.inert=locked=false;
       group.disabled=group.options.length<2;
       // WebKit renvoie le focus au document quand le panneau devient inerte.
-      if(focus instanceof HTMLElement && dialog.contains(focus) &&
-        (document.activeElement===document.body || document.activeElement===dialog)){
-        focus.focus({preventScroll:true});
+      if(destination)destination.focus();
+      else if(document.activeElement===document.body || document.activeElement===dialog || document.activeElement===stop){
+        const target=focus instanceof HTMLElement && dialog.contains(focus) ? focus : close;
+        target.focus({preventScroll:true});
       }
     }
   }

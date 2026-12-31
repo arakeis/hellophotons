@@ -72,7 +72,7 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
   dialog.setAttribute("aria-labelledby","pf-title");
   dialog.innerHTML=`<header><h2 id="pf-title">${t("ui.pfinish.title")}</h2><span data-info></span>
     <button class="tb" data-close>${t("common.close")}</button></header>
-    <div class="pv-progress"><span role="status"></span><progress max="1" hidden></progress>
+    <div class="pv-progress"><span id="pf-status" role="status"></span><progress aria-labelledby="pf-status" max="1" hidden></progress>
       <button class="tb" data-stop hidden>${t("ui.planetary.stop")}</button></div><div class="pf-main"></div>`;
   const get=<T extends HTMLElement=HTMLElement>(s:string)=>dialog.querySelector<T>(s)!;
   const body=get(".pf-main"),status=get("[role=status]"),progress=get<HTMLProgressElement>("progress"),stop=get<HTMLButtonElement>("[data-stop]");

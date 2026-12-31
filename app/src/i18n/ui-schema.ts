@@ -440,6 +440,7 @@ export const uiSchema = {
   "ui.planetary.few": {},
   "ui.planetary.many": {},
   "ui.planetary.zoom": {},
+  "ui.planetary.pan": {},
   "ui.planetary.portion": {},
   "ui.planetary.balance": {},
   "ui.planetary.clickCurve": {},

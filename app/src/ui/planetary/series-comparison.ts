@@ -193,7 +193,7 @@ export function comparison(dialog:HTMLDialogElement,path:string,chosen:SeriesRow
         await imgs[i].decode();
       }
       verified=after;zoom("whole");details.open=false;result.hidden=false;dialog.scrollTop=0;
-    });
+    },views[0]);
   };
   get("[data-fits]").onclick=()=>void run(t("ui.series.saving"),async()=>{
     if(!verified)return;
@@ -212,5 +212,6 @@ export function comparison(dialog:HTMLDialogElement,path:string,chosen:SeriesRow
     parent.replaceChildren(saved);group.hidden=false;notify("");
     parent.querySelector<HTMLButtonElement>("[data-compare]")!.focus();
   };
+  get("[data-back]").focus({preventScroll:true});
   choose(mode);
 }

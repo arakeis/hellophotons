@@ -1,4 +1,4 @@
-import { sessionLanguage } from "../../i18n/session.ts";
+import { sessionLanguage, t } from "../../i18n/session.ts";
 import { invoke } from "../../i18n/ipc.ts";
 import { dirname, join } from "@tauri-apps/api/path";
 import { openSeries } from "./series.ts";
@@ -43,6 +43,16 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   check(size().height>175&&dialog()!.scrollWidth<=dialog()!.clientWidth+2,"layout");
   click("[data-zoom]");
   check(get("[data-zoom]").getAttribute("aria-pressed")==="true","zoom");
+  const pan=()=>get("figure").style.getPropertyValue("--pv-transform");
+  const center=pan();
+  for(const key of ["ArrowUp","ArrowLeft"]){
+    get("[data-zoom]").dispatchEvent(new KeyboardEvent("keydown",{key}));
+  }
+  check(pan()!==center,"keyboard pan");
+  click("[data-zoom]");
+  click("[data-zoom]");
+  check(pan()===center,"recenter");
+  check(get("canvas").getAttribute("aria-label")?.includes(object),"image name");
   click(".ps-track button:nth-child(3)");
   await until("pick",ready);
   check(frame()!==baseline && dialog()?.dataset.current==="3","timestamp");
@@ -56,23 +66,37 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
     await until(key,ready);
     const bar=get(".ps-track button:nth-child("+n+")");
     check(document.activeElement===bar&&bar.getAttribute("aria-current")==="true",key+" focus");
+    check(bar.tabIndex===0 && dialog()!.querySelectorAll('.ps-track [tabindex="0"]').length===1,"timeline tab");
   }
   click("[data-keep]");await until("exclude",ready);
   check(!!get(".ps-track .ps-skip"),"exclusion");
+  check(get(".ps-skip").getAttribute("aria-label")?.includes(t("ui.planetary.excluded")),"exclusion label");
   const speed=get<HTMLSelectElement>("[data-speed]");
   speed.value="6";speed.dispatchEvent(new Event("change"));
   await invoke("autotest_trace",{message:JSON.stringify({visibility:document.visibilityState,playDisabled:get<HTMLButtonElement>("[data-play]").disabled,view})});
+  // Mesurer le dessin dans la vue Web, même si le compositeur suspend le rafraîchissement.
+  const samples:{id:string;time:number}[]=[];
+  const observer=new MutationObserver(()=>{
+    samples.push({id:dialog()!.dataset.current!,time:performance.now()});
+  });
+  observer.observe(dialog()!,{attributes:true,attributeFilter:["data-current"]});
+  get("[data-play]").focus();
   click("[data-play]");
   await until("play",ready);
   check(dialog()?.dataset.playing==="true","start");
-  const seen=new Set<string>();
+  check(document.activeElement===get("[data-play]")&&get("[data-which]").getAttribute("aria-live")==="off","quiet playback");
   const started=performance.now();
-  while(seen.size<5 && performance.now()-started<12000){
-    seen.add(dialog()!.dataset.current!);
+  while(samples.length<11 && performance.now()-started<12000){
     await new Promise(resolve=>setTimeout(resolve,30));
   }
   click("[data-play]");
+  observer.disconnect();
+  const seen=new Set(samples.map(s=>s.id));
   check(seen.size===5&&!seen.has("2")&&dialog()?.dataset.playing==="false","playback");
+  check(samples.length>=6&&samples.every((s,i)=>s.id===["1","0","5","4","3"][i%5]),"playback order");
+  check(get("[data-which]").getAttribute("aria-live")==="polite","manual updates");
+  const playback={visibility:document.visibilityState,fps:Number(speed.value),
+    intervalsMs:samples.slice(1).map((s,i)=>s.time-samples[i].time)};
   click("[data-close]");await until("close",()=>!dialog());
   const parent=await dirname(path),dest=await join(folder,"movie.png");
   const fits=await join(folder,"field.fits"),rgb=await join(folder,"rgb.fits");
@@ -94,7 +118,9 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   click("[data-export]");await until("export",ready);
   check(get("[data-export]").dataset.path===dest,"movie");
   async function compare(mode:string,n:number,output?:string){
+    get("[data-compare]").focus();
     click("[data-compare]");await until("measure",ready);
+    check(document.activeElement===get("[data-back]"),"comparison focus");
     const tab='[data-mode="'+mode+'"]';
     if(get(tab).getAttribute("aria-pressed")!=="true"){
       click(tab);await until("mode",ready);
@@ -113,6 +139,7 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
     click("[name=checked]");
     if(mode!=="field")click("[name=stable]");
     click("[data-calculate]");await until("comparison",ready);
+    check(document.activeElement===get("[data-view=whole]"),"result focus");
     const images=dialog()!.querySelectorAll<HTMLImageElement>(".pc-pair img");
     check(!get("[data-result]").hidden&&images[0].naturalWidth>0&&images[0].src!==images[1].src,"project");
     check(dialog()!.scrollWidth<=dialog()!.clientWidth+2,"pair width");
@@ -127,6 +154,7 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
     field("north").value="12";field("north").dispatchEvent(new Event("input",{bubbles:true}));
     check(get("[data-result]").hidden&&!field("checked").checked,"invalidate");
     click("[data-back]");
+    check(document.activeElement===get("[data-compare]"),"return focus");
   }
   if(object.toLowerCase()==="jupiter")await compare("globe",5);
   await compare("field",5,fits);
@@ -147,5 +175,5 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   check(count()===1,"mono input");
   await compare("rgb",3,rgb);
   click("[data-close]");await until("end rgb",()=>!dialog());
-  return {passed:true,language:sessionLanguage,width:innerWidth,height:innerHeight,index,dest,view,seen:[...seen],fits,rgb,object};
+  return {passed:true,language:sessionLanguage,width:innerWidth,height:innerHeight,index,dest,view,seen:[...seen],playback,fits,rgb,object};
 }

@@ -45,7 +45,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
   original.querySelector("aside")!.append(start);
   const status=document.createElement("div");
   status.className="pv-progress";
-  status.innerHTML=`<span role="status"></span><progress max="1" hidden></progress><button class="tb" hidden>${t("ui.planetary.stop")}</button>`;
+  status.innerHTML=`<span id="pv-status" role="status"></span><progress aria-labelledby="pv-status" max="1" hidden></progress><button class="tb" hidden>${t("ui.planetary.stop")}</button>`;
   const text=status.querySelector("span")!, bar=status.querySelector("progress")!, stop=status.querySelector("button")!;
   const panel=document.createElement("div");
   panel.className="pv-grid pv-work";
