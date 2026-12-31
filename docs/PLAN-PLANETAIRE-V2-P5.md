@@ -2,7 +2,7 @@
 
 31 décembre 2026 · [Plan V2](PLAN-PLANETAIRE-V2.md) · [Notes de version provisoires](NOTES-PLANETAIRE-V2.md)
 
-**P5 terminé pour le périmètre automatisé.** La [qualification du commit `f120fe9`](https://github.com/arakeis/hellophotons/actions/runs/53042890903) a réussi sur les quatre cibles. Les 48 scénarios en fenêtre et les cinq paquets de test sont validés. Le moteur CPU reste la référence. La candidate planétaire V2 conserve le numéro technique 0.3.5 pendant ces essais. Aucun tag, aucune signature de distribution ni publication de version.
+**P5 terminé pour le périmètre automatisé.** La [qualification du commit `12e2b27`](https://github.com/arakeis/hellophotons/actions/runs/53047706416) a réussi sur les quatre cibles. Les 48 scénarios en fenêtre et les cinq paquets de test sont validés. Le moteur CPU reste la référence. La candidate planétaire V2 conserve le numéro technique 0.3.5 pendant ces essais. Aucun tag, aucune signature de distribution ni publication de version.
 
 ## Ce qui a été vérifié sur les images
 
@@ -51,10 +51,10 @@ Le [calcul des essais](../crates/hp-planetary/src/trials.rs) dématrice la zone 
 
 | Système natif | Zone Web utile | Parcours FR et EN | Paquets et réouverture |
 |---|---:|---:|---|
-| [macOS 15.8.3 Apple Silicon](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246383786) | 800 × 572 | 12 / 12 | DMG arm64 validé |
-| [macOS 15.8.3 Intel](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246383981) | 800 × 572 | 12 / 12 | DMG x86_64 validé sans Rosetta |
-| [Windows Server 2025 x64](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246384371) | 800 × 580 | 12 / 12 | NSIS validé avec WebView2 |
-| [Ubuntu 22.04 x86_64](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246384113) | 800 × 575 | 12 / 12 | DEB et AppImage validés avec WebKitGTK sous Xvfb |
+| [macOS 15.8.3 Apple Silicon](https://github.com/arakeis/hellophotons/actions/runs/53047706416/job/164262271591) | 800 × 572 | 12 / 12 | DMG arm64 validé |
+| [macOS 15.8.3 Intel](https://github.com/arakeis/hellophotons/actions/runs/53047706416/job/164268269056) | 800 × 572 | 12 / 12 | DMG x86_64 validé sans Rosetta |
+| [Windows Server 2025 x64](https://github.com/arakeis/hellophotons/actions/runs/53047706416/job/164262271557) | 800 × 580 | 12 / 12 | NSIS validé avec WebView2 |
+| [Ubuntu 22.04 x86_64](https://github.com/arakeis/hellophotons/actions/runs/53047706416/job/164262271212) | 800 × 575 | 12 / 12 | DEB et AppImage validés avec WebKitGTK sous Xvfb |
 
 Le [relevé de qualification](PLAN-PLANETAIRE-V2-P5.json) conserve les douze scénarios communs aux quatre cibles, les six heures moyennes UTC de Jupiter et les empreintes des fichiers. Les quatre bilans concordent exactement sur les heures. Les empreintes SHA-256 des cinq paquets téléchargés correspondent aux rapports des installeurs.
 
@@ -67,7 +67,7 @@ Le scénario `--sample` demande une fenêtre de 800 × 600. La zone Web utile va
 3. Afficher les deux courbes, tester les six taux en zoom et rouvrir la séance.
 4. Rouvrir l’ancienne recette de ciel profond et rétablir son étirement.
 5. Modifier les quatre niveaux de détail, annuler puis relancer la comparaison des moitiés, sauvegarder et rouvrir le projet.
-6. Construire, fermer et rouvrir la série de Jupiter. Parcourir les piles avec les flèches, Début et Fin, vérifier le focus après chargement, lire la sélection, comparer Centre et Bord, puis exporter l’animation et les FITS.
+6. Construire, fermer et rouvrir la série de Jupiter. Déplacer le zoom au clavier et le recentrer. Parcourir les piles avec les flèches, Début et Fin. Vérifier le point d’entrée unique dans la chronologie, le libellé de la pile exclue et l’ordre de lecture. Contrôler le focus à l’ouverture de la comparaison, après chaque calcul et au retour. Comparer Centre et Bord, puis exporter l’animation et les FITS.
 
 La [capture publique MONO-01](PLAN-PLANETAIRE-V2-SER.json) de Jupiter a été réalisée le 20 avril 2015 avec une ZWO ASI174MM, en mono 8 bits, 640 × 480. Le test renseigne « R » d’après le nom du fichier. Le filtre réel reste à confirmer. Le test vérifie l’empreinte de la source, puis découpe ses 96 premières images en six extraits contigus de 16 images. Les pixels et les horodatages sont copiés à l’identique. Les extraits sont fournis en ordre inverse. Chaque pile retient quatre images. Le [contrôle indépendant](../tools/planetary-p4/review.py) recalcule les heures UTC à partir des indices retenus, décompresse les cinq vues de l’APNG, vérifie leur cadence et leurs métadonnées, puis relit la provenance et les pixels valides des deux FITS. Les angles de dérotation sont des valeurs de test. L’essai RVB utilise trois mires monochromes distinctes.
 
@@ -77,15 +77,30 @@ Les parcours planétaires utilisent la copie extraite du DMG sur Mac et les exé
 
 Les premiers essais Mac cherchaient le paquet intermédiaire que Tauri supprime après avoir créé le DMG. Le test utilise désormais l’application copiée depuis le disque monté en lecture seule. Sous Windows et Linux, Tauri marque les exécutables selon le format de distribution. Sur une copie en mémoire, rétablir ce marqueur suffit à retrouver l’empreinte du binaire testé pour NSIS et le DEB. Pour l’AppImage, la section de code `.text` correspond à celle du DEB. Les tables de symboles et de liaison diffèrent.
 
-Les mesures de performances et le passage complet des trois grandes acquisitions restent propres au Mac local.
+Les mesures du temps de traitement, de la mémoire et du stockage sur les trois grandes acquisitions restent propres au Mac local.
 
 ### Accessibilité et fluidité
 
-Les contrôles suivants sont locaux et postérieurs au commit `f120fe9` testé sur les quatre cibles. Les empreintes des paquets ci-dessus restent celles de ce commit.
+Les quatre cibles ont exécuté les contrôles de clavier et de lecture du commit `12e2b27`. Ce commit reprend l’application de `7ae11db` et ajoute les mesures de cadence au bilan archivé. Sur Mac Intel, [le premier essai](https://github.com/arakeis/hellophotons/actions/runs/53047706416/job/164262271595) a réussi les douze scénarios, puis le service de stockage de GitHub a dépassé le délai d’attente. Seule cette cible a été relancée. Ses mesures et son DMG proviennent du [second essai](https://github.com/arakeis/hellophotons/actions/runs/53047706416/job/164268269056).
 
 - **Clavier.** Avec le focus sur Zoom ×2, les quatre flèches déplacent l’image agrandie. La chronologie a un seul arrêt de tabulation. Gauche et droite changent de pile, Début et Fin rejoignent les extrémités. Le focus passe sur Retour à l’ouverture de la comparaison, sur Vue entière après calcul et sur Comparer les corrections au retour.
 - **Informations accessibles.** Chaque pile indique son numéro, son heure et son inclusion. La pile affichée est marquée comme courante. Pendant la lecture, les changements de numéro ne déclenchent plus d’annonce automatique. Les commandes répétées de la liste précisent la pile concernée.
 - **Cadence.** Le lecteur calcule l’échéance suivante à partir de la précédente pour éviter d’ajouter le temps de dessin à chaque intervalle. Si une échéance entière est dépassée, il reprend depuis l’image affichée sans sauter la suivante.
+
+#### Cadence sur les quatre cibles
+
+La lecture de MONO-01 visait 6 images/s. Les huit parcours ont mesuré chacun dix intervalles entre dessins, avec la vue Web déclarée visible. Les cinq piles retenues défilent dans l’ordre sans afficher la pile exclue. La cadence moyenne est le nombre d’intervalles divisé par leur durée totale. La dernière colonne donne le maximum des deux langues.
+
+| Système | Français | Anglais | Plus long intervalle |
+|---|---:|---:|---:|
+| macOS Apple Silicon | 5,99 im/s | 6,00 im/s | 179,0 ms |
+| macOS Intel | 6,01 im/s | 6,00 im/s | 172,0 ms |
+| Windows | 5,97 im/s | 5,99 im/s | 182,1 ms |
+| Ubuntu sous Xvfb | 6,01 im/s | 6,01 im/s | 172,0 ms |
+
+Ces mesures courtes portent sur les mises à jour du canevas. Elles ne mesurent ni le rafraîchissement physique de l’écran ni la perception des mouvements. Les contrôles vérifient l’ordre et la validité des mesures sans imposer de seuil de performance.
+
+#### Contrôles complémentaires sur le Mac local
 
 Le [banc d’accessibilité](../tools/planetary-p5/accessibility.cjs) utilise les composants de l’application et les aperçus de Jupiter de P4. Les réponses du moteur, dont le classement et les valeurs des courbes, sont simulées. Il vérifie huit vues avec axe, la navigation au clavier, la largeur utile et la réduction des animations. Le mode réduit conserve la lecture déclenchée volontairement. Les échelles simulées de 100, 125, 150 et 200 % font varier la zone utile de 800 × 568 à 400 × 284 pixels CSS.
 
@@ -100,7 +115,7 @@ Sur les pages actives des deux moteurs isolés, axe-core 4.14.1 n’a signalé a
 | Chrome 159.0.8154.113 | Tab | 6,00 im/s | 166,8 ms |
 | WebKit 27.2 | Option + Tab | 6,00 à 6,02 im/s | 172 ms |
 
-La session du Mac était verrouillée. Dans Tauri, le document indiquait `hidden`. Les six premiers intervalles ont duré au total 1 003 ms en français et 1 001 ms en anglais. Les quatre suivants ont ralenti, avec un maximum de 367 ms. Sur dix intervalles, les moyennes sont de 4,35 et 4,15 images/s. Ces chiffres décrivent le dessin en arrière-plan dans le scénario de test. L’application interrompt normalement la lecture quand la fenêtre devient masquée.
+Lors du test local avec le corpus, la session du Mac était verrouillée. Dans Tauri, le document indiquait `hidden`. Les six premiers intervalles ont duré au total 1 003 ms en français et 1 001 ms en anglais. Les quatre suivants ont ralenti, avec un maximum de 367 ms. Sur dix intervalles, les moyennes sont de 4,35 et 4,15 images/s. Ces chiffres décrivent le dessin en arrière-plan dans le scénario de test. L’application interrompt normalement la lecture quand la fenêtre devient masquée.
 
 La restitution vocale avec VoiceOver, la fluidité perçue sur écran physique et les réglages réels de mise à l’échelle du bureau restent hors du périmètre automatisé.
 
@@ -153,4 +168,4 @@ python3 scripts/test-macos-installer.py arm64 "$dmg"/HelloPhotons_*_aarch64.dmg 
   "$dmg/macos-runtime.json" --planetary
 ```
 
-Le [workflow des installeurs](../.github/workflows/installers.yml) exécute `--sample` lors d’un lancement manuel non signé. Il produit un bilan par cible avec les empreintes du binaire et du SER, les heures moyennes des six prises et les dimensions de la zone Web. Les images et les vidéos restent exclues des bilans. Le workflow a passé actionlint 1.7.9. La [procédure de distribution](DISTRIBUTION.md) reste distincte de ces contrôles.
+Le [workflow des installeurs](../.github/workflows/installers.yml) exécute `--sample` lors d’un lancement manuel non signé. Il produit un bilan par cible avec les empreintes du binaire et du SER, les heures moyennes des six prises et les dimensions de la zone Web. Pour chaque langue, `playback` indique la visibilité du document, la cadence demandée et les intervalles en millisecondes entre les dessins. Les images et les vidéos restent exclues des bilans. Le workflow a passé actionlint 1.7.9. La [procédure de distribution](DISTRIBUTION.md) reste distincte de ces contrôles.
