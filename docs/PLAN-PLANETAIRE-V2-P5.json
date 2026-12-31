@@ -1,0 +1,98 @@
+{
+  "commit": "f120fe9ad1c1b394cc90c658aee9a08df9229eb7",
+  "workflowUrl": "https://github.com/arakeis/hellophotons/actions/runs/53042890903",
+  "signed": false,
+  "run": 53042890903,
+  "source": "MONO-01",
+  "sourceSha256": "c32b12fafc81d970858bdee05dba0b3137fdc5ea819ef1b622f9b1512b0f7600",
+  "meanUtc": [
+    "2015-04-20T20:45:34.7600628Z",
+    "2015-04-20T20:45:35.6811475Z",
+    "2015-04-20T20:45:36.3558834Z",
+    "2015-04-20T20:45:37.4409108Z",
+    "2015-04-20T20:45:38.4558681Z",
+    "2015-04-20T20:45:39.1736540Z"
+  ],
+  "checks": [
+    "fr-planetary",
+    "fr-planetary-p2",
+    "fr-planetary-balance",
+    "fr-legacy",
+    "fr-planetary-p3",
+    "fr-planetary-p4",
+    "en-planetary",
+    "en-planetary-p2",
+    "en-planetary-balance",
+    "en-legacy",
+    "en-planetary-p3",
+    "en-planetary-p4"
+  ],
+  "platforms": {
+    "darwin-aarch64": {
+      "os": "macOS-15.8.3-arm64-arm-64bit-Mach-O",
+      "viewport": [
+        800,
+        572
+      ],
+      "binarySha256": "2ec7eb88aef7ef333e5948cdb59735584ebf0b238998ac98526be463d46ca17f",
+      "packages": [
+        {
+          "name": "HelloPhotons_0.3.5_aarch64.dmg",
+          "bytes": 27411921,
+          "sha256": "b3c8ee2dd0d05139f8480e276295cc655e3ce63a1f7e6b5e933bd2b39df896e2"
+        }
+      ]
+    },
+    "darwin-x86_64": {
+      "os": "macOS-15.8.3-x86_64-i386-64bit-Mach-O",
+      "viewport": [
+        800,
+        572
+      ],
+      "binarySha256": "f351ba6f40e589645d500ddff8084670da1512c3c86bc262d5cd7da2020288aa",
+      "packages": [
+        {
+          "name": "HelloPhotons_0.3.5_x64.dmg",
+          "bytes": 28281756,
+          "sha256": "0f4bce50f36ba4b7c2668df0ca84747c9ff308bc81d36e6113af6bf43987feb4"
+        }
+      ]
+    },
+    "linux-x86_64": {
+      "os": "Linux-6.8.0-1077-azure-x86_64-with-glibc2.35",
+      "viewport": [
+        800,
+        575
+      ],
+      "binarySha256": "f4424dd956226e40d46644cd72aba0d4434c48f6b2171bbd959f4b735965622a",
+      "packages": [
+        {
+          "name": "HelloPhotons_0.3.5_amd64.deb",
+          "bytes": 27733078,
+          "sha256": "a876c10cdbbb43c805abb23b2e98b443ec7c60738b7048d0964d4b9e5bbebbaf"
+        },
+        {
+          "name": "HelloPhotons_0.3.5_amd64.AppImage",
+          "bytes": 107084280,
+          "sha256": "69631da714f218a055ec9a3e89d6cc08b57f9a13b53eaadcc70616a9d0f66637"
+        }
+      ]
+    },
+    "windows-x86_64": {
+      "os": "Windows-2025Server-10.0.26100-SP0",
+      "viewport": [
+        800,
+        580
+      ],
+      "binarySha256": "c2390be45520171cdc3a35da5583123aef5587ac8649f07e73eff19e35f503ec",
+      "packages": [
+        {
+          "name": "HelloPhotons_0.3.5_x64-setup.exe",
+          "bytes": 23711463,
+          "sha256": "da8629a2d5aa8ff0758d5b2a6d19fc527849021a285fc3051f52dc3d4eacaa54",
+          "installedExecutableSha256": "a30eba54d012ba3c453073309d92a4a33212161bd8a9c36b84c3e4730b9645a8"
+        }
+      ]
+    }
+  }
+}

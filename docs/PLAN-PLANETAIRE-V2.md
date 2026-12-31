@@ -6,7 +6,7 @@ Les quatre lots de conception sont documentés sur la branche `planetary`. Arnau
 
 [P4 est terminé sur Mac pour le périmètre validé](PLAN-PLANETAIRE-V2-P4.md). Le parcours couvre les lots, la chronologie, l’animation datée, la rotation du champ, l’assemblage RVB et la dérotation d’empilements courts de Jupiter. Les angles et les éphémérides sont renseignés par l’utilisateur. Le globe de Saturne, les transits et la dérotation à l’intérieur d’une vidéo restent exclus.
 
-[P5 est en cours](PLAN-PLANETAIRE-V2-P5.md). Les mesures sur les trois planètes, les contrôles de reprise et les [notes de version provisoires](NOTES-PLANETAIRE-V2.md) sont disponibles. La validation des fenêtres et des paquets sur les autres systèmes reste ouverte.
+[P5 est terminé pour le périmètre automatisé](PLAN-PLANETAIRE-V2-P5.md). Les quatre cibles ont réussi les 48 scénarios en fenêtre et la vérification des cinq paquets. Les [notes de version provisoires](NOTES-PLANETAIRE-V2.md) et les limites sont documentées. La diffusion reste une opération distincte.
 
 ## Objectif
 

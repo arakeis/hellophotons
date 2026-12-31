@@ -67,7 +67,7 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 
 ## Versions du produit
 - **V1** : post-stacking, 10 étapes, galaxies, nébuleuses et amas. Moteurs RC Astro, GraXpert, StarNet et ASTAP facultatifs, installés séparément.
-- **V2** : stacking (calibration + empilement), complété par le [parcours planétaire depuis les vidéos de caméra](PLAN-PLANETAIRE-V2.md), milestone `v2` : lecture SER, sélection, alignement local, empilement, traitement puis séries et dérotation. [Conception P0.1 à P0.4 et mesures](PLAN-PLANETAIRE-V2-P0.md) du 31/12/2026. Parcours validé. [P1 validé sur Mac, inspection des SER retenus](PLAN-PLANETAIRE-V2-P1.md). [P2 validé sur Mac, tri, empilement, FITS brut et reprise](PLAN-PLANETAIRE-V2-P2.md). Lecture des AVI non compressés reportée.
+- **V2** : stacking (calibration + empilement), complété par le [parcours planétaire depuis les vidéos de caméra](PLAN-PLANETAIRE-V2.md), milestone `v2` : lecture SER, sélection, alignement local, empilement, traitement puis séries et dérotation. [Conception P0.1 à P0.4 et mesures](PLAN-PLANETAIRE-V2-P0.md) du 31/12/2026. Parcours validé. [P1 validé sur Mac, inspection des SER retenus](PLAN-PLANETAIRE-V2-P1.md). [P2 validé sur Mac, tri, empilement, FITS brut et reprise](PLAN-PLANETAIRE-V2-P2.md). [Finition P3](PLAN-PLANETAIRE-V2-P3.md) et [séries P4](PLAN-PLANETAIRE-V2-P4.md) intégrées. [Qualification P5](PLAN-PLANETAIRE-V2-P5.md) réussie sur Mac Apple Silicon, Mac Intel, Windows et Linux. Lecture des AVI non compressés reportée.
 - **Plus tard** : étoiles doubles.
 
 ## Notes de version

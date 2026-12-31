@@ -2,7 +2,7 @@
 
 31 décembre 2026 · [Plan V2](PLAN-PLANETAIRE-V2.md) · [Notes de version provisoires](NOTES-PLANETAIRE-V2.md)
 
-**P5 en cours.** La référence est le moteur CPU. Les résultats ci-dessous concernent le Mac testé. Les fenêtres et les paquets Windows, Linux et Mac Intel restent à qualifier. La version technique reste 0.3.5 pendant ces essais locaux. Aucun tag ni canal de mise à jour V2.
+**P5 terminé pour le périmètre automatisé.** La [qualification du commit `f120fe9`](https://github.com/arakeis/hellophotons/actions/runs/53042890903) a réussi sur les quatre cibles. Les 48 scénarios en fenêtre et les cinq paquets de test sont validés. Le moteur CPU reste la référence. La candidate planétaire V2 conserve le numéro technique 0.3.5 pendant ces essais. Aucun tag, aucune signature de distribution ni publication de version.
 
 ## Ce qui a été vérifié sur les images
 
@@ -49,12 +49,14 @@ Le [calcul des essais](../crates/hp-planetary/src/trials.rs) dématrice la zone 
 
 ## Matrice système
 
-| Système | Résultats | À compléter |
-|---|---|---|
-| macOS arm64 | 469 tests Rust réussis, 33 ignorés par défaut, dont les deux contrôles du corpus rejoués avec succès. Clippy strict et 298 tests JavaScript réussis. DMG de test vérifié sur Mac arm64 | Contrôle visuel des réglages d’accessibilité et VoiceOver |
-| macOS x86_64 | 8 tests de la chaîne planétaire sous Rosetta | Mac Intel natif, fenêtre et DMG |
-| Windows x86_64 MSVC | Vérification croisée du moteur et de ses cibles de tests | WebView2, fenêtre native et NSIS |
-| Linux x86_64 GNU | Même vérification croisée | WebKitGTK, fenêtre native, DEB et AppImage |
+| Système natif | Zone Web utile | Parcours FR et EN | Paquets et réouverture |
+|---|---:|---:|---|
+| [macOS 15.8.3 Apple Silicon](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246383786) | 800 × 572 | 12 / 12 | DMG arm64 validé |
+| [macOS 15.8.3 Intel](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246383981) | 800 × 572 | 12 / 12 | DMG x86_64 validé sans Rosetta |
+| [Windows Server 2025 x64](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246384371) | 800 × 580 | 12 / 12 | NSIS validé avec WebView2 |
+| [Ubuntu 22.04 x86_64](https://github.com/arakeis/hellophotons/actions/runs/53042890903/job/164246384113) | 800 × 575 | 12 / 12 | DEB et AppImage validés avec WebKitGTK sous Xvfb |
+
+Le [relevé de qualification](PLAN-PLANETAIRE-V2-P5.json) conserve les douze scénarios communs aux quatre cibles, les six heures moyennes UTC de Jupiter et les empreintes des fichiers. Les quatre bilans concordent exactement sur les heures. Les empreintes SHA-256 des cinq paquets téléchargés correspondent aux rapports des installeurs.
 
 ### Parcours commun aux quatre cibles
 
@@ -67,11 +69,13 @@ Le scénario `--sample` demande une fenêtre de 800 × 600. La zone Web utile va
 5. Modifier les quatre niveaux de détail, annuler puis relancer la comparaison des moitiés, sauvegarder et rouvrir le projet.
 6. Construire, fermer et rouvrir la série de Jupiter. Parcourir les piles avec les flèches, Début et Fin, vérifier le focus après chargement, lire la sélection, comparer Centre et Bord, puis exporter l’animation et les FITS.
 
-La [capture publique MONO-01](PLAN-PLANETAIRE-V2-SER.json) de Jupiter a été réalisée le 20 avril 2015 avec une ZWO ASI174MM, filtre rouge, mono 8 bits, 640 × 480. Le test vérifie l’empreinte de la source, puis découpe ses 96 premières images en six extraits contigus de 16 images. Les pixels et les horodatages sont copiés à l’identique. Les extraits sont fournis en ordre inverse. Chaque pile retient quatre images. Le [contrôle indépendant](../tools/planetary-p4/review.py) recalcule les heures UTC à partir des indices retenus, décompresse les cinq vues de l’APNG, vérifie leur cadence et leurs métadonnées, puis relit la provenance et les pixels valides des deux FITS. Les angles de dérotation sont des valeurs de test. L’essai RVB utilise trois mires monochromes distinctes.
+La [capture publique MONO-01](PLAN-PLANETAIRE-V2-SER.json) de Jupiter a été réalisée le 20 avril 2015 avec une ZWO ASI174MM, en mono 8 bits, 640 × 480. Le test renseigne « R » d’après le nom du fichier. Le filtre réel reste à confirmer. Le test vérifie l’empreinte de la source, puis découpe ses 96 premières images en six extraits contigus de 16 images. Les pixels et les horodatages sont copiés à l’identique. Les extraits sont fournis en ordre inverse. Chaque pile retient quatre images. Le [contrôle indépendant](../tools/planetary-p4/review.py) recalcule les heures UTC à partir des indices retenus, décompresse les cinq vues de l’APNG, vérifie leur cadence et leurs métadonnées, puis relit la provenance et les pixels valides des deux FITS. Les angles de dérotation sont des valeurs de test. L’essai RVB utilise trois mires monochromes distinctes.
 
 ### Portée des essais
 
 Les parcours planétaires utilisent la copie extraite du DMG sur Mac et les exécutables de compilation sous Windows et Linux. Les tests des installeurs vérifient séparément la réouverture de la recette ciel profond après installation NSIS, installation DEB et montage FUSE de l’AppImage. Les machines de test sont temporaires.
+
+Les premiers essais Mac cherchaient le paquet intermédiaire que Tauri supprime après avoir créé le DMG. Le test utilise désormais l’application copiée depuis le disque monté en lecture seule. Sous Windows et Linux, Tauri marque les exécutables selon le format de distribution. Sur une copie en mémoire, rétablir ce marqueur suffit à retrouver l’empreinte du binaire testé pour NSIS et le DEB. Pour l’AppImage, la section de code `.text` correspond à celle du DEB. Les tables de symboles et de liaison diffèrent.
 
 Les contrôles automatiques vérifient la géométrie des vues et la conservation du focus. La feuille de style coupe les transitions si la réduction des animations est demandée. La lecture lancée explicitement reste disponible. La fluidité perçue, la navigation avec lecteur d’écran et les différentes mises à l’échelle de bureau restent à examiner manuellement. Les mesures de performances et le passage complet des trois grandes acquisitions restent propres au Mac local.
 
