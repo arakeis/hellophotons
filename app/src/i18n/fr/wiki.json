@@ -123,7 +123,6 @@
   "wiki.idea": "L’idée",
   "wiki.maths": "Les maths",
   "wiki.exercise": "Exercice",
-  "wiki.article": "Lire la fiche",
   "wiki.fullArticle": "Lire la fiche complète",
   "wiki.where": "Où la voir",
   "wiki.declination": "Déclinaison",
@@ -137,10 +136,6 @@
   "wiki.north": "Surtout visible de l’hémisphère nord",
   "wiki.south": "Surtout visible de l’hémisphère sud",
   "wiki.both": "Visible des deux hémisphères",
-  "wiki.photo": "Image du jour · {telescope} · {agency}",
-  "wiki.alt": "{name} ({catalogue}), image {telescope}",
-  "wiki.start": "Pour commencer, ouvre ton image dans le panneau de droite.",
-  "wiki.credit": "Crédit :",
   "wiki.source": "Source {agency}",
   "wiki.count": {
     "countBy": "count",

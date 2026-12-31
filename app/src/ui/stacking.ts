@@ -200,6 +200,9 @@ const desc = (f: Frame) =>
 const physical = (f: Frame) =>
   st("stack.workflow.sensorDetails", { camera: f.camera || st("stack.calibration.unknownCamera"), width: f.width, height: f.height, colour: f.bayer || (f.channels === 3 ? st("stack.pile.rgb") : st("stack.pile.mono")), bin: f.bin.join("×"), temperature: f.temp == null ? "?" : fmt(f.temp, 20), focalLength: String(f.focal ?? "?") });
 const fitFilters = [{ name: st("stack.workflow.fitsImages"), extensions: ["fit", "fits", "fts"] }];
+function chooseInputs(kind: "files" | "folders" | "library") {
+  return open({ multiple: true, directory: kind !== "files", filters: kind === "files" ? fitFilters : [] });
+}
 const projectFilters = [{ name: st("stack.workflow.stackingProject"), extensions: ["hpstack"] }];
 const savedFilters = [{ name: st("stack.workflow.stackingProjectOrReport"), extensions: ["hpstack", "json"] }];
 const reportFilters = [{ name: st("stack.workflow.hellophotonsReport"), extensions: ["json"] }];
@@ -497,6 +500,22 @@ export class Stacking {
     if (this.first) void this.refreshHome();
     else if (this.p.folder) void this.space();
   }
+  async startFromWelcome(kind: "files" | "folders") {
+    const items = await chooseInputs(kind);
+    if (!items?.length || this.visible || this.working) return;
+    this.show();
+    await this.guard(async () => {
+      // Ici on commence une série. Seul l’import dans le projet courant ajoute des poses.
+      if (!(await this.canReplace())) return;
+      this.replace(emptyProject(), null);
+      await this.scan(items);
+    });
+  }
+  async openSavedProject(path: string) {
+    if (this.working) return;
+    this.show();
+    await this.guard(() => this.load(path));
+  }
   /** Fichiers glissés depuis le système. Hors de l’import, ils sont ignorés. */
   private dropping(kind: "enter" | "over" | "leave" | "drop", paths: string[] = []) {
     if (kind === "over") return;
@@ -610,7 +629,7 @@ export class Stacking {
     }
   }
   private remember(path: string) {
-    const inside = path.endsWith(".hpstack") ? this.p.reports.map((r) => r.path) : [];
+    const inside = path.toLowerCase().endsWith(".hpstack") ? this.p.reports.map((r) => r.path) : [];
     this.recent = remembered(path, this.recent, inside);
     if (!this.testing) localStorage.setItem("hp.stack.recent", JSON.stringify(this.recent));
     if (this.first) void this.refreshHome();
@@ -2047,7 +2066,7 @@ export class Stacking {
     this.navigate(p.reports.length ? 6 : 0);
   }
   private async load(path: string) {
-    if (path.endsWith(".hpstack")) {
+    if (path.toLowerCase().endsWith(".hpstack")) {
       if (!(await this.canReplace())) return;
       const p = await this.task<StackProject>("load", { path });
       this.replace(p, path);
@@ -2628,11 +2647,7 @@ export class Stacking {
       case "files":
       case "folders":
       case "library": {
-        const items = await open({
-          multiple: true,
-          directory: op !== "files",
-          filters: op === "files" ? fitFilters : [],
-        });
+        const items = await chooseInputs(op);
         if (!items?.length) return;
         if (op !== "library") return this.scan(items);
         this.setLibrary([...this.library, ...items]);
@@ -3370,8 +3385,8 @@ export class Stacking {
     this.testing = true;
     this.library = [];
     this.recent = [];
-    document.querySelector<HTMLButtonElement>("[data-stack-start]")?.click();
-    if (!this.dialog.open) throw Error("Entrée de l’empilement absente de l’accueil.");
+    this.show();
+    if (!this.dialog.open) throw Error("Ouverture de l’empilement impossible.");
     if (this.dialog.querySelector(".sk-start h1")?.textContent !== st("stack.home.stackYourImages"))
       throw Error("Langue de l’accueil d’empilement incohérente.");
     const pictures = [...this.dialog.querySelectorAll<HTMLImageElement>(".sk-hero img")];

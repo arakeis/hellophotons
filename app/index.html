@@ -7,9 +7,9 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div class="app">
+    <div class="app at-home">
       <header class="top">
-        <span class="logo">HelloPhotons</span>
+        <span class="logo"><img class="home-only" src="/src-tauri/icons/128x128.png" width="34" height="34" alt="">HelloPhotons</span>
         <span class="file" id="file"><!--i18n:ui.window.noImageOpen-->Aucune image ouverte</span>
         <details id="project-versions" class="project-versions" hidden></details>
         <span class="sp"></span>
@@ -18,7 +18,10 @@
           <button class="tb version-notice-dismiss" id="version-notice-dismiss" type="button" aria-label="Masquer le rappel pour cette version" data-i18n-aria-label="ui.versionNotice.dismissLabel" title="Plus tard" data-i18n-title="ui.versionNotice.later">×</button>
         </div>
         <button class="tb" id="stack-origin" type="button" aria-haspopup="dialog" hidden><!--i18n:ui.window.originalStack-->Empilement d’origine</button>
-        <button class="tb" id="wiki" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg><!--i18n:ui.window.miniWiki-->Mini-wiki</button>
+        <button class="tb home-only" id="home-project" type="button">
+          <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5v5h5M3 10a9 9 0 1 1 1.65 7M12 7v5l3 2"/></svg><!--i18n:ui.home.resume-->Reprendre un projet
+        </button>
+        <button class="tb" id="wiki" aria-label="Mini-wiki" data-i18n-aria-label="ui.window.miniWiki" type="button" aria-haspopup="dialog"><svg class="i" aria-hidden="true"><use href="#i-book"/></svg><span><!--i18n:ui.window.miniWiki-->Mini-wiki</span></button>
         <button class="tb" id="full" type="button" title="Image en plein écran (F)" data-i18n-title="ui.window.fullScreenImageF" aria-label="Image en plein écran" data-i18n-aria-label="ui.window.fullScreenImage" aria-pressed="false"><svg class="i" aria-hidden="true"><use href="#i-expand"/></svg></button>
       </header>
 
@@ -46,7 +49,58 @@
               </button>
               <p class="gradient-legend" id="display-mode" role="status" hidden></p>
             </div>
-            <hp-welcome class="welcome" id="welcome"></hp-welcome>
+            <div class="welcome" id="welcome">
+              <div class="home-groups">
+                <section class="home-group home-deep" aria-labelledby="deep">
+                  <h2 id="deep"><!--i18n:ui.home.deep-->Ciel profond</h2>
+                  <article class="home-card">
+                    <div class="home-photos" aria-hidden="true">
+                      <div class="home-art home-pile">
+                        <img class="home-print" src="/home/pelican-1.jpg" alt="">
+                        <img class="home-print" src="/home/pelican-2.jpg" alt="">
+                        <img class="home-print" src="/home/pelican-3.jpg" alt="">
+                      </div>
+                    </div>
+                    <h3><!--i18n:ui.home.stack-->Empiler des poses</h3>
+                    <p class="home-description"><!--i18n:ui.home.stackHint-->Des brutes FITS, avec ou sans images de calibration.</p>
+                    <div class="home-action home-split">
+                      <button class="home-primary" type="button" id="home-folder"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 17V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v2M5 20a2 2 0 0 1-2-2l2-7h17l-2.3 7.6A2 2 0 0 1 18 20Z"/></svg><!--i18n:ui.home.folder-->Choisir un dossier</button>
+                      <button type="button" class="home-more" aria-controls="home-alternate" aria-expanded="false" aria-label="Choisir des fichiers FITS" data-i18n-aria-label="ui.home.files" title="Choisir des fichiers FITS" data-i18n-title="ui.home.files"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
+                      <div class="home-alternate" hidden id="home-alternate">
+                        <button type="button" id="home-files"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="7" y="3" width="14" height="14" rx="2"/><path d="M3 8v11a2 2 0 0 0 2 2h11"/></svg><!--i18n:ui.home.files-->Choisir des fichiers FITS</button>
+                      </div>
+                    </div>
+                  </article>
+                  <article class="home-card">
+                    <div class="home-photos" aria-hidden="true">
+                      <div class="home-art"><img class="home-print" src="/stack/iris-empilement.jpg" alt=""></div>
+                    </div>
+                    <h3><!--i18n:ui.home.process-->Traiter une image</h3>
+                    <p class="home-description"><!--i18n:ui.home.processHint-->Une image déjà empilée en FITS, XISF ou TIFF.</p>
+                    <div class="home-action">
+                      <button class="home-primary" type="button" id="home-image"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.6"/><path d="m4 18 4-4 3 3 5-6 5 6"/></svg><!--i18n:ui.home.image-->Ouvrir une image</button>
+                    </div>
+                  </article>
+                </section>
+                <section class="home-group home-planets" aria-labelledby="planetary">
+                  <h2 id="planetary"><!--i18n:ui.home.planetary-->Planétaire</h2>
+                  <article class="home-card">
+                    <div class="home-photos" aria-hidden="true">
+                      <div class="home-art">
+                        <div class="home-video">
+                          <span class="home-cell"><img src="/home/saturn-1.jpg" alt=""></span>
+                          <span class="home-cell"><img src="/home/saturn-2.jpg" alt=""></span>
+                          <span class="home-cell"><img src="/home/saturn-3.jpg" alt=""></span>
+                        </div>
+                      </div>
+                    </div>
+                    <h3><!--i18n:ui.home.video-->Empiler et traiter</h3>
+                    <p class="home-description"><!--i18n:ui.home.videoHint-->Une capture vidéo au format SER.</p>
+                    <div class="home-soon"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3m-4 5v2"/></svg><!--i18n:ui.home.soon-->Bientôt disponible</div>
+                  </article>
+                </section>
+              </div>
+            </div>
             <p class="note" id="note" role="status" hidden></p>
             <div class="zoom">
               <button type="button" id="fit" title="Double-clic sur l'image" data-i18n-title="ui.window.doubleClickTheImage"><!--i18n:ui.window.fit-->Ajuster</button>
@@ -58,20 +112,39 @@
         </main>
       </div>
 
-      <details class="console">
-        <summary><!--i18n:ui.window.technicalConsole-->Console technique</summary>
-        <div class="cons">
-          <div id="hud"></div>
-          <div class="cbtn">
-            <button type="button" class="tb" id="recipe-sd"><!--i18n:ui.window.sdPreviews-->Aperçus SD</button>
-            <button type="button" class="tb" id="auto"><!--i18n:ui.window.automaticTest-->Test automatique</button>
-            <button type="button" class="tb" id="report"><!--i18n:ui.window.copyReport-->Copier le rapport</button>
+      <footer class="status-bar">
+        <span id="status-version" class="status-version home-only" hidden></span>
+        <span class="home-only home-source"><a href="https://esahubble.org/videos/heic1814c/" data-wiki-external><!--i18n:ui.home.saturn-->Saturne</a> · NASA, ESA, A. Simon (GSFC) and the OPAL Team, and J. DePasquale (STScI)</span>
+        <button type="button" class="home-only" id="home-credits" aria-haspopup="dialog"><!--i18n:ui.home.credits-->Crédits photos</button>
+        <details class="console">
+          <summary><!--i18n:ui.window.technicalConsole-->Console technique</summary>
+          <div class="cons">
+            <div id="hud"></div>
+            <div class="cbtn">
+              <button type="button" class="tb" id="recipe-sd"><!--i18n:ui.window.sdPreviews-->Aperçus SD</button>
+              <button type="button" class="tb" id="auto"><!--i18n:ui.window.automaticTest-->Test automatique</button>
+              <button type="button" class="tb" id="report"><!--i18n:ui.window.copyReport-->Copier le rapport</button>
+            </div>
+            <pre id="external-diagnostic" hidden></pre>
+            <pre id="recipe"></pre>
           </div>
-          <pre id="external-diagnostic" hidden></pre>
-          <pre id="recipe"></pre>
-        </div>
-      </details>
+        </details>
+      </footer>
     </div>
+    <dialog id="photo-credits" aria-labelledby="photo-credits-title">
+      <header>
+        <h2 id="photo-credits-title"><!--i18n:ui.home.credits-->Crédits photos</h2>
+        <form method="dialog"><button class="tb" aria-label="Fermer" data-i18n-aria-label="common.close">×</button></form>
+      </header>
+      <dl>
+        <dt><span><!--i18n:ui.home.pelican-->Nébuleuse du Pélican</span> · IC 5070</dt>
+        <dd>Arnaud de Villèle · <!--i18n:ui.home.pelicanCredit-->Trois poses de la même série.</dd>
+        <dt><span><!--i18n:ui.home.iris-->Nébuleuse de l’Iris</span> · NGC 7023</dt>
+        <dd>Arnaud de Villèle · <!--i18n:ui.home.irisCredit-->148 poses empilées par HelloPhotons. <a href="https://creativecommons.org/licenses/by/4.0/" data-wiki-external>CC BY 4.0</a></dd>
+        <dt><!--i18n:ui.home.saturn-->Saturne</dt>
+        <dd><a href="https://esahubble.org/videos/heic1814c/" data-wiki-external lang="en">Saturn and its orbiting moons</a> · NASA, ESA, A. Simon (GSFC) and the OPAL Team, and J. DePasquale (STScI) · <a href="https://creativecommons.org/licenses/by/4.0/" data-wiki-external>CC BY 4.0</a><br><!--i18n:ui.home.saturnCredit-->Trois images de la séquence de Hubble, recadrées et tournées pour la pellicule.</dd>
+      </dl>
+    </dialog>
     <dialog id="sd-viewer" class="external-dialog" aria-labelledby="sd-title">
       <header>
         <h2 id="sd-title"></h2>
@@ -286,7 +359,7 @@
           <a href="https://www.cosmos.esa.int/web/gaia-users/license" data-wiki-external><!--i18n:ui.window.ccByNcIgoLicence-->Licence CC BY-NC 3.0 IGO</a> ·
           <a href="https://gea.esac.esa.int/archive/documentation/GDR3/Miscellaneous/sec_credit_and_citation_instructions/" data-wiki-external><!--i18n:ui.window.citeGaiaDr3-->Citer Gaia DR3</a>.</p>
         <p><!--i18n:ui.window.namedBrightStarsFromTheHyg-->Étoiles brillantes nommées issues du catalogue HYG 4.1, David Nash / Astronexus et ses contributeurs, sous CC BY-SA 4.0.</p>
-        <p><!--i18n:ui.window.constellationBoundariesByNancyGRoman-->Limites des constellations par Nancy G. Roman (CDS VI/42), via Astropy. Crédits des images NASA, ESA/Hubble et ESA/Webb sur l’écran d’accueil.</p>
+        <p><!--i18n:ui.window.constellationBoundariesByNancyGRoman-->Limites des constellations par Nancy G. Roman (CDS VI/42), via Astropy. Crédits des images NASA, ESA/Hubble et ESA/Webb dans le mini-wiki.</p>
         <p lang="en">This software is based in part on the work of the Independent JPEG Group.</p>
         <details id="dependency-credits" class="advanced">
           <summary><!--i18n:ui.window.libraryLicences-->Licences des bibliothèques</summary>

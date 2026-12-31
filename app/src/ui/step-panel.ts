@@ -1166,7 +1166,6 @@ export class StepPanel extends HTMLElement {
           </div>` : ""}
           <button type="button" class="btn ghost" data-secondary hidden></button>
         </div>
-        ${isLoad && !project && !this.#running ? `<button type="button" class="btn ghost" data-stack-start>${t("ui.appMenu.stackImages")}</button>` : ""}
         ${isLoad && project && !this.#running ? `<button type="button" class="btn ghost" data-a="open">${t("steps.stepPanel.openAnotherImage")}</button>` : ""}
         ${why}
         ${s.number === 3 && this.graxpertGradient ? cornerChart(this.graxpertCorners, this.graxpertSettings.division, project?.channels === 1) : ""}

@@ -123,7 +123,6 @@
   "wiki.idea": "The idea",
   "wiki.maths": "The maths",
   "wiki.exercise": "Exercise",
-  "wiki.article": "Read article",
   "wiki.fullArticle": "Read full article",
   "wiki.where": "Where to see it",
   "wiki.declination": "Declination",
@@ -137,10 +136,6 @@
   "wiki.north": "Best seen from the northern hemisphere",
   "wiki.south": "Best seen from the southern hemisphere",
   "wiki.both": "Visible from both hemispheres",
-  "wiki.photo": "Image of the day · {telescope} · {agency}",
-  "wiki.alt": "{name} ({catalogue}), imaged by {telescope}",
-  "wiki.start": "To start, open your image in the panel on the right.",
-  "wiki.credit": "Credit:",
   "wiki.source": "{agency} source",
   "wiki.count": {
     "countBy": "count",

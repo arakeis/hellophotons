@@ -60,7 +60,7 @@ import { installSprite } from "./ui/icons";
 import type { ExportOptions, ExportWorkspace } from "./ui/export-form";
 import { FinishLabels, type FinishLabel } from "./ui/finish-labels";
 import { nextPendingStep, stepOrder, type PanelEvent, type SharpPreparation, type StepPanel } from "./ui/step-panel";
-import "./ui/welcome";
+import { installWelcome } from "./ui/welcome";
 import { articlesById } from "./wiki/catalogue";
 import { closeFiche, initWiki } from "./wiki/ui";
 import { publishNoisePreview } from "./wiki/noise/preview";
@@ -711,6 +711,11 @@ async function completeStep(number: number, warning: NoiseWarning | null = null)
 
 function setProject(p: ProjectView) {
   if (savedNote) setNote("");
+  // La visionneuse doit retrouver ses dimensions avant le premier ajustement.
+  if (!project) {
+    $("welcome").hidden = true;
+    document.querySelector(".app")!.classList.remove("at-home");
+  }
   project = p;
   // Le recadrage change la taille de l'image : la visionneuse repart de l'image entière.
   if (!sourceMode && (viewer.imgW !== p.width || viewer.imgH !== p.height)) viewer.setImage(p.width, p.height);
@@ -719,7 +724,6 @@ function setProject(p: ProjectView) {
   updateGreenSuggestion();
   showImageDimensions(p.name, p.width, p.height);
   refreshAppMenu();
-  $("welcome").hidden = true;
   closeFiche();
   void invoke<string>("recipe_json", { includePreviews: false }).then((j) => { if (p === project) $("recipe").textContent = j; });
 }
@@ -1281,8 +1285,13 @@ const stack = new Stacking(
 );
 new MutationObserver(refreshAppMenu).observe($("stacking"), {attributes: true, attributeFilter: ["open"]});
 function showStacking() { if (!busy) stack.show(); }
-panel.addEventListener("click", event => {
-  if ((event.target as Element).closest("[data-stack-start]")) showStacking();
+installWelcome({
+  available: () => !project && !busy && !stack.visible && !stack.working,
+  folder: () => stack.startFromWelcome("folders"),
+  files: () => stack.startFromWelcome("files"),
+  image: openFile,
+  project: chooseProject,
+  error: error => setNote(errorText(error)),
 });
 $("stack-origin").onclick = () => { if (!busy) stack.showOrigin(); };
 
@@ -1573,8 +1582,13 @@ async function restoreHistory(index?: number, previous = false, reopenStep?: num
 }
 
 async function chooseProject(path?: string): Promise<void> {
-  const selected = path ?? await open({ title: t("ui.app.openAHellophotonsProject"), filters: projectFilters, multiple: false });
-  if (typeof selected === "string") await openProject(selected);
+  const selected = path ?? await open({
+    title: t("ui.app.openAHellophotonsProject"), multiple: false,
+    filters: [{name: t("ui.app.hellophotonsProject"), extensions: ["hellophotons", "hpstack"]}],
+  });
+  if (typeof selected !== "string") return;
+  if (selected.toLowerCase().endsWith(".hpstack")) await stack.openSavedProject(selected);
+  else await openProject(selected);
 }
 
 function recoveryDate(modified: number): string {
@@ -3162,6 +3176,9 @@ void getVersion().then(version => {
   const value = $("app-version");
   value.textContent = t("ui.versionNotice.installed", { version: String(version) });
   value.hidden = false;
+  const statusVersion = $("status-version");
+  statusVersion.textContent = `v.${version}`;
+  statusVersion.hidden = false;
 }).catch(() => undefined);
 function refreshExportFolder(): void {
   const folder = localStorage.getItem("hp.exportFolder");
@@ -3277,7 +3294,7 @@ window.addEventListener("keydown", (e) => {
     if (!e.repeat && (e.shiftKey ? project.canRedo : project.canUndo)) void restoreHistory(undefined, !e.shiftKey);
     return;
   }
-  if (document.querySelector("dialog[open]") || t.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!project || modal || editing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.key === "0") { e.preventDefault(); viewer.fit(); scheduleDetail(); return; }
   if (e.key === "1") { e.preventDefault(); viewer.actualSize(); scheduleDetail(); return; }
   if (gradientTab === "sky" && panel.gradient.polygonDraft.length) {

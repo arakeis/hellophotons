@@ -1,3 +1,4 @@
+@import "./ui/welcome.css";
 @import "./ui/filter-characteristics.css";
 @import "./ui/spectrum.css";
 /* HelloPhotons · styles repris des mockups validés (bloc 4). */
@@ -82,7 +83,7 @@ svg.i { width: 18px; height: 18px; flex: none; }
 .side { background: var(--panel); overflow: auto; display: flex; flex-direction: column; }
 .grip { background: var(--line); cursor: col-resize; position: relative; }
 .grip::after { content: ""; position: absolute; inset: 45% 1px; border-left: 2px dotted var(--faint); }
-body.full .side, body.full .grip, body.full .card, body.full .top, body.full .console { display: none; }
+body.full .side, body.full .grip, body.full .card, body.full .top, body.full .status-bar { display: none; }
 body.full .app { grid-template-rows: minmax(0, 1fr); }
 body.full .body { grid-template-columns: minmax(0, 1fr); }
 body.full .view { grid-template-columns: minmax(0, 1fr); }
@@ -142,21 +143,7 @@ body.full .view { grid-template-columns: minmax(0, 1fr); }
 .zoom button:disabled { opacity: .4; }
 #compare:disabled { pointer-events: none; }
 .zoom button[aria-pressed="true"] { border-color: var(--reco); color: var(--reco); }
-/* Accueil : une belle image (NASA ou ESA), différente à chaque démarrage */
-.welcome { position: absolute; inset: 0; display: block; background: #000; overflow: hidden; z-index: 5; }
-.welcome[hidden] { display: none; }
-.welcome .wimg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; animation: wfade 1.2s ease-out; }
-@keyframes wfade { from { opacity: 0; transform: scale(1.02); } to { opacity: 1; transform: none; } }
-.welcome .wcap { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px 28px 18px; display: grid; gap: 6px;
-  background: linear-gradient(to top, #000e 0%, #000a 55%, transparent); color: var(--mute); }
-.welcome .wcap small { color: var(--faint); text-transform: uppercase; letter-spacing: .08em; font-size: 11px; }
-.welcome h1 { margin: 0; color: var(--ink); font-size: 26px; }
-.welcome h1 span, .fiche h2 span { color: var(--faint); font-weight: 500; font-size: .7em; margin-left: 6px; }
-.welcome p { margin: 0; max-width: 70ch; }
-.welcome .wmeta { font-size: 13px; color: var(--faint); }
-.welcome .wact { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
-.welcome .wact .btn { width: auto; min-height: 38px; }
-.welcome .whint { font-size: 13px; color: var(--faint); }
+.fiche h2 span { color: var(--faint); font-weight: 500; font-size: .7em; margin-left: 6px; }
 .wcredit { font-size: 11px; color: var(--faint); margin: 4px 0 0; }
 .wcredit a, .data-credit a { color: var(--reco); }
 
@@ -285,7 +272,9 @@ details[open] > .advanced-summary::after { transform: rotate(225deg); }
 .adv input[type="range"] { width: 100%; accent-color: var(--reco); min-height: 32px; }
 
 /* ===== Console technique cachée ===== */
-.console { border-top: 1px solid var(--line); background: var(--panel); font-size: 13px; }
+.status-bar { position: relative; border-top: 1px solid var(--line); background: var(--panel); }
+.status-version { white-space: nowrap; }
+.console { font-size: 13px; }
 .console summary { padding: 0 16px; min-height: 34px; }
 .cons { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 4px 16px 12px; max-height: 40vh; overflow: auto; }
 #hud { display: grid; grid-template-columns: auto auto; gap: 0 16px; justify-content: start; color: var(--mute); font-variant-numeric: tabular-nums; }
