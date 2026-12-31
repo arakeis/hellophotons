@@ -22,6 +22,20 @@ pub enum WriteError {
 /// `extra` : mots-clés supplémentaires, par exemple `("OBJECT", "'M51'")`.
 /// La valeur est écrite telle quelle : mettre les chaînes entre apostrophes.
 pub fn write_fits<W: Write>(out: &mut W, img: &Image, extra: &[(&str, &str)]) -> Result<(), WriteError> {
+    write_fits_with_white(out, img, extra, 1.)
+}
+
+/// Écrit les pixels tels quels. Pour les masters en unités de capteur,
+/// indiquer la valeur correspondant au blanc dans ces mêmes unités.
+pub fn write_fits_with_white<W: Write>(
+    out: &mut W,
+    img: &Image,
+    extra: &[(&str, &str)],
+    white: f32,
+) -> Result<(), WriteError> {
+    if !hp_core::scale::valid_white(white) {
+        return Err(WriteError::BadKeyword("HPWHITE".into()));
+    }
     // --- 1. L'en-tête ---
     let mut header = String::new();
     push_card(&mut header, "SIMPLE", "T")?;
@@ -33,8 +47,11 @@ pub fn write_fits<W: Write>(out: &mut W, img: &Image, extra: &[(&str, &str)]) ->
     if naxis == 3 {
         push_card(&mut header, "NAXIS3", &img.channels().to_string())?;
     }
+    push_card(&mut header, "HPWHITE", &format!("{white:E}"))?;
     for (k, v) in extra {
-        push_card(&mut header, k, v)?;
+        if *k != "HPWHITE" {
+            push_card(&mut header, k, v)?;
+        }
     }
     header.push_str(&format!("{:<80}", "END"));
     pad_to_block(&mut header, b' ');

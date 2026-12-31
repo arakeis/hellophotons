@@ -4,6 +4,7 @@
 //! - Les données sont converties par nous, en parallèle : c'est la partie lourde
 //!   (288 Mo pour une image 6 000 × 4 000 en couleur).
 
+use crate::{ScaleReport, ScaleSource};
 use fitsrs::hdu::header::Bitpix;
 use fitsrs::{Fits, HDU, card::Value};
 use hp_core::Image;
@@ -24,10 +25,11 @@ pub enum ReadError {
     BadShape(Vec<u64>),
 }
 
-/// Un fichier image lu (FITS ou XISF) : l'image normalisée entre 0 et 1, et ce que dit l'en-tête.
+/// Image lue, conversion effectuée et métadonnées du fichier d'origine.
 #[derive(Debug)]
 pub struct ImageFile {
     pub image: Image,
+    pub scale: ScaleReport,
     /// Mots-clés FITS, dans l'ordre (`"EXPTIME"`, `"300.0"`…). Les chaînes sont sans apostrophes.
     /// Un XISF les contient aussi (éléments `FITSKeyword`). Servira à la pré-analyse.
     pub header: Vec<(String, String)>,
@@ -102,25 +104,39 @@ fn read_primary(bytes: &[u8], scale: Scale) -> Result<FitsFile, ReadError> {
     let (bzero, bscale) = (num("BZERO", 0.0), num("BSCALE", 1.0));
 
     let mut data = decode(raw, bitpix, bzero, bscale);
-    if matches!(scale, Scale::Sensor) || (matches!(scale, Scale::Linear) && matches!(bitpix, Bitpix::F32 | Bitpix::F64))
-    {
-        if !matches!(bitpix, Bitpix::F32 | Bitpix::F64)
-            && let Some(Value::Integer { value, .. }) = header.get("BLANK")
-        {
+    let floating = matches!(bitpix, Bitpix::F32 | Bitpix::F64);
+    let scale = if matches!(scale, Scale::Sensor) {
+        if !floating && let Some(Value::Integer { value, .. }) = header.get("BLANK") {
             let blank = bzero as f32 + bscale as f32 * *value as f32;
             data.iter_mut().filter(|v| **v == blank).for_each(|v| *v = f32::NAN);
         }
+        ScaleReport::identity(ScaleSource::Sensor)
+    } else if floating && matches!(scale, Scale::Linear) {
+        ScaleReport::identity(ScaleSource::Linear)
+    } else if floating && header.get("HPWHITE").is_some() {
+        let white = num("HPWHITE", f64::NAN) as f32;
+        if !hp_core::scale::valid_white(white) {
+            return Err(ReadError::NotFits("blanc de référence HPWHITE invalide".into()));
+        }
+        ScaleReport::apply(&mut data, ScaleSource::Header, 0., white, false)
     } else if matches!(header.get("HPSTACK"), Some(Value::Logical { value: true, .. })) {
-        // Échelle linéaire commune déjà fixée à l'intégration. Un seul pixel
-        // supérieur à 1 ne doit pas diviser le champ entier par 65 535.
-        data.par_iter_mut().for_each(|v| {
-            if !v.is_finite() {
-                *v = 0.0
-            }
-        });
+        // Les anciens empilements sont déjà convertis. HPSCALE indique
+        // le facteur appliqué à l'intégration, à ne jamais réappliquer.
+        ScaleReport::apply(&mut data, ScaleSource::Header, 0., 1., false)
+    } else if floating {
+        ScaleReport::estimated(&mut data)
     } else {
-        normalize(&mut data, bitpix);
-    }
+        let full = match bitpix {
+            Bitpix::U8 => 255.0,
+            Bitpix::I16 => 65_535.0,
+            _ => data
+                .par_iter()
+                .copied()
+                .filter(|v| v.is_finite())
+                .reduce(|| 1.0, f32::max),
+        };
+        ScaleReport::apply(&mut data, ScaleSource::Integer, 0., full, true)
+    };
     let image = Image::from_planes(w, h, c, data).map_err(|e| ReadError::NotFits(e.to_string()))?;
 
     let header = header
@@ -129,6 +145,7 @@ fn read_primary(bytes: &[u8], scale: Scale) -> Result<FitsFile, ReadError> {
         .collect();
     Ok(ImageFile {
         image,
+        scale,
         header,
         properties: Vec::new(),
     })
@@ -150,33 +167,13 @@ fn decode(raw: &[u8], bitpix: Bitpix, bzero: f64, bscale: f64) -> Vec<f32> {
         Bitpix::I32 => conv!(i32, 4),
         Bitpix::I64 => conv!(i64, 8),
         Bitpix::F32 => conv!(f32, 4),
-        Bitpix::F64 => conv!(f64, 8),
+        // Appliquer les coefficients avant de réduire la précision. En particulier
+        // un stockage 64 bits peut dépasser f32 avant multiplication par BSCALE.
+        Bitpix::F64 => raw
+            .par_chunks_exact(8)
+            .map(|b| (bzero + bscale * f64::from_be_bytes(b.try_into().unwrap())) as f32)
+            .collect(),
     }
-}
-
-/// Ramène les valeurs entre 0 et 1, l'échelle de travail du moteur.
-///
-/// - Entiers : on divise par la valeur maximale du type (65 535 pour un 16 bits non signé).
-/// - Flottants : déjà entre 0 et 1 en général ; certains logiciels écrivent entre 0 et 65 535,
-///   on le détecte au maximum de l'image.
-/// - Les valeurs invalides (NaN) deviennent 0.
-fn normalize(data: &mut [f32], bitpix: Bitpix) {
-    let max = data
-        .par_iter()
-        .copied()
-        .filter(|v| v.is_finite())
-        .reduce(|| 0.0, f32::max);
-    let full = match bitpix {
-        Bitpix::U8 => 255.0,
-        Bitpix::I16 => 65_535.0,
-        Bitpix::I32 | Bitpix::I64 => max.max(1.0),
-        Bitpix::F32 | Bitpix::F64 if max <= 1.0 => 1.0,
-        Bitpix::F32 | Bitpix::F64 if max <= 65_535.0 => 65_535.0,
-        Bitpix::F32 | Bitpix::F64 => max,
-    };
-    let k = 1.0 / full;
-    data.par_iter_mut()
-        .for_each(|v| *v = if v.is_finite() { (*v * k).clamp(0.0, 1.0) } else { 0.0 });
 }
 
 fn value_to_string(v: &Value) -> String {
@@ -205,14 +202,112 @@ mod tests {
         assert!(f.header.iter().any(|(k, v)| k == "OBJECT" && v.trim() == "M51"));
     }
 
+    // Simule un ancien fichier ou un producteur tiers sans mot-clé HPWHITE.
+    fn unmarked(img: &Image, extra: &[(&str, &str)]) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        write_fits(&mut bytes, img, extra).unwrap();
+        bytes[..2880]
+            .as_chunks_mut::<80>()
+            .0
+            .iter_mut()
+            .find(|card| card.starts_with(b"HPWHITE "))
+            .unwrap()
+            .fill(b' ');
+        bytes
+    }
+
     #[test]
     fn floats_in_adu_are_rescaled() {
         let img = Image::from_planes(2, 1, 1, vec![0.0, 65_535.0]).unwrap();
-        let mut bytes = Vec::new();
-        write_fits(&mut bytes, &img, &[]).unwrap();
+        let bytes = unmarked(&img, &[]);
         let f = read_fits_bytes(&bytes).unwrap();
         assert_eq!(f.image.data(), &[0.0, 1.0]);
+        assert_eq!(f.scale.divisor, 65_535.);
         assert_eq!(read_primary(&bytes, Scale::Linear).unwrap().image, img);
+        assert_eq!(read_sensor_fits(&bytes).unwrap().image, img);
+    }
+
+    #[test]
+    fn slight_overshoot_and_isolated_peak_preserve_the_sky() {
+        for peak in [1.02, 65_535., 1e9] {
+            let img = Image::from_planes(3, 1, 1, vec![0., 0.5, peak]).unwrap();
+            let f = read_fits_bytes(&unmarked(&img, &[])).unwrap();
+            assert_eq!(f.image, img);
+            assert_eq!(f.scale, ScaleReport::identity(ScaleSource::Estimated));
+        }
+    }
+
+    #[test]
+    fn declared_white_and_legacy_stack_override_estimation() {
+        let img = Image::from_planes(3, 1, 1, vec![-0.1, 3., 5.]).unwrap();
+        let mut bytes = Vec::new();
+        write_fits(&mut bytes, &img, &[("HPWHITE", "65535")]).unwrap();
+        assert_eq!(
+            bytes[..2880]
+                .as_chunks::<80>()
+                .0
+                .iter()
+                .filter(|c| c.starts_with(b"HPWHITE "))
+                .count(),
+            1
+        );
+        let old = unmarked(&img, &[("HPSTACK", "T"), ("HPSCALE", "65535")]);
+        for data in [bytes, old] {
+            let f = read_fits_bytes(&data).unwrap();
+            assert_eq!(f.image, img);
+            assert_eq!(f.scale, ScaleReport::identity(ScaleSource::Header));
+        }
+    }
+
+    #[test]
+    fn white_applies_after_physical_scaling_and_only_on_import() {
+        let img = Image::from_planes(3, 1, 1, vec![0., 1., 2.]).unwrap();
+        let mut bytes = Vec::new();
+        crate::write_fits_with_white(&mut bytes, &img, &[("BZERO", "-1"), ("BSCALE", "2")], 2.).unwrap();
+        assert_eq!(read_fits_bytes(&bytes).unwrap().image.data(), &[-0.5, 0.5, 1.5]);
+        assert_eq!(read_sensor_fits(&bytes).unwrap().image.data(), &[-1., 1., 3.]);
+        let card = bytes[..2880]
+            .as_chunks_mut::<80>()
+            .0
+            .iter_mut()
+            .find(|c| c.starts_with(b"HPWHITE "))
+            .unwrap();
+        card.copy_from_slice(format!("{:<80}", "HPWHITE =                    0").as_bytes());
+        assert!(read_fits_bytes(&bytes).is_err());
+    }
+
+    #[test]
+    fn invalid_samples_are_reported_but_remain_missing_for_calibration() {
+        let img = Image::from_planes(
+            6,
+            1,
+            1,
+            vec![-0.1, 0.5, 1.02, f32::NAN, f32::INFINITY, f32::NEG_INFINITY],
+        )
+        .unwrap();
+        let bytes = unmarked(&img, &[]);
+        let f = read_fits_bytes(&bytes).unwrap();
+        assert_eq!(f.image.data(), &[-0.1, 0.5, 1.02, 0., 0., 0.]);
+        assert_eq!(f.scale.replaced_non_finite, 3);
+        assert!(read_sensor_fits(&bytes).unwrap().image.data()[3].is_nan());
+    }
+
+    #[test]
+    fn fits64_physical_values_are_scaled_before_narrowing() {
+        let mut bytes = unmarked(&Image::black(3, 1, 1).unwrap(), &[("BSCALE", "1.0E-40")]);
+        let card = bytes[..2880]
+            .as_chunks_mut::<80>()
+            .0
+            .iter_mut()
+            .find(|c| c.starts_with(b"BITPIX "))
+            .unwrap();
+        card.copy_from_slice(format!("{:<80}", "BITPIX  =                  -64").as_bytes());
+        for (i, v) in [0.0f64, 0.5e40, 1.02e40].into_iter().enumerate() {
+            bytes[2880 + i * 8..2888 + i * 8].copy_from_slice(&v.to_be_bytes());
+        }
+        let f = read_fits_bytes(&bytes).unwrap();
+        assert_eq!(f.image.data(), &[0., 0.5, 1.02]);
+        assert_eq!(f.scale.replaced_non_finite, 0);
     }
 
     #[test]

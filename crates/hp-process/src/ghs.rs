@@ -349,24 +349,39 @@ pub fn auto_params(img: &Image, ctx: &Context, linked: bool) -> GhsParams {
     // Mesures par canal : fond et bruit, et point noir juste sous le fond (2,8 fois le bruit).
     let samples: Vec<Vec<f32>> = (0..n).map(|c| sample(img.plane(c))).collect();
     let bg: Vec<(f64, f64)> = samples.iter().map(|s| background(s.clone())).collect();
-    let black_of = |(m, s): (f64, f64)| (m - 2.8 * s).max(0.0);
+    let black_of = |(m, s): (f64, f64)| (m - 2.8 * s).clamp(0.0, 0.99);
 
     // La médiane peut appartenir à l'objet : limiter la coupe automatique à 0,1 %
     // des valeurs finies. En mode lié, un décalage commun conserve la neutralisation.
     let caps: Vec<f64> = samples
         .iter()
-        .map(|values| {
+        .zip(&bg)
+        .map(|(values, &(_, noise))| {
+            // Si le fond est uniforme, placer le noir sur la médiane effacerait
+            // tout le plateau. Sinon rester strictement sous le centile, ex æquo inclus.
+            if noise == 0. {
+                return 0.;
+            }
             let mut values: Vec<_> = values.iter().copied().filter(|v| v.is_finite()).collect();
             values.sort_unstable_by(f32::total_cmp);
-            values.get(values.len() / 1000).copied().unwrap_or(0.0).max(0.0) as f64
+            values
+                .get(values.len() / 1000)
+                .copied()
+                .unwrap_or(0.0)
+                .next_down()
+                .max(0.0) as f64
         })
         .collect();
     let settings = |m: f64, s: f64, black: f64| {
         let scale = 1.0 - black;
         let (m, s) = ((m - black) / scale, s / scale);
-        let sp = (m - st.sp_sigma * s).max(0.0);
-        let stretch = solve_stretch(m, st.target, st.b, sp, 0.0, st.hp, MAX_STRETCH);
-        (ChannelSettings { black, sp, stretch }, m)
+        let sp = (m - st.sp_sigma * s).clamp(0.0, 1.0);
+        // Une courbe qui fixe 0 ne peut pas amener un ciel noir à la cible.
+        // Utiliser le même repère pour les deux passes, sinon un canal vide
+        // imposerait un second étirement maximal à tous les autres.
+        let anchor = m.clamp(hp_core::stats::MIN_AUTO_BACKGROUND as f64, 1.0);
+        let stretch = solve_stretch(anchor, st.target, st.b, sp, 0.0, st.hp, MAX_STRETCH);
+        (ChannelSettings { black, sp, stretch }, anchor)
     };
 
     let (channels, after): (Vec<ChannelSettings>, Vec<f64>) = if linked {
@@ -664,6 +679,40 @@ mod tests {
             .map(|i| (0..n).map(|c| img.plane(c)[i]).sum::<f32>() / n as f32)
             .collect();
         background(lum).0
+    }
+
+    #[test]
+    fn very_dark_sky_keeps_a_gradient_instead_of_two_levels() {
+        for sky in [-0.01, 0., 1e-8, 0.02, 1.1] {
+            let mut image = Image::black(100, 100, 1).unwrap();
+            image.data_mut().fill(sky);
+            image.data_mut()[..7].copy_from_slice(&[0., 1e-5, 1e-4, 1e-3, 0.01, 0.1, 0.5]);
+            for linked in [true, false] {
+                let p = auto_params(&image, &Context::default(), linked);
+                let out = Ghs
+                    .run(&image, &serde_json::to_value(&p).unwrap(), &Job::new())
+                    .unwrap();
+                let levels = &out.data()[..7];
+                assert_eq!(levels[0], 0.);
+                assert!(levels.windows(2).all(|pair| pair[0] < pair[1]), "{sky} {levels:?}");
+                assert!(levels[3] < 0.9, "{sky} {levels:?}");
+                if sky > 0. {
+                    assert!(out.data()[7] > 0.);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn empty_channel_does_not_whiten_the_other_channels() {
+        let mut image = Image::black(100, 100, 3).unwrap();
+        image.plane_mut(1).fill(0.02);
+        image.plane_mut(2).fill(0.04);
+        let p = auto_params(&image, &Context::default(), false);
+        assert!(p.extra.is_empty());
+        for c in 1..3 {
+            assert!((p.channel_fn(c)(image.plane(c)[0] as f64) - p.target).abs() < 1e-6);
+        }
     }
 
     #[test]

@@ -328,10 +328,7 @@ pub(crate) fn run_cli(
         ExchangeMode::Direct => 1.0,
         _ => img.data().par_iter().copied().reduce(|| 1.0, f32::max),
     };
-    let format = match mode {
-        ExchangeMode::Linear => Format::LinearFits,
-        _ => Format::Fits,
-    };
+    let format = Format::LinearFits;
     let work = Workspace::new().map_err(failed)?;
     let exchange = if peak > 1.0 {
         let mut scaled = img.clone();
@@ -373,6 +370,16 @@ pub(crate) fn run_cli(
     };
     job.step(0.9)?;
     let mut result = exchange.read_result().map_err(failed)?;
+    if !matches!(mode, ExchangeMode::Linear) {
+        // Uniquement au rejeu : ces recettes ont enregistré le résultat de
+        // l'ancien lecteur FITS, y compris son écrêtage et sa règle du maximum.
+        let max = result.data().par_iter().copied().reduce(|| 0., f32::max);
+        let gain = if max <= 1. { 1. } else { 1. / max.max(65_535.) };
+        result
+            .data_mut()
+            .par_iter_mut()
+            .for_each(|v| *v = (*v * gain).clamp(0., 1.));
+    }
     if peak > 1.0 {
         result.data_mut().par_iter_mut().for_each(|v| *v *= peak);
     }

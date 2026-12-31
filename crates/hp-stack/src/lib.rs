@@ -162,14 +162,18 @@ fn quoted(s: &str) -> String {
     format!("'{value}'")
 }
 fn save_fits(path: &Path, img: &Image, cards: &[(&str, String)]) -> Result<()> {
+    save_fits_with_white(path, img, cards, 1.)
+}
+fn save_fits_with_white(path: &Path, img: &Image, cards: &[(&str, String)], white: f32) -> Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(hp_core::UiMessage::new(
         "error.stack.file.folderMissing",
         "Dossier absent",
     ))?)?;
-    hp_io::write_fits(
+    hp_io::write_fits_with_white(
         &mut tmp,
         img,
         &cards.iter().map(|(k, v)| (*k, v.as_str())).collect::<Vec<_>>(),
+        white,
     )?;
     tmp.as_file().sync_all()?;
     verify_pixels(tmp.path(), img)?;

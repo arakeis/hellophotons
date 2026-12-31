@@ -15,8 +15,7 @@ pub enum ImageError {
 
 /// Une image du moteur : `channels` plans de `width × height` valeurs `f32`.
 ///
-/// Parallèle PHP : une classe avec des propriétés privées et des accesseurs,
-/// qui garantit dès le constructeur que les données sont cohérentes.
+/// Voir [`crate::scale`] pour les unités et les valeurs hors plage nominale.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Image {
     width: usize,
@@ -26,8 +25,7 @@ pub struct Image {
 }
 
 impl Image {
-    /// Crée une image à partir de ses valeurs, rangées plan par plan.
-    pub fn from_planes(width: usize, height: usize, channels: usize, data: Vec<f32>) -> Result<Self, ImageError> {
+    fn sample_count(width: usize, height: usize, channels: usize) -> Result<usize, ImageError> {
         if width == 0 || height == 0 || !(channels == 1 || channels == 3) {
             return Err(ImageError::BadSize {
                 width,
@@ -35,7 +33,20 @@ impl Image {
                 channels,
             });
         }
-        let expected = width * height * channels;
+        width
+            .checked_mul(height)
+            .and_then(|n| n.checked_mul(channels))
+            .filter(|&n| n <= isize::MAX as usize / size_of::<f32>())
+            .ok_or(ImageError::BadSize {
+                width,
+                height,
+                channels,
+            })
+    }
+
+    /// Crée une image à partir de ses valeurs, rangées plan par plan.
+    pub fn from_planes(width: usize, height: usize, channels: usize, data: Vec<f32>) -> Result<Self, ImageError> {
+        let expected = Self::sample_count(width, height, channels)?;
         if data.len() != expected {
             return Err(ImageError::BadLength {
                 got: data.len(),
@@ -52,7 +63,12 @@ impl Image {
 
     /// Crée une image noire (toutes les valeurs à 0).
     pub fn black(width: usize, height: usize, channels: usize) -> Result<Self, ImageError> {
-        Self::from_planes(width, height, channels, vec![0.0; width * height * channels])
+        Self::from_planes(
+            width,
+            height,
+            channels,
+            vec![0.0; Self::sample_count(width, height, channels)?],
+        )
     }
 
     pub fn width(&self) -> usize {
@@ -108,6 +124,12 @@ mod tests {
     fn rejects_wrong_length() {
         let err = Image::from_planes(2, 2, 3, vec![0.0; 5]).unwrap_err();
         assert_eq!(err, ImageError::BadLength { got: 5, expected: 12 });
+    }
+
+    #[test]
+    fn rejects_overflow_before_allocating() {
+        assert!(Image::from_planes(usize::MAX, 2, 3, vec![]).is_err());
+        assert!(Image::black(usize::MAX, 1, 1).is_err());
     }
 
     #[test]

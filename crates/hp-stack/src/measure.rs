@@ -64,11 +64,7 @@ pub(crate) fn analyse(im: &Image, f: &Frame, detect: bool) -> (Metrics, Vec<Star
     } else {
         samples
     };
-    let ceiling = if f.bits < 0 && m.background > 2. {
-        65535.
-    } else {
-        f.scale()
-    };
+    let ceiling = f.white_for(&raw);
     m.saturation = raw.iter().filter(|x| **x >= ceiling * 0.9997).count() as f32 / raw.len().max(1) as f32;
     let mut diff = vec![];
     let mut boxes = vec![];

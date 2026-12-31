@@ -1579,15 +1579,7 @@ impl Plan {
             watch,
         )?;
         let f = frames[info.reference];
-        let mut scale = f.scale();
-        if f.bits < 0 {
-            let mut v = sample(combined.image.data());
-            v.sort_by(f32::total_cmp);
-            let level = v.get(v.len() * 999 / 1000).copied().unwrap_or(1.);
-            if level > 2. {
-                scale = if level <= 65535. { 65535. } else { level }
-            }
-        }
+        let scale = f.white_for(combined.image.data());
         combined.image.data_mut().par_iter_mut().for_each(|x| *x /= scale);
         let name: String = f
             .object

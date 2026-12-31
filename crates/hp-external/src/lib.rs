@@ -317,27 +317,18 @@ pub struct Exchange {
 
 impl Exchange {
     pub fn read_result(&self) -> Result<Image, Error> {
-        let image = match self.format {
+        let file = match self.format {
             Format::LinearFits => {
-                hp_io::read_linear_fits(&self.output)
-                    .map_err(|error| Error::Image(error.to_string()))?
-                    .image
+                hp_io::read_linear_fits(&self.output).map_err(|error| Error::Image(error.to_string()))?
             }
-            Format::Fits => {
-                hp_io::read_fits(&self.output)
-                    .map_err(|error| Error::Image(error.to_string()))?
-                    .image
-            }
-            Format::Xisf => {
-                hp_io::read_xisf(&self.output)
-                    .map_err(|error| Error::Image(error.to_string()))?
-                    .image
-            }
+            Format::Fits => hp_io::read_fits(&self.output).map_err(|error| Error::Image(error.to_string()))?,
+            Format::Xisf => hp_io::read_xisf(&self.output).map_err(|error| Error::Image(error.to_string()))?,
         };
+        let image = file.image;
         if (image.width(), image.height(), image.channels()) != self.dimensions {
             return Err(Error::Image("dimensions ou canaux modifiés par le logiciel".into()));
         }
-        if image.data().iter().any(|value| !value.is_finite()) {
+        if file.scale.replaced_non_finite != 0 || image.data().iter().any(|value| !value.is_finite()) {
             return Err(Error::Image("pixels non finis dans le résultat".into()));
         }
         Ok(image)

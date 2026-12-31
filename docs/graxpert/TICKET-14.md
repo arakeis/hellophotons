@@ -22,9 +22,11 @@ La chute apparaît déjà dans le FITS produit par GraXpert quand le maximum env
 
 Le lecteur général n’a modifié aucune des sorties réelles de cet essai. Leur maximum avant remise à l’échelle vaut 1. Sur un FITS de contrôle, une seule valeur à 1,02 suffit à déclencher la division de tout le champ par 65 535. Le risque est distinct de la cause observée.
 
+**Mise à jour du 31 décembre 2026.** Le [lecteur général](../../crates/hp-io/src/fits_read.rs) tient désormais compte de `HPWHITE` et des anciens empilements `HPSTACK`. Pour les autres FITS flottants, le [centile 99,9](../../crates/hp-core/src/scale.rs) évite qu’un pic isolé change l’échelle. Seul le rejeu des anciennes recettes GraXpert reproduit encore la règle du maximum.
+
 ## Changement de l’échange
 
-Les nouvelles recettes `denoise.graxpert.v2` et `gradient.graxpert.v3` divisent les trois canaux du FITS temporaire par le même maximum si celui-ci dépasse 1. Après traitement, le lecteur dédié conserve l’échelle physique des flottants, puis HelloPhotons rétablit le gain. Le zéro est conservé. Les valeurs non finies sont refusées. L’ouverture générale des FITS en ADU et les autres logiciels externes gardent leur fonctionnement. Le laboratoire peut rejouer les anciens échanges.
+Les nouvelles recettes `denoise.graxpert.v2` et `gradient.graxpert.v3` divisent les trois canaux du FITS temporaire par le même maximum si celui-ci dépasse 1. Après traitement, le lecteur dédié conserve l’échelle physique des flottants, puis HelloPhotons rétablit le gain. Le zéro est conservé. Les valeurs non finies sont refusées. Le laboratoire peut rejouer les anciens échanges.
 
 Pour une image déjà enregistrée avec le fond déplacé, reprendre le débruitage depuis l’image linéaire précédente. Recalculer le stretching permet de lire le résultat mais ne rétablit pas le niveau du ciel dans le fichier.
 

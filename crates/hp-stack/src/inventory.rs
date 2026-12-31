@@ -43,6 +43,9 @@ pub struct Frame {
     pub channels: usize,
     pub bayer: String,
     pub bits: i32,
+    /// Blanc physique déclaré par les FITS flottants récents.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub white: Option<f32>,
     pub creator: String,
     pub library: bool,
     pub metrics: Option<Metrics>,
@@ -61,6 +64,7 @@ impl Frame {
             && self.width.checked_mul(self.height).is_some()
             && matches!(self.channels, 1 | 3)
             && self.bin.iter().all(|n| *n > 0)
+            && self.white.is_none_or(hp_core::scale::valid_white)
             && self.exposure.is_finite()
             && self.exposure >= 0.
             && [self.temp, self.gain, self.offset, self.focal]
@@ -121,7 +125,15 @@ impl Frame {
             8 => 255.,
             16 => 65535.,
             32 | 64 => 4294967295.,
-            _ => 1.,
+            _ => self.white.unwrap_or(1.),
+        }
+    }
+    /// Les données flottantes plus anciennes ne précisent pas toujours leur unité.
+    pub(crate) fn white_for(&self, samples: &[f32]) -> f32 {
+        if self.bits < 0 && self.white.is_none() {
+            hp_core::scale::estimate_white(samples)
+        } else {
+            self.scale()
         }
     }
     pub fn load(&self) -> Result<Image> {
@@ -148,6 +160,7 @@ impl Frame {
             raw.height,
             raw.channels,
             raw.bits,
+            raw.white,
             raw.bin,
             &raw.bayer,
             &raw.camera,
@@ -159,6 +172,7 @@ impl Frame {
             self.height,
             self.channels,
             self.bits,
+            self.white,
             self.bin,
             &self.bayer,
             &self.camera,
@@ -296,6 +310,9 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
         channels: file.image.channels(),
         bayer,
         bits: num("BITPIX").unwrap_or(-32.) as i32,
+        white: num("HPWHITE")
+            .map(|v| v as f32)
+            .filter(|&v| hp_core::scale::valid_white(v)),
         creator: first(&["CREATOR", "SWCREATE", "PROGRAM"]),
         library: false,
         metrics: None,

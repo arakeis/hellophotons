@@ -375,6 +375,7 @@ mod tests {
         assert_eq!(project.current.image(), &pixels);
         let solved = hp_io::ImageFile {
             image: pixels,
+            scale: hp_io::ScaleReport::identity(hp_io::ScaleSource::Linear),
             header: project.header.clone(),
             properties: Vec::new(),
         };

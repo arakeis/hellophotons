@@ -649,7 +649,17 @@ fn float_master(folder: &Path, name: &str, value: f32, cards: &[(&str, String)])
     let mut im = Image::black(64, 48, 1).unwrap();
     im.data_mut().fill(value);
     let path = folder.join(name);
+    // Producteur tiers sans mot-clé d'échelle.
     save_fits(&path, &im, cards).unwrap();
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[..2880]
+        .as_chunks_mut::<80>()
+        .0
+        .iter_mut()
+        .find(|c| c.starts_with(b"HPWHITE "))
+        .unwrap()
+        .fill(b' ');
+    fs::write(&path, bytes).unwrap();
     inspect(&path, false).unwrap()
 }
 #[test]
@@ -691,6 +701,24 @@ fn unit_masters_follow_the_scale_of_integer_frames() {
         });
         assert!((im.data()[0] - 600.).abs() < 0.01, "{name} {}", im.data()[0]);
     }
+    // Même un dark presque noir garde ses unités de capteur si elles sont déclarées.
+    let path = d.path().join("faint.fits");
+    let dark = Image::from_planes(64, 48, 1, vec![0.5; 64 * 48]).unwrap();
+    save_fits_with_white(
+        &path,
+        &dark,
+        &[("IMAGETYP", quoted("Master Dark")), exposure.clone()],
+        65535.,
+    )
+    .unwrap();
+    let frame = inspect(&path, false).unwrap();
+    assert_eq!(frame.load().unwrap(), dark);
+    let im = apply(Calibrations {
+        dark: vec![frame],
+        ..Default::default()
+    });
+    assert_eq!(im.data()[0], 1099.5);
+
     // Le bias entre 0 et 1 corrige aussi le flat brut.
     let bias = float_master(
         d.path(),
