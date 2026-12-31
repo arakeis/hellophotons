@@ -22,6 +22,13 @@ pub(super) struct Position {
     pub clockwise_deg: Option<f64>,
 }
 
+fn png_error(error: png::EncodingError) -> &'static str {
+    match error {
+        png::EncodingError::IoError(e) => write_error(e, FAILED),
+        _ => FAILED,
+    }
+}
+
 struct Shot<'a> {
     row: &'a Row,
     angle: f64,
@@ -161,7 +168,8 @@ impl Movie {
         let (width, height) = caption.as_ref().map_or((side, side), |c| (c.width, c.height()));
         let rows: Vec<_> = shots.iter().map(|s| s.row).collect();
         let provenance = json!({"version":1,"movie":self,"captures":rows,"planetaryDerotation":false});
-        let mut tmp = tempfile::NamedTempFile::new_in(destination.parent().ok_or(FAILED)?).map_err(|_| FAILED)?;
+        let mut tmp =
+            tempfile::NamedTempFile::new_in(destination.parent().ok_or(FAILED)?).map_err(|e| write_error(e, FAILED))?;
         let mut encoder = png::Encoder::new(tmp.as_file_mut(), width as u32, height as u32);
         encoder.set_color(png::ColorType::Rgb);
         encoder.set_depth(png::BitDepth::Eight);
@@ -169,7 +177,7 @@ impl Movie {
         encoder.set_animated(n as u32, 0).map_err(|_| FAILED)?;
         encoder.set_frame_delay(1, self.fps).map_err(|_| FAILED)?;
         encoder.validate_sequence(true);
-        let mut writer = encoder.write_header().map_err(|_| FAILED)?;
+        let mut writer = encoder.write_header().map_err(png_error)?;
         for (i, shot) in shots.iter().enumerate() {
             let part = job.segment(i as f32 / n as f32, (i + 1) as f32 / n as f32);
             let image = shot.render(path.parent().ok_or(INVALID_SERIES)?, half, &part.segment(0., 0.88))?;
@@ -178,17 +186,18 @@ impl Movie {
                 Some(c) => c.draw(&image, utc)?,
                 None => image,
             };
-            writer.write_image_data(&rgb8(&output)).map_err(|_| FAILED)?;
+            writer.write_image_data(&rgb8(&output)).map_err(png_error)?;
             part.step(1.).map_err(|_| "cancelled")?;
         }
         // Garder le premier fcTL près de la signature pour les lecteurs qui
         // ne sondent que le début du fichier pour distinguer PNG et APNG.
         let metadata = png::text_metadata::ITXtChunk::new("HelloPhotons", provenance.to_string());
-        writer.write_text_chunk(&metadata).map_err(|_| FAILED)?;
-        writer.finish().map_err(|_| FAILED)?;
-        tmp.as_file().sync_all().map_err(|_| FAILED)?;
+        writer.write_text_chunk(&metadata).map_err(png_error)?;
+        writer.finish().map_err(png_error)?;
+        tmp.as_file().sync_all().map_err(|e| write_error(e, FAILED))?;
         job.step(1.).map_err(|_| "cancelled")?;
-        tmp.persist_noclobber(destination).map_err(|_| FAILED)?;
+        tmp.persist_noclobber(destination)
+            .map_err(|e| write_error(e.error, FAILED))?;
         Ok(json!({"path":destination,"frames":n,"fps":self.fps}))
     }
 }

@@ -27,6 +27,7 @@ export function seriesError(code:unknown) {
     case "missingSeriesTime":return t("ui.series.noTime");
     case "sourceChanged":return t("ui.series.changed");
     case "invalidSeriesTime":return t("ui.series.invalidTime");
+    case "storageFull": return t("ui.planetary.storageFull");
     case "finishWrite":return t("ui.pfinish.write");
     case "invalidHeader":case "noUsableFrames":case "unsupportedFormat":case "unreadableFrame":
       return t(`ui.planetary.${code}` as const);
@@ -70,6 +71,7 @@ export async function openSeries(paths?:string[],files:SeriesFiles={}) {
   dialog.oncancel=e=>{e.preventDefault();if(!stop.hidden)stop.click();else close.click()};
   async function run(label:string,work:()=>Promise<void>){
     if(locked||!dialog.open)return;
+    const focus=document.activeElement;
     cancelled=false;
     close.disabled=group.disabled=body.inert=locked=true;
     notify(label);
@@ -79,6 +81,11 @@ export async function openSeries(paths?:string[],files:SeriesFiles={}) {
       progress.hidden=stop.hidden=true;
       close.disabled=body.inert=locked=false;
       group.disabled=group.options.length<2;
+      // WebKit renvoie le focus au document quand le panneau devient inerte.
+      if(focus instanceof HTMLElement && dialog.contains(focus) &&
+        (document.activeElement===document.body || document.activeElement===dialog)){
+        focus.focus({preventScroll:true});
+      }
     }
   }
   async function request<T>(action:object,step=0,total=1):Promise<T>{

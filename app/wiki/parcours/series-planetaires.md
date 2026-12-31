@@ -13,9 +13,11 @@ Indique la planète, le montage et le filtre. Avec une caméra couleur sans filt
 
 Le lot crée un dossier avec un projet par capture réussie. Garde ces projets avec series.json. Tu peux examiner une pile en finition et sauvegarder une variante sous un nouveau nom.
 
+Si le traitement s’arrête, ouvre **series.json** dans le dossier du lot. Tu retrouves les prises déjà enregistrées dans la chronologie. Si le disque est plein, libère de la place. Lance un nouveau lot avec les prises manquantes. La reprise n’est pas automatique.
+
 ## Lire les heures
 
-Clique sur une barre pour voir la pile. La barre va de la première à la dernière image retenue. Le point marque leur heure moyenne, pondérée comme la pile. Une longue interruption laisse donc un espace vide. Les flèches permettent aussi de parcourir les piles.
+Clique sur une barre pour voir la pile. La barre va de la première à la dernière image retenue. Le point marque leur heure moyenne, pondérée comme la pile. Une longue interruption laisse donc un espace vide. Une fois sur une barre, utilise **←** et **→** pour parcourir les piles datées. **Début** et **Fin** vont à la première et à la dernière.
 
 Une heure manquante empêche d’inclure la pile dans l’animation. Si l’horloge de la caméra était décalée, corrige les heures du SER en secondes lors de la préparation et note pourquoi. Un décalage ne peut pas recréer une table horaire absente.
 

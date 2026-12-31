@@ -18,6 +18,14 @@ use tempfile::TempDir;
 
 const INVALID: &str = "invalidSession";
 const WRITE: &str = "sessionWrite";
+const FULL: &str = "storageFull";
+
+fn write_error(error: std::io::Error, fallback: &'static str) -> &'static str {
+    match error.kind() {
+        std::io::ErrorKind::StorageFull | std::io::ErrorKind::QuotaExceeded => FULL,
+        _ => fallback,
+    }
+}
 const CHANGED: &str = "sourceChanged";
 const RAW: &str = "stack.fits";
 const MASK: &str = "coverage.u32";
@@ -54,10 +62,18 @@ fn digest(bytes: &[u8]) -> String {
 }
 
 impl Tasks {
+    pub(super) fn verify_analysis(&self, job: &Job) -> Result<String, String> {
+        let sha256 = self.fingerprint(job)?;
+        if self.cache.lock().map_err(|_| CHANGED)?.sha256.as_ref() != Some(&sha256) {
+            return Err(CHANGED.into());
+        }
+        Ok(sha256)
+    }
+
     // Le descripteur est partagé avec le lecteur SER. Appeler sous son verrou.
     pub(super) fn fingerprint(&self, job: &Job) -> Result<String, String> {
         self.check()?;
-        let mut file = &self.file;
+        let mut file = self.file.as_file();
         file.rewind().map_err(|_| CHANGED)?;
         let size = self.stamp.ok_or(CHANGED)?.0;
         let mut read = 0u64;
@@ -171,7 +187,7 @@ fn fits(image: &Image, frames: usize, rate: u8, reference: u32, sha: &str) -> Re
 pub(super) struct Pending(TempDir, PathBuf);
 impl Pending {
     pub(super) fn publish(self) -> Result<Value, String> {
-        fs::rename(self.0.path(), &self.1).map_err(|_| WRITE)?;
+        fs::rename(self.0.path(), &self.1).map_err(|e| write_error(e, WRITE))?;
         Ok(json!({"manifest":self.1.join("session.json"),"raw":self.1.join(RAW)}))
     }
 }
@@ -194,12 +210,7 @@ fn snapshot<'a>(
 ) -> Result<Evidence<&'a Analysis, &'a Vec<Contribution>>, String> {
     let description = reader.description().clone();
     corrections(&description, a.swap(), &corrections_list)?;
-    let sha256 = tasks.fingerprint(&job.segment(0., 0.74))?;
-    let cache = tasks.cache.lock().map_err(|_| CHANGED)?;
-    if cache.sha256.as_ref() != Some(&sha256) {
-        return Err(CHANGED.into());
-    }
-    drop(cache);
+    let sha256 = tasks.verify_analysis(&job.segment(0., 0.74))?;
     let mut times = Vec::with_capacity(s.contributions.len());
     for c in &s.contributions {
         if job.is_cancelled() {
@@ -245,14 +256,16 @@ impl Save {
         let tmp = tempfile::Builder::new()
             .prefix(".hp-")
             .tempdir_in(&self.directory)
-            .map_err(|_| WRITE)?;
+            .map_err(|e| write_error(e, WRITE))?;
         for (i, (name, data)) in [(RAW, raw), (MASK, mask), (PROOF, proof), ("session.json", doc)]
             .into_iter()
             .enumerate()
         {
             job.step(0.78 + 0.05 * i as f32).map_err(|_| "cancelled")?;
-            let mut f = File::create_new(tmp.path().join(name)).map_err(|_| WRITE)?;
-            f.write_all(&data).and_then(|_| f.sync_all()).map_err(|_| WRITE)?;
+            let mut f = File::create_new(tmp.path().join(name)).map_err(|e| write_error(e, WRITE))?;
+            f.write_all(&data)
+                .and_then(|_| f.sync_all())
+                .map_err(|e| write_error(e, WRITE))?;
         }
         // Réouvrir avant publication pour contrôler les pièces réellement écrites.
         read(&tmp.path().join("session.json"))?;
@@ -438,6 +451,36 @@ mod tests {
     use hp_planetary::{quality::analyze, selection::Selection, stack::stack};
 
     #[test]
+    fn reject_replaced_open_capture() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("test.ser");
+        fs::write(&path, b"original").unwrap();
+        let file = File::open(&path).unwrap();
+        let tasks = Tasks::new(&file, &path).unwrap();
+        let modified = file.metadata().unwrap().modified().unwrap();
+        tasks.cache.lock().unwrap().sha256 = Some(digest(b"original"));
+        fs::write(&path, b"modified").unwrap();
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(tasks.verify_analysis(&Job::new()).unwrap_err(), CHANGED);
+        fs::rename(&path, dir.path().join("old.ser")).unwrap();
+        fs::write(&path, b"replaced").unwrap();
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
+        assert_eq!(tasks.check().unwrap_err(), CHANGED);
+        fs::remove_file(&path).unwrap();
+        assert_eq!(tasks.check().unwrap_err(), CHANGED);
+    }
+
+    #[test]
     fn offline_recovery_relocation_and_invalid_files() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("test.ser");
@@ -460,7 +503,7 @@ mod tests {
         }
         fs::write(&path, &data).unwrap();
         let file = File::open(&path).unwrap();
-        let tasks = Tasks::new(&file, "test.ser".into()).unwrap();
+        let tasks = Tasks::new(&file, &path).unwrap();
         let mut reader = SerReader::open(file).unwrap();
         let a = analyze(&mut reader, true, &Job::new()).unwrap();
         let options = Options {
@@ -513,7 +556,7 @@ mod tests {
         );
         let relink = |path: &Path| {
             let f = File::open(path).unwrap();
-            let tasks = Tasks::new(&f, "capture.ser".into()).unwrap();
+            let tasks = Tasks::new(&f, path).unwrap();
             resume(&manifest, &tasks, SerReader::open(f).unwrap().description())
         };
         assert_eq!(relink(&moved).unwrap()["swap"], true);

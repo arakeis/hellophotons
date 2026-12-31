@@ -45,38 +45,48 @@ pub(crate) fn decode(frame: &Frame, swap: bool, job: &Job) -> Result<Vec<f32>, E
             .flat_map(|p| [p[2], p[1], p[0]])
             .map(|v| v as f32 / 255.)
             .collect()),
-        Format::Rggb8 | Format::Grbg8 => {
-            let (w, h) = (frame.width, frame.height);
-            let phase = usize::from(frame.format == Format::Grbg8);
-            let mut out = Vec::with_capacity(w * h * 3);
-            for y in 0..h {
-                if job.is_cancelled() {
-                    return Err(Error::Cancelled);
+        Format::Rggb8 | Format::Grbg8 => decode_bayer(frame, 0..frame.width, 0..frame.height, job),
+    }
+}
+
+// Le motif et les voisins sont toujours repérés dans l’image source, même
+// si le classement ne demande que les pixels du cadrage de comparaison.
+pub(crate) fn decode_bayer(
+    frame: &Frame,
+    cols: std::ops::Range<usize>,
+    rows: std::ops::Range<usize>,
+    job: &Job,
+) -> Result<Vec<f32>, Error> {
+    let bytes = frame.bytes();
+    let (w, h) = (frame.width, frame.height);
+    let phase = usize::from(frame.format == Format::Grbg8);
+    let mut out = Vec::with_capacity(cols.len() * rows.len() * 3);
+    for y in rows {
+        if job.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let top = if y == 0 { 1 } else { y - 1 };
+        let bottom = if y == h - 1 { h - 2 } else { y + 1 };
+        for x in cols.clone() {
+            let left = if x == 0 { 1 } else { x - 1 };
+            let right = if x == w - 1 { w - 2 } else { x + 1 };
+            let p = |x: usize, y: usize| bytes[y * w + x] as f32;
+            let v = p(x, y);
+            let u = (p(left, y) + p(right, y)) * 0.5;
+            let t = (p(x, top) + p(x, bottom)) * 0.5;
+            let rgb = match ((x ^ phase) & 1, y & 1) {
+                (0, 1) => [t, v, u],
+                (1, 0) => [u, v, t],
+                (a, _) => {
+                    let diag = (p(left, top) + p(left, bottom) + p(right, top) + p(right, bottom)) * 0.25;
+                    let green = (u + t) * 0.5;
+                    if a == 0 { [v, green, diag] } else { [diag, green, v] }
                 }
-                let top = if y == 0 { 1 } else { y - 1 };
-                let bottom = if y == h - 1 { h - 2 } else { y + 1 };
-                for x in 0..w {
-                    let left = if x == 0 { 1 } else { x - 1 };
-                    let right = if x == w - 1 { w - 2 } else { x + 1 };
-                    let p = |x: usize, y: usize| bytes[y * w + x] as f32;
-                    let v = p(x, y);
-                    let u = (p(left, y) + p(right, y)) * 0.5;
-                    let t = (p(x, top) + p(x, bottom)) * 0.5;
-                    let rgb = match ((x ^ phase) & 1, y & 1) {
-                        (0, 1) => [t, v, u],
-                        (1, 0) => [u, v, t],
-                        (a, _) => {
-                            let diag = (p(left, top) + p(left, bottom) + p(right, top) + p(right, bottom)) * 0.25;
-                            let green = (u + t) * 0.5;
-                            if a == 0 { [v, green, diag] } else { [diag, green, v] }
-                        }
-                    };
-                    out.extend(rgb.map(|v| v / 255.));
-                }
-            }
-            Ok(out)
+            };
+            out.extend(rgb.map(|v| v / 255.));
         }
     }
+    Ok(out)
 }
 
 pub fn stack(reader: &mut impl VideoReader, analysis: &Analysis, options: Options, job: &Job) -> Result<Stack, Error> {

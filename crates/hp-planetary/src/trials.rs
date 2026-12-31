@@ -2,7 +2,7 @@
 use crate::{
     Preview,
     quality::{Analysis, Error},
-    stack::{decode, sample},
+    stack::{decode, decode_bayer, sample},
     video::{Format, VideoReader},
 };
 use hp_core::Job;
@@ -107,6 +107,7 @@ pub fn compare_excluding(
     if (w, h, analysis.format, analysis.count) != (d.width as usize, d.height as usize, d.format, d.readable) {
         return Err(Error::Source);
     }
+    let bayer = matches!(d.format, Format::Rggb8 | Format::Grbg8);
     let excluded: std::collections::BTreeSet<_> = exclude.iter().copied().collect();
     let usable = analysis.ranked();
     let included = |m: &&crate::quality::Measurement| !excluded.contains(&m.index);
@@ -140,9 +141,28 @@ pub fn compare_excluding(
     for (rank, m) in ranked.iter().enumerate() {
         job.step(rank as f32 / n as f32).map_err(|_| Error::Cancelled)?;
         let frame = reader.frame(m.index).map_err(|_| Error::Read)?;
-        let decoded = decode(&frame, analysis.swap, job)?;
         let dx = m.shift.dx - first.shift.dx;
         let dy = m.shift.dy - first.shift.dy;
+        // La grille source avance d’un pixel par point. Ajouter le voisin
+        // droit et inférieur requis par l’interpolation bilinéaire.
+        let bounds = |center: f32, shift: f32, limit: usize| {
+            let lo = (center.round() - half as f32 + shift).floor();
+            let hi = (center.round() + (side - 1) as f32 - half as f32 + shift).floor() + 2.;
+            (lo as usize).min(limit)..(hi as usize).min(limit)
+        };
+        let (cols, rows) = if bayer {
+            (bounds(first.disk.x, dx, w), bounds(first.disk.y, dy, h))
+        } else {
+            (0..w, 0..h)
+        };
+        if cols.is_empty() || rows.is_empty() {
+            return Err(Error::Selection);
+        }
+        let decoded = if bayer {
+            decode_bayer(&frame, cols.clone(), rows.clone(), job)?
+        } else {
+            decode(&frame, analysis.swap, job)?
+        };
         for y in 0..side {
             if job.is_cancelled() {
                 return Err(Error::Cancelled);
@@ -150,7 +170,14 @@ pub fn compare_excluding(
             let sy = first.disk.y.round() + y as f32 - half as f32 + dy;
             for x in 0..side {
                 let sx = first.disk.x.round() + x as f32 - half as f32 + dx;
-                if let Some(mut rgb) = sample(&decoded, w, h, channels, sx, sy) {
+                if let Some(mut rgb) = sample(
+                    &decoded,
+                    cols.len(),
+                    rows.len(),
+                    channels,
+                    sx - cols.start as f32,
+                    sy - rows.start as f32,
+                ) {
                     if channels == 1 {
                         rgb = [rgb[0]; 3]
                     }

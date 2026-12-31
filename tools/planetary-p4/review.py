@@ -117,8 +117,9 @@ def verify_fits(path, rgb):
         assert math.isnan(values[0])
 
 
-def verify_native(case):
-    report = json.loads((output / f"native-{case['id']}.json").read_text())
+def verify_native(case, report=None):
+    if report is None:
+        report = json.loads((output / f"native-{case['id']}.json").read_text())
     assert report["passed"] and set(report["seen"]) == {"0", "1", "3", "4", "5"}
     verify_fits(report["fits"], False)
     verify_fits(report["rgb"], True)

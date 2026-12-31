@@ -482,6 +482,7 @@ export const uiSchema = {
   "ui.planetary.offlineHelp": {},
   "ui.planetary.sessionError": {},
   "ui.planetary.wrongSource": {},
+  "ui.planetary.storageFull": {},
   "ui.planetary.writeError": {},
   "ui.planetary.swapReason": {},
   "ui.planetary.exclude": {},

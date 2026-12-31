@@ -28,6 +28,7 @@ function failure(error:unknown) {
     case "psfSetup":case "psfCenter":case "psfSaturated":case "psfSampling":case "badPsf":case "unsupportedStack":
       return t(`ui.pfinish.${error}` as const);
     case "sourceChanged":return t("ui.planetary.wrongSource");
+    case "storageFull": return t("ui.planetary.storageFull");
     case "finishWrite":return t("ui.pfinish.write");
     case "invalidFinishProject":case "invalidSession":return t("ui.pfinish.bad");
     case "missingReason":return t("ui.planetary.missingReason");

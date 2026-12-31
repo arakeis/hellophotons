@@ -38,7 +38,7 @@ pub async fn planetary_inspect(
             return Err("unreadableFrame".to_string());
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        let tasks = tasks::Tasks::new(&file, name.clone()).map_err(|_| "unreadableFrame")?;
+        let tasks = tasks::Tasks::new(&file, &path).map_err(|_| "unreadableFrame")?;
         let reader = SerReader::open(file).map_err(|e| e.to_string())?;
         let info = Inspection {
             session_id: Uuid::new_v4().to_string(),
@@ -74,12 +74,14 @@ pub async fn planetary_inspect(
 impl Capture {
     fn render(&self, index: u32, side: u32, recover: bool, swap: bool) -> Result<Vec<u8>, String> {
         let mut reader = self.reader.lock().map_err(|_| "unreadableFrame")?;
+        self.tasks.check()?;
         let info = reader.description();
         if info.readable < info.declared && !recover {
             return Err("partialFrames".into());
         }
         let frame = reader.frame(index).map_err(|e| e.to_string())?;
         let preview = frame.preview(side, swap);
+        self.tasks.check()?;
         // Une seule réponse binaire associe l'instant exact à ses pixels.
         encode(
             frame.utc_ticks.unwrap_or_default().to_le_bytes().to_vec(),

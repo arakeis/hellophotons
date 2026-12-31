@@ -1,20 +1,8 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { registerHooks } from "node:module";
 import test from "node:test";
 
-const session = new URL("../src/i18n/session.ts", import.meta.url).href;
-const hook = registerHooks({
-  load(url, context, next) {
-    if (url !== session) return next(url, context);
-    // Vite supplies DEV before session startup. Node executes the same startup in English.
-    return {
-      format: "module-typescript", shortCircuit: true,
-      source: 'import.meta.env = { DEV: true };\n' +
-        readFileSync(new URL(url), "utf8").replace("const choice = readPreference();", 'const choice = "en";'),
-    };
-  },
-});
+// Même sélection éphémère que les scénarios de fenêtre, sans réécriture du module.
+globalThis.__HP_TEST_LANG__ = "en";
 const { sessionLanguage } = await import("../src/i18n/session.ts");
 const { stackCatalogs, stackTranslator, nightDate, reasonText } = await import("../src/i18n/stack-messages.ts");
 const { stackSchema } = await import("../src/i18n/stack-schema.ts");
@@ -24,7 +12,7 @@ const { summarize } = await import("../src/ui/stack-summary.ts");
 const { issueGroups } = await import("../src/ui/stack-route.ts");
 const { homeHtml, tally } = await import("../src/ui/stack-home.ts");
 const { Progress, caption, progressEvent } = await import("../src/ui/stack-live.ts");
-hook.deregister();
+delete globalThis.__HP_TEST_LANG__;
 
 test("les catalogues d’empilement valident les mêmes paramètres et variantes en FR et EN", () => {
   for (const catalog of Object.values(stackCatalogs)) checkCatalog(stackSchema, catalog);

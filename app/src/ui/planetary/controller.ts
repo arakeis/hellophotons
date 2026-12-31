@@ -311,7 +311,7 @@ export class Planetary {
               for (const button of samples) button.setAttribute("aria-pressed", String(Number(button.dataset.index)===index));
             }
           } catch (error) {
-            if (!stale()) this.status.textContent = message(error);
+            if (!stale()) this.status.textContent = error==="sourceChanged" ? t("ui.planetary.changed") : message(error);
           }
         }
       } finally { pending = false; }

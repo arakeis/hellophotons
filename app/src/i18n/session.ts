@@ -5,7 +5,7 @@ import { nativeTranslator } from "./native.ts";
 
 // Tous les domaines embarqués partagent la langue résolue pour cette session.
 export const applicationLanguageEnabled = true;
-const choice = readPreference();
+const choice = (globalThis as typeof globalThis & { __HP_TEST_LANG__?: "fr" | "en" }).__HP_TEST_LANG__ ?? readPreference();
 const system = systemLanguage();
 export const sessionLanguage = resolveLanguage(choice, system);
 export const languageSelection = { choice, system, language: sessionLanguage } as const;

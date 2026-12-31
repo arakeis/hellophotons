@@ -288,10 +288,14 @@ export function player(dialog:HTMLDialogElement,parent:HTMLElement,report:Series
       b.style.setProperty("--point",(bar.end===bar.start?0:100*(bar.point-bar.start)/(bar.end-bar.start))+"%");
       b.onclick=()=>pick(i);
       b.onkeydown=e=>{
-        if(e.key!=="ArrowLeft"&&e.key!=="ArrowRight")return;
+        const keys=["ArrowLeft","ArrowRight","Home","End"];
+        if(!keys.includes(e.key))return;
         e.preventDefault();
-        const dest=(i+(e.key==="ArrowLeft"?-1:1)+rows.length)%rows.length;
-        points[dest]?.focus();pick(dest);
+        const dated=points.filter((p):p is HTMLButtonElement=>p!==null);
+        const j=dated.indexOf(b);
+        const dest=e.key==="Home"?0:e.key==="End"?dated.length-1:
+          (j+(e.key==="ArrowLeft"?-1:1)+dated.length)%dated.length;
+        dated[dest].focus();pick(points.indexOf(dated[dest]));
       };
       track.append(b);return b;
     });

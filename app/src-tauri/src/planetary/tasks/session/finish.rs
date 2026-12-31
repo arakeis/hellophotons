@@ -214,7 +214,7 @@ impl Root {
             return Err(CHANGED.into());
         };
         let file = File::open(source).map_err(|_| CHANGED)?;
-        let tasks = Tasks::new(&file, e.name.clone()).map_err(|_| CHANGED)?;
+        let tasks = Tasks::new(&file, source).map_err(|_| CHANGED)?;
         let mut reader = SerReader::open(file).map_err(|_| CHANGED)?;
         if reader.description() != &e.description || tasks.fingerprint(&job.segment(0., 0.2))? != e.sha256 {
             return Err(CHANGED.into());
@@ -458,10 +458,10 @@ fn publish(path: &Path, extension: &str, bytes: Vec<u8>) -> Result<Value, String
     if path.extension().and_then(|s| s.to_str()) != Some(extension) {
         return Err(FAILED.into());
     }
-    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(FAILED)?).map_err(|_| FAILED)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(FAILED)?).map_err(|e| write_error(e, FAILED))?;
     tmp.write_all(&bytes)
         .and_then(|_| tmp.as_file().sync_all())
-        .map_err(|_| FAILED)?;
+        .map_err(|e| write_error(e, FAILED))?;
     let saved = part(tmp.path(), 419 << 20)?;
     if saved != bytes {
         return Err(FAILED.into());
@@ -474,7 +474,7 @@ fn publish(path: &Path, extension: &str, bytes: Vec<u8>) -> Result<Value, String
     } else {
         hp_io::read_sensor_fits(&saved).map_err(|_| FAILED)?;
     }
-    tmp.persist_noclobber(path).map_err(|_| FAILED)?;
+    tmp.persist_noclobber(path).map_err(|e| write_error(e.error, FAILED))?;
     Ok(json!({"path":path}))
 }
 

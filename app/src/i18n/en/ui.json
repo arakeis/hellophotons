@@ -452,6 +452,7 @@
   "ui.planetary.offlineHelp": "This photo is self-contained. To change the selection, locate the original video. Its contents will be checked before resuming.",
   "ui.planetary.sessionError": "The session is incomplete, damaged or incompatible.",
   "ui.planetary.wrongSource": "This video does not match the session. Select the original SER.",
+  "ui.planetary.storageFull": "Not enough disk space. Free some space or choose another drive. Completed projects have been kept.",
   "ui.planetary.writeError": "Could not save. Check the folder and available space.",
   "ui.planetary.swapReason": "Reason for overriding byte order in the session",
   "ui.planetary.exclude": "Exclude this frame",

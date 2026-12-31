@@ -166,32 +166,38 @@ fn cancellation_stops_work_and_preserves_analysis() {
 #[test]
 fn six_trials_use_the_same_pixels_as_the_full_stack() {
     use hp_planetary::trials::{RATES, compare};
-    let mut r = reader(
-        (0..83)
+    for color in [0, 8, 9] {
+        let frames = (0..83)
             .map(|i| disk((i % 5) as f32 * 0.4, (i % 7) as f32 * 0.3, 25. - i as f32 * 0.15))
-            .collect(),
-    );
-    let a = analyze(&mut r, false, &Job::new()).unwrap();
-    let trials = compare(&mut r, &a, &Job::new()).unwrap();
-    assert_eq!(trials.len(), RATES.len());
-    let disk = a.ranked()[0].disk;
-    for (t, rate) in trials.iter().zip(RATES) {
-        assert_eq!(t.rate, rate);
-        assert!(t.detail.is_finite() && t.grain.is_finite());
-        let full = stack(&mut r, &a, options(rate), &Job::new()).unwrap();
-        assert_eq!(t.frames, full.contributions.len());
-        let side = t.preview.width as usize;
-        for y in 0..side {
-            for x in 0..side {
-                let i = (disk.y.round() as usize + y - side / 2) * W + disk.x.round() as usize + x - side / 2;
-                let v = (full.image.plane(0)[i] * 255.).round() as u8;
-                assert!(t.preview.rgb[3 * (y * side + x)].abs_diff(v) <= 1);
+            .collect();
+        let mut r = capture(frames, color, 8);
+        let a = analyze(&mut r, false, &Job::new()).unwrap();
+        let trials = compare(&mut r, &a, &Job::new()).unwrap();
+        assert_eq!(trials.len(), RATES.len());
+        let disk = a.ranked()[0].disk;
+        for (t, rate) in trials.iter().zip(RATES) {
+            assert_eq!(t.rate, rate);
+            assert!(t.detail.is_finite() && t.grain.is_finite());
+            let full = stack(&mut r, &a, options(rate), &Job::new()).unwrap();
+            assert_eq!(t.frames, full.contributions.len());
+            let side = t.preview.width as usize;
+            for y in 0..side {
+                for x in 0..side {
+                    let i = (disk.y.round() as usize + y - side / 2) * W + disk.x.round() as usize + x - side / 2;
+                    for c in 0..3 {
+                        let v = (full.image.plane(c.min(full.image.channels() - 1))[i] * 255.).round() as u8;
+                        assert!(
+                            t.preview.rgb[3 * (y * side + x) + c].abs_diff(v) <= 1,
+                            "Bayer {color}, taux {rate}, ({x},{y}), canal {c}"
+                        );
+                    }
+                }
             }
         }
+        let job = Job::new();
+        job.cancel();
+        assert!(matches!(compare(&mut r, &a, &job), Err(Error::Cancelled)));
     }
-    let job = Job::new();
-    job.cancel();
-    assert!(matches!(compare(&mut r, &a, &job), Err(Error::Cancelled)));
 }
 
 #[test]

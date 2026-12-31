@@ -1,3 +1,4 @@
+import { sessionLanguage } from "../../i18n/session.ts";
 import { invoke } from "../../i18n/ipc.ts";
 import { dirname, join } from "@tauri-apps/api/path";
 import { openSeries } from "./series.ts";
@@ -31,9 +32,17 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   click(".ps-track button:nth-child(3)");
   await until("pick",ready);
   check(frame()!==baseline && dialog()?.dataset.current==="3","timestamp");
+  get(".ps-track button:nth-child(3)").focus();
   get(".ps-track button:nth-child(3)").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight"}));
   await until("arrow",ready);
   check(dialog()?.dataset.current==="2","keyboard");
+  check(document.activeElement===get(".ps-track button:nth-child(4)"),"keyboard focus "+document.activeElement?.tagName);
+  for(const [key,n] of [["End",6],["Home",1],["ArrowLeft",6],["ArrowLeft",5],["ArrowLeft",4]] as const){
+    document.activeElement!.dispatchEvent(new KeyboardEvent("keydown",{key}));
+    await until(key,ready);
+    const bar=get(".ps-track button:nth-child("+n+")");
+    check(document.activeElement===bar&&bar.getAttribute("aria-current")==="true",key+" focus");
+  }
   click("[data-keep]");await until("exclude",ready);
   check(!!get(".ps-track .ps-skip"),"exclusion");
   const speed=get<HTMLSelectElement>("[data-speed]");
@@ -125,5 +134,5 @@ export async function checkSeries(inspector:Planetary,path:string,folder:string)
   check(count()===1,"mono input");
   await compare("rgb",3,rgb);
   click("[data-close]");await until("end rgb",()=>!dialog());
-  return {passed:true,index,dest,view,seen:[...seen],fits,rgb,object};
+  return {passed:true,language:sessionLanguage,width:innerWidth,height:innerHeight,index,dest,view,seen:[...seen],fits,rgb,object};
 }

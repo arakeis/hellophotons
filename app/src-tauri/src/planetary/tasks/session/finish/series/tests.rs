@@ -99,7 +99,7 @@ fn cancelling_after_first_capture_keeps_a_reopenable_project() {
     )
     .unwrap();
     let index = Path::new(result["path"].as_str().unwrap());
-    let doc = load(index).unwrap();
+    let mut doc = load(index).unwrap();
     assert!(doc.cancelled && doc.errors.is_empty());
     assert_eq!(doc.rows.len(), 1);
     let folder = index.parent().unwrap();
@@ -107,6 +107,18 @@ fn cancelling_after_first_capture_keeps_a_reopenable_project() {
     let (_, recipe, _) = Root::decode(&fs::read(project_path(folder, 0)).unwrap()).unwrap();
     let Recipe::V1 { details, .. } = recipe;
     assert_eq!(details, [0.5; 4]);
+    let previous = fs::read(index).unwrap();
+    doc.cancelled = false;
+    let err = checkpoint(index, &mut doc, |file, bytes| {
+        file.write_all(&bytes[..bytes.len() / 2])?;
+        Err(std::io::ErrorKind::StorageFull.into())
+    });
+    assert_eq!(err.unwrap_err(), FULL);
+    assert_eq!(fs::read(index).unwrap(), previous);
+    assert!(load(index).unwrap().cancelled);
+    assert_eq!(fs::read_dir(folder).unwrap().count(), 2);
+    checkpoint(index, &mut doc, Write::write_all).unwrap();
+    assert!(!load(index).unwrap().cancelled);
 }
 
 #[test]

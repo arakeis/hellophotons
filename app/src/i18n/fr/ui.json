@@ -452,6 +452,7 @@
   "ui.planetary.offlineHelp": "Cette photo est autonome. Pour modifier le tri, retrouve la vidéo d’origine. Son contenu sera vérifié avant la reprise.",
   "ui.planetary.sessionError": "La séance est incomplète, altérée ou d’une version incompatible.",
   "ui.planetary.wrongSource": "Cette vidéo ne correspond pas à la séance. Sélectionne le SER d’origine.",
+  "ui.planetary.storageFull": "Espace disque insuffisant. Libère de la place ou choisis un autre disque. Les projets déjà écrits sont conservés.",
   "ui.planetary.writeError": "Enregistrement impossible. Vérifie le dossier et l’espace disponible.",
   "ui.planetary.swapReason": "Motif de l’inversion des octets pour la séance",
   "ui.planetary.exclude": "Écarter cette image",

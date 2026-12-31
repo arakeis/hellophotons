@@ -21,6 +21,7 @@ const photo = () => `<figure>${viewer()}<figcaption><strong data-label></strong>
 function failure(error:unknown) {
   switch(error) {
     case "cancelled": return "";
+    case "storageFull": return t("ui.planetary.storageFull");
     case "sessionWrite": return t("ui.planetary.writeError");
     case "invalidSession": return t("ui.planetary.sessionError");
     case "missingReason": return t("ui.planetary.missingReason");

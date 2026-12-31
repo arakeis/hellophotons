@@ -248,9 +248,8 @@ fn from_ser(
     if !path.is_file() {
         return Err(CHANGED.into());
     }
-    let name = path.file_name().and_then(|v| v.to_str()).ok_or(INVALID)?;
     let file = File::open(path).map_err(|_| CHANGED)?;
-    let tasks = Tasks::new(&file, name.into()).map_err(|_| CHANGED)?;
+    let tasks = Tasks::new(&file, path).map_err(|_| CHANGED)?;
     let mut reader = SerReader::open(file).map_err(|e| e.to_string())?;
     let d = reader.description();
     if d.declared != d.readable {
@@ -373,7 +372,8 @@ fn batch(
         return Err(INVALID_SERIES.into());
     }
     let dir = directory.join(format!("HelloPhotons-{}", uuid::Uuid::new_v4()));
-    fs::create_dir(&dir).map_err(|_| FAILED)?;
+    fs::create_dir(&dir).map_err(|e| write_error(e, FAILED))?;
+    let path = dir.join(INDEX);
     let mut doc = Series {
         version: 1,
         rows: vec![],
@@ -392,13 +392,30 @@ fn batch(
                 doc.cancelled = true;
                 break;
             }
+            Err(error) if error == FULL => return Err(error),
             Err(error) => doc.errors.push((id, error)),
+        }
+        // Un arrêt entre deux prises laisse un index complet et explicitement
+        // interrompu. Le précédent reste lisible si la nouvelle écriture échoue.
+        if id + 1 < n {
+            doc.cancelled = true;
+            checkpoint(&path, &mut doc, Write::write_all)?;
+            doc.cancelled = false;
         }
         if part.step(1.).is_err() {
             doc.cancelled = true;
             break;
         }
     }
+    checkpoint(&path, &mut doc, Write::write_all)?;
+    Ok(json!({"path":path,"series":doc}))
+}
+
+fn checkpoint(
+    path: &Path,
+    doc: &mut Series,
+    write: impl FnOnce(&mut File, &[u8]) -> std::io::Result<()>,
+) -> Result<(), String> {
     doc.rows.sort_by(|a, b| {
         let key = |r: &Row| r.dates.is_none();
         a.group.cmp(&b.group).then_with(|| key(a).cmp(&key(b))).then_with(|| {
@@ -408,14 +425,14 @@ fn batch(
                 .cmp(&b.dates.as_ref().map(|d| &d.mean))
         })
     });
-    let path = dir.join(INDEX);
-    let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(|_| FAILED)?;
-    let data = serde_json::to_vec_pretty(&doc).map_err(|_| FAILED)?;
-    tmp.write_all(&data)
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(FAILED)?).map_err(|e| write_error(e, FAILED))?;
+    let data = serde_json::to_vec_pretty(doc).map_err(|_| FAILED)?;
+    write(tmp.as_file_mut(), &data)
         .and_then(|_| tmp.as_file().sync_all())
-        .map_err(|_| FAILED)?;
-    tmp.persist_noclobber(&path).map_err(|_| FAILED)?;
-    Ok(json!({"path":path,"series":doc}))
+        .map_err(|e| write_error(e, FAILED))?;
+    // Le dossier est neuf et propre à ce lot. Seul son index est remplacé.
+    tmp.persist(path).map_err(|e| write_error(e.error, FAILED))?;
+    Ok(())
 }
 
 fn load(path: &Path) -> Result<Series, String> {

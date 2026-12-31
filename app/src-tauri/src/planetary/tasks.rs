@@ -8,6 +8,7 @@ use hp_planetary::{
     trials::{Trial, compare_excluding},
     video::VideoReader,
 };
+use same_file::Handle;
 use serde::Deserialize;
 use serde_json::{Value, json};
 pub use session::*;
@@ -35,7 +36,8 @@ struct Cache {
 }
 pub(super) struct Tasks {
     name: String,
-    file: File,
+    file: Handle,
+    path: std::path::PathBuf,
     stamp: Option<(u64, SystemTime)>,
     cache: Mutex<Cache>,
 }
@@ -44,10 +46,11 @@ fn stamp(file: &File) -> Option<(u64, SystemTime)> {
     Some((meta.len(), meta.modified().ok()?))
 }
 impl Tasks {
-    pub(super) fn new(file: &File, name: String) -> std::io::Result<Self> {
+    pub(super) fn new(file: &File, path: &std::path::Path) -> std::io::Result<Self> {
         Ok(Self {
-            name,
-            file: file.try_clone()?,
+            name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            path: path.into(),
+            file: Handle::from_file(file.try_clone()?)?,
             stamp: stamp(file),
             cache: Mutex::default(),
         })
@@ -60,8 +63,12 @@ impl Tasks {
             }
         }
     }
-    fn check(&self) -> Result<(), String> {
-        if self.stamp.is_none() || stamp(&self.file) != self.stamp {
+    pub(super) fn check(&self) -> Result<(), String> {
+        // Un descripteur reste lisible après déplacement ou remplacement du SER.
+        if self.stamp.is_none()
+            || stamp(self.file.as_file()) != self.stamp
+            || !Handle::from_path(&self.path).is_ok_and(|current| current == self.file)
+        {
             return Err("sourceChanged".into());
         }
         Ok(())
@@ -154,6 +161,10 @@ impl Capture {
                     .filter(|(id, _)| id == analysis_id)
                     .map(|(_, a)| Arc::clone(a))
                     .ok_or("missingAnalysis")?;
+                // Une réécriture peut préserver la taille et la date. Ne pas
+                // mélanger les mesures en cache avec de nouveaux pixels.
+                self.tasks.verify_analysis(&job.segment(0., 0.15))?;
+                let job = &job.segment(0.15, 1.);
                 if let Task::Stack { options, pin, .. } = task {
                     stack(&mut *reader, &analysis, options, job).map(|s| Output::Stack(s, pin))
                 } else if let Task::Compare { exclude, .. } = task {
@@ -277,6 +288,7 @@ pub fn planetary_ranking(
     state: State<'_, PlanetaryState>,
 ) -> Result<Value, String> {
     let capture = state.capture(&session_id)?;
+    capture.tasks.check()?;
     let cache = capture.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
     let (_, a) = cache
         .analysis
@@ -311,6 +323,7 @@ pub async fn planetary_stack_preview(
         (trial, full)
     };
     tauri::async_runtime::spawn_blocking(move || {
+        capture.tasks.check()?;
         if let Some(trial) = trial {
             let p = &trial.preview;
             return encode(Vec::new(), p.width, p.height, &p.rgb).map(Response::new);

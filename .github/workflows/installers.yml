@@ -64,6 +64,24 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !inputs.signed
         working-directory: app
         run: npm run tauri build -- --bundles "${{ matrix.bundles }}"
+      - name: Vérifier le parcours planétaire FR et EN en petite fenêtre
+        if: github.event_name == 'workflow_dispatch' && !inputs.signed
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          case "$RUNNER_OS" in
+            macOS) python3 tools/planetary-p5/window.py target/release/bundle/macos/HelloPhotons.app ;;
+            Windows) python tools/planetary-p5/window.py target/release/hellophotons.exe ;;
+            Linux) LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+              xvfb-run -a python3 tools/planetary-p5/window.py target/release/hellophotons ;;
+          esac
+      - name: Conserver le bilan planétaire sans les images
+        if: github.event_name == 'workflow_dispatch' && !inputs.signed
+        uses: actions/upload-artifact@v4
+        with:
+          name: P5-${{ matrix.platform }}
+          if-no-files-found: error
+          path: target/diagnostics/planetary-p5/windows-*/report.json
       - name: Préparer la configuration de mise à jour signée
         if: github.event_name == 'workflow_dispatch' && inputs.signed
         working-directory: app

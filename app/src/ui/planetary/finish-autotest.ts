@@ -144,10 +144,22 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   } finally {click("[data-delete]")}
   click("[data-profiles] summary");
   click("[data-layers] summary");
-  click("[data-check]");
-  await until("check start",()=>!get("[data-stop]").hidden && get<HTMLProgressElement>("progress").value>0);
-  click("[data-stop]");
-  await until("cancel",()=>!get(".pf-main").inert);
+  // Sur une mire courte, les minuteries de WebKit peuvent manquer tout le calcul.
+  const progress=get<HTMLProgressElement>("progress");
+  const stop=get<HTMLButtonElement>("[data-stop]");
+  let interrupted=false;
+  const observer=new MutationObserver(()=>{
+    if(!interrupted && !stop.hidden && progress.value>0){
+      interrupted=true;
+      stop.click();
+    }
+  });
+  observer.observe(progress,{attributes:true,attributeFilter:["value"]});
+  try{
+    click("[data-check]");
+    await until("cancel",()=>!get(".pf-main").inert);
+    if(!interrupted)throw Error("no cancellable progress");
+  }finally{observer.disconnect()}
   if(!get("[data-groups]").hidden||canvas().toDataURL()!==expected)throw Error("cancel changed preview");
   click("[data-check]");
   await until("halves",()=>!get("[data-groups]").hidden);

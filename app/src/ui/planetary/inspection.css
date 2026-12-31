@@ -40,3 +40,12 @@
   .pv-photo { height: min(42vh, 65vw); }
   .pv-strip { gap: 4px; }
 }
+
+.pv-dialog :focus-visible { outline:2px solid #8fc9ff;outline-offset:2px;scroll-margin-block:85px 16px }
+@media (prefers-reduced-motion: reduce) {
+  .pv-dialog, .pv-dialog *, .pv-dialog *::before, .pv-dialog *::after {
+    animation:none!important;
+    transition:none!important;
+    scroll-behavior:auto!important;
+  }
+}

@@ -70,7 +70,7 @@ fn direct_stack_then_reopen_without_ser() {
     }
     fs::write(&path, &data).unwrap();
     let file = File::open(&path).unwrap();
-    let tasks = Tasks::new(&file, "capture.ser".into()).unwrap();
+    let tasks = Tasks::new(&file, &path).unwrap();
     let mut reader = SerReader::open(file).unwrap();
     let a = analyze(&mut reader, false, &Job::new()).unwrap();
     let options = Options {
