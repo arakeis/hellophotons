@@ -1,8 +1,21 @@
 # Planétaire V2 — corpus et conception P0
 
-31 décembre 2026 · Branche `planetary` · P0 en cours
+31 décembre 2026 · Branche `planetary` · Conception P0.1 à P0.4 livrée · Validation visuelle en attente
 
 Ce dossier accompagne le [plan V2](PLAN-PLANETAIRE-V2.md). Le premier raccordement porte sur l’ouverture, l’inspection et la navigation dans un SER de Jupiter. Les résultats d’alignement et d’empilement suivront en P2.
+
+## Bilan de passage vers P1
+
+| Lot | Livrable | Preuve |
+|---|---|---|
+| [P0.1 · Références](planetary-p0/references.md) | Comparaison spécialisée, sélections et budgets | Trois séries de 1 200 images, témoins OpenCV et PlanetarySystemStacker, quatre fractions par série |
+| [P0.2 · Architecture](planetary-p0/architecture.md) | Contrats F22 à F25 et périmètre du lecteur | Séparation des modules Rust, des échanges Tauri, du contrôleur et de la finition |
+| [P0.3 · Séance](planetary-p0/seance.md) | Schéma versionné et dépendances de recalcul | Exemple Jupiter contrôlé sur les fichiers, deux cas valides et dix rejets attendus |
+| [P0.4 · Parcours](planetary-p0/parcours.md) | Maquette interactive et états d’erreur | Trois planètes, mono 16 bits, fichier tronqué, 243 états vérifiés. Avis d’Arnaud attendu |
+
+**Prêt pour le lecteur P1 côté moteur.** L’intégration visuelle est suspendue à la validation de la maquette. La première preuve attendue dans HelloPhotons est la lecture indexée de JUP-01. Aucun lecteur planétaire n’a encore été ajouté à l’application.
+
+La collecte continue en parallèle. Il manque notamment une véritable série de filtres R, V, B, un SER de planète sur deux octets, des captures saturées ou coupées, des conditions de turbulence documentées et des AVI modernes. Les formats non vérifiés restent hors du périmètre initial. Les performances mesurées concernent le banc sur Mac. Les cibles Windows et Linux et la réouverture native restent à vérifier lors des phases prévues.
 
 ## Manifeste du corpus
 
@@ -73,7 +86,7 @@ Dans `corpus/EDGE-01/`, les variantes locales reprennent les huit premières ima
 | SER mono ou Bayer, un octet par échantillon | Comparer les pixels et les dimensions aux indices choisis. Préserver la mosaïque jusqu’au rendu d’aperçu ou au dématriçage explicite | Mono, RGGB et GRBG disponibles. Autres matrices à collecter |
 | SER mono ou Bayer, deux octets par échantillon | Conserver le champ brut, l’ordre interprété, la profondeur déclarée et toute dérogation. Ne pas corriger automatiquement le signal à partir de son histogramme | Mono petit-boutiste confirmé sur LUNE-16. Rampes dans les deux ordres. Un SER planétaire et un Bayer sur deux octets restent à trouver |
 | SER RGB/BGR | Vérifier le nombre de canaux et leur permutation sur des pixels connus | BGR 8 bits confirmé sur JUP-03. RGB à collecter |
-| AVI non compressé | Identifier codec ou FourCC, dimensions, disposition des pixels, ordre des lignes et précision conservée par le décodeur | `I420` confirmé sur AVI-01. Identifier aussi des AVI de caméras modernes avant de figer les variantes de P1 |
+| AVI non compressé | Identifier codec ou FourCC, dimensions, disposition des pixels, ordre des lignes et précision conservée par le décodeur | `I420` confirmé sur AVI-01. P1 commence par cette variante. Ajouter les AVI de caméras modernes après collecte et contrôle |
 | SER incomplet | Détecter un en-tête tronqué, une image partielle ou une table des temps incomplète. Contrôler les multiplications et positions avant lecture | Présenter séparément les nombres déclaré et lisible. Signaler les données récupérées et l’absence de temps utilisables |
 
 Conserver l’indice entier de chaque image et les horodatages bruts. Distinguer heure UTC par image, UTC d’en-tête, heure locale, estimation à partir d’une cadence et saisie manuelle. Une absence reste inconnue. Un intervalle entre images se déduit des temps disponibles. Un écart de cadence ou un ordre invalide reste visible dans la recette. [Spécification SER v3](https://grischa-hahn.hier-im-netz.de/astro/ser/SER%20Doc%20V3b.pdf) · [Conventions d’ordre des octets documentées par Siril](https://siril.readthedocs.io/en/stable/file-formats/SER.html#specification-issue-with-endianness)
@@ -83,15 +96,15 @@ Conserver l’indice entier de chaque image et les horodatages bruts. Distinguer
 - **Lecture.** Le lecteur produit des métadonnées de séquence et des images brutes indexées. Il garde l’ordre des canaux et la profondeur utiles et ne charge en mémoire que les images nécessaires. Le rendu d’aperçu reçoit une image déjà extraite et gère le dématriçage d’affichage à part.
 - **Analyse et sélection.** L’analyse mesure un jeu d’images et porte les motifs d’exclusion. La sélection conserve les indices d’origine, les exclusions manuelles, la quantité retenue et la règle de classement. Changer cette sélection réutilise les mesures compatibles.
 - **Alignement et empilement.** La stabilisation calcule des déplacements globaux. L’alignement local produit les transformations et leur confiance à partir d’une référence explicitement identifiée. L’empilement consomme la sélection et les transformations, et produit des pixels bruts accompagnés de leur provenance. Les modules restent exécutables indépendamment de l’interface.
-- **Séance et reprise.** La séance identifie les sources par empreinte, les règles de lecture et les opérations par identifiant et révision. Chaque résultat réutilisable dépend de paramètres et d’entrées identifiés. Le résultat brut conservé permet de reprendre la finition même avec les vidéos débranchées. Le format physique de séance reste à valider à partir du premier raccordement.
+- **Séance et reprise.** La séance identifie les sources par empreinte, les règles de lecture et les opérations par identifiant et révision. Chaque résultat réutilisable dépend de paramètres et d’entrées identifiés. Le résultat brut conservé permet de reprendre la finition même avec les vidéos débranchées. Le [schéma v1](planetary-p0/session.schema.json) sera confronté au raccordement natif.
 
 ## Protocole de comparaison
 
 1. **Décodage.** Comparer l’en-tête et les pixels bruts de quelques indices fixes. Pour l’aperçu, comparer séparément après dématriçage, avec même orientation, même cadrage et réglages d’affichage consignés. Couvrir premier, milieu, dernier et indice hors limites.
-2. **Empilement.** Établir deux références à partir de la même vidéo. Lancer d’abord un témoin sans alignement pour repérer l’effet de la dérive. Produire ensuite un empilement aligné avec un outil de référence. AutoStakkert! reste le comparatif spécialisé prévu. Siril sur le Mac peut fournir un contrôle indépendant, notamment pour l’alignement global. Conserver version, paramètres, échelle native, images retenues ou nombre réellement utilisé et sortie sans accentuation. [AutoStakkert!](https://www.autostakkert.com/wp/download/) · [Alignement sur motif de Siril](https://siril.readthedocs.io/en/stable/preprocessing/registration.html#image-pattern-alignment-planetary-full-disk)
+2. **Empilement.** Établir deux références à partir de la même vidéo. Lancer d’abord un témoin sans alignement pour repérer l’effet de la dérive. Produire ensuite un empilement aligné avec un outil de référence. PlanetarySystemStacker sert de comparatif spécialisé. AutoStakkert! pourra compléter les essais Windows. Siril sur le Mac peut fournir un contrôle indépendant, notamment pour l’alignement global. Conserver version, paramètres, échelle native, images retenues ou nombre réellement utilisé et sortie sans accentuation. [AutoStakkert!](https://www.autostakkert.com/wp/download/) · [Alignement sur motif de Siril](https://siril.readthedocs.io/en/stable/preprocessing/registration.html#image-pattern-alignment-planetary-full-disk)
 3. **Sélection.** Pour isoler l’alignement, utiliser les mêmes indices lorsqu’un outil permet de les imposer. Mesurer séparément la chaîne complète avec le classement propre à chaque outil, en comparant plusieurs fractions, par exemple 10 %, 25 % et 50 %. Consigner les nombres effectifs et les désaccords.
 4. **Détails.** Examiner bandes et limbe de Jupiter, globe, bords et anneaux de Saturne, disque et détails clairs de Mars et un fond de référence sur chaque série. Consigner le bruit, les liserés, l’écrêtage et les discontinuités de raccord. Comparer à l’échelle native et avec des niveaux comparables. Sur des sous-ensembles disjoints, vérifier si les détails reviennent au même endroit.
-5. **Ressources.** Noter machine, logiciel et version, stockage, taille de l’entrée, réglages, temps écoulé, mémoire maximale et espace temporaire. Séparer lecture, calcul et export si l’outil le permet. Le Mac de départ est un Apple Silicon avec 32 Gio de RAM. Les mesures sur d’autres machines et les budgets restent à établir.
+5. **Ressources.** Noter machine, logiciel et version, stockage, taille de l’entrée, réglages, temps écoulé, mémoire maximale et espace temporaire. Séparer lecture, calcul et export si l’outil le permet. Le Mac de départ est un Apple Silicon avec 32 Gio de RAM. Les [budgets provisoires](planetary-p0/references.md) devront être vérifiés sur les autres plateformes.
 
 ### Références locales
 
@@ -105,7 +118,7 @@ Pour isoler l’effet du déplacement, le banc OpenCV 5.1.0 produit deux moyenne
 | SAT-01 | −6,3 à +13,3 px | −4,3 à +28,9 px | 619 × 606 |
 | MARS-01 | −1,3 à +2,9 px | −4,0 à +0,1 px | 347 × 347 |
 
-Les TIFF flottants ont été relus sans écart. Cet essai fournit une référence de translation globale. Les mesures d’alignement local et le comparatif spécialisé à sélection égale restent à produire.
+Les TIFF flottants ont été relus sans écart. Cet essai fournit une référence de translation globale. Le [comparatif spécialisé](planetary-p0/references.md) utilise les mêmes 1 200 images par planète.
 
 ### Contrôles sur les sept SER courts
 
@@ -122,6 +135,4 @@ Le banc local `ser-tests/reference_mono.py` reprend la comparaison OpenCV avec e
 
 ## Choix d’interface à valider
 
-L’entrée « Empiler des vidéos planétaires… » peut cohabiter avec « Empiler des prises… ». Une fois la vidéo ouverte, afficher en priorité une image réellement décodée, le nombre d’images lisibles, le format et une navigation dans le temps. Placer l’origine des dates et les détails du capteur dans un volet. Afficher l’alerte sur le fichier concerné lorsque la vidéo est incomplète ou que les temps manquent. La suite proposée est « Analyser les images », puis « Empiler » une fois la sélection relue.
-
-La maquette locale `mockups/planetary-p0-inspection.html` permet de parcourir cinq images décodées par FFmpeg, avec leurs temps réels. Elle montre l’inspection d’une acquisition et reste à valider sur les acquisitions d’Arnaud avant intégration.
+La première maquette locale `mockups/planetary-p0-inspection.html` montrait cinq images de Jupiter. La [maquette du parcours complet](planetary-p0/parcours.md) la prolonge avec le tri, la comparaison et le passage de la pile vers la finition. Sa validation visuelle reste à faire avant intégration.

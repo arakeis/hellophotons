@@ -1,0 +1,35 @@
+{
+  "kind": "planetarySession",
+  "schemaVersion": 1,
+  "source": {
+    "id": "JUP-01",
+    "name": "jupiter-robin-1200.ser",
+    "sha256": "48b090d70b83f3830d574d68f24938cd2236df5658f616fce5d427b62b89501d",
+    "bytes": "368649778",
+    "declared": 1200,
+    "readable": 1200,
+    "headerUtcTicks": "638713702242747106",
+    "timeTable": "ordered"
+  },
+  "decode": {"format": "ser.rggb8", "width": 640, "height": 480, "endianFlag": 0, "byteOrder": null},
+  "corrections": [],
+  "steps": [
+    {"id": "decode", "rev": 1, "inputs": ["JUP-01"], "params": {"debayer": "OpenCV-5.1.0-RGGB-bilinear", "divisor": 255}},
+    {"id": "global", "rev": 1, "inputs": ["decode"], "params": {"referenceIndex": 0, "maxShift": 32, "sigma": 2, "minCorrelation": 0.65, "convention": "observedDisplacement"},
+     "evidence": {"name": "offsets.csv", "sha256": "427842db5e4c4cf0be1297fd44b69c67001557f3963beff2a7e849f1395a2245"}},
+    {"id": "quality", "rev": 1, "inputs": ["decode", "global"], "params": {"metric": "normalizedGradientRms", "sigma": 1.5, "commonXywh": [229, 198, 140, 84]},
+     "evidence": {"name": "rank.csv", "sha256": "e07f9a5c571b7a17f4442ce047ed37c804f28f99a980ccfc5eaffc635c30dbca"}},
+    {"id": "selection", "rev": 1, "inputs": ["quality"], "params": {"sourceRange": [0, 1200], "exclude": [], "fraction": 1}},
+    {"id": "stack", "rev": 1, "inputs": ["decode", "selection", "global"], "params": {"weights": "uniform", "interpolation": "OpenCV-INTER_LINEAR", "order": "rank", "sum": "f64", "local": false}}
+  ],
+  "result": {
+    "step": "stack",
+    "raw": {"name": "top-1200.tif", "sha256": "5d0a1235928f212bc8472e1cc532d2b78e3f3665aeba409d0257bbde8ad4e762"},
+    "xywh": [7, 7, 614, 464],
+    "planes": "rgb",
+    "firstUtcTicks": "638713702242561773",
+    "lastUtcTicks": "638713702442388342",
+    "used": 1200,
+    "coverage": "full"
+  }
+}

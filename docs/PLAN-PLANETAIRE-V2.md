@@ -2,7 +2,7 @@
 
 Date : 31 décembre 2026. **Milestone : `v2`.**
 
-Le travail de conception a commencé sur la branche `planetary`. Le [dossier P0](PLAN-PLANETAIRE-V2-P0.md) suit le corpus, les références et les décisions à valider avant P1.
+Les quatre lots de conception sont documentés sur la branche `planetary`. Le [bilan P0](PLAN-PLANETAIRE-V2-P0.md) ouvre la voie au lecteur P1. La maquette reste à valider par Arnaud avant intégration visuelle.
 
 ## Objectif
 
@@ -124,20 +124,20 @@ Séries couleur et monochromes reproductibles, rotations distinguées et animati
 
 Candidate V2 accompagnée d’un rapport de qualité et de performances sur le corpus, d’une matrice de compatibilité et des limites restantes. Aucun seuil de performance ni supériorité sur un logiciel tiers n’est annoncé sans mesures comparables. Les fonctions annoncées disposent d’une preuve sur données réelles ; les branches expérimentales sont identifiées.
 
-## Architecture proposée pour P0
+## Architecture retenue en P0
 
 Le post-traitement ciel profond fournit le modèle. Chaque opération a ses réglages et un identifiant conservé dans la recette. Le [contrat `Process`](../crates/hp-core/src/process.rs#L117) reçoit une image et en renvoie une autre. Le [registre actuel](../crates/hp-process/src/registry.rs#L21) associe ces opérations à des numéros d’étape. Le planétaire reprend ce principe de modules autonomes avec des entrées adaptées à une séquence vidéo, une sélection ou un empilement.
 
 ### Points d’entrée à prévoir
 
-- **Moteur Rust.** Introduire un module de lecture vidéo avec accès progressif et accès par index. Le moteur planétaire, proposé dans un paquet Rust `hp-planetary`, consomme ce lecteur et expose des opérations séparées pour analyser, sélectionner, aligner globalement, aligner localement et empiler. Chaque opération travaille via des entrées et sorties typées. Par exemple, l’analyse produit des mesures par image, la sélection désigne les indices retenus et l’alignement calcule les transformations. Chaque opération peut être exécutée et vérifiée sans Tauri. Le contrat du lecteur permet d’ajouter AVI après SER sans toucher à l’alignement. Le placement définitif du lecteur est à décider en P0. Partager les primitives utiles, comme le dématriçage, après vérification de leur comportement sur les acquisitions planétaires.
+- **Moteur Rust.** Introduire un module de lecture vidéo avec accès progressif et accès par index. Le moteur planétaire, prévu dans le paquet Rust `hp-planetary`, consomme ce lecteur et expose des opérations séparées pour analyser, sélectionner, aligner globalement, aligner localement et empiler. Chaque opération travaille via des entrées et sorties typées. Par exemple, l’analyse produit des mesures par image, la sélection désigne les indices retenus et l’alignement calcule les transformations. Chaque opération peut être exécutée et vérifiée sans Tauri. Le contrat du lecteur permet d’ajouter AVI après SER sans toucher à l’alignement. Le lecteur réside dans le module `video` de ce paquet. Voir les [contrats F22 à F25](planetary-p0/architecture.md). Partager les primitives utiles, comme le dématriçage, après vérification de leur comportement sur les acquisitions planétaires.
 - **Commandes Tauri.** Ajouter un adaptateur planétaire à côté de [l’interface d’empilement FITS](../app/src-tauri/src/stacking.rs#L290), puis enregistrer ses commandes dans le [gestionnaire natif](../app/src-tauri/src/lib.rs#L1963). L’adaptateur transmet les requêtes typées et relaie les résultats, la progression, les erreurs et l’annulation. Le moteur pilote l’enchaînement. La première commande utile en P1 ouvre et inspecte une vidéo SER. Ajouter le lancement d’un empilement en P2.
-- **Parcours TypeScript.** Prévoir une entrée planétaire depuis l’accueil ou Fichier. Le [contrôleur de l’empilement ciel profond](../app/src/main.ts#L1213) donne le point de raccordement actuel. Un contrôleur planétaire gère la séance et ses étapes, en réutilisant les composants communs de comparaison et d’affichage de progression. Le libellé et l’emplacement exacts seront décidés dans la maquette. Une étape peut présenter plusieurs opérations du moteur.
+- **Parcours TypeScript.** Prévoir une entrée planétaire depuis l’accueil ou Fichier. Le [contrôleur de l’empilement ciel profond](../app/src/main.ts#L1213) donne le point de raccordement actuel. Un contrôleur planétaire gère la séance et ses étapes, en réutilisant les composants communs de comparaison et d’affichage de progression. La [maquette](planetary-p0/parcours.md) propose « Empiler des vidéos planétaires… » depuis Fichier et l’accueil. Une étape peut présenter plusieurs opérations du moteur.
 - **Passage vers la finition.** En P3, ouvrir l’empilement brut avec sa provenance dans un projet de traitement identifié comme planétaire. Le [point d’ouverture commun](../app/src-tauri/src/lib.rs#L263) prépare actuellement l’analyse et l’astrométrie du ciel profond. La création du projet doit sélectionner explicitement le parcours. Pour les traitements image → image, réutiliser `Process` lorsqu’il convient, avec des étapes propres au planétaire et des opérations validées sur ses images. La PSF importée nécessite sa propre gestion des réglages et de la provenance.
 
 ### Recette, reprise et premier raccordement
 
-- Utiliser des identifiants d’opération et des versions de calcul indépendants des numéros affichés. Conserver l’identité des vidéos, leurs métadonnées et corrections, le décodage, la sélection, la référence, les transformations, les poids et les paramètres appliqués. Définir en P0 le schéma de séance et la distinction entre résultats conservés et caches recalculables.
+- Utiliser des identifiants d’opération et des versions de calcul indépendants des numéros affichés. Conserver l’identité des vidéos, leurs métadonnées et corrections, le décodage, la sélection, la référence, les transformations, les poids et les paramètres appliqués. Le [schéma de séance v1](planetary-p0/seance.md) distingue les résultats conservés et les caches recalculables.
 - Définir les dépendances avant d’ajouter un cache par opération. Un changement de finition repart de l’empilement brut. Un changement de sélection conserve l’analyse compatible et recalcule ce qui dépend des images retenues, y compris les alignements si la référence change. Les aperçus utilisent des résultats du moteur et la validation du calcul complet reste explicite.
 - L’empilement brut et sa provenance servent d’entrée au projet de finition autonome. Le projet de séance permet quant à lui de retrouver les acquisitions et de réempiler.
 - Commencer par un raccordement réel en P1. Le moteur Rust ouvre une vidéo SER couleur de Jupiter. Tauri transmet ses métadonnées et une image décodée à l’interface, réalisée après validation de la maquette. P2 complète la sélection, l’alignement et l’empilement par modules. La même séance sert à vérifier la transition vers la finition en P3.
@@ -146,7 +146,7 @@ Le post-traitement ciel profond fournit le modèle. Chaque opération a ses rég
 
 P0 → P1 → P2 → P3 constitue le chemin du premier jalon. P4 s’appuie sur les empilements traçables de P2 et les projets de P3 ; P5 consolide l’ensemble. La compatibilité et les ressources sont contrôlées dès P1, même si la validation de diffusion appartient à P5.
 
-Chaque phase produit son bilan, ses limites et ses preuves. Le passage au travail suivant repose sur le résultat du précédent. Pour un nouvel écran : maquette avec de vraies images → validation d’Arnaud → code → contrôle dans la vraie fenêtre. Une case de la matrice ci-dessous indique un travail prévu, **jamais un état d’avancement**. À la rédaction, toutes les fonctionnalités planétaires sont à concevoir ou à développer.
+Chaque phase produit son bilan, ses limites et ses preuves. Le passage au travail suivant repose sur le résultat du précédent. Pour un nouvel écran : maquette avec de vraies images → validation d’Arnaud → code → contrôle dans la vraie fenêtre. Une case de la matrice ci-dessous indique un travail prévu, **jamais un état d’avancement**. Le bilan de chaque phase distingue les références, les décisions et les fonctions intégrées.
 
 ## Matrice fonctionnalités × phases
 

@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HelloPhotons · séance planétaire mono-capture v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "schemaVersion", "source", "decode", "corrections", "steps", "result"],
+  "properties": {
+    "kind": {"const": "planetarySession"},
+    "schemaVersion": {"const": 1},
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "sha256", "bytes", "declared", "readable", "headerUtcTicks", "timeTable"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "name": {"type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$"},
+        "sha256": {"$ref": "#/$defs/hash"},
+        "bytes": {"$ref": "#/$defs/decimal"},
+        "declared": {"type": ["integer", "null"], "minimum": 0},
+        "readable": {"$ref": "#/$defs/positive"},
+        "headerUtcTicks": {"$ref": "#/$defs/time"},
+        "timeTable": {"enum": ["ordered", "absent", "partial", "invalid"]}
+      }
+    },
+    "decode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["format", "width", "height", "endianFlag", "byteOrder"],
+      "properties": {
+        "format": {"enum": ["ser.mono8", "ser.mono16", "ser.rggb8", "ser.grbg8", "ser.bgr8", "avi.i420"]},
+        "width": {"$ref": "#/$defs/positive"},
+        "height": {"$ref": "#/$defs/positive"},
+        "endianFlag": {"enum": [0, 1, null]},
+        "byteOrder": {"enum": ["little", "big", null]}
+      },
+      "if": {"properties": {"format": {"const": "ser.mono16"}}},
+      "then": {"properties": {"byteOrder": {"enum": ["little", "big"]}, "endianFlag": {"enum": [0, 1]}}},
+      "else": {"properties": {"byteOrder": {"type": "null"}}}
+    },
+    "corrections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["field", "original", "value", "reason"],
+        "properties": {
+          "field": {"enum": ["utcOffsetTicks", "camera", "filter", "byteOrder", "target"]},
+          "original": {"type": ["string", "null"]},
+          "value": {"type": "string", "minLength": 1},
+          "reason": {"type": "string", "minLength": 1}
+        }
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "rev", "inputs", "params"],
+        "properties": {
+          "id": {"$ref": "#/$defs/id"},
+          "rev": {"$ref": "#/$defs/positive"},
+          "inputs": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/$defs/id"}},
+          "params": {"type": "object"},
+          "evidence": {"$ref": "#/$defs/artifact"}
+        }
+      }
+    },
+    "result": {
+      "oneOf": [
+        {"type": "null"},
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["step", "raw", "xywh", "planes", "firstUtcTicks", "lastUtcTicks", "used", "coverage"],
+          "properties": {
+            "step": {"$ref": "#/$defs/id"},
+            "raw": {"$ref": "#/$defs/artifact"},
+            "xywh": {
+              "type": "array", "minItems": 4, "maxItems": 4,
+              "prefixItems": [{"type":"integer","minimum":0},{"type":"integer","minimum":0},{"$ref":"#/$defs/positive"},{"$ref":"#/$defs/positive"}]
+            },
+            "planes": {"enum": ["mono", "rgb"]},
+            "firstUtcTicks": {"$ref": "#/$defs/time"},
+            "lastUtcTicks": {"$ref": "#/$defs/time"},
+            "used": {"$ref": "#/$defs/positive"},
+            "coverage": {"oneOf": [{"const": "full"}, {"$ref": "#/$defs/artifact"}]}
+          }
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "positive": {"type": "integer", "minimum": 1},
+    "decimal": {"type": "string", "pattern": "^(0|[1-9][0-9]*)$"},
+    "time": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/decimal"}]},
+    "id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256"],
+      "properties": {"name": {"$ref": "#/$defs/id"}, "sha256": {"$ref": "#/$defs/hash"}}
+    }
+  }
+}
