@@ -1,5 +1,6 @@
 # --- Rust ---
-/target/
+# À la racine, target peut être un lien vers un disque externe.
+/target
 **/target/
 **/*.rs.bk
 *.pdb
@@ -89,3 +90,6 @@ venv/
 /tools/dust-lab/feedback.json
 /tools/dust-lab/*.sqlite3*
 /tools/dust-lab/contributions/
+
+# --- Réponses locales du banc d’essai des poussières ---
+/tools/dust-bench/validation/
