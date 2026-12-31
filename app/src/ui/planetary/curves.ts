@@ -62,10 +62,11 @@ export function zoomView(root: HTMLElement) {
   const view = root.querySelector<HTMLElement>(".pv-view")!;
   const button = root.querySelector<HTMLButtonElement>("[data-zoom]")!;
   function move(dx: number,dy: number) {
-    const side = Math.min(view.clientWidth,view.clientHeight)*2;
-    const clamp = (v:number, size:number) => Math.sign(v)*Math.min(Math.abs(v),Math.max(0,(side-size)/2));
-    x = clamp(dx,view.clientWidth);
-    y = clamp(dy,view.clientHeight);
+    const canvas=view.querySelector("canvas")!;
+    const scale=2*Math.min(view.clientWidth/canvas.width,view.clientHeight/canvas.height);
+    const clamp = (v:number, size:number, pixels:number) => Math.sign(v)*Math.min(Math.abs(v),Math.max(0,(pixels*scale-size)/2));
+    x = clamp(dx,view.clientWidth,canvas.width);
+    y = clamp(dy,view.clientHeight,canvas.height);
     root.style.setProperty("--pv-transform",`translate(${x}px, ${y}px) scale(${zoom?2:1})`);
   }
   button.onclick = () => {

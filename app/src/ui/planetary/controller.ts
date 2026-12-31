@@ -3,6 +3,8 @@ import { invoke } from "../../i18n/ipc.ts";
 import { t, display, displayPercent, escapeHtml } from "../../i18n/session.ts";
 import { type Resume, type Inspection, type CaptureCorrection, captureCorrections, correctedTicks, offsetSeconds, sampleIndices, utc } from "./model.ts";
 import "./inspection.css";
+import { importedStack } from "./finish-import.ts";
+import { openFinish, type FinishFiles } from "./finish.ts";
 import { planetaryWorkflow } from "./workflow.ts";
 
 function message(error: unknown): string {
@@ -112,15 +114,25 @@ export class Planetary {
     this.urls.clear();
   }
 
-  async show(path?: string, resume?: string, chooseDirectory?:()=>Promise<string|null>) {
+  async show(path?: string, resume?: string, chooseDirectory?:()=>Promise<string|null>, files?:FinishFiles) {
     if (this.opening) return;
     this.opening = true;
     const generation = this.generation;
     try {
-      const file = path ?? await open({multiple:false, title:t(resume?"ui.planetary.resume":"ui.planetary.openSession"), filters:[{name:resume?"SER":"SER / session.json",extensions:resume?["ser","SER"]:["ser","SER","json"]}]});
+      const file = path ?? await open({multiple:false, title:t(resume?"ui.planetary.resume":"ui.planetary.openSession"), filters:[{name:resume?"SER":"SER / TIFF / FITS / session.json / HelloPhotons",extensions:resume?["ser","SER"]:["ser","SER","tif","tiff","fit","fits","fts","json","hellophotons"]}]});
       if (!file || generation !== this.generation) return;
+      if (!resume && file.toLowerCase().endsWith(".hellophotons")) {
+        await openFinish({kind:"project",path:file},files);
+        return;
+      }
       if (!this.dialog.open) this.dialog.showModal();
       this.status.textContent = t("ui.planetary.loading");
+      if (!resume && /\.(?:tiff?|fits?|fts)$/i.test(file)) {
+        this.clear();
+        this.status.textContent="";
+        importedStack(this.content,file,openFinish,files);
+        return;
+      }
       if (!resume && file.toLowerCase().endsWith(".json")) {
         const saved = await invoke<{name:string; count:number; percent:number; preview:string; corrections:Resume["corrections"]}>("planetary_session",{path:file});
         if (generation !== this.generation || !this.dialog.open) return;
@@ -131,10 +143,12 @@ export class Planetary {
           <figcaption>${title}</figcaption></figure><aside><h3>${escapeHtml(saved.name)}</h3>
           <p>${t("ui.planetary.offlineHelp")}</p>
           ${saved.corrections.map(c=>`<p>${escapeHtml(c.original??"—")} → ${escapeHtml(c.value)} · ${escapeHtml(c.reason)}</p>`).join("")}
-          <button class="btn reco" data-resume>${t("ui.planetary.resume")}</button></aside></div>`;
+          <button class="btn reco" data-finish>${t("ui.pfinish.start")}</button>
+          <button class="tb" data-resume>${t("ui.planetary.resume")}</button></aside></div>`;
         const image=this.content.querySelector<HTMLImageElement>("[data-offline]")!;
         image.src="data:image/png;base64,"+saved.preview;
         image.alt=title;
+        this.content.querySelector<HTMLButtonElement>("[data-finish]")!.onclick=()=>void openFinish({kind:"session",path:file},files);
         this.content.querySelector<HTMLButtonElement>("[data-resume]")!.onclick=()=>void this.show(undefined,file);
         return;
       }
@@ -158,10 +172,10 @@ export class Planetary {
         recover.onclick = () => {
           recover.remove();
           this.content.querySelector<HTMLElement>("[data-controls]")!.hidden = false;
-          this.navigate(info, true, chooseDirectory);
+          this.navigate(info, true, chooseDirectory,{...files,video:file});
         };
         recover.focus();
-      } else this.navigate(info, false, chooseDirectory);
+      } else this.navigate(info, false, chooseDirectory,{...files,video:file});
     } catch (error) {
       if (generation === this.generation) {
         if (!this.dialog.open) this.dialog.showModal();
@@ -227,7 +241,7 @@ export class Planetary {
     form.onreset = () => { this.corrections = []; refresh(); };
   }
 
-  private navigate(info: Inspection, recover: boolean, chooseDirectory?:()=>Promise<string|null>) {
+  private navigate(info: Inspection, recover: boolean, chooseDirectory?:()=>Promise<string|null>, files?:FinishFiles) {
     const d = info.description;
     const get = <T extends HTMLElement>(selector:string) => this.content.querySelector<T>(selector)!;
     const slider = get<HTMLInputElement>("[type=range]");
@@ -303,7 +317,7 @@ export class Planetary {
       order();
       swap.onchange = () => { order(); thumbs = [...samples]; seek(slider.valueAsNumber); };
     }
-    this.disposeWorkflow = planetaryWorkflow(this.content,info,recover,()=>this.corrections,chooseDirectory);
+    this.disposeWorkflow = planetaryWorkflow(this.content,info,recover,()=>this.corrections,chooseDirectory,files);
     seek(0);
     slider.focus();
     if(info.resumed)this.content.querySelector<HTMLButtonElement>("[data-analyze]")!.click();

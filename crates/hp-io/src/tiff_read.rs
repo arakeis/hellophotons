@@ -38,12 +38,21 @@ pub fn read_tiff(path: &Path) -> Result<ImageFile, TiffError> {
 
 /// Lit un TIFF déjà en mémoire. Seule la première image du fichier est lue.
 pub fn read_tiff_bytes(bytes: &[u8]) -> Result<ImageFile, TiffError> {
-    read_from(Cursor::new(bytes))
+    read_from(Cursor::new(bytes), false)
 }
 
-fn read_from<R: Read + Seek>(r: R) -> Result<ImageFile, TiffError> {
+/// Échange planétaire, sans étirement ni substitution des valeurs manquantes.
+pub fn read_planetary_tiff(bytes: &[u8]) -> Result<ImageFile, TiffError> {
+    read_from(Cursor::new(bytes), true)
+}
+
+fn read_from<R: Read + Seek>(r: R, planetary: bool) -> Result<ImageFile, TiffError> {
     // Les images d'astronomie dépassent souvent la limite par défaut (256 Mo).
-    let mut dec = Decoder::new(r)?.with_limits(Limits::unlimited());
+    let mut dec = Decoder::new(r)?.with_limits(if planetary {
+        Limits::default()
+    } else {
+        Limits::unlimited()
+    });
     let (w, h) = dec.dimensions()?;
     let (w, h) = (w as usize, h as usize);
     // Nombre de canaux stockés, et nombre de canaux gardés (la transparence est ignorée).
@@ -57,33 +66,62 @@ fn read_from<R: Read + Seek>(r: R) -> Result<ImageFile, TiffError> {
     // Rangement : « chunky » (R V B R V B…) par défaut, ou par plans (tout le R, puis le V…).
     let planar = dec.find_tag_unsigned::<u16>(Tag::PlanarConfiguration)? == Some(2);
 
+    if planetary
+        && (w.checked_mul(h).is_none_or(|n| n == 0 || n > 2_097_152)
+            || dec.more_images()
+            || stored != keep
+            || !matches!(dec.find_tag_unsigned::<u16>(Tag::Orientation)?, None | Some(1))
+            || !matches!(
+                dec.colortype()?,
+                ColorType::Gray(8 | 16 | 32) | ColorType::RGB(8 | 16 | 32)
+            ))
+    {
+        return Err(TiffError::Unsupported("géométrie ou format planétaire".into()));
+    }
     let mut result = DecodingResult::U8(Vec::new());
     dec.read_image_to_buffer(&mut result)?;
+    if planetary
+        && !matches!(
+            &result,
+            DecodingResult::U8(_) | DecodingResult::U16(_) | DecodingResult::F32(_)
+        )
+    {
+        return Err(TiffError::Unsupported("profondeur planétaire".into()));
+    }
     let (mut values, full) = to_f32(result)?;
     if values.len() < w * h * stored {
         return Err(TiffError::Invalid("données incomplètes".into()));
     }
     // Ramène entre 0 et 1 : par la valeur maximale du type, ou, pour les flottants,
     // par le maximum de l'image s'il dépasse 1 (certains logiciels écrivent entre 0 et 65 535).
-    let full = full.unwrap_or_else(|| {
-        let max = values
-            .par_iter()
-            .copied()
-            .filter(|v| v.is_finite())
-            .reduce(|| 0.0, f32::max);
-        if max <= 1.0 {
-            1.0
-        } else if max <= 65_535.0 {
-            65_535.0
-        } else {
-            max
+    if planetary {
+        let scale = full.unwrap_or(1.);
+        for v in &mut values {
+            *v /= scale;
+            if !v.is_nan() && !(0.0..=1.).contains(v) {
+                return Err(TiffError::Invalid("valeur hors échelle".into()));
+            }
         }
-    });
-    let k = 1.0 / full;
-    values
-        .par_iter_mut()
-        .for_each(|v| *v = if v.is_finite() { (*v * k).clamp(0.0, 1.0) } else { 0.0 });
-
+    } else {
+        let full = full.unwrap_or_else(|| {
+            let max = values
+                .par_iter()
+                .copied()
+                .filter(|v| v.is_finite())
+                .reduce(|| 0.0, f32::max);
+            if max <= 1.0 {
+                1.0
+            } else if max <= 65_535.0 {
+                65_535.0
+            } else {
+                max
+            }
+        });
+        let k = 1.0 / full;
+        values
+            .par_iter_mut()
+            .for_each(|v| *v = if v.is_finite() { (*v * k).clamp(0.0, 1.0) } else { 0.0 });
+    }
     let plane = w * h;
     let data = if planar || stored == 1 {
         values.truncate(plane * keep);
@@ -151,6 +189,42 @@ mod tests {
             .write_image::<colortype::Gray32Float>(2, 1, &[0.25, 0.5])
             .unwrap();
         assert_eq!(read_tiff_bytes(bytes.get_ref()).unwrap().image.data(), &[0.25, 0.5]);
+    }
+
+    #[test]
+    fn planetary_float_keeps_missing_values_and_refuses_implicit_stretch() {
+        let encode = |values: &[f32]| {
+            let mut out = Cursor::new(Vec::new());
+            TiffEncoder::new(&mut out)
+                .unwrap()
+                .write_image::<colortype::Gray32Float>(values.len() as u32, 1, values)
+                .unwrap();
+            out.into_inner()
+        };
+        let data = encode(&[0., 0.125, 1., f32::NAN]);
+        let frame = read_planetary_tiff(&data).unwrap();
+        assert_eq!(&frame.image.data()[..3], &[0., 0.125, 1.]);
+        assert!(frame.image.data()[3].is_nan());
+        assert_eq!(read_tiff_bytes(&data).unwrap().image.data()[3], 0.);
+        for invalid in [-0.1, 1.1, f32::INFINITY] {
+            assert!(read_planetary_tiff(&encode(&[invalid])).is_err());
+        }
+    }
+
+    #[test]
+    fn planetary_rejects_transparency_and_multiple_frames() {
+        let mut transparent = Cursor::new(Vec::new());
+        TiffEncoder::new(&mut transparent)
+            .unwrap()
+            .write_image::<colortype::RGBA8>(1, 1, &[120, 80, 60, 0])
+            .unwrap();
+        assert!(read_planetary_tiff(transparent.get_ref()).is_err());
+        let mut pages = Cursor::new(Vec::new());
+        let mut encoder = TiffEncoder::new(&mut pages).unwrap();
+        for value in [42, 64] {
+            encoder.write_image::<colortype::Gray8>(1, 1, &[value]).unwrap();
+        }
+        assert!(read_planetary_tiff(pages.get_ref()).is_err());
     }
 
     #[test]

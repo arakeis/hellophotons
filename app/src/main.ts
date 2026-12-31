@@ -1381,6 +1381,11 @@ async function saveProject(asNew = false): Promise<boolean> {
 }
 
 async function openProject(path: string, recovery = false): Promise<void> {
+  if (busy) return;
+  if (!recovery && await invoke<boolean>("planetary_project",{path})) {
+    if (!busy) await planetary.show(path);
+    return;
+  }
   if (busy || !await confirmProjectReplacement()) return;
   busy = true;
   try {
@@ -1503,6 +1508,12 @@ async function confirmProjectReplacement(): Promise<boolean> {
 }
 
 void getCurrentWindow().onCloseRequested(async event => {
+  const finish = document.querySelector(".pf-dialog[open]");
+  if (!allowClose && finish) {
+    event.preventDefault();
+    finish.dispatchEvent(new Event("cancel", {cancelable:true}));
+    return;
+  }
   if (allowClose || (!stack.pending && (!project || savedProjectState === projectFingerprint()))) return;
   event.preventDefault();
   if (!await stack.canQuit()) return;
@@ -4887,12 +4898,14 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ planetary_balance:boolean;planetary_stack:boolean;planetary:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
-  if ((cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_balance) && cfg.file) {
+void invoke<{ planetary_finish:boolean;planetary_balance:boolean;planetary_stack:boolean;planetary:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  if ((cfg?.planetary_finish || cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_balance) && cfg.file) {
     try {
       await initialStep;
       const { inspectCapture } = await import("./ui/planetary/autotest");
-      const report = cfg.planetary_balance
+      const report = cfg.planetary_finish
+        ? await (await import("./ui/planetary/finish-autotest")).checkFinish(planetary,cfg.file,cfg.folder,openProject)
+        : cfg.planetary_balance
         ? await (await import("./ui/planetary/stack-autotest")).checkBalance(planetary,cfg.file,cfg.folder)
         : cfg.planetary_stack
         ? await (await import("./ui/planetary/stack-autotest")).checkStack(cfg.file)

@@ -10,10 +10,14 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 // Exécute le gestionnaire de l’application et celui du SDK réellement installé.
 // Le pont IPC refuse les commandes absentes des droits de la fenêtre principale.
-for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", "stack-cancelled"]) {
+for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", "stack-cancelled", "planetary-finish"]) {
   test(`fermeture native : ${scenario}`, async () => {
     let listener;
-    let destroyed = 0;
+    let destroyed = 0, finishClosed = 0;
+    const finish = new EventTarget();
+    finish.addEventListener("cancel", () => { finishClosed++; });
+    const document = { querySelector: selector =>
+      selector === ".pf-dialog[open]" && scenario === "planetary-finish" ? finish : null };
     const state = { allowClose: false };
     const nativeWindow = {
       label: "main",
@@ -27,15 +31,16 @@ for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", 
       assert.ok(capabilities.permissions.includes("core:window:allow-destroy"), "Tauri doit pouvoir terminer la fermeture");
       destroyed++;
     } } };
-    const handler = new AsyncFunction("event", "state", "stack", "project", "savedProjectState", "projectFingerprint", "confirmProjectReplacement", "getCurrentWindow",
+    const handler = new AsyncFunction("document", "event", "state", "stack", "project", "savedProjectState", "projectFingerprint", "confirmProjectReplacement", "getCurrentWindow",
       handlerBody.replaceAll("allowClose", "state.allowClose"));
     await Window.prototype.onCloseRequested.call(nativeWindow, event => handler(
-      event, state, {pending: false, canQuit: async () => scenario !== "stack-cancelled"}, {},
+      document, event, state, {pending: false, canQuit: async () => scenario !== "stack-cancelled"}, {},
       scenario === "clean" ? "current" : "saved", () => "current",
       async () => ["discard", "save"].includes(scenario), () => nativeWindow,
     ));
     await nativeWindow.close();
     assert.equal(destroyed, ["discard", "save", "clean"].includes(scenario) ? 1 : 0);
+    assert.equal(finishClosed, scenario === "planetary-finish" ? 1 : 0);
     delete globalThis.window;
   });
 }

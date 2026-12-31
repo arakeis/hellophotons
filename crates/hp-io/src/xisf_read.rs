@@ -111,16 +111,29 @@ struct ImageDesc {
 
 /// Lit un XISF déjà en mémoire.
 pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
-    decode_xisf(bytes, false)
+    decode_xisf(bytes, Mode::Image)
 }
 
 /// Un instantané HelloPhotons peut dépasser le blanc ou passer sous le fond du ciel.
 /// Conserver ces valeurs pour retrouver exactement les pixels du traitement.
 pub fn read_project_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
-    decode_xisf(bytes, true)
+    decode_xisf(bytes, Mode::Project)
 }
 
-fn decode_xisf(bytes: &[u8], project: bool) -> Result<ImageFile, XisfError> {
+/// Bloc interne non compressé d'un projet planétaire. Le masque de couverture
+/// est validé par le lecteur du projet, qui a besoin des NaN d'origine.
+pub fn read_planetary_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    decode_xisf(bytes, Mode::Planetary)
+}
+
+#[derive(PartialEq)]
+enum Mode {
+    Image,
+    Project,
+    Planetary,
+}
+
+fn decode_xisf(bytes: &[u8], mode: Mode) -> Result<ImageFile, XisfError> {
     // --- 1. Signature et longueur de l'en-tête ---
     if bytes.len() < 16 || &bytes[..8] != SIGNATURE {
         return Err(invalid("signature XISF0100 absente"));
@@ -139,6 +152,18 @@ fn decode_xisf(bytes: &[u8], project: bool) -> Result<ImageFile, XisfError> {
     // --- 3. Les données ---
     let (w, h, c) = desc.geometry.ok_or_else(|| invalid("attribut geometry manquant"))?;
     let sample = desc.sample.ok_or_else(|| invalid("attribut sampleFormat manquant"))?;
+    if mode == Mode::Planetary
+        && (w.checked_mul(h).is_none_or(|n| n == 0 || n > 2_097_152)
+            || !matches!(c, 1 | 3)
+            || sample != Sample::F32
+            || !desc.planar
+            || desc.big_endian
+            || desc.bounds != Some((0., 1.))
+            || desc.offset != 0.
+            || desc.compression.is_some())
+    {
+        return Err(invalid("bloc planétaire incompatible"));
+    }
     let keep = match c {
         1 => 1,
         c if c >= 3 => 3, // un 4e canal (transparence) est ignoré
@@ -147,7 +172,7 @@ fn decode_xisf(bytes: &[u8], project: bool) -> Result<ImageFile, XisfError> {
     let location = parse_location(&desc)?;
     let stored = match &location {
         Location::Attachment { pos, size } => bytes
-            .get(*pos..*pos + *size)
+            .get(*pos..pos.checked_add(*size).ok_or_else(|| invalid("position hors limites"))?)
             .ok_or_else(|| invalid("bloc de données hors du fichier"))?,
         Location::Text(data) => &data[..],
     };
@@ -168,13 +193,13 @@ fn decode_xisf(bytes: &[u8], project: bool) -> Result<ImageFile, XisfError> {
     }
 
     let mut values = decode(&raw[..n * sample.size()], sample, desc.big_endian);
-    if project && sample == Sample::F32 && desc.bounds == Some((0., 1.)) && desc.offset == 0. {
+    if mode == Mode::Project && sample == Sample::F32 && desc.bounds == Some((0., 1.)) && desc.offset == 0. {
         values.par_iter_mut().for_each(|v| {
             if !v.is_finite() {
                 *v = 0.;
             }
         });
-    } else {
+    } else if mode != Mode::Planetary {
         normalize(&mut values, sample, desc.bounds, desc.offset);
     }
     let data = to_planes(values, w, h, c, keep, desc.planar);

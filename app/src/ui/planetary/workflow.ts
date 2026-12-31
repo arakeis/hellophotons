@@ -5,6 +5,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { type Inspection, type CaptureCorrection } from "./model.ts";
 import { balance, rates, type Balance, type Trial } from "./balance.ts";
 import { buttons, chartMarkup, drawChart, zoomView } from "./curves.ts";
+import { openFinish,type FinishFiles } from "./finish.ts";
 import "./workflow.css";
 
 interface Measurement { index: number; score: number; disk: {x:number; y:number; previewHalf:number}; shift:{dx:number;dy:number} }
@@ -32,7 +33,7 @@ function failure(error:unknown) {
 }
 
 export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:boolean, corrections:()=>CaptureCorrection[],
-    chooseDirectory=()=>open({directory:true,multiple:false,title:t("ui.planetary.saveSession")})) {
+    chooseDirectory=()=>open({directory:true,multiple:false,title:t("ui.planetary.saveSession")}), files?:FinishFiles) {
   const {sessionId,description:d} = info;
   const original = parent.querySelector<HTMLElement>(".pv-grid")!;
   const swap = original.querySelector<HTMLInputElement>("[data-swap]");
@@ -194,19 +195,27 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     actions.dataset.result="";
     actions.innerHTML=`<p>${t("ui.planetary.coverage",{count:num(full.partialPixels)})}</p>
       ${reverse?`<label>${t("ui.planetary.swapReason")}<input type="text" maxlength="500" data-byte-reason></label>`:""}
+      <button class="btn reco" data-finish>${t("ui.pfinish.start")}</button>
       <button class="tb" data-save>${t("ui.planetary.saveSession")}</button>
       <p data-saved aria-live="polite">${t("ui.planetary.sessionHint")}</p>`;
     target.append(actions);
     const reason=actions.querySelector<HTMLInputElement>("[data-byte-reason]");
     if(reason)reason.value=byteReason;
-    actions.querySelector<HTMLButtonElement>("[data-save]")!.onclick=()=>void run(async()=>{
+    function provenance() {
       byteReason=reason?.value.trim()??"";
       if(reverse && !byteReason)throw "missingReason";
+      const byteOrder=reverse?[{field:"byteOrder",original:d.endianFlag?"big":"little",value:d.endianFlag?"little":"big",reason:byteReason}]:[];
+      return [...corrections(),...byteOrder];
+    }
+    actions.querySelector<HTMLButtonElement>("[data-finish]")!.onclick=()=>void run(async()=>{
+      await openFinish({kind:"stack",sessionId,stackId:full.stackId,corrections:provenance()},files);
+    });
+    actions.querySelector<HTMLButtonElement>("[data-save]")!.onclick=()=>void run(async()=>{
+      const metadata=provenance();
       const directory=await chooseDirectory();
       if(!directory || !alive())return;
-      const byteOrder=reverse?[{field:"byteOrder",original:d.endianFlag?"big":"little",value:d.endianFlag?"little":"big",reason:byteReason}]:[];
       const saved=await task<{raw:string;manifest:string}>({operation:"save",save:{directory,stackId:full.stackId,
-        corrections:[...corrections(),...byteOrder]}},t("ui.planetary.saveSession"));
+        corrections:metadata}},t("ui.planetary.saveSession"));
       get("[data-saved]").dataset.manifest=saved.manifest;
       get("[data-saved]").textContent=t("ui.planetary.savedSession",{path:saved.manifest});
     });

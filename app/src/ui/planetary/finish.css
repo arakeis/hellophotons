@@ -1,0 +1,68 @@
+.pf-dialog.external-dialog { width:min(1130px,calc(100vw - 32px)); font-variant-numeric:tabular-nums }
+.pf-dialog header { z-index:3; gap:14px }
+.pf-dialog [data-info] { color:var(--mute); font-size:13px; overflow-wrap:anywhere; flex:1; text-align:right }
+.pf-dialog .pv-progress { z-index:2; overflow-wrap:anywhere; padding:6px 12px }
+.pf-dialog .pv-progress span { margin:0 }
+.pf-grid { grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr) }
+.pf-grid figure { display:flex; flex-direction:column; position:sticky; top:54px; align-self:start; width:100%; min-width:0 }
+.pf-grid .pv-view { flex:auto; min-height:0; height:clamp(280px,54vh,600px); user-select:none; -webkit-user-select:none }
+.pf-grid canvas { display:block }
+.pf-layer { position:absolute; inset:0; clip-path:inset(0 calc(100% - var(--cut)) 0 0) }
+.pf-grid .pv-view span { position:absolute; top:12px; background:#0d121dd9; color:#e8ecf4; border:1px solid #313949; padding:4px 9px; border-radius:6px; font-size:12px; pointer-events:none }
+.pf-grid [data-left] { left:12px }
+.pf-grid .pv-view [data-right] { right:12px; color:#8fc9ff }
+.pf-cut { position:absolute; left:var(--cut); top:0; width:38px; height:100%; transform:translateX(-50%); touch-action:none; cursor:ew-resize }
+.pf-cut:before { content:""; position:absolute; left:50%; height:100%; border-left:1px solid #fff9 }
+.pf-cut b { display:block; position:absolute; top:84%; width:36px; line-height:34px; text-align:center; font-size:18px; border-radius:50%; color:#fff; background:#101826ec; border:1px solid #b1cce3 }
+.pf-cut:focus-visible b { outline:3px solid var(--reco) }
+.pf-tools,.pf-rgb,.pf-dialog footer { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
+.pf-grid figure .pf-tools { padding:9px 13px }
+.pf-dialog [data-zoom] { margin-left:auto }
+.pf-dialog .tb { min-height:32px; justify-content:center }
+.pf-dialog [aria-pressed=true] { color:#8fc9ff; background:#162b43; border-color:#8fc9ff }
+.pf-grid aside { display:flex; flex-direction:column; min-width:0; gap:11px; padding:17px }
+.pf-grid aside h3 { font-size:19px }
+.pf-dialog p { margin:0; color:var(--mute); font-size:13px; line-height:1.45 }
+.pf-grid aside section { border-top:1px solid var(--line); padding-top:10px; display:grid; gap:7px }
+.pf-grid aside label { display:flex; align-items:center; gap:7px; color:var(--ink); font-size:13px }
+.pf-grid aside label+p { padding-left:25px }
+.pf-grid input { accent-color:var(--reco); min-width:0 }
+.pf-grid input[type=checkbox] { margin:0; width:16px; height:16px }
+.pf-grid details { font-size:13px }
+.pf-grid details > *+* { margin-top:9px }
+.pf-grid .pf-tools>*:not(button),.pf-grid aside .pf-tools button { flex:1; min-width:0; padding:5px }
+.pf-grid aside .pf-scale { display:grid; grid-template-columns: minmax(80px,1fr) minmax(100px,1.35fr) 40px }
+.pf-grid output { text-align:right }
+.pf-grid .pf-rgb > * { flex:1; min-width:0 }
+.pf-grid .pf-rgb label { flex-direction:column; gap:4px }
+.pf-grid .pf-rgb input { width:100%; box-sizing:border-box; font-size:13px }
+.pf-grid .pf-rgb label+label { margin-top:6px }
+.pf-grid [data-check],.pf-grid [data-back] { margin-top:auto; justify-content:center }
+.pf-dialog footer { padding:12px 15px; gap:14px; justify-content:space-between }
+.pf-dialog footer p { flex:1; min-width:210px }
+@media (max-width:760px) {
+  .pf-grid { grid-template-columns:minmax(0,1fr) }
+  .pf-grid figure { position:static }
+  .pf-grid .pv-view { height:min(42vh,72vw); min-height:200px }
+  .pf-grid aside { border:0; padding:12px }
+  .pf-dialog header { flex-wrap:wrap }
+  .pf-dialog [data-info] { order:3; flex-basis:100%; text-align:left }
+}
+
+.pf-dialog[data-dirty] h2::after { content:" *"; color:var(--run) }
+.pf-working { font-size:12px; color:var(--run); visibility:hidden; overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap; flex:1 }
+.pf-main[aria-busy=true] .pf-working { visibility:visible }
+.pf-dialog footer .btn { width:auto; min-height:36px }
+.pf-dialog footer .pf-tools { justify-content:flex-end }
+.pf-dialog footer .tb { min-height:36px }
+.pv-dialog:not(.pf-dialog):has(~ .pf-dialog[open]) { visibility:hidden }
+.pv-work [data-result] .btn.reco { color:#06101f }
+.pf-source { display:grid; gap:14px; padding:24px; max-width:620px; margin:auto; overflow-wrap:anywhere }
+.pf-source label,.pf-grid [data-psf] label:has(input:not([type=checkbox])) { display:grid; gap:5px }
+.pf-source h3,.pf-source p { margin:0 }
+.pf-source p,.pf-grid [data-provenance] { color:var(--mute); line-height:1.45 }
+.pf-source input,.pf-source select,.pf-grid [data-psf] input:not([type=checkbox]) { min-width:0; width:100%; box-sizing:border-box; padding:6px }
+.pf-psf form,.pf-grid [data-measured] { display:grid; gap:9px; margin-top:10px }
+.pf-grid [data-measured] { border-left:2px solid var(--reco); padding-left:8px }
+.pf-grid [data-active] { color:var(--reco) }
+.pf-dialog footer .pf-tools { flex:2; min-width:min(100%,520px) }

@@ -121,3 +121,32 @@ test("P2 · le compromis est un essai mesuré et tient compte du moins bon crit�
   assert.equal(balance(rows.slice(1)),null);
   assert.equal(balance(rows.map(s=>({...s,detail:NaN}))),null);
 });
+
+import { applyProfile, neutral, preset, profile, shifted, strength, tinted } from "../src/ui/planetary/finish-model.ts";
+
+test("P3 · les quatre échelles respectent la couleur et le recalage de la prise", () => {
+  const r = neutral();
+  r.alignment.blue.dy = -1.25;
+  r.gains[0] = 1.4;
+  assert.ok(shifted(r.alignment) && tinted(r));
+  for (let i=0;i<4;i++) {
+    const next = preset(r,i);
+    assert.equal(strength(next),i);
+    assert.deepEqual(preset(next,0),r);
+    const reopened = {...next, details: next.details.map(Math.fround)};
+    assert.equal(strength(reopened),i);
+    reopened.details[1] += .2;
+    assert.equal(strength(reopened),-1);
+  }
+  assert.deepEqual(r.details,[0,0,0,0]);
+});
+
+test("P3 · un profil ne peut importer les décalages, gains ou valeurs invalides", () => {
+  const stored = profile(preset(neutral(),2));
+  const result = applyProfile(neutral(),{...stored,gains:[1.5,1.8,1],alignment:null});
+  assert.deepEqual(result,preset(neutral(),2));
+  result.details[0] = 7;
+  assert.equal(stored.details[0],1.2);
+  for (const patch of [{details:[1,2]}, {version:"2"}, {details:[0,-1,2,0]}, {contrast:NaN}, {denoise:1.1}])
+    assert.throws(()=>applyProfile(neutral(),{...stored,...patch}));
+});

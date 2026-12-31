@@ -18,9 +18,10 @@ const ids = catalogue => [...catalogue.articlesById.keys()].sort();
 const links = raw => [...raw.matchAll(termPattern)].map(match => termId(match[1], match[2])).sort();
 const matches = (raw, match) => raw.match(match) ?? [];
 
-test("479 articles et 88 constellations par langue, mêmes destinations et contenu pédagogique structuré", () => {
+test("480 articles et 88 constellations par langue, mêmes destinations et contenu pédagogique structuré", () => {
   assert.deepEqual(ids(en), ids(fr));
-  assert.equal(en.articles.length, 567);
+  assert.equal(en.articles.length, 568);
+  assert.ok(en.articlesById.has("finition-planetaire"));
   assert.throws(() => buildCatalogue({ ...french, ...english }, "en"), /Duplicate/);
   const frenchRaw = new Map(Object.entries(french).map(([file, raw]) => [file.split("/").pop(), raw]));
   for (const [file, raw] of Object.entries(english)) {

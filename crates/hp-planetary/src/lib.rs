@@ -1,4 +1,5 @@
 //! Lecture des captures planétaires et rendu indépendant des aperçus.
+pub mod finish;
 mod global;
 mod inspect;
 mod local;

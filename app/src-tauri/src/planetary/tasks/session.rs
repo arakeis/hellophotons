@@ -1,5 +1,7 @@
 //! Dossier autonome v1. Le manifeste ne fournit jamais de chemin à ouvrir.
+mod finish;
 use super::{Analysis, File, Job, Options, Stack, Tasks, Value, VideoReader, json};
+pub use finish::*;
 use hp_core::Image;
 use hp_planetary::{
     stack::Contribution,
@@ -182,6 +184,44 @@ pub struct Save {
     corrections: Vec<Correction>,
 }
 
+fn snapshot<'a>(
+    tasks: &Tasks,
+    reader: &mut SerReader<File>,
+    a: &'a Analysis,
+    s: &'a Stack,
+    corrections_list: Vec<Correction>,
+    job: &Job,
+) -> Result<Evidence<&'a Analysis, &'a Vec<Contribution>>, String> {
+    let description = reader.description().clone();
+    corrections(&description, a.swap(), &corrections_list)?;
+    let sha256 = tasks.fingerprint(&job.segment(0., 0.74))?;
+    let cache = tasks.cache.lock().map_err(|_| CHANGED)?;
+    if cache.sha256.as_ref() != Some(&sha256) {
+        return Err(CHANGED.into());
+    }
+    drop(cache);
+    let mut times = Vec::with_capacity(s.contributions.len());
+    for c in &s.contributions {
+        if job.is_cancelled() {
+            return Err("cancelled".into());
+        }
+        times.push(reader.utc_at(c.index).map_err(|_| CHANGED)?.map(|t| t.to_string()));
+    }
+    let evidence = Evidence {
+        name: tasks.name.clone(),
+        description,
+        corrections: corrections_list,
+        bytes: tasks.stamp.ok_or(CHANGED)?.0.to_string(),
+        sha256,
+        analysis: a,
+        options: s.options.clone(),
+        reference: s.reference,
+        contributions: &s.contributions,
+        utc_ticks: times,
+    };
+    Ok(evidence)
+}
+
 impl Save {
     pub(super) fn prepare(
         self,
@@ -191,33 +231,7 @@ impl Save {
         s: &Stack,
         job: &Job,
     ) -> Result<Pending, String> {
-        let description = reader.description().clone();
-        corrections(&description, a.swap(), &self.corrections)?;
-        let sha256 = tasks.fingerprint(&job.segment(0., 0.74))?;
-        let cache = tasks.cache.lock().map_err(|_| CHANGED)?;
-        if cache.sha256.as_ref() != Some(&sha256) {
-            return Err(CHANGED.into());
-        }
-        drop(cache);
-        let mut times = Vec::with_capacity(s.contributions.len());
-        for c in &s.contributions {
-            if job.is_cancelled() {
-                return Err("cancelled".into());
-            }
-            times.push(reader.utc_at(c.index).map_err(|_| CHANGED)?.map(|t| t.to_string()));
-        }
-        let evidence = Evidence {
-            name: tasks.name.clone(),
-            description,
-            corrections: self.corrections,
-            bytes: tasks.stamp.ok_or(CHANGED)?.0.to_string(),
-            sha256,
-            analysis: a,
-            options: s.options.clone(),
-            reference: s.reference,
-            contributions: &s.contributions,
-            utc_ticks: times,
-        };
+        let evidence = snapshot(tasks, reader, a, s, self.corrections, job)?;
         let raw = fits(
             &s.image,
             s.contributions.len(),
@@ -352,7 +366,7 @@ fn validate(e: &Saved, image: &Image, mask: &[u8]) -> Result<(), String> {
     Ok(())
 }
 
-fn read(path: &Path) -> Result<(Saved, Image), String> {
+fn read(path: &Path) -> Result<(Saved, Image, Vec<u8>), String> {
     if path.file_name().and_then(|s| s.to_str()) != Some("session.json") {
         return Err(INVALID.into());
     }
@@ -383,11 +397,11 @@ fn read(path: &Path) -> Result<(Saved, Image), String> {
     {
         return Err(INVALID.into());
     }
-    Ok((e, image))
+    Ok((e, image, mask))
 }
 
 pub(in crate::planetary) fn resume(path: &Path, tasks: &Tasks, d: &Description) -> Result<Value, String> {
-    let (e, _) = read(path)?;
+    let (e, _, _) = read(path)?;
     if &e.description != d
         || tasks.stamp.ok_or(CHANGED)?.0.to_string() != e.bytes
         || tasks.fingerprint(&Job::new())? != e.sha256
@@ -407,7 +421,7 @@ pub(in crate::planetary) fn resume(path: &Path, tasks: &Tasks, d: &Description) 
 pub async fn planetary_session(path: PathBuf) -> Result<Value, String> {
     tauri::async_runtime::spawn_blocking(move || {
         use base64::{Engine, engine::general_purpose::STANDARD};
-        let (e, image) = read(&path)?;
+        let (e, image, _) = read(&path)?;
         let png = super::preview(&image)?;
         Ok(
             json!({"name":e.name,"count":e.contributions.len(),"percent":e.options.selection.percent,
@@ -488,7 +502,7 @@ mod tests {
         );
         let moved = folder.path().join("moved.ser");
         fs::rename(&path, &moved).unwrap();
-        let (stored, img) = read(&manifest).unwrap();
+        let (stored, img, _) = read(&manifest).unwrap();
         assert_eq!(stored.contributions.len(), s.contributions.len());
         assert_eq!(stored.corrections.len(), 2);
         assert!(

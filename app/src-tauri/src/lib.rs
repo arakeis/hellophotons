@@ -1799,6 +1799,7 @@ struct AutotestConfig {
     sliders: bool,
     planetary: bool,
     planetary_stack: bool,
+    planetary_finish: bool,
     planetary_balance: bool,
     file: Option<String>,
     contract: bool,
@@ -1846,6 +1847,7 @@ fn autotest_config() -> Option<AutotestConfig> {
             .then(|| std::env::var("HP_VERSION_NOTICE_SCENARIO").unwrap_or_else(|_| "unavailable".into())),
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),
         ghs: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("ghs"),
+        planetary_finish: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-p3"),
         planetary_balance: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-balance"),
         planetary_stack: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-p2"),
         planetary: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary"),
@@ -1968,6 +1970,7 @@ pub fn run() {
         .manage(project_files::LaunchProjects::from_args())
         .manage(stacking::StackState::default())
         .manage(planetary::PlanetaryState::default())
+        .manage(planetary::FinishState::default())
         .invoke_handler(tauri::generate_handler![
             filters::filter_library,
             filters::change_filter,
@@ -1976,6 +1979,10 @@ pub fn run() {
             planetary::planetary_close,
             planetary::planetary_task,
             planetary::planetary_session,
+            planetary::planetary_project,
+            planetary::planetary_finish_cancel,
+            planetary::planetary_finish_open,
+            planetary::planetary_finish,
             planetary::planetary_cancel,
             planetary::planetary_ranking,
             planetary::planetary_stack_preview,
