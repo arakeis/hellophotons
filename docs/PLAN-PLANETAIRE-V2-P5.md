@@ -44,7 +44,8 @@ Le [calcul des essais](../crates/hp-planetary/src/trials.rs) dématrice la zone 
 - Une séance se rouvre hors ligne. Pour reprendre le tri après déplacement, sélectionner la vidéo d’origine. Un autre contenu est refusé. Un projet de finition se rouvre sans SER. Une ancienne recette ciel profond est rouverte puis rétablie après annulation.
 - Une mire tronquée conserve 79 images complètes sur 80 après confirmation. Deux SER creux de 64 Gio sur APFS ont chacun subi 43 accès espacés. Pics de 6,59 Mio pour 65 536 images de 1 024² et 70,27 Mio pour 1 024 images de 8 192². Ces tests exercent les offsets et la mémoire de lecture. Ils ne mesurent pas un traitement de 64 Gio en continu.
 - Le lot remplace son index par un fichier synchronisé après chaque capture. Une interruption laisse le dernier index enregistré marqué interrompu. Le [test de panne](../app/src-tauri/src/planetary/tasks/session/finish/series/tests.rs) injecte un disque plein au milieu d’une écriture, vérifie l’index précédent octet par octet puis rejoue l’écriture. Il faut relancer les prises manquantes. La première écriture doit avoir réussi pour disposer d’un index.
-- Un chemin absent et une erreur d’espace sont simulés. Le retrait physique d’un disque en cours de transfert, une coupure électrique et la saturation d’un vrai volume restent à vérifier.
+- Le [test de reprise](../app/src-tauri/src/planetary/tasks/session/finish/series/tests/recovery.rs) fait quitter un processus après le premier projet, sans annulation ni fermeture du lot. Le parent supprime le premier SER, rouvre l’index interrompu et combine le premier projet autonome avec la vidéo restante dans un nouveau lot. Les deux prises sont présentes et le premier aperçu est identique.
+- Sur le Mac, le même fichier de tests crée un volume HFS+ temporaire de 64 Mio et le remplit jusqu’au refus d’écriture du système. La sauvegarde du projet et le remplacement de l’index signalent le manque d’espace. L’ancien index reste identique et aucun fichier partiel n’apparaît. Les écritures réussissent après libération d’espace. Une fois le volume éjecté, la vidéo est signalée absente et le projet local conserve le même aperçu. L’essai couvre le volume absent à la réouverture. Il ne couvre ni le retrait physique pendant une écriture ni une coupure de courant.
 
 ## Matrice système
 
@@ -55,15 +56,34 @@ Le [calcul des essais](../crates/hp-planetary/src/trials.rs) dématrice la zone 
 | Windows x86_64 MSVC | Vérification croisée du moteur et de ses cibles de tests | WebView2, fenêtre native et NSIS |
 | Linux x86_64 GNU | Même vérification croisée | WebKitGTK, fenêtre native, DEB et AppImage |
 
-Les contrôles Tauri utilisent une fenêtre de 800 × 600, soit 800 × 568 utiles sur le Mac. La comparaison vérifie les deux courbes et le passage par chaque taux avec le zoom actif. Le lecteur vérifie les flèches, Début et Fin, la conservation du focus après chargement et les vues Centre et Bord. Le mode de réduction des animations coupe les transitions du parcours. Une lecture explicitement demandée reste disponible. Une fenêtre masquée ne permet pas de juger visuellement la fluidité.
+### Parcours commun aux quatre cibles
 
-Sur Jupiter, les deux langues affichent un graphique de 357 × 110 pixels et conseillent 25 %. Le test de tri retire volontairement une image avant de comparer, ce qui donne 299 images retenues. Le banc de performances et le test de finition travaillent sans cette exclusion, avec 300 images. La vérification de la finition annule le premier calcul au signal de progression, contrôle que l’aperçu reste inchangé et vérifie les deux groupes après relance.
+Le scénario `--sample` demande une fenêtre de 800 × 600. La zone Web utile varie selon la barre de titre. Le scénario vérifie six parcours en français et en anglais, avec la même application à chaque fois.
+
+1. Confirmer la récupération du SER tronqué et vérifier la dernière image complète.
+2. Trier une mire de 480 images, empiler 120 images en alignement local et annuler un calcul.
+3. Afficher les deux courbes, tester les six taux en zoom et rouvrir la séance.
+4. Rouvrir l’ancienne recette de ciel profond et rétablir son étirement.
+5. Modifier les quatre niveaux de détail, annuler puis relancer la comparaison des moitiés, sauvegarder et rouvrir le projet.
+6. Construire, fermer et rouvrir la série de Jupiter. Parcourir les piles avec les flèches, Début et Fin, vérifier le focus après chargement, lire la sélection, comparer Centre et Bord, puis exporter l’animation et les FITS.
+
+La [capture publique MONO-01](PLAN-PLANETAIRE-V2-SER.json) de Jupiter a été réalisée le 20 avril 2015 avec une ZWO ASI174MM, filtre rouge, mono 8 bits, 640 × 480. Le test vérifie l’empreinte de la source, puis découpe ses 96 premières images en six extraits contigus de 16 images. Les pixels et les horodatages sont copiés à l’identique. Les extraits sont fournis en ordre inverse. Chaque pile retient quatre images. Le [contrôle indépendant](../tools/planetary-p4/review.py) recalcule les heures UTC à partir des indices retenus, décompresse les cinq vues de l’APNG, vérifie leur cadence et leurs métadonnées, puis relit la provenance et les pixels valides des deux FITS. Les angles de dérotation sont des valeurs de test. L’essai RVB utilise trois mires monochromes distinctes.
+
+### Portée des essais
+
+Les parcours planétaires utilisent la copie extraite du DMG sur Mac et les exécutables de compilation sous Windows et Linux. Les tests des installeurs vérifient séparément la réouverture de la recette ciel profond après installation NSIS, installation DEB et montage FUSE de l’AppImage. Les machines de test sont temporaires.
+
+Les contrôles automatiques vérifient la géométrie des vues et la conservation du focus. La feuille de style coupe les transitions si la réduction des animations est demandée. La lecture lancée explicitement reste disponible. La fluidité perçue, la navigation avec lecteur d’écran et les différentes mises à l’échelle de bureau restent à examiner manuellement. Les mesures de performances et le passage complet des trois grandes acquisitions restent propres au Mac local.
 
 ### Paquet Mac local
 
-Les deux séries de contrôles Tauri ont réussi sur le même binaire en français et en anglais. Le scénario sans corpus a validé 10 exécutions et celui avec corpus en a validé 12, dont la relecture indépendante des cinq vues APNG sélectionnées et des deux exports FITS par langue.
+Sur le Mac M1 Pro, la suite initiale a donné 469 tests Rust réussis, 33 ignorés par défaut dont les deux contrôles du corpus rejoués avec succès, Clippy strict et 298 tests JavaScript réussis. Les deux tests supplémentaires de reprise sont passés séparément. Huit tests de la chaîne de traitement x86_64 ont aussi réussi sous Rosetta.
 
-Le paquet arm64 de 44,29 Mio a passé la vérification stricte de sa signature ad hoc. Le [contrôle de l’installeur](../scripts/test-macos-installer.py) a vérifié le DMG de 26,43 Mio, monté le volume en lecture seule, copié l’application dans un dossier temporaire puis éjecté le volume. Depuis la copie, WebKit a retrouvé le cadrage, le zoom, le comparateur, les paramètres d’étoiles et l’historique de l’ancien projet. Le rapport `macos-runtime.json` contient l’empreinte du DMG. Ce build local est sans signature Developer ID et sans notarisation.
+Avec l’extrait couleur JUP-01 de 1 200 images, les deux langues affichent un graphique de 357 × 110 pixels et conseillent 25 %. Le test de tri retire volontairement une image avant de comparer, ce qui donne 299 images retenues. Le banc de performances et le test de finition travaillent sans cette exclusion, avec 300 images.
+
+Deux séries de contrôles Tauri ont réussi sur le premier binaire en français et en anglais. Le scénario sans corpus a validé 10 exécutions et celui avec corpus en a validé 12, dont la relecture indépendante des cinq vues APNG sélectionnées et des deux exports FITS par langue.
+
+Le premier paquet arm64 de 44,29 Mio a passé la vérification stricte de sa signature ad hoc. Le [contrôle de l’installeur](../scripts/test-macos-installer.py) a vérifié le DMG de 26,43 Mio, monté le volume en lecture seule, copié l’application dans un dossier temporaire puis éjecté le volume. Depuis la copie, WebKit a retrouvé le cadrage, le zoom, le comparateur, les paramètres d’étoiles et l’historique de l’ancien projet. Le rapport `macos-runtime.json` contient l’empreinte du DMG. Le test des séries MONO-01 a ensuite réussi depuis une copie temporaire du DMG produit avec `--bundles dmg` (26,12 Mio). Ces builds sont sans signature Developer ID et sans notarisation.
 
 ## Reproduire les essais
 
@@ -71,6 +91,8 @@ Depuis la racine, préparer le [corpus P0](PLAN-PLANETAIRE-V2-P0.md), les séanc
 
 ```sh
 cargo test --locked --workspace
+# Sur Mac, inclure le test qui monte un volume de travail temporaire
+cargo test --locked -p hellophotons --lib series::tests::recovery -- --include-ignored
 cargo test --locked -p hp-planetary --test corpus -- --ignored
 cargo clippy --locked --workspace --all-targets -- -D warnings
 (cd app && npm test)
@@ -80,22 +102,14 @@ python3 tools/planetary-p5/measure.py target/diagnostics/planetary-p5/optimized.
   --reference tools/planetary-p5/reference.json
 ```
 
-Le [contrôle en fenêtre](../tools/planetary-p5/window.py) accepte un exécutable ou un paquet .app. Sans corpus, il génère une mire et teste la récupération, l’annulation, les six taux, la finition et l’ancienne recette dans les deux langues. Avec `--corpus`, il utilise Jupiter pour les courbes et la finition. Il ajoute les séries, avec relecture des FITS et décodage indépendant par FFmpeg. Les rapports sont isolés dans un nouveau dossier à chaque exécution.
+Le [contrôle en fenêtre](../tools/planetary-p5/window.py) accepte un exécutable ou un paquet .app. Sans corpus, il génère une mire et teste la récupération, l’annulation, les six taux, la finition et l’ancienne recette dans les deux langues. Avec `--sample`, il ajoute six extraits de la capture publique MONO-01 et les contrôles de série. Si elle est absente, le script télécharge uniquement cette capture et vérifie son empreinte avant de la découper. Avec `--corpus`, il utilise Jupiter pour les courbes et la finition. Il ajoute les séries, avec relecture des FITS et décodage indépendant par FFmpeg. Les rapports sont isolés dans un nouveau dossier à chaque exécution.
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target/p5-candidate"
-(cd app && npm run tauri build -- --bundles app)
-bundle="$CARGO_TARGET_DIR/release/bundle"
-app="$bundle/macos/HelloPhotons.app"
-# Signature ad hoc de ce build de test uniquement
-codesign --force --sign - "$app/Contents/MacOS/hp-astap"
-codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
-python3 tools/planetary-p5/window.py "$app" --corpus
-mkdir -p "$bundle/dmg"
-disk="$bundle/dmg/HelloPhotons-P5-test-arm64.dmg"
-hdiutil create -volname "HelloPhotons P5 test" -srcfolder "$bundle/macos" -format UDZO "$disk"
-python3 scripts/test-macos-installer.py arm64 "$disk" "$bundle/dmg/macos-runtime.json"
+(cd app && CI=true npm run tauri build -- --bundles dmg)
+dmg="$CARGO_TARGET_DIR/release/bundle/dmg"
+python3 scripts/test-macos-installer.py arm64 "$dmg"/HelloPhotons_*_aarch64.dmg \
+  "$dmg/macos-runtime.json" --planetary
 ```
 
-Le [workflow des installeurs](../.github/workflows/installers.yml) inclut désormais le test sans corpus lors d’un lancement manuel non signé. Il produit un bilan par cible avec l’empreinte du binaire. Le workflow a passé actionlint 1.7.9. Aucun lancement distant dans cette passe. Avant de conclure P5, récupérer les résultats des quatre cibles, contrôler aussi le corpus en fenêtre sur les systèmes manquants et vérifier les paquets selon la [procédure de distribution](DISTRIBUTION.md). Signature de distribution, publication et installation restent séparées.
+Le [workflow des installeurs](../.github/workflows/installers.yml) exécute `--sample` lors d’un lancement manuel non signé. Il produit un bilan par cible avec les empreintes du binaire et du SER, les heures moyennes des six prises et les dimensions de la zone Web. Les images et les vidéos restent exclues des bilans. Le workflow a passé actionlint 1.7.9. La [procédure de distribution](DISTRIBUTION.md) reste distincte de ces contrôles.
