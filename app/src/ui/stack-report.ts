@@ -121,7 +121,7 @@ function notices({ reports, index, origin, batch, failures }: ReportView) {
   return notes.join("");
 }
 
-export function reportHtml(view: ReportView) {
+export function reportHtml(view: ReportView, calibrationDiagram = "") {
   const { reports, index, batch } = view;
   const r = reports[index],
     { comparison: c, preparation: a } = r,
@@ -170,6 +170,9 @@ export function reportHtml(view: ReportView) {
         </div>
       </aside>
     </div>
+    <section class="sc-entry"><h2>${sh("stack.resume.entry")}</h2><p>${sh("stack.resume.entryHint")}</p>${button("completeCalibration", st("stack.resume.entry"))}
+      ${calibrationDiagram ? `<details><summary>${sh("stack.resume.title")}</summary>${calibrationDiagram}</details>` : ""}
+    </section>
   </section>`;
 }
 export const reportBack = () => button("reviewReport", icon("back") + st("stack.report.reviewStack"));

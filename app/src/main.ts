@@ -5141,6 +5141,15 @@ void invoke<{ versions:boolean;security:boolean;version_notice?:string;file?: st
     return;
   }
   await startupTools;
+  if (cfg.filters?.startsWith("stack-calibration") && cfg.file) {
+    try {
+      const report = await stack.smokeCalibration(cfg.file, cfg.folder, cfg.filters.endsWith("-view"));
+      if (!cfg.filters.endsWith("-view")) await invoke("finish_autotest", {report:JSON.stringify(report),passed:true});
+    } catch(error) {
+      await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false});
+    }
+    return;
+  }
   if (cfg.versions && cfg.file) {
     try { await invoke("finish_autotest",{report:await autotestProjectVersions(cfg.file,cfg.folder),passed:true}); }
     catch(error) { await invoke("finish_autotest",{report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:undefined}),passed:false}); }

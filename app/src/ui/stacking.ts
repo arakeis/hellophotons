@@ -127,6 +127,10 @@ import { reportActions, reportBack, reportHtml, reportPanel, type ReportView } f
 import type { ObjectMatch } from "../types";
 import "./stacking.css";
 import "./stack-report.css";
+import "./stack-calibration.css";
+import { calibrationEditor, calibrationPath } from "./stack-calibration-view.ts";
+import { addCalibrationFrames, calibrationGroups, calibrationImages, declareFlatFilter, recalibrationOptions, recalibrationReview,
+  reportCalibrationProject, scopedGroups, selectRecalibration } from "./stack-recalibration.ts";
 
 type Change = { path: string; hash: string; cards: [string, string, string][] };
 type Preview = { plan: Plan; prep: Prep };
@@ -142,7 +146,7 @@ const steps = [
 /** Opérations que le moteur sait arrêter au prochain point de contrôle. */
 const cancellable = (op: string) => ["scan", "prepare", "run", "calibration", "alignment"].includes(op);
 /** Écran d’accueil d’un inventaire : une seule validation, sans les étapes. */
-const SUMMARY = 7, OBJECTS = 8, NIGHTS = 9, FILTERS = 10, DARKS = 11;
+const SUMMARY = 7, OBJECTS = 8, NIGHTS = 9, FILTERS = 10, DARKS = 11, CALIBRATION = 12;
 const zones = [st("stack.workflow.centre"), st("stack.workflow.topLeft"), st("stack.workflow.topRight"), st("stack.workflow.bottomLeft"), st("stack.workflow.bottomRight")];
 const e = (v: unknown) => escapeHtml(String(v ?? ""));
 const fmt = (n: number, d = 2) => (Number.isFinite(n) ? n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: d, ...(d === 20 ? { useGrouping: false } : {}) }) : "—");
@@ -276,6 +280,7 @@ export class Stacking {
   private trace: string[] = [];
   private fileOrigin = 0;
   private prepared: Preview[] = [];
+  private recalibration?: { project: StackProject; dirty: boolean; prepared: Preview[]; version: number; source: Report; scope: number };
   /** Bilans du dernier calcul, quand il a produit plusieurs images. */
   private batch: number[] = [];
   /** Nuits du dernier calcul restées sans image, avec leur raison. */
@@ -388,6 +393,7 @@ export class Stacking {
       const menu = this.dialog.querySelector<HTMLDetailsElement>(".sk-project[open]");
       if (panel) panel.close();
       else if (menu) menu.open = false;
+      else if (this.recalibration) this.cancelCalibration();
       else if (this.dialog.querySelector(".sk-sheet")) void this.guard(() => this.action("line:" + this.openLine));
       else this.dialog.close();
     };
@@ -863,6 +869,7 @@ export class Stacking {
       !!this.pick,
       !!this.pick,
       !!this.darkLot,
+      !!this.recalibration,
     ];
     if (!available[this.step]) this.step = this.step === 3 && chosen ? 2 : 0;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.do : undefined;
@@ -875,12 +882,13 @@ export class Stacking {
       () => this.graph(),
       () => this.alignment(),
       () => this.integration(),
-      () => reportHtml(this.reportView()),
+      () => reportHtml(this.reportView(), `<div class="sc-editor">${calibrationPath(reportCalibrationProject(p.reports[this.version]), p.reports[this.version], this.tiles, -1, false)}</div>`),
       () => this.summary(),
       () => objectHtml(objects(p)),
       () => nightsHtml(this.pick!),
       () => filtersHtml(this.pick!),
       () => darkHtml(this.darkLot!, this.darkIds),
+      () => calibrationEditor(p, this.recalibration!.source, this.recalibration!.version, this.tiles, this.recalibration!.scope),
     ][this.step]();
     if (this.first) {
       this.visibleTiles = [];
@@ -909,8 +917,8 @@ export class Stacking {
     this.dialog.innerHTML = `<div class="sk-layout sk-simple">
       <header><strong>${sh("stack.progress.trackStacking")}</strong><span>${e(this.path ? fileName(this.path) : "")}${this.dirty ? " •" : ""}</span>
       ${menu}${this.step < 6 && chosen ? h("step:" + SUMMARY, st("stack.workflow.summaryHeading")) : ""}
-      <details class="sk-project"><summary>${sh("stack.workflow.project")}</summary><div>
-      ${h("new", st("stack.workflow.new"))}${h("load", st("stack.workflow.open"))}${h("save", st("stack.workflow.save"), false, !has && !p.reports.length)}${this.path ? h("saveAs", st("stack.workflow.saveAs")) : ""}${p.reports.length ? h("versions", st("stack.workflow.viewReports")) : ""}${h("wiki", st("stack.workflow.miniWiki"))}</div></details>${h("close", st("stack.home.close"))}</header>
+      ${this.recalibration ? "" : `<details class="sk-project"><summary>${sh("stack.workflow.project")}</summary><div>
+      ${h("new", st("stack.workflow.new"))}${h("load", st("stack.workflow.open"))}${h("save", st("stack.workflow.save"), false, !has && !p.reports.length)}${this.path ? h("saveAs", st("stack.workflow.saveAs")) : ""}${p.reports.length ? h("versions", st("stack.workflow.viewReports")) : ""}${h("wiki", st("stack.workflow.miniWiki"))}</div></details>`}${h("close", st("stack.home.close"))}</header>
       <div class="sk-body"><main>${this.step > SUMMARY ? `<section class="sk-route">${body}</section>` : this.step < 6 ? `<div class="sk-sum sk-step" ${sheet ? "inert" : ""}>${body}</div>${sheet}` : sheet ? `<div inert>${body}</div>${sheet}` : body}</main></div>
       <footer><div class="sk-line">${this.back()}<span class="grow"></span>${this.next()}</div>
       ${status ? `<div role="status" class="${this.note ? "warn" : ""}">${e(status)}</div>${this.noteDetail ? `<details><summary>${sh("stack.calibration.originalReason")}</summary><p>${e(this.noteDetail)}</p></details>` : ""}` : ""}</footer>
@@ -919,7 +927,9 @@ export class Stacking {
     this.filterForm.bind(this.dialog);
     this.dialog.querySelector(".sk-body")!.scrollTop = top;
     const visible = new Set([...this.dialog.querySelectorAll<HTMLElement>("[data-tile]")].map((el) => el.dataset.tile));
-    this.visibleTiles = this.p.frames.filter((f) => visible.has(f.hash));
+    const report = this.p.reports[this.version];
+    const images = report && [6, CALIBRATION].includes(this.step) ? calibrationImages(reportCalibrationProject(report), report) : this.p.frames;
+    this.visibleTiles = [...this.p.frames, ...images].filter((f) => visible.has(f.hash));
     if (visible.size) void this.loadTiles();
     if (this.step === 6) void this.finishReport();
     if (this.dialog.querySelector("[data-photo]")) void this.loadPhotos();
@@ -1060,6 +1070,7 @@ export class Stacking {
     }
   }
   private back() {
+    if (this.step === CALIBRATION) return h("cancelCalibration", st("stack.resume.cancel"));
     if (this.step === DARKS && this.darkBack >= 0) return h("step:" + this.darkBack, st("stack.workflow.back"));
     if (this.step === OBJECTS) return h("step:0", st("stack.workflow.images"));
     if (this.step === SUMMARY) return h("line:settings", st("stack.pile.detailsAndSettings"));
@@ -1086,6 +1097,10 @@ export class Stacking {
     const p = this.p,
       keep = retained(p);
     switch (this.step) {
+      case CALIBRATION: {
+        const review = recalibrationReview(p, this.recalibration!.source, this.economic);
+        return h("runCalibration", st("stack.resume.run"), true, !review.plans.length || !!review.errors.length);
+      }
       case OBJECTS:
         return "";
       case NIGHTS:
@@ -1856,9 +1871,70 @@ export class Stacking {
     this.index = ready[this.output].prep.reference === 0 ? 1 : 0;
     this.navigate(4);
   }
-  private async run(auto = false) {
-    const pending = auto ? pendingPlans(this.p, this.economic) : plans(this.p, this.economic);
-    if (!auto && pending.length !== this.prepared.length) throw Error(st("stack.workflow.checkTheLinksAgain"));
+  private completeCalibration() {
+    const source = this.p.reports[this.version];
+    if (!source || this.recalibration) return;
+    const snapshot = { project: this.p, dirty: this.dirty, prepared: this.prepared, version: this.version, source, scope: -1 };
+    const sameInputs = JSON.stringify(retained(this.p).map(f=>f.hash).sort()) === JSON.stringify(allLights(source.plan).map(f=>f.hash).sort());
+    this.p = structuredClone(this.p);
+    // Repartir des métadonnées archivées, y compris si l'inventaire a été édité depuis.
+    const sourceHashes = new Set(source.plan.groups.flatMap(g=>[...g.lights,...roles.flatMap(role=>g.calibration[role])].map(f=>f.hash)));
+    this.p.frames = this.p.frames.filter(f=>!sourceHashes.has(f.hash));
+    this.restorePlan(source);
+    if (sameInputs && snapshot.project.scope) {
+      this.p.scope = structuredClone(snapshot.project.scope);
+      this.p.excluded = structuredClone(snapshot.project.excluded);
+      this.refreshPick();
+    }
+    this.recalibration = snapshot;
+    // Les choix de l'ancien bilan forment la base. Aucun choix automatique après l'import.
+    this.navigate(CALIBRATION);
+  }
+  private cancelCalibration() {
+    const saved = this.recalibration;
+    if (!saved) return;
+    this.recalibration = undefined;
+    this.p = saved.project;
+    this.dirty = saved.dirty;
+    this.prepared = saved.prepared;
+    this.version = saved.version;
+    this.refreshPick();
+    this.navigate(6);
+  }
+  private async importCalibration(paths: string[], role: Role, master: boolean) {
+    const session = this.recalibration;
+    if (!session) return;
+    const inventory = await this.task<{ frames: Frame[]; issues: Issue[] }>("scan", { paths, library: [] });
+    const imported = addCalibrationFrames(this.p, inventory.frames, inventory.issues, role, master);
+    bindFrameFilters(this.p, new Set(imported.added.map(f => f.hash)));
+    // Un seul lot compatible peut être proposé, mais aucune ambiguïté n'est tranchée.
+    const ids = new Set(imported.accepted.map(f => f.hash));
+    const lots = recalibrationOptions(this.p, role, session.scope);
+    const eligible = lots.map((lot, index) => ({lot,index})).filter(({lot}) => !lot.errors.length && lot.frames.every(f => ids.has(f.hash)));
+    if (eligible.length === 1) selectRecalibration(this.p, role, session.scope, eligible[0].index);
+    this.invalidate();
+    this.note = st("stack.resume.imported", { accepted: imported.accepted.length, ignored: imported.ignored.length + inventory.issues.length });
+    this.noteDetail = [...imported.ignored.map(f=>`${f.path} · ${kinds[f.kind]}`),
+      ...inventory.issues.map(issue=>`${issue.path} · ${reasonText(issue).text}`)].join("\n");
+    this.render();
+  }
+  private async runCalibration() {
+    const session = this.recalibration;
+    if (!session) return;
+    const review = recalibrationReview(this.p, session.source, this.economic);
+    if (review.errors.length) throw Error(review.errors.join(" · "));
+    if (!review.plans.length) return;
+    this.recalibration = undefined;
+    try { await this.run(true, review.plans); }
+    catch(error) {
+      this.recalibration = session;
+      this.navigate(CALIBRATION);
+      throw error;
+    }
+  }
+  private async run(auto = false, requested?: Plan[]) {
+    const pending = requested ?? (auto ? pendingPlans(this.p, this.economic) : plans(this.p, this.economic));
+    if (!auto && !requested && pending.length !== this.prepared.length) throw Error(st("stack.workflow.checkTheLinksAgain"));
     const first = this.p.reports.length;
     const failures: string[] = [];
     // Nuits faites à la suite : chaque plan garde l’indice de son propre bilan.
@@ -1902,6 +1978,7 @@ export class Stacking {
     await this.space();
   }
   private async saveProject(asNew = false, path?: string) {
+    if (this.recalibration) throw Error(st("stack.resume.finishDraft"));
     path ??= (!asNew && this.path) || (await save({ defaultPath: "Empilement.hpstack", filters: projectFilters })) || undefined;
     if (!path) return;
     if (!path.endsWith(".hpstack")) path += ".hpstack";
@@ -2139,6 +2216,23 @@ export class Stacking {
     const p = this.p,
       v = el.value,
       [key, arg] = id.split(":");
+    if (this.recalibration && key.startsWith("cal")) {
+      if (key === "calScope") {
+        const n = Number(v);
+        if (Number.isInteger(n) && n >= -1 && n < calibrationGroups(p).length) this.recalibration.scope = n;
+      }
+      if (key === "calLink" && roles.includes(arg as Role) && Number.isInteger(Number(v))) {
+        if (!selectRecalibration(p, arg as Role, this.recalibration.scope, Number(v))) throw Error(st("stack.workflow.incompatibleSet"));
+        this.invalidate();
+      }
+      if (key === "calConfirm") {
+        for (const g of scopedGroups(p, this.recalibration.scope)) choice(p,g[0]).confirmed = el.checked;
+        this.invalidate();
+      }
+      this.render();
+      this.dialog.querySelector<HTMLElement>(`[data-field="${CSS.escape(id)}"]`)?.focus({preventScroll:true});
+      return;
+    }
     if (key === "pick") {
       if (el.checked) this.selectedIds.add(arg);
       else this.selectedIds.delete(arg);
@@ -2333,6 +2427,28 @@ export class Stacking {
     if (op === "gain") return this.gainAction(arg);
     if (op !== "line") this.openLine = "";
     switch (op) {
+      case "completeCalibration":
+        this.completeCalibration();
+        await this.space();
+        return;
+      case "cancelCalibration":
+        return this.cancelCalibration();
+      case "runCalibration":
+        return this.runCalibration();
+      case "calFlatFilter":
+        if (this.recalibration && declareFlatFilter(p,this.recalibration.scope,i)) {
+          this.invalidate();
+          this.render();
+        }
+        return;
+      case "calFiles":
+      case "calFolder": {
+        const [role, mode] = arg.split("/");
+        if (!this.recalibration || !roles.includes(role as Role)) return;
+        const paths = await open({multiple:true,directory:op === "calFolder",filters:op === "calFolder"?[]:fitFilters});
+        if (!paths?.length) return;
+        return this.importCalibration(typeof paths === "string"?[paths]:paths, role as Role, mode === "master");
+      }
       case "begin":
         return this.begin();
       case "object":
@@ -2396,6 +2512,7 @@ export class Stacking {
         this.navigate(SUMMARY);
         return;
       case "close":
+        if (this.recalibration) this.cancelCalibration();
         this.dialog.close();
         return;
       case "wiki":
@@ -3139,6 +3256,80 @@ export class Stacking {
     return c;
   }
 
+  /** HP_UI_FILTERS=stack-calibration : calculs natifs, sources de test intactes. */
+  async smokeCalibration(file: string, folder: string, visual = false) {
+    this.testing = true;
+    this.library = [];
+    this.recent = [];
+    this.p = emptyProject();
+    this.show();
+    const inventory = await this.task<{frames:Frame[];issues:Issue[]}>("scan", {paths:[await join(file,"lights")],library:[]});
+    this.p.frames = inventory.frames;
+    const lights = this.p.frames.filter(f=>f.kind === "light");
+    if (lights.length < 3) throw Error("Le contrôle exige au moins trois lights réelles.");
+    this.p.paths = lights.map(f=>f.path);
+    this.p.scope = {mode:"together",hashes:lights.map(f=>f.hash)};
+    this.p.target = targetKey(lights[0]);
+    this.p.folder = folder;
+    this.p.excluded = [lights.at(-1)!.hash];
+    bindFrameFilters(this.p,new Set(lights.map(f=>f.hash)));
+    recipe(this.p).nights = "together";
+    for (const group of calibrationGroups(this.p)) choice(this.p,group[0]).confirmed = true;
+    await this.run(true);
+    const source = this.p.reports[this.version];
+    const original = JSON.stringify(source), project = JSON.stringify(this.p);
+    const selection = JSON.stringify([this.p.scope,this.p.excluded]);
+    const enter = async () => {
+      if (!this.dialog.querySelector('[data-do="completeCalibration"]')) throw Error("Accès à la calibration absent du bilan.");
+      await this.action("completeCalibration");
+      if (JSON.stringify([this.p.scope,this.p.excluded]) !== selection) throw Error("Sélection ou exclusion perdue.");
+    };
+    await enter();
+    await this.importCalibration([await join(file,"bad")],"dark",false);
+    if (recalibrationReview(this.p,source).affected) throw Error("Master incompatible associé.");
+    await this.action("cancelCalibration");
+    if (JSON.stringify(this.p) !== project) throw Error("Annulation incomplète du brouillon.");
+    await enter();
+    await this.importCalibration([await join(file,"darks")],"dark",false);
+    if (!recalibrationReview(this.p,source).affected) throw Error("Darks non associés. " + this.note);
+    await this.importCalibration([await join(file,"flats")],"flat",false);
+    if (this.dialog.querySelector('[data-do="calFlatFilter:0"]')) await this.action("calFlatFilter:0");
+    const option = recalibrationOptions(this.p,"flat",-1).findIndex(o=>!o.errors.length);
+    if (option < 0) throw Error("Aucun lot de flats compatible.");
+    const select = this.dialog.querySelector<HTMLInputElement>('[data-field="calLink:flat"]')!;
+    select.value = String(option);
+    await this.change("calLink:flat",select);
+    if (recalibrationReview(this.p,source).plans.length) throw Error("Montage des flats non confirmé accepté.");
+    const check = this.dialog.querySelector<HTMLInputElement>('[data-field="calConfirm"]')!;
+    check.checked = true;
+    await this.change("calConfirm",check);
+    const review = recalibrationReview(this.p,source);
+    if (!review.plans.length || review.errors.length) throw Error("Recalcul non disponible. " + review.errors.join(" · "));
+    while (this.loading) await new Promise(resolve=>setTimeout(resolve,25));
+    const page = this.dialog.querySelector<HTMLElement>(".sc-editor")!;
+    const run = this.dialog.querySelector<HTMLButtonElement>('[data-do="runCalibration"]')!;
+    if (page.scrollWidth > page.clientWidth+1 || run.disabled || run.getBoundingClientRect().bottom > innerHeight+1) throw Error("Parcours de calibration tronqué.");
+    const loaded = this.dialog.querySelectorAll('.sc-editor [data-tile][style*="background-image"]').length;
+    if (!loaded) throw Error("Vraies vignettes absentes.");
+    if (visual) return {passed:true,ready:true,loaded,folder};
+    await this.action("runCalibration");
+    const updated = this.p.reports[this.version];
+    if (this.p.reports.length !== 2 || JSON.stringify(this.p.reports[0]) !== original) throw Error("Premier bilan remplacé.");
+    if (updated.preparation.masters.length < 2) throw Error("Masters non créés.");
+    await this.task("verify",{path:source.fits,hash:source.hash});
+    await enter();
+    const master = updated.preparation.masters.find(m=>m.frame.kind === "dark")!;
+    await this.importCalibration([master.frame.path],"dark",true);
+    if (!this.dialog.querySelector('.sc-master [data-tile]')) throw Error("Master disponible non représenté.");
+    await this.action("cancelCalibration");
+    const saved = await join(folder,"Calibration.hpstack");
+    await this.saveProject(true,saved);
+    this.replace(emptyProject(),null);
+    await this.load(saved);
+    if (this.p.reports.length !== 2 || JSON.stringify(this.p.reports[0]) !== original) throw Error("Bilans perdus à la réouverture.");
+    return {passed:true,language:sessionLanguage,source:source.fits,updated:updated.fits,oldHash:source.hash,newHash:updated.hash,
+      masters:updated.preparation.masters.map(m=>({kind:m.frame.kind,sources:m.sources.length})),loaded,saved,selectionPreserved:true,cancelled:true,incompatibleBlocked:true};
+  }
   async smoke(file: string, folder: string, separate: boolean, auto = false, review = false, filterId?: string) {
     this.testing = true;
     this.library = [];
