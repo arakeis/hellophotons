@@ -796,7 +796,6 @@
     }
   },
   "stack.workflow.anOperationIsAlreadyInProgress": "Une opération est déjà en cours.",
-  "stack.workflow.anOperationIsInProgressTryAgain": "Une opération est en cours. Réessaie dans un instant.",
   "stack.workflow.applyToProject": "Appliquer au projet",
   "stack.workflow.automatic": "Automatique",
   "stack.workflow.automaticReference": "Référence automatique",

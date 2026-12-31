@@ -2043,6 +2043,17 @@ pub fn run() {
             });
             if std::env::var_os("HP_AUTOTEST").is_some(){eprintln!("Test : fenêtres initialisées {:?}",app.webview_windows().keys().collect::<Vec<_>>());}
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "macos")]
+                {
+                    unsafe extern "C" {
+                        fn hp_install_quit_guard(window: *mut std::ffi::c_void) -> bool;
+                    }
+                    // SAFETY: setup s'exécute sur le fil principal. AppKit ne garde
+                    // qu'une référence faible à la NSWindow fournie par Tauri.
+                    if !unsafe { hp_install_quit_guard(window.ns_window()?) } {
+                        return Err("Impossible de protéger la fermeture de l’application".into());
+                    }
+                }
                 if let Err(error) = fit_startup_window(&window) {
                     eprintln!("Impossible d’ajuster la fenêtre au lancement : {error}");
                 }

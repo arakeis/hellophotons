@@ -86,6 +86,10 @@ export class StarNetSettings {
     this.render();
   }
 
+  get downloading(): boolean {
+    return this.pending === "download";
+  }
+
   refresh(): Promise<void> {
     if (this.checking) return this.checking;
     if (this.pending) return Promise.resolve();

@@ -1660,6 +1660,7 @@ name = "hellophotons"
 version = "0.3.5"
 dependencies = [
  "base64 0.22.1",
+ "cc",
  "cdshealpix",
  "flate2",
  "font8x8",

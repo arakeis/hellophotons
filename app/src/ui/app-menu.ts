@@ -5,6 +5,7 @@ interface Actions {
   open(): void;
   stack(): void;
   saveImage(): void;
+  quit(): void;
   saveProject(asNew?: boolean): void;
   openProject(path?: string): void;
   recoverProject(): void;
@@ -18,6 +19,7 @@ interface Actions {
 
 export interface MenuState {
   hasProject: boolean;
+  canSave: boolean;
   canRedo: boolean;
   recentProjects: string[];
 }
@@ -40,11 +42,11 @@ export async function installAppMenu(actions: Actions): Promise<AppMenu> {
   });
   const saveProject = await MenuItem.new({
     id: "save-project", text: t("ui.window.saveProject"), enabled: false,
-    accelerator: "CmdOrCtrl+S", action: action(() => actions.saveProject()),
+    accelerator: "CmdOrCtrl+S", action: () => actions.saveProject(),
   });
   const saveProjectAs = await MenuItem.new({
     id: "save-project-as", text: t("ui.appMenu.saveProjectAs"), enabled: false,
-    accelerator: "CmdOrCtrl+Shift+S", action: action(() => actions.saveProject(true)),
+    accelerator: "CmdOrCtrl+Shift+S", action: () => actions.saveProject(true),
   });
   const redo = await MenuItem.new({
     id: "project-redo", text: t("ui.appMenu.redoToTheNextSnapshot"), enabled: false,
@@ -66,7 +68,7 @@ export async function installAppMenu(actions: Actions): Promise<AppMenu> {
       { id: "stack", text: t("ui.appMenu.stackImages"), action: action(actions.stack) },
       saveImage,
       { item: "Separator" }, project,
-      ...(!mac ? [settings, { item: "Separator" as const }, { item: "Quit" as const, text: t("ui.appMenu.quit") }] : []),
+      ...(!mac ? [settings, { item: "Separator" as const }, { id: "quit", text: t("ui.appMenu.quit"), accelerator: "CmdOrCtrl+Q", action: actions.quit }] : []),
     ],
   });
   const help = await Submenu.new({
@@ -107,8 +109,8 @@ export async function installAppMenu(actions: Actions): Promise<AppMenu> {
       // Sérialiser les modifications évite qu’une liste ancienne remplace la plus récente.
       pending = pending.catch(() => undefined).then(async () => {
         await Promise.all([
-          saveImage.setEnabled(state.hasProject), saveProject.setEnabled(state.hasProject),
-          saveProjectAs.setEnabled(state.hasProject), redo.setEnabled(state.canRedo),
+          saveImage.setEnabled(state.hasProject), saveProject.setEnabled(state.canSave),
+          saveProjectAs.setEnabled(state.canSave), redo.setEnabled(state.canRedo),
         ]);
         if (JSON.stringify(lastRecent) === JSON.stringify(state.recentProjects)) return;
         for (const item of await recent.items()) {

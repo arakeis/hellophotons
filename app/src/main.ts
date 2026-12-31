@@ -1,3 +1,4 @@
+import { SaveRequests, confirmChanges, guardClose, whenIdle } from "./ui/project-commands.ts";
 import { installVersionNotice } from "./ui/version-notice-view.ts";
 import { signedUpdate } from "./ui/signed-update.ts";
 import { settingsTabs } from "./ui/settings-tabs";
@@ -166,7 +167,7 @@ const projectVersions = new ProjectVersions($("project-versions"), version => { 
 let savedProjectState = "";
 let revisionVariantProtected=false;
 let lastRecoveryState = "";
-let allowClose = false;
+let opening = false;
 
 let current = 1; // étape affichée à droite
 let activeStep = 1; // le parcours garde sa place pendant la consultation d'une ancienne étape
@@ -708,6 +709,7 @@ async function completeStep(number: number, warning: NoiseWarning | null = null)
 }
 
 function setProject(p: ProjectView) {
+  if (savedNote) setNote("");
   project = p;
   // Le recadrage change la taille de l'image : la visionneuse repart de l'image entière.
   if (!sourceMode && (viewer.imgW !== p.width || viewer.imgH !== p.height)) viewer.setImage(p.width, p.height);
@@ -1238,10 +1240,26 @@ $("preview").addEventListener("click", async () => {
   await refreshImage();
 });
 
-function setNote(text: string) {
+let noteTimer: number | undefined;
+let savedNote: AbortController | undefined;
+function setNote(text: string, transient = false) {
+  clearTimeout(noteTimer);
+  savedNote?.abort();
+  savedNote = undefined;
   const n = $("note");
   n.textContent = text;
   n.hidden = !text;
+  if (transient) noteTimer = window.setTimeout(() => setNote(""), 4000);
+}
+
+function showSavedNote() {
+  setNote(t("ui.app.projectSaved"), true);
+  // Retirer la confirmation dès la prochaine interaction, sans recalculer
+  // en boucle l’empreinte du projet et de tous ses brouillons.
+  savedNote = new AbortController();
+  for (const event of ["pointerdown", "keydown", "input", "wheel", "panel"]) {
+    window.addEventListener(event, () => setNote(""), {capture: true, passive: true, signal: savedNote.signal});
+  }
 }
 
 // ---------- Actions ----------
@@ -1260,6 +1278,7 @@ const stack = new Stacking(
   (path, origin, stackInput) => openWith("open_image", {path, stackInput: {...stackInput, filterChoice: origin.filterChoice}}, origin),
   () => stackOrigin, setStackOrigin, recentProjects, openProject,
 );
+new MutationObserver(refreshAppMenu).observe($("stacking"), {attributes: true, attributeFilter: ["open"]});
 function showStacking() { if (!busy) stack.show(); }
 panel.addEventListener("click", event => {
   if ((event.target as Element).closest("[data-stack-start]")) showStacking();
@@ -1268,7 +1287,8 @@ $("stack-origin").onclick = () => { if (!busy) stack.showOrigin(); };
 
 async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, origin:Origin|null=null):Promise<boolean> {
   if (busy || !await confirmProjectReplacement()) return false;
-  busy = true;
+  busy = opening = true;
+  refreshAppMenu();
   setNote(t("ui.app.openingAndAnalysingTheImage"));
   const t0 = performance.now();
   let solveOnOpen = false;
@@ -1318,7 +1338,8 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
     if (origin) throw e;
     return false;
   } finally {
-    busy = false;
+    busy = opening = false;
+    refreshAppMenu();
   }
   if (origin) $<HTMLDialogElement>("stacking").close();
   if (solveOnOpen && current === 1) await skyOperation("solve", undefined, false);
@@ -1371,7 +1392,10 @@ function recentProjects(): string[] {
 }
 
 function refreshAppMenu(): void {
-  void appMenu?.update({ hasProject: !!project, canRedo: !!project?.canRedo, recentProjects: recentProjects() })
+  void appMenu?.update({
+    hasProject: !!project, canSave: !opening && (!!project || stack.visible),
+    canRedo: !!project?.canRedo, recentProjects: recentProjects(),
+  })
     .catch(error => setNote(t("ui.app.couldNotUpdateTheMenu", { detail: errorText(error) })));
 }
 
@@ -1407,12 +1431,16 @@ async function saveProject(asNew = false): Promise<boolean> {
   if (!project || busy) return false;
   busy = true;
   try {
+    setNote(t("ui.app.saving"));
     const path = !asNew && projectPath ? projectPath : await save({
       title: t("ui.app.saveHellophotonsProject"),
       defaultPath: await suggestPath(project, "project") + ".hellophotons",
       filters: projectFilters,
     });
-    if (!path) return false;
+    if (!path) {
+      setNote("");
+      return false;
+    }
     const view = workspace();
     if (view.versions && projectPath && path !== projectPath) {
       const family = structuredClone(projectVersions.family);
@@ -1427,7 +1455,11 @@ async function saveProject(asNew = false): Promise<boolean> {
     savedProjectState = savedState;
     addRecent(path);
     localStorage.setItem("hp.projectFolder", await dirname(path));
-    setNote(t("ui.app.projectSaved"));
+    if (savedState !== projectFingerprint()) {
+      setNote(t("ui.app.projectChanged"));
+      return false;
+    }
+    showSavedNote();
     return true;
   } catch (error) {
     setNote(errorText(error));
@@ -1437,7 +1469,8 @@ async function saveProject(asNew = false): Promise<boolean> {
 
 async function openProject(path: string, recovery = false): Promise<void> {
   if (busy || !await confirmProjectReplacement()) return;
-  busy = true;
+  busy = opening = true;
+  refreshAppMenu();
   try {
     const [opened, step, savedView] = await invoke<[ProjectView, number, Workspace | null]>("open_project", {path});
     await forgetDust();
@@ -1497,7 +1530,10 @@ async function openProject(path: string, recovery = false): Promise<void> {
     if (!recovery) addRecent(path);
     setNote(recovery ? t("ui.app.recoveryBackupRestored") : "");
   } catch (error) { setNote(errorText(error)); }
-  finally { busy = false; }
+  finally {
+    busy = opening = false;
+    refreshAppMenu();
+  }
 }
 
 async function restoreHistory(index?: number, previous = false, reopenStep?: number): Promise<void> {
@@ -1546,28 +1582,65 @@ window.setInterval(async () => {
   finally { recoveryRunning = false; }
 }, 150_000);
 
+const saves = new SaveRequests(() => busy, saveProject, () => setNote(t("ui.app.savePending")));
 const unsavedDialog = $<HTMLDialogElement>("unsaved-dialog");
-async function confirmProjectReplacement(): Promise<boolean> {
-  if (!project || savedProjectState === projectFingerprint()) return true;
-  if (busy || unsavedDialog.open) return false;
+
+function requestSave(asNew = false): void {
+  if (opening || unsavedDialog.open) return;
+  if (stack.visible) {
+    void stack.requestSave(asNew);
+  } else if (project && (busy || !document.querySelector("dialog[open]"))) {
+    void saves.request(asNew);
+  }
+}
+
+async function askToSave(description = t("ui.window.saveTheChangesToTheProject")): Promise<string> {
+  if (unsavedDialog.open) return "cancel";
+  unsavedDialog.querySelector("p")!.textContent = description;
   unsavedDialog.returnValue = "cancel";
   const choice = new Promise<string>(resolve => {
     unsavedDialog.addEventListener("close", () => resolve(unsavedDialog.returnValue), {once: true});
   });
   unsavedDialog.showModal();
-  const decision = await choice;
-  if (decision === "discard") return true;
-  return decision === "save" && await saveProject();
+  return choice;
 }
 
-void getCurrentWindow().onCloseRequested(async event => {
-  if (allowClose || (!stack.pending && (!project || savedProjectState === projectFingerprint()))) return;
-  event.preventDefault();
-  if (!await stack.canQuit()) return;
-  if (!await confirmProjectReplacement()) return;
-  allowClose = true;
-  await getCurrentWindow().close();
-}).catch(() => undefined);
+async function confirmProjectReplacement(): Promise<boolean> {
+  // Ne pas changer de projet entre la fin du calcul et l’écriture différée.
+  if (saves.current && !await saves.current) return false;
+  if (!project || savedProjectState === projectFingerprint()) return true;
+  if (busy) return false;
+  return confirmChanges(askToSave, () => saves.request());
+}
+
+async function canQuit(): Promise<boolean> {
+  if (unsavedDialog.open) return false;
+  const saving = saves.current;
+  if (!await stack.canQuit(() => askToSave(t("ui.app.saveStackChanges")))) return false;
+  if (automaticPreview) await stopAutomatic();
+  if (busy && panel.canCancelCalculation) {
+    if (!await confirmDialog(t("ui.app.stopAndQuit"), {
+      title: t("ui.appMenu.quitHellophotons"),
+      okLabel: t("ui.app.stopProcessing"), cancelLabel: t("ui.app.keepProcessing"),
+    })) return false;
+    await panel.cancelCalculation(() => invoke<boolean>("cancel_step"));
+  }
+  // L’accusé d’annulation précède l’arrêt de l’outil et le nettoyage du moteur.
+  // Une écriture déjà lancée, y compris la récupération, va jusqu’à son terme.
+  if (saving && !await saving) return false;
+  await whenIdle(() => busy || recoveryRunning);
+  if (!await confirmProjectReplacement()) return false;
+  if (starNetSettings.downloading) {
+    const confirmed = projectFingerprint();
+    await invoke("cancel_starnet_download");
+    await whenIdle(() => starNetSettings.downloading);
+    if (confirmed !== projectFingerprint()) return false;
+  }
+  return !busy && !stack.working && !recoveryRunning && !saves.current;
+}
+
+const requestClose = guardClose(canQuit, () => getCurrentWindow().destroy(), error => setNote(errorText(error)));
+void getCurrentWindow().onCloseRequested(requestClose).catch(error => setNote(errorText(error)));
 
 async function openFile() {
   const path = await open({
@@ -1597,8 +1670,7 @@ async function saveFile() {
     if (typeof path !== "string") return;
     setNote(t("ui.app.saving"));
     await invoke("save_image", { path });
-    setNote(t("ui.app.imageSaved", { file: String(path.split(/[\\/]/).pop()) }));
-    setTimeout(() => setNote(""), 4000);
+    setNote(t("ui.app.imageSaved", { file: String(path.split(/[\\/]/).pop()) }), true);
   } catch (e) {
     setNote(t("ui.app.couldNotSaveTheImage", { detail: errorText(e) }));
   } finally {
@@ -5244,7 +5316,8 @@ void installAppMenu({
   open: () => void openFile(),
   stack: showStacking,
   saveImage: () => void saveFile(),
-  saveProject: asNew => void saveProject(asNew),
+  saveProject: requestSave,
+  quit: () => void requestClose(),
   openProject: path => void chooseProject(path),
   recoverProject: () => void recoverProject(),
   redo: () => { if (project?.canRedo) void restoreHistory(); },

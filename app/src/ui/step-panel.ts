@@ -645,6 +645,10 @@ export class StepPanel extends HTMLElement {
     if (this.#step) this.updateActions(this.#step);
   }
 
+  get canCancelCalculation(): boolean {
+    return this.#running && this.#cancellable && !this.#cancelPending;
+  }
+
   async cancelCalculation(send: () => Promise<boolean>): Promise<void> {
     if (!this.#cancellable || this.#cancelPending) return;
     const generation = this.#progress.generation;

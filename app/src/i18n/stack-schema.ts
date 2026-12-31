@@ -630,7 +630,6 @@ export const stackSchema = {
   "stack.workflow.alignmentAsides": {"count": "count"},
   "stack.workflow.allSetsGroupsSelectFilesOrA": {"groups": "count"},
   "stack.workflow.anOperationIsAlreadyInProgress": {},
-  "stack.workflow.anOperationIsInProgressTryAgain": {},
   "stack.workflow.applyToProject": {},
   "stack.workflow.automatic": {},
   "stack.workflow.automaticReference": {},

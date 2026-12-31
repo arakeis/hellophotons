@@ -10,7 +10,8 @@ import { nativeInvokeOptions } from "../i18n/native.ts";
 import { parseDecimal } from "../i18n/format.ts";
 import { locales } from "../i18n/language.ts";
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { confirm, message, open, save } from "@tauri-apps/plugin-dialog";
+import { SaveRequests, confirmChanges, whenIdle } from "./project-commands.ts";
+import { confirm, open, save } from "@tauri-apps/plugin-dialog";
 import { join } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
@@ -301,6 +302,24 @@ export class Stacking {
   /** Réglage saisi pendant un contrôle, sans toucher à celui de la personne. */
   private trial: string | null = null;
   private locked = false;
+  private activeActions = 0;
+  private saves = new SaveRequests(
+    () => this.locked || this.activeActions > 0,
+    async asNew => {
+      if (this.blank) return false;
+      let saved = false;
+      await this.guard(async () => { saved = await this.saveProject(asNew); });
+      return saved;
+    },
+    () => {
+      const stop = this.dialog.querySelector('[data-do="stop"]');
+      if (!stop) return;
+      const notice = document.createElement("small");
+      notice.setAttribute("role", "status");
+      notice.textContent = t("ui.app.savePending");
+      stop.before(notice);
+    },
+  );
   private cancelled = false;
   private running = "";
   private cards = new Map<string, Card | null>();
@@ -330,7 +349,14 @@ export class Stacking {
   }
   /** Un calcul ou une lecture est en cours. */
   get working() {
-    return this.locked;
+    return this.locked || this.activeActions > 0 || !!this.saves.current;
+  }
+  get visible() {
+    return this.dialog.open;
+  }
+  requestSave(asNew = false): Promise<boolean> {
+    if (!this.locked && this.blank) return Promise.resolve(false);
+    return this.saves.request(asNew);
   }
   /** Accueil : aucune image du projet n’est encore importée. */
   private get first() {
@@ -455,7 +481,7 @@ export class Stacking {
       }
       if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "s") {
         ev.preventDefault();
-        if (!this.locked) void this.guard(() => this.saveProject());
+        if (!ev.repeat) void this.requestSave(ev.shiftKey);
       }
     };
   }
@@ -544,19 +570,21 @@ export class Stacking {
     this.lost = found ? "" : last;
     if (found) p.folder ||= last;
   }
-  async canQuit() {
-    if (this.locked) {
-      // Le calcul reste maître de l’écran : proposer de l’interrompre.
+  async canQuit(choose: () => Promise<string>): Promise<boolean> {
+    const saving = this.saves.current;
+    if (this.locked && cancellable(this.running) && !this.cancelled) {
       this.show();
-      if (!cancellable(this.running)) await message(st("stack.workflow.anOperationIsInProgressTryAgain"), { title: st("stack.progress.trackStacking") });
-      else if (!this.cancelled) await this.stop();
-      return false;
+      if (!await this.stop()) return false;
     }
-    if (!this.dirty) return true;
-    this.show();
-    return this.canReplace();
+    if (saving && !await saving) return false;
+    // Le bilan et l’état modifié sont mis à jour après le retour de stack_task.
+    await whenIdle(() => this.working);
+    if (!this.dirty && !this.recalibration) return true;
+    if (!this.visible) this.show();
+    return confirmChanges(choose, () => this.requestSave());
   }
   private async canReplace() {
+    if (this.saves.current) return false;
     if (!this.dirty) return true;
     return await confirm(st("stack.workflow.changesToTheStackingProjectHaveNot"), {
       title: st("stack.workflow.leaveThisProject"),
@@ -567,6 +595,7 @@ export class Stacking {
   }
   private async guard(fn: () => Promise<unknown>) {
     this.note = this.noteDetail = "";
+    this.activeActions++;
     try {
       await fn();
     } catch (err) {
@@ -576,6 +605,8 @@ export class Stacking {
       this.note = error.text;
       this.noteDetail = error.detail ?? "";
       this.render();
+    } finally {
+      this.activeActions--;
     }
   }
   private remember(path: string) {
@@ -598,7 +629,7 @@ export class Stacking {
     // Le récapitulatif en déduit une alerte, pas seulement un nombre.
     if (this.step === SUMMARY && !this.locked && before !== JSON.stringify([this.free, this.reachable])) this.render();
   }
-  private async stop() {
+  private async stop(): Promise<boolean> {
     if (
       !this.locked ||
       !(await confirm(
@@ -610,7 +641,9 @@ export class Stacking {
         cancelLabel: st("stack.workflow.continue"),
       }))
     )
-      return;
+      return false;
+    // L’opération peut avoir fini pendant la confirmation.
+    if (!this.locked || !cancellable(this.running)) return true;
     this.cancelled = true;
     await invoke("stack_cancel");
     const btn = this.dialog.querySelector<HTMLButtonElement>('[data-do="stop"]');
@@ -618,6 +651,7 @@ export class Stacking {
       btn.disabled = true;
       btn.textContent = st("stack.workflow.stopping");
     }
+    return true;
   }
   private async task<T>(op: string, args: object = {}): Promise<T> {
     if (this.locked) throw Error(st("stack.workflow.anOperationIsAlreadyInProgress"));
@@ -1980,7 +2014,7 @@ export class Stacking {
   private async saveProject(asNew = false, path?: string) {
     if (this.recalibration) throw Error(st("stack.resume.finishDraft"));
     path ??= (!asNew && this.path) || (await save({ defaultPath: "Empilement.hpstack", filters: projectFilters })) || undefined;
-    if (!path) return;
+    if (!path) return false;
     if (!path.endsWith(".hpstack")) path += ".hpstack";
     // Une seule copie par empreinte dans l’inventaire. Chaque bilan garde sa propre version.
     const frames = this.p.frames.map(({ filterChoice: _, ...frame }) => frame);
@@ -1991,6 +2025,7 @@ export class Stacking {
     const origin = this.origin();
     if (origin && !origin.project && this.p.reports.some((r) => r.hash === origin.hash)) this.link({ ...origin, project: path });
     this.render();
+    return true;
   }
   private replace(p: StackProject, path: string | null) {
     this.forgetFailures();
@@ -2588,7 +2623,8 @@ export class Stacking {
       }
       case "save":
       case "saveAs":
-        return this.saveProject(op === "saveAs");
+        await this.saveProject(op === "saveAs");
+        return;
       case "files":
       case "folders":
       case "library": {
