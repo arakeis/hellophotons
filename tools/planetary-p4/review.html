@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HelloPhotons · Séries planétaires</title>
+<style>
+/*STYLE*/
+body{max-width:1080px;margin:auto}
+.app{overflow:hidden}
+header{gap:15px;flex-wrap:wrap}
+header strong{font-size:18px}
+header select{min-width:100px}
+small,.muted,time{color:var(--mute);font-size:13px}
+main{grid-template-columns:minmax(0,1.8fr) minmax(262px,1fr)}
+figure{display:flex;flex-direction:column}
+#sky{position:relative;background:#030406;overflow:hidden;flex:1;min-height:clamp(290px,44vw,478px)}
+#sky img{position:absolute;height:100%;width:100%;object-fit:contain;inset:0;transform:translate(var(--x,0px),var(--y,0px)) scale(var(--z,1));pointer-events:none}
+#sky.zoom{cursor:grab;touch-action:none}
+#sky.zoom:active{cursor:grabbing}
+#sky button,#stamp{position:absolute;top:12px;border:1px solid #364154;background:#111825e8;border-radius:7px;min-height:31px;padding:6px 9px;font-size:12px}
+#sky button{right:12px}#sky button[aria-pressed=true]{color:var(--reco);border-color:var(--reco)}
+#stamp{left:12px;color:#dfe9fa}
+#caption{border-bottom:1px solid var(--line);font:13px/1.6 ui-monospace,monospace;background:#0b0e14e8;margin:0;padding:10px 15px}
+#caption span{display:block;color:var(--mute)}
+
+#transport{padding:10px 12px 0;display:flex;align-items:center;gap:6px}
+#transport button{width:37px;display:grid;place-items:center;min-height:35px;padding:2px}
+#transport #play{background:var(--reco);color:#071524;font-weight:650;width:92px}
+#transport svg{width:17px;height:17px;fill:currentColor;background:none}
+#transport label{margin-left:auto;color:var(--mute);font-size:13px}
+#transport select{padding-inline:6px;color:var(--ink)}
+#scale{padding:0 16px 13px}
+#track{height:55px;position:relative;margin:7px 0 0}
+#track:before{content:"";position:absolute;left:0;right:0;top:27px;height:1px;background:#4b566c}
+#track button{background:none;border:none;position:absolute;top:0;padding:0;min-height:53px;cursor:pointer;font-size:12px;color:var(--mute)}
+#track b{position:absolute;top:23px;height:9px;border-radius:4px;background:#46556e;pointer-events:none}
+#track i{display:block;position:absolute;top:22px;width:11px;height:11px;background:#c3d2e7;border:2px solid #0b0e14;border-radius:50%;transform:translateX(-50%)}
+#track span{position:absolute;top:0;transform:translateX(-50%)}
+#track button:hover b,#track [aria-current=true] b{background:#3979b9}
+#track [aria-current=true] i{background:var(--reco);outline:2px solid var(--reco);width:14px;height:14px;top:20px}
+#track [aria-current=true] span{color:var(--reco);font-weight:bold}
+#track .skip b{background:repeating-linear-gradient(120deg,#545d6a 0 2px,transparent 2px 5px)}
+#track .skip i{background:#0b0e14;border-color:#959ead}
+#track .skip span{text-decoration:line-through}
+#scale .row{margin-top:-11px;color:var(--mute);font-size:12px}
+aside{gap:16px;padding:19px}
+aside section{display:grid;gap:9px}
+aside section+section,aside details{padding-top:14px;border-top:1px solid var(--line)}
+h2{font-size:15px;margin:0;font-weight:600}
+h1{font-size:20px}
+#duration{color:var(--reco);font-size:13px}
+aside label{display:flex;gap:8px;align-items:center;cursor:pointer}
+input{accent-color:var(--reco);width:16px;height:16px;margin:0;flex-shrink:0}
+#count{font-weight:550}
+#all{border-top:1px solid var(--line);padding:11px 15px;font-size:13px}
+#all summary{font-weight:550}
+#list{margin-top:8px}
+#list div{display:grid;align-items:center;grid-template-columns:1fr 1fr 1fr auto;gap:8px;border-top:1px solid var(--line);padding:5px 0}
+#list button{min-height:30px}
+#list span{color:var(--mute)}
+#list label{display:flex;gap:7px;align-items:center}
+#list [aria-current=true]{border-color:var(--reco);color:var(--reco)}
+@media(max-width:780px){aside{gap:12px;padding:14px}#transport label span{display:none}header strong{font-size:16px}header{gap:9px}#list div{grid-template-columns:1fr 1fr auto}#list span{display:none}}
+@media(max-width:640px){main{display:block}header select{flex:0 0 auto}header small{order:3;flex:0 0 100%}#sky{min-height:clamp(235px,75vw,370px)}aside{border-left:0;border-top:1px solid var(--line)}#transport #play{width:76px}#transport button{width:29px}#transport{gap:4px;padding-inline:8px}#list div{grid-template-columns:1fr auto}#list time{display:none}}
+</style>
+<div class="app">
+<header><strong>Séries planétaires</strong><small id="date"></small><select id="planet" aria-label="Série à afficher"></select></header>
+<main>
+<figure>
+<div id="sky">
+<img id="photo" alt="">
+<span id="stamp"></span><button id="zoom" aria-pressed="false">Zoom ×2</button>
+</div>
+<p id="caption" hidden></p>
+<div id="transport">
+<button id="prev" aria-label="Pile précédente"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h2v14H3zM16 3v14L6 10z"/></svg></button>
+<button id="play">▶ Lire</button>
+<button id="next" aria-label="Pile suivante"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15 3h2v14h-2zM4 3v14l10-7z"/></svg></button>
+<label><span>Lecture </span><select id="speed" aria-label="Cadence de lecture"><option value="1">1 im/s</option><option value="2">2 im/s</option><option value="3" selected>3 im/s</option><option value="6">6 im/s</option></select></label>
+</div>
+<div id="scale">
+<div id="track" role="group" aria-label="Temps d’observation, choisir une pile"></div>
+<div class="row"><span id="first"></span><span>UTC</span><span id="last"></span></div>
+</div>
+</figure>
+<aside>
+<section>
+<div class="row"><h1 id="which"></h1><span id="duration"></span></div>
+<p id="origin"></p>
+<label><input type="checkbox" id="keep" checked> Inclure dans l’animation</label>
+</section>
+<section>
+<h2>Lire la chronologie</h2>
+<p>Clique sur une barre pour examiner la pile. Sa longueur indique la durée des prises retenues. Le point marque leur heure moyenne.</p>
+<p id="length"></p>
+</section>
+<section>
+<h2 id="count"></h2>
+<label><input type="checkbox" id="notes"> Afficher les annotations</label>
+<p id="pace"></p>
+</section>
+<details id="rotation"><summary>Qu’est-ce qui tourne ?</summary>
+<p>Quand le champ tourne, toute la scène pivote, satellites compris. Quand la planète tourne, ses détails se déplacent sur le disque.</p>
+<p>Ici, les images sont seulement recentrées. Sur ces quelques secondes, une variation de netteté ne suffit pas à prouver une rotation.</p></details>
+</aside>
+</main>
+<details id="all"><summary>Vérifier le lot et choisir les piles</summary><p id="camera"></p><div id="list"></div></details>
+<footer id="credit"></footer>
+</div>
+<script>
+const data=/*DATA*/[];
+const $=id=>document.getElementById(id);
+const clock=t=>t.slice(11,23).replace(".",",");
+const seconds=t=>new Intl.NumberFormat("fr-FR",{maximumFractionDigits:2}).format(t)+" s";
+const dt=t=>Date.parse(t.slice(0,23)+"Z");
+const states=data.map(c=>c.rows.map(()=>true));
+let series,rows,enabled,current=0,loop,drag;
+const chosen=()=>enabled.reduce((n,v)=>n+Number(v),0);
+function paint(){
+  const r=rows[current],d=r.dates,n=chosen();
+  $("photo").src="data:image/png;base64,"+series.images[current];
+  $("photo").alt=series.object+" à "+clock(d.mean)+" UTC";
+  $("stamp").textContent=clock(d.mean)+" UTC";
+  $("which").textContent="Pile "+(current+1)+" sur "+rows.length;
+  $("duration").textContent=seconds((dt(d.last)-dt(d.first))/1000);
+  $("origin").textContent=r.count+" images retenues sur 200 dans cet extrait. "+(enabled[current]?"":"Cette pile sera sautée pendant la lecture.");
+  $("keep").checked=enabled[current];
+  $("caption").textContent=series.object+" · "+d.mean.slice(0,10)+" · "+clock(d.mean)+" UTC";
+  const line=document.createElement("span");
+  line.textContent=r.group.camera+" · "+r.group.filter+" · "+series.author;
+  $("caption").append(line);
+  $("count").textContent=n>=2?"Animation de "+seconds(n/+$("speed").value):"Sélection incomplète";
+  $("pace").textContent=n>=2?n+" piles à intervalles réguliers. La vitesse de lecture ne change pas les heures des prises de vue.":"Coche au moins deux piles pour lancer la lecture.";
+  $("play").disabled=n<2;
+  for(let i=0;i<rows.length;i++){
+    const b=$("track").children[i],row=$("list").children[i];
+    b.classList.toggle("skip",!enabled[i]);
+    b.setAttribute("aria-label",b.title+(enabled[i]?"":" · exclue"));
+    b.setAttribute("aria-current",String(i===current));
+    row.querySelector("button").setAttribute("aria-current",String(i===current));
+    row.querySelector("input").checked=enabled[i];
+  }
+}
+function stop(){clearInterval(loop);loop=undefined;$("play").textContent="▶ Lire"}
+function pick(i){stop();current=(rows.length+i)%rows.length;paint()}
+function change(i,v){enabled[i]=v;pick(i)}
+function start(){
+  if(chosen()<2)return;
+  $("play").textContent="Ⅱ Pause";
+  function advance(){do{current=(current+1)%rows.length}while(!enabled[current]);paint()}
+  if(!enabled[current])advance();
+  loop=setInterval(advance,1000/+$("speed").value);
+}
+function zoom(on){
+  drag=undefined;
+  $("zoom").setAttribute("aria-pressed",String(on));
+  $("sky").classList.toggle("zoom",on);
+  $("sky").style.cssText="--z:"+(on?2:1);
+}
+function init(){
+  stop();zoom(false);
+  series=data[+$("planet").value];rows=series.rows;enabled=states[+$("planet").value];
+  const first=rows[0].dates.first,last=rows.at(-1).dates.last;
+  const span=dt(last)-dt(first),pct=t=>100*(dt(t)-dt(first))/span;
+  $("first").textContent=clock(first);$("last").textContent=clock(last);
+  $("length").textContent=seconds(span/1000)+" d’observation au total.";
+  $("date").textContent=new Date(first).toLocaleDateString("fr-FR",{timeZone:"UTC",dateStyle:"long"})+" · UTC";
+  $("camera").textContent=rows[0].group.camera+" · Couleur · 25 % par extrait · Netteté moyenne · Alignement et teintes RVB estimés pour chaque pile";
+  $("credit").textContent="Vidéo de "+series.author+" · Six extraits consécutifs de 200 images. Les meilleures images sont choisies séparément dans chaque extrait.";
+  $("track").replaceChildren();$("list").replaceChildren();
+  rows.forEach((r,i)=>{
+    const d=r.dates,b=document.createElement("button"),x=pct(d.first),w=pct(d.last)-x,m=(pct(d.mean)-x)/w*100;
+    b.style.left=x+"%";b.style.width=w+"%";
+    b.innerHTML='<span style="left:'+m+'%">'+(i+1)+'</span><b style="left:0;width:100%"></b><i style="left:'+m+'%"></i>';
+    b.title="Pile "+(i+1)+" · "+clock(d.mean)+" UTC";
+    b.setAttribute("aria-label",b.title);
+    b.onclick=()=>pick(i);
+    b.onkeydown=e=>{
+      if(!["ArrowLeft","ArrowRight"].includes(e.key))return;
+      e.preventDefault();pick(i+(e.key==="ArrowLeft"?-1:1));$("track").children[current].focus();
+    };
+    $("track").append(b);
+    const item=document.createElement("div");
+    item.innerHTML='<label><input type="checkbox"> Pile '+(i+1)+'</label><time>'+clock(d.mean)+'</time><span>'+r.count+' images</span><button>Examiner</button>';
+    item.querySelector("input").onchange=e=>change(i,e.target.checked);
+    item.querySelector("button").onclick=()=>{pick(i);$("stamp").scrollIntoView({block:"nearest"})};
+    $("list").append(item);
+  });
+  pick(0);
+}
+data.forEach((c,i)=>$("planet").add(new Option(c.object,i)));
+$("planet").onchange=init;
+$("play").onclick=()=>loop?stop():start();
+$("prev").onclick=()=>pick(current-1);
+$("next").onclick=()=>pick(current+1);
+$("keep").onchange=e=>change(current,e.target.checked);
+$("notes").onchange=e=>$("caption").hidden=!e.target.checked;
+$("speed").onchange=()=>{if(loop){stop();start()}paint()};
+$("zoom").onclick=()=>zoom(!$("sky").classList.contains("zoom"));
+$("sky").onpointerdown=e=>{
+  const sky=$("sky");
+  if(e.target!==sky||!sky.classList.contains("zoom"))return;
+  sky.setPointerCapture(e.pointerId);
+  drag=[e.clientX-(parseFloat(sky.style.getPropertyValue("--x"))||0),e.clientY-(parseFloat(sky.style.getPropertyValue("--y"))||0)];
+};
+$("sky").onpointermove=e=>{
+  if(!drag)return;
+  const sky=$("sky"),limit=Math.min(sky.offsetWidth,sky.offsetHeight)/2;
+  for(const [k,n] of [["--x",e.clientX-drag[0]],["--y",e.clientY-drag[1]]])sky.style.setProperty(k,Math.max(-limit,Math.min(limit,n))+"px");
+};
+$("sky").onlostpointercapture=()=>drag=undefined;
+document.addEventListener("visibilitychange",()=>{if(document.hidden)stop()});
+init();
+</script>
+</html>

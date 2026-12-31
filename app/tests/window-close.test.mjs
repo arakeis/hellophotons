@@ -2,18 +2,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Window } from "@tauri-apps/api/window";
-import { confirmChanges, guardClose, SaveRequests, whenIdle } from "../src/ui/project-commands.ts";
+import { confirmChanges, dismissPlanetary, guardClose, SaveRequests, whenIdle } from "../src/ui/project-commands.ts";
 
 const capabilities = JSON.parse(readFileSync(new URL("../src-tauri/capabilities/default.json", import.meta.url)));
 
 // Le gestionnaire du SDK réellement installé détruit automatiquement la fenêtre
 // si le gestionnaire de l’application ne bloque pas la demande native.
-for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", "stack-cancelled", "save-error"]) {
+for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", "stack-cancelled", "save-error", "planetary-finish", "planetary-series"]) {
   test(`fermeture native : ${scenario}`, async t => {
     let listener;
     let destroyed = 0;
     let attempts = 0;
     const errors = [];
+    let dismissed = 0;
+    const dialog = new EventTarget();
+    dialog.addEventListener("cancel", () => { dismissed++; });
+    const selector = { "planetary-finish": ".pf-dialog[open]", "planetary-series": ".ps-dialog[open]" }[scenario];
+    globalThis.document = { querySelector: query => selector && query.includes(selector) ? dialog : null };
     const nativeWindow = {
       label: "main",
       listen: async (_event, callback) => { listener = callback; return () => {}; },
@@ -26,8 +31,9 @@ for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", 
       assert.ok(capabilities.permissions.includes("core:window:allow-destroy"));
       destroyed++;
     } } };
-    t.after(() => { delete globalThis.window; });
+    t.after(() => { delete globalThis.window; delete globalThis.document; });
     const close = guardClose(async () => {
+      if (dismissPlanetary()) return false;
       if (scenario === "stack-cancelled") return false;
       if (scenario === "clean") return true;
       return confirmChanges(async () => scenario.split("-")[0], async () => {
@@ -41,6 +47,7 @@ for (const scenario of ["discard", "save", "cancel", "save-cancelled", "clean", 
     assert.equal(destroyed, ["discard", "save", "clean"].includes(scenario) ? 1 : 0);
     assert.equal(attempts, Number(scenario.startsWith("save")));
     assert.deepEqual(errors, scenario === "save-error" ? ["disque plein"] : []);
+    assert.equal(dismissed, Number(scenario.startsWith("planetary-")));
   });
 }
 

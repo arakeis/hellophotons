@@ -71,6 +71,16 @@ jobs:
         run: |
           python3 scripts/macos_dmg.py "${{ matrix.architecture }}" \
             target/release/bundle/macos/HelloPhotons.app target/release/bundle/dmg/HelloPhotons.dmg
+      - name: Vérifier le parcours planétaire et les séries de Jupiter en français et en anglais
+        if: github.event_name == 'workflow_dispatch' && !inputs.signed && runner.os != 'macOS'
+        shell: bash
+        timeout-minutes: 12
+        run: |
+          case "$RUNNER_OS" in
+            Windows) python tools/planetary-p5/window.py --sample target/release/hellophotons.exe ;;
+            Linux) LIBGL_ALWAYS_SOFTWARE=1 WEBKIT_DISABLE_DMABUF_RENDERER=1 \
+              xvfb-run -a python3 tools/planetary-p5/window.py --sample target/release/hellophotons ;;
+          esac
       - name: Préparer la configuration de mise à jour signée
         if: github.event_name == 'workflow_dispatch' && inputs.signed
         working-directory: app
@@ -146,7 +156,7 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Tester le DMG final sur son architecture native
+      - name: Tester le DMG final, la réouverture et le parcours planétaire sur l’architecture native
         if: runner.os == 'macOS'
         shell: bash
         env:
@@ -157,6 +167,8 @@ jobs:
           args=("${{ matrix.architecture }}" "$bundle/dmg/HelloPhotons.dmg" "$bundle/dmg/macos-runtime.json")
           if [[ "$HP_SIGNED" == true ]]; then
             args+=(--distribution-team "$APPLE_TEAM_ID" --updater "$bundle"/macos/*.app.tar.gz)
+          elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
+            args+=(--planetary)
           fi
           python3 scripts/test-macos-installer.py "${args[@]}"
       - name: Tester l’installation et la réouverture sous Windows
@@ -173,6 +185,13 @@ jobs:
         run: |
           python3 scripts/test-linux-installers.py target/release/bundle/deb/*.deb \
             target/release/bundle/appimage/*.AppImage target/release/bundle/appimage/linux-runtime.json
+      - name: Conserver le bilan planétaire sans les images
+        if: github.event_name == 'workflow_dispatch' && !inputs.signed
+        uses: actions/upload-artifact@v4
+        with:
+          name: P5-${{ matrix.platform }}
+          if-no-files-found: error
+          path: target/diagnostics/planetary-p5/windows-*/report.json
       - name: Conserver les fichiers du build
         uses: actions/upload-artifact@v4
         with:

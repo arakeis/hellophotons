@@ -116,6 +116,16 @@ pub fn read_project_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
 
 /// Lit un XISF déjà en mémoire.
 pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    decode_xisf(bytes, false)
+}
+
+/// Bloc interne non compressé d'un projet planétaire. Le masque de couverture
+/// est validé par le lecteur du projet, qui a besoin des NaN d'origine.
+pub fn read_planetary_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    decode_xisf(bytes, true)
+}
+
+fn decode_xisf(bytes: &[u8], planetary: bool) -> Result<ImageFile, XisfError> {
     // --- 1. Signature et longueur de l'en-tête ---
     if bytes.len() < 16 || &bytes[..8] != SIGNATURE {
         return Err(invalid("signature XISF0100 absente"));
@@ -134,6 +144,18 @@ pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
     // --- 3. Les données ---
     let (w, h, c) = desc.geometry.ok_or_else(|| invalid("attribut geometry manquant"))?;
     let sample = desc.sample.ok_or_else(|| invalid("attribut sampleFormat manquant"))?;
+    if planetary
+        && (w.checked_mul(h).is_none_or(|n| n == 0 || n > 2_097_152)
+            || !matches!(c, 1 | 3)
+            || sample != Sample::F32
+            || !desc.planar
+            || desc.big_endian
+            || desc.bounds != Some((0., 1.))
+            || desc.offset != 0.
+            || desc.compression.is_some())
+    {
+        return Err(invalid("bloc planétaire incompatible"));
+    }
     let keep = match c {
         1 => 1,
         c if c >= 3 => 3, // un 4e canal (transparence) est ignoré
@@ -169,7 +191,11 @@ pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
         .ok_or_else(|| invalid("données trop courtes pour la taille annoncée"))?;
     let values = decode(&raw[..size], sample, desc.big_endian);
     let mut data = to_planes(values, w, h, c, keep, desc.planar);
-    let scale = normalize(&mut data, sample, desc.bounds, desc.offset)?;
+    let scale = if planetary {
+        ScaleReport::identity(ScaleSource::Header)
+    } else {
+        normalize(&mut data, sample, desc.bounds, desc.offset)?
+    };
     let image = Image::from_planes(w, h, keep, data).map_err(|e| invalid(e.to_string()))?;
     Ok(ImageFile {
         image,

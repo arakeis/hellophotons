@@ -97,7 +97,7 @@
   margin: 9px 0 24px; flex: 1; text-wrap: pretty;
 }
 .home-action { margin-top: auto; position: relative; display: flex; }
-.home-action button, .home-soon {
+.home-action button {
   display: flex; width: 100%; align-items: center; justify-content: center; gap: 9px;
   border: 0; border-radius: 9px; min-height: 48px;
   font: 610 clamp(14px, 1.08vw, 17px)/1.25 var(--home-font);
@@ -109,11 +109,6 @@
 .home-action .home-more { width: 46px; flex: none; border-radius: 0 9px 9px 0; border-left: 1px solid #1b426c55; }
 .home-more svg { width: 18px; height: 18px; stroke-width: 2; }
 .home-more[aria-expanded=true] svg { transform: rotate(180deg); }
-.home-soon {
-  color: var(--home-muted); background: transparent; font-weight: 520;
-  border-top: 1px solid var(--line); border-radius: 0;
-}
-.home-soon svg { width: 17px; height: 17px; }
 .home-alternate {
   position: absolute; z-index: 3; left: 0; bottom: calc(100% + 8px); padding: 5px;
   border: 1px solid #4a5870; width: 100%; border-radius: 12px; background: var(--panel2);
@@ -189,9 +184,9 @@
   .home-group h2 { font-size: 20px; gap: 11px; }
   .home-card h3 { margin-top: 15px; font-size: 19px; }
   .home-description { font-size: 13px; margin: 7px 0 19px; }
-  .home-action button, .home-soon { font-size: 13px; gap: 6px; min-height: 44px; line-height: 1.2; }
+  .home-action button { font-size: 13px; gap: 6px; min-height: 44px; line-height: 1.2; }
   .home-action .home-more { width: 35px; }
-  .home-action svg, .home-soon svg { width: 16px; height: 16px; }
+  .home-action svg { width: 16px; height: 16px; }
   .home-alternate svg { display: none; }
 }
 @container (max-width: 749px) {
@@ -208,13 +203,12 @@
   .home-card h3 { margin: 0; }
   .home-description { margin: 5px 0 12px; line-height: 1.4; }
   .home-action .home-more { width: 40px; }
-  .home-soon { justify-content: flex-start; min-height: 33px; padding: 6px 0 0; }
 }
 @container (max-width: 379px) {
   .home-groups { padding: 15px 10px; }
   .home-card { grid-template-columns: 31% minmax(0, 1fr); column-gap: 10px; padding: 13px 10px; }
   .home-group h2, .home-card h3 { font-size: 18px; }
-  .home-description, .home-action button, .home-soon { font-size: 12px; }
+  .home-description, .home-action button { font-size: 12px; }
 }
 @container (max-width: 350px) {
   .home-primary svg { display: none; }

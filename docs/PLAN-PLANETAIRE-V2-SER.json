@@ -1,0 +1,168 @@
+[
+  {
+    "id": "MONO-01",
+    "source": "https://raw.githubusercontent.com/melix/astro4j/4f0d08c8e61a9146ce06a3f8ea99a8dcd3ffc447/jserfile/src/testFixtures/resources/Jup_200415_204534_R_F0001-0300.ser",
+    "bytes": 30720978,
+    "sha256": "c32b12fafc81d970858bdee05dba0b3137fdc5ea819ef1b622f9b1512b0f7600",
+    "width": 640,
+    "height": 480,
+    "frames": 100,
+    "color_id": 0,
+    "depth": 8,
+    "endian_flag": 0,
+    "raw_format": "gray",
+    "raw_sha256": "f013e05b801032c1c4dd8feb5b0ff0a14e1344da2d6e2d8508769fa2a64c1e09",
+    "header_utc": "2015-04-20T20:45:34.2469230Z",
+    "first_utc": "2015-04-20T20:45:34.2469230Z",
+    "last_utc": "2015-04-20T20:45:39.9204040Z",
+    "center_samples": [
+      152,
+      149,
+      153
+    ]
+  },
+  {
+    "id": "LUNE-16",
+    "source": "https://raw.githubusercontent.com/Rolf-Hempel/PlanetarySystemStacker/26e94be05612fce012d1bc0b25930d57232aab17/planetary_system_stacker/Videos/16bit_mono.ser",
+    "bytes": 11232338,
+    "sha256": "43820987b37e545ebb2c3fa724699e3dbb70835a474400f3cadcaa53544f8aa0",
+    "width": 432,
+    "height": 650,
+    "frames": 20,
+    "color_id": 0,
+    "depth": 16,
+    "endian_flag": 0,
+    "raw_format": "gray16le",
+    "raw_sha256": "2468baef4f2f1a307418e2722e6fe6cbab5e3f129e23d1ee8601fd8190cd6506",
+    "header_utc": "2018-05-24T21:52:25.0490000Z",
+    "first_utc": "2018-05-24T21:52:25.0490000Z",
+    "last_utc": "2018-05-24T21:52:25.3090000Z",
+    "center_samples": [
+      22720,
+      22352,
+      23680
+    ]
+  },
+  {
+    "id": "LUNE-08",
+    "source": "https://raw.githubusercontent.com/Rolf-Hempel/PlanetarySystemStacker/26e94be05612fce012d1bc0b25930d57232aab17/planetary_system_stacker/Videos/8bit_mono.ser",
+    "bytes": 11771218,
+    "sha256": "8214442ce5d93ccd5118429081dd027e44f1603d645b5f394c16b19e9e0dbbb5",
+    "width": 968,
+    "height": 608,
+    "frames": 20,
+    "color_id": 0,
+    "depth": 8,
+    "endian_flag": 0,
+    "raw_format": "gray",
+    "raw_sha256": "9becb44dac8fdebcd05789096bc998ca5cd3598d1a7138eab86d20b7657b29c4",
+    "header_utc": "2019-02-17T20:52:36.7990000Z",
+    "first_utc": "2019-02-17T20:52:36.7990000Z",
+    "last_utc": "2019-02-17T20:52:37.6720000Z",
+    "center_samples": [
+      101,
+      101,
+      98
+    ]
+  },
+  {
+    "id": "SOL-01",
+    "source": "https://raw.githubusercontent.com/macmade/SwiftSER/421d2219bdb624aa37969998660d1316ccc25760/Test%20Files/2026-03-20-1402_6-Sun.ser",
+    "bytes": 44100258,
+    "sha256": "82564837d39bebe53a8c6316d7dedfb2e1bb9d00c7e238e64d47320007f38a8d",
+    "width": 2100,
+    "height": 2100,
+    "frames": 10,
+    "color_id": 0,
+    "depth": 8,
+    "endian_flag": 0,
+    "raw_format": "gray",
+    "raw_sha256": "e90a96582a85d6784a861ed88cdb4841756c44580a1985157c887ad963bda579",
+    "header_utc": "2026-03-20T14:01:46.7000603Z",
+    "first_utc": "2026-03-20T14:01:46.7000603Z",
+    "last_utc": "2026-03-20T14:01:46.8907185Z",
+    "center_samples": [
+      158,
+      152,
+      154
+    ]
+  },
+  {
+    "id": "JUP-02",
+    "source": "https://raw.githubusercontent.com/joergs-git/AstroSharper/cc0f3366ec4420e694db9b291b0878599499c2ac/appstore/sample/AstroSharper-Sample-Jupiter.ser",
+    "bytes": 8344498,
+    "sha256": "3c53e697756e8dc8d72be02fafff93ab9ba7e18747768d79efee2747ade07dd5",
+    "width": 656,
+    "height": 424,
+    "frames": 30,
+    "color_id": 8,
+    "depth": 8,
+    "endian_flag": 0,
+    "raw_format": "bayer_rggb8",
+    "raw_sha256": "6b9fe0c94f4eea17f7dbc4ea8cc245de830f8fbe3ef72b6bef87f7d0f694facb",
+    "header_utc": "2022-09-10T06:48:36.2140000Z",
+    "first_utc": null,
+    "last_utc": null,
+    "center_samples": [
+      158,
+      174,
+      171
+    ]
+  },
+  {
+    "id": "JUP-03",
+    "source": "https://raw.githubusercontent.com/macmade/SwiftSER/421d2219bdb624aa37969998660d1316ccc25760/Test%20Files/2026-03-04-2038_0-Jupiter.ser",
+    "bytes": 37500578,
+    "sha256": "c6dfc32e09cd6fab0ce7a75ba76925ae84727ef863627f33b3d7a8071f568852",
+    "width": 500,
+    "height": 500,
+    "frames": 50,
+    "color_id": 101,
+    "depth": 8,
+    "endian_flag": 0,
+    "raw_format": "bgr24",
+    "raw_sha256": "e1c7ce80900d193ce7196f2877431c0ef69c7a0c3c15f6af45e4f4ca608b75c2",
+    "header_utc": "2026-03-04T20:37:03.9211596Z",
+    "first_utc": "2026-03-04T20:37:03.9211596Z",
+    "last_utc": "2026-03-04T20:37:04.9052531Z",
+    "center_samples": [
+      [
+        70,
+        67,
+        69
+      ],
+      [
+        73,
+        67,
+        67
+      ],
+      [
+        70,
+        67,
+        65
+      ]
+    ]
+  },
+  {
+    "id": "MARS-02",
+    "source": "https://raw.githubusercontent.com/melix/astro4j/4f0d08c8e61a9146ce06a3f8ea99a8dcd3ffc447/jserfile/src/testFixtures/resources/Mars_150414_002445_OSC_F0001-0500.ser",
+    "bytes": 28161178,
+    "sha256": "ef6dba457d6e2bef94fa57d33ec3c204d3e7b38734af845237f81b03c47070da",
+    "width": 512,
+    "height": 440,
+    "frames": 125,
+    "color_id": 9,
+    "depth": 8,
+    "endian_flag": 0,
+    "raw_format": "bayer_grbg8",
+    "raw_sha256": "501980d266e5e3b313bebb81bdd82d28490072cbea9aa8b1490934491e1494cc",
+    "header_utc": "2014-04-15T00:24:45.5470000Z",
+    "first_utc": "2014-04-15T00:24:45.5470000Z",
+    "last_utc": "2014-04-15T00:24:50.3680000Z",
+    "center_samples": [
+      170,
+      151,
+      154
+    ]
+  }
+]

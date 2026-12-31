@@ -27,7 +27,7 @@ pub use export::{ExportError, ExportFormat, export, to_u8, to_u16, write_jpeg, w
 pub use fits_read::{FitsFile, ImageFile, ReadError, read_fits, read_fits_bytes, read_linear_fits, read_sensor_fits};
 pub use fits_write::{WriteError, write_fits, write_fits_with_white};
 pub use scale::{ScaleReport, ScaleSource};
-pub use tiff_read::{TiffError, read_tiff, read_tiff_bytes};
+pub use tiff_read::{TiffError, read_planetary_tiff, read_tiff, read_tiff_bytes};
 pub use xisf_codec::Codec;
-pub use xisf_read::{XisfError, read_project_frame, read_xisf, read_xisf_bytes};
+pub use xisf_read::{XisfError, read_planetary_frame, read_project_frame, read_xisf, read_xisf_bytes};
 pub use xisf_write::{XisfOptions, write_xisf};

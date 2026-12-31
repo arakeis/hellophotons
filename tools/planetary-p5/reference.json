@@ -1,0 +1,171 @@
+{
+  "macOS": "27.3.1",
+  "arch": "arm64",
+  "cases": {
+    "JUP": {
+      "analysisSeconds": 2.290148667,
+      "camera": "AA26CTEC",
+      "comparisonSeconds": 2.381675917,
+      "format": "rggb8",
+      "frames": 1200,
+      "height": 480,
+      "kept": 300,
+      "previewSha256": "4a5ab12504fdbda9ed2d8893014e1d80bcfd73f49bff1d074cac498fed1fcc85",
+      "sourceBytes": 368649778,
+      "stackSeconds": 1.982413583,
+      "stackSha256": "d1ae5342a83bb3cc656074856483b101d1fb0e17763b75910df2ab6c6fbbd176",
+      "trials": [
+        {
+          "detail": 0.012054073794364626,
+          "frames": 60,
+          "grain": 0.00226783366811557,
+          "rate": 5
+        },
+        {
+          "detail": 0.011958336713184931,
+          "frames": 120,
+          "grain": 0.0016014219916882034,
+          "rate": 10
+        },
+        {
+          "detail": 0.01174619565124531,
+          "frames": 300,
+          "grain": 0.0010187871936947939,
+          "rate": 25
+        },
+        {
+          "detail": 0.011516643882154013,
+          "frames": 600,
+          "grain": 0.0007195172886573631,
+          "rate": 50
+        },
+        {
+          "detail": 0.011294492719054592,
+          "frames": 900,
+          "grain": 0.0005929611333462562,
+          "rate": 75
+        },
+        {
+          "detail": 0.010972535123465705,
+          "frames": 1200,
+          "grain": 0.0005148696306886664,
+          "rate": 100
+        }
+      ],
+      "usable": 1200,
+      "width": 640,
+      "peakBytes": 29573120,
+      "sourceSha256": "48b090d70b83f3830d574d68f24938cd2236df5658f616fce5d427b62b89501d"
+    },
+    "SAT": {
+      "analysisSeconds": 2.563540875,
+      "camera": "ZWO ASI183MC",
+      "comparisonSeconds": 2.2855145,
+      "format": "rggb8",
+      "frames": 1200,
+      "height": 640,
+      "kept": 300,
+      "previewSha256": "e12315d64e9ffcba3af4f759eba10cab2ae0f020075760e414464333632b5ba8",
+      "sourceBytes": 491529778,
+      "stackSeconds": 2.42790225,
+      "stackSha256": "fd835f1eacca3b453e607eab5b78139a55faaedc907abd02d12fd74b62d1ecc3",
+      "trials": [
+        {
+          "detail": 0.0288340117648838,
+          "frames": 60,
+          "grain": 0.0019100346009214143,
+          "rate": 5
+        },
+        {
+          "detail": 0.028582549651845927,
+          "frames": 120,
+          "grain": 0.0013658990249243335,
+          "rate": 10
+        },
+        {
+          "detail": 0.02812815686131543,
+          "frames": 300,
+          "grain": 0.0008532193345442218,
+          "rate": 25
+        },
+        {
+          "detail": 0.027609619619603856,
+          "frames": 600,
+          "grain": 0.0005976879690020522,
+          "rate": 50
+        },
+        {
+          "detail": 0.02722956053863814,
+          "frames": 900,
+          "grain": 0.0004840925857534545,
+          "rate": 75
+        },
+        {
+          "detail": 0.02674071403694026,
+          "frames": 1200,
+          "grain": 0.00042292286053344404,
+          "rate": 100
+        }
+      ],
+      "usable": 1200,
+      "width": 640,
+      "peakBytes": 39731200,
+      "sourceSha256": "477797aa5a878bb3a0d9bea1a189dba0e7c9a3bae2fab293f80b39668dd59237"
+    },
+    "MARS": {
+      "analysisSeconds": 1.128937958,
+      "camera": "ZWO ASI678MC",
+      "comparisonSeconds": 0.842148833,
+      "format": "rggb8",
+      "frames": 1200,
+      "height": 352,
+      "kept": 300,
+      "previewSha256": "0838bca23f18d300bd364e7b4b00a3747b215fd3025be6eae93c4a1512b551cd",
+      "sourceBytes": 148694578,
+      "stackSeconds": 0.775730459,
+      "stackSha256": "a5fb3c2b359c80ea02c7c5bd71d5acb023411b5d4f9a5e144ab530a267539d70",
+      "trials": [
+        {
+          "detail": 0.010158558211827552,
+          "frames": 60,
+          "grain": 0.0007341350242589729,
+          "rate": 5
+        },
+        {
+          "detail": 0.010123123180446864,
+          "frames": 120,
+          "grain": 0.0004853216851221599,
+          "rate": 10
+        },
+        {
+          "detail": 0.010047452713225592,
+          "frames": 300,
+          "grain": 0.0003014896785520304,
+          "rate": 25
+        },
+        {
+          "detail": 0.009970747492858312,
+          "frames": 600,
+          "grain": 0.00021172155174326176,
+          "rate": 50
+        },
+        {
+          "detail": 0.009904066545476214,
+          "frames": 900,
+          "grain": 0.0001703170228727007,
+          "rate": 75
+        },
+        {
+          "detail": 0.009811345892889654,
+          "frames": 1200,
+          "grain": 0.00015284159198105328,
+          "rate": 100
+        }
+      ],
+      "usable": 1200,
+      "width": 352,
+      "peakBytes": 16908288,
+      "sourceSha256": "59fa436631f71a33da9d3521a36e9bf3a4ea7a591541431ae58487acda4bb5e0"
+    }
+  }
+}

@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HelloPhotons · Du film à l’empilement</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;font:14px/1.45 var(--font-sans,system-ui,sans-serif)}
+body>p{font-size:13px;margin:0 0 10px;color:var(--muted-foreground,#788397)}
+.app{--ink:#e8ecf4;--mute:#aab5c9;--line:#2a3447;--reco:#8fc9ff;--panel:#121722;--tile:#181e2b;color-scheme:dark;background:var(--panel);color:var(--ink);border-radius:var(--radius,10px);font-variant-numeric:tabular-nums}
+header,nav,.row,.buttons,figcaption,.split{display:flex;align-items:center;gap:8px}
+header,nav{padding:10px 14px;border-bottom:1px solid var(--line)}
+header strong{margin-right:auto;font-size:16px;letter-spacing:-.4px}
+button,select{cursor:pointer;font:inherit;color:inherit;background:var(--tile);border:1px solid var(--line);border-radius:7px;min-height:37px;padding:6px 10px}
+button:enabled:hover,select:hover{border-color:var(--reco)}
+button[aria-pressed=true]{color:var(--reco);border-color:var(--reco);background:#162b43}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:2px solid var(--reco);outline-offset:2px}
+nav{gap:4px;padding-block:6px;justify-content:space-between}
+nav button{flex:1;background:none;border-color:transparent;color:var(--mute);padding:4px;font-size:13px}
+nav span{color:var(--mute)}
+main{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(245px,1fr)}
+figure{margin:0;background:#0b0e14;align-self:stretch}
+.photo{position:relative;background:#030406;isolation:isolate;overflow:hidden}
+.photo img{display:block;width:100%;height:auto;aspect-ratio:1.28;object-fit:contain}
+.photo img+img{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+.native img{object-fit:none}
+.line{position:absolute;top:0;bottom:0;left:var(--cut);border-left:1px solid #fff9;pointer-events:none}
+.line b{position:absolute;top:50%;transform:translate(-50%,-50%);background:var(--panel);border-radius:50%;border:1px solid var(--reco);width:32px;line-height:30px;text-align:center}
+.photo input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.photo:focus-within{outline:2px solid var(--reco);outline-offset:-2px}
+figcaption{justify-content:space-between;padding:9px 13px;color:var(--mute);flex-wrap:wrap;font-size:13px}
+.buttons{padding:0 12px 12px;gap:5px}
+.buttons button{flex:1;padding:3px 1px;font-size:13px}
+.buttons img{width:100%;display:block;height:42px;object-fit:contain;background:#050609;margin-bottom:3px}
+aside{padding:16px;border-left:1px solid var(--line);display:flex;flex-direction:column;gap:13px}
+h1{font-size:21px;line-height:1.2;font-weight:600;letter-spacing:-.4px;margin:0}
+aside p{margin:0;color:var(--mute);font-size:13px}
+dl{margin:0;border-block:1px solid var(--line);padding:6px 0}
+dl div{display:flex;justify-content:space-between;gap:5px;padding:4px 0}
+dt{color:var(--mute)}dd{margin:0;text-align:right}
+details p{margin-top:7px;overflow-wrap:anywhere}
+summary{cursor:pointer;color:var(--reco)}
+.primary{background:var(--reco);color:#091422;font-weight:650;width:100%;margin-top:auto;min-height:42px}
+aside .buttons{padding:0}
+.warn{color:#ffcd83;border-left:2px solid;padding-left:9px}
+svg{display:block;width:100%;height:66px;background:#0b0e14}
+footer{padding:10px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--mute)}
+.entry{padding:24px;display:grid;gap:15px;justify-items:start}
+.entry .primary{max-width:320px}
+.row{flex-wrap:wrap;justify-content:space-between}
+@media(max-width:610px){
+main{display:block}aside{border-left:0;border-top:1px solid var(--line);padding:13px;gap:10px}
+header{flex-wrap:wrap}header select{max-width:100%;flex:1 0 100%}
+nav span{display:none}nav button{font-size:12px}nav{padding-inline:6px}header{padding:7px 12px}.photo img{aspect-ratio:1.55}.buttons img{height:30px}aside .primary{position:sticky;bottom:6px}
+.photo img{max-height:300px}figcaption{font-size:12px}.buttons img{height:34px}
+}
+</style>
+<p>Maquette interactive · Vidéos et empilements réels, calculés à l’avance.</p>
+<div class="app">
+<header><strong>HelloPhotons</strong><button id="entry">Fichier</button><select id="target" aria-label="Capture de démonstration"></select></header>
+<div id="screen"></div>
+<footer id="credit"></footer>
+</div>
+<script>
+const data=/*SER_DATA*/[];
+const $=id=>document.getElementById(id);
+let source=0, step=0, index=0, witness=0, keep=300, mode=0, zoom=false, cut=50;
+const num=n=>n.toLocaleString('fr-FR');
+const action=(text,cmd)=>'<button class="primary" data-act="'+cmd+'">'+text+'</button>';
+const button=(text,cmd,on)=>'<button aria-pressed="'+on+'" data-act="'+cmd+'">'+text+'</button>';
+const info=rows=>'<dl>'+rows.map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>';
+const label=(a,b)=>'<figcaption><span>'+a+'</span><span>'+b+'</span></figcaption>';
+const image=(src,alt)=>'<img src="'+src+'" alt="'+alt+'">';
+function film(d){
+ const f=d.samples[index];
+ const list=d.samples.map((s,i)=>button(image(s.img,'')+num(s.n),'sample'+i,index===i)).join('');
+ let note='',next='';
+ if(d.count<d.declared) note='<p class="warn">La dernière image est incomplète. Les sept premières sont lisibles. Horodatages absents.</p>';
+ if(d.stacks) next=action('Voir le classement →','stage1');
+ else next=action('Revenir aux vidéos','stage-1');
+ return ['<div class="photo">'+image(f.img,d.name+' · image '+f.n)+'</div>'+label('Image '+num(f.n)+' / '+num(d.count),f.utc?f.utc+' UTC':'Heure inconnue')+'<div class="buttons" aria-label="Cinq images témoins">'+list+'</div>',
+ '<h1>'+d.name+'</h1><p>'+d.camera+(d.date?' · '+d.date:'')+'</p>'+note+
+ info([['Images lisibles',num(d.count)+(d.count===d.declared?'':' sur '+d.declared)],['Format','SER · '+d.fmt],['Dimensions',d.shape]])+
+ '<details><summary>Voir la capture</summary><p>'+d.file+'</p><p>'+(f.utc?'Heures lues dans la table du SER.':'Aucune heure déduite de la cadence.')+'</p></details>'+
+ '<p>Cinq images témoins. '+(d.stacks?'Couleurs brutes de la caméra.':'Inspection seule dans la maquette.')+'</p>'+next];
+}
+function selection(d){
+ const f=d.witness[witness], q=d.ranks, hi=q[0],lo=q.at(-1);
+ const curve=q.map((v,i)=>(i?'L':'M')+(i/12).toFixed(2)+' '+(29-27*(v-lo)/(hi-lo)).toFixed(2)).join('');
+ return ['<div class="photo">'+image(f.img,d.name+' · témoin de contraste')+'</div>'+label('Image '+num(f.n),f.utc+' UTC')+
+ '<div class="buttons">'+['Contraste fort','Contraste faible'].map((t,i)=>button(t,'witness'+i,witness===i)).join('')+'</div>',
+ '<h1>Choisir les images</h1><p>Images classées par contraste mesuré sur '+['les bandes de Jupiter','le globe de Saturne','le disque de Mars'][source]+'.</p>'+
+ '<svg viewBox="0 0 100 31" preserveAspectRatio="none" role="img" aria-label="Contraste décroissant, partie bleue retenue"><rect width="'+keep/12+'" height="31" fill="#183c60"/><path d="'+curve+'" fill="none" stroke="#90caff" stroke-width="2" vector-effect="non-scaling-stroke"/></svg>'+
+ '<div class="buttons">'+[120,300,600,1200].map(n=>button(n/12+' %','keep'+n,n===keep)).join('')+'</div>'+
+ '<strong>'+num(keep)+' images sur 1 200</strong><p>La partie bleue est retenue. Moins d’images peut laisser plus de bruit.</p>'+action('Voir l’empilement →','stage2')];
+}
+function stack(d){
+ const options=[['Sans alignement','Translation',d.before,d.stacks[1200]],['Translation','Alignement local',d.stacks[1200],d.local],['Toutes les images',keep/12+' % retenues',d.stacks[1200],d.stacks[keep]]];
+ const [left,right,a,b]=options[mode];
+ return ['<div class="photo '+(zoom?'native':'')+'" style="--cut:'+cut+'%">'+image(b,right)+image(a,left)+'<div class="line"><b>⇔</b></div><input id="cut" type="range" min="0" max="100" value="'+cut+'" aria-label="Position de la séparation"></div>'+label(left,right)+
+ '<div class="buttons">'+button('Ajuster','fit',!zoom)+button('100 %','native',zoom)+button('Comparer · C','toggle',cut!==0)+'</div>',
+ '<h1>Comparer les piles</h1><select id="compare" aria-label="Comparaison">'+['Effet du recentrage','Alignement local','Effet du tri'].slice(0,keep===1200?2:3).map((s,i)=>'<option '+(i===mode?'selected':'')+' value="'+i+'">'+s+'</option>').join('')+'</select>'+
+ '<p>'+['Les mêmes 1 200 images, avant et après recentrage.','Les mêmes 1 200 images, avec translation ou alignement local de PlanetarySystemStacker.','Même recentrage. Seul le nombre d’images change.'][mode]+'</p>'+
+ '<p>Déplacez la séparation. Affichage identique, sans accentuation.</p>'+info([['À gauche','1 200 images'],['À droite',num(mode===2?keep:1200)+' images'],['Champ',d.area]])+
+ '<p>Pour la finition · '+num(keep)+' images recentrées.</p>'+action('Voir la pile retenue →','stage3')];
+}
+function finish(d){
+ return ['<div class="photo">'+image(d.stacks[keep],d.name+' · empilement brut')+'</div>'+label(d.name+' · '+num(keep)+' images','Translation'),
+ '<h1>Vers la finition</h1><p>Empilement brut, sans accentuation.</p>'+info([['Image',d.area],['Plans','RVB flottants']])+
+ '<p>En P3, le projet gardera cette pile pour régler la netteté et les couleurs, même sans la vidéo.</p><details><summary>Et pour réempiler ?</summary><p>Gardez la vidéo et la séance. La sélection et les paramètres pourront être repris.</p></details>'+action('Revoir la sélection','stage1')];
+}
+function render(focus){
+ const d=data[source];
+ $('target').value=source;
+ $('credit').textContent='Capture · '+d.author+'   /   '+(d.stacks?'Références P0 · OpenCV et PlanetarySystemStacker':'Contrôle de lecture P0');
+ if(step===-1){
+  $('screen').innerHTML='<section class="entry"><h1>Fichier</h1><button disabled>Ouvrir une image…</button><button disabled>Empiler des images…</button>'+action('Empiler des vidéos planétaires…','stage0')+'<p>La maquette ouvre la capture choisie en haut.</p></section>';
+ }else{
+  const nav=['Vidéo','Tri','Pile','Finition'].map((s,i)=>'<button data-act="stage'+i+'" aria-pressed="'+(step===i)+'" '+(i&&!d.stacks?'disabled':'')+'>'+s+'</button>').join('<span>›</span>');
+  const [frame,settings]=[film,selection,stack,finish][step](d);
+  $('screen').innerHTML='<nav aria-label="Étapes">'+nav+'</nav><main><figure>'+frame+'</figure><aside>'+settings+'</aside></main>';
+ }
+ if(focus) (document.querySelector('[data-act="'+focus+'"]')||document.querySelector('.primary'))?.focus({preventScroll:true});
+}
+$('target').innerHTML=data.map((d,i)=>'<option value="'+i+'">'+d.name+'</option>').join('');
+$('target').onchange=e=>{source=+e.target.value;step=0;index=witness=0;keep=300;mode=2;render()};
+$('entry').onclick=()=>{step=-1;render('stage0')};
+$('screen').onclick=e=>{
+ const cmd=e.target.closest('button')?.dataset.act;
+ if(!cmd)return;
+ if(cmd.startsWith('stage')){step=+cmd.slice(5);if(step===2){mode=keep===1200?1:2;cut=50;zoom=false}}
+ if(cmd.startsWith('sample'))index=+cmd.slice(6);
+ if(cmd.startsWith('witness'))witness=+cmd.slice(7);
+ if(cmd.startsWith('keep'))keep=+cmd.slice(4);
+ if(cmd==='fit'||cmd==='native')zoom=cmd==='native';
+ if(cmd==='toggle')cut=cut===0?50:0;
+ render(cmd);
+};
+$('screen').onchange=e=>{if(e.target.id==='compare'){mode=+e.target.value;cut=50;render();$('compare').focus()}};
+$('screen').oninput=e=>{if(e.target.id==='cut'){
+ cut=+e.target.value;
+ e.target.parentElement.style.setProperty('--cut',cut+'%');
+ document.querySelector('[data-act="toggle"]').setAttribute('aria-pressed',String(cut!==0));
+}};
+document.addEventListener('keydown',e=>{
+ if(step===2&&e.key.toLowerCase()==='c'&&!e.repeat&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.target.tagName!=='SELECT'){
+  cut=cut===0?50:0;
+  const slider=$('cut');
+  slider.value=cut;
+  slider.dispatchEvent(new Event('input',{bubbles:true}));
+ }
+});
+if(data.length)render();
+</script>
+</html>

@@ -42,6 +42,14 @@ export async function confirmChanges(
   return decision === "discard" || (decision === "save" && await save());
 }
 
+/** Une finition ou une série planétaire ouverte garde la main : elle arrête son
+ * calcul ou demande confirmation avant que la fenêtre puisse se fermer. */
+export function dismissPlanetary(): boolean {
+  const dialog = document.querySelector(".pf-dialog[open], .ps-dialog[open]");
+  dialog?.dispatchEvent(new Event("cancel", { cancelable: true }));
+  return !!dialog;
+}
+
 /** Bloquer immédiatement la fermeture native, puis détruire la fenêtre une seule
  * fois, après les confirmations et la fin effective des écritures. */
 export function guardClose(

@@ -1,4 +1,4 @@
-import { SaveRequests, confirmChanges, guardClose, whenIdle } from "./ui/project-commands.ts";
+import { SaveRequests, confirmChanges, dismissPlanetary, guardClose, whenIdle } from "./ui/project-commands.ts";
 import { ProjectRecovery, type RecoveryCopy, workState } from "./ui/project-recovery.ts";
 import { installVersionNotice } from "./ui/version-notice-view.ts";
 import { signedUpdate } from "./ui/signed-update.ts";
@@ -13,6 +13,7 @@ import { comparisonPresentation } from "./ui/step-comparison";
 import { bindDivider, divider, position } from "./ui/comparison";
 import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
+import { Planetary } from "./ui/planetary/controller";
 import { Stacking } from "./ui/stacking";
 import { filterCatalogue, isPersonal, changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
@@ -1308,12 +1309,15 @@ const stack = new Stacking(
   () => stackOrigin, setStackOrigin, recentProjects, openProject,
 );
 new MutationObserver(refreshAppMenu).observe($("stacking"), {attributes: true, attributeFilter: ["open"]});
+const planetary = new Planetary();
+function showPlanetary() { if (!busy) void planetary.show(); }
 function showStacking() { if (!busy) stack.show(); }
 installWelcome({
   available: () => !project && !busy && !stack.visible && !stack.working,
   folder: () => stack.startFromWelcome("folders"),
   files: () => stack.startFromWelcome("files"),
   image: openFile,
+  planetary: () => planetary.show(),
   project: chooseProject,
   error: error => setNote(errorText(error)),
 });
@@ -1513,6 +1517,12 @@ async function saveProject(asNew = false): Promise<boolean> {
 }
 
 async function openProject(source: string | RecoveryCopy): Promise<void> {
+  if (busy) return;
+  // Une copie de secours vient toujours du traitement du ciel profond.
+  if (typeof source === "string" && await invoke<boolean>("planetary_project", {path: source})) {
+    if (!busy) await planetary.show(source);
+    return;
+  }
   if (busy || !await confirmProjectReplacement()) return;
   busy = opening = true;
   refreshAppMenu();
@@ -1711,6 +1721,7 @@ async function confirmProjectReplacement(): Promise<boolean> {
 
 async function canQuit(): Promise<boolean> {
   if (unsavedDialog.open || choosingRecovery) return false;
+  if (dismissPlanetary()) return false;
   const saving = saves.current;
   if (!await stack.canQuit(() => askToSave(t("ui.app.saveStackChanges")))) return false;
   if (automaticPreview) await stopAutomatic();
@@ -5321,7 +5332,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balance:boolean;planetary_stack:boolean;planetary:boolean;versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   // Seul le lancement explicite avec HP_AUTOTEST autorise ce traitement réel.
   if (cfg) {
     $("auto").hidden = false;
@@ -5340,6 +5351,25 @@ void invoke<{ versions:boolean;security:boolean;version_notice?:string;file?: st
   if (cfg?.security) {
     try { await invoke("finish_autotest", {report:await (await import("./security-contract.ts")).securityContract(cfg.file),passed:true}); }
     catch(error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error)}),passed:false}); }
+    return;
+  }
+  if ((cfg?.planetary_series || cfg?.planetary_finish || cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_balance) && cfg.file) {
+    try {
+      await initialStep;
+      const { inspectCapture } = await import("./ui/planetary/autotest");
+      const report = cfg.planetary_series
+        ? await (await import("./ui/planetary/series-autotest")).checkSeries(planetary,cfg.file,cfg.folder)
+        : cfg.planetary_finish
+        ? await (await import("./ui/planetary/finish-autotest")).checkFinish(planetary,cfg.file,cfg.folder,openProject)
+        : cfg.planetary_balance
+        ? await (await import("./ui/planetary/stack-autotest")).checkBalance(planetary,cfg.file,cfg.folder)
+        : cfg.planetary_stack
+        ? await (await import("./ui/planetary/stack-autotest")).checkStack(cfg.file)
+        : await inspectCapture(planetary, cfg.file);
+      await invoke("finish_autotest", {report: JSON.stringify(report), passed: true});
+    } catch (error) {
+      await invoke("finish_autotest", {report: JSON.stringify({passed:false, error:String(error)}), passed:false});
+    }
     return;
   }
   if (cfg?.starnet_settings && cfg.file) {
@@ -5460,6 +5490,8 @@ void listen<boolean>("diagnostics-copied", ({ payload }) => {
 void installAppMenu({
   open: () => void openFile(),
   stack: showStacking,
+  planetary: showPlanetary,
+  series: () => void planetary.series(),
   saveImage: () => void saveFile(),
   saveProject: requestSave,
   quit: () => void requestClose(),

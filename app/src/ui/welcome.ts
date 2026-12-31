@@ -3,6 +3,7 @@ interface WelcomeActions {
   folder(): Promise<void>;
   files(): Promise<void>;
   image(): Promise<void>;
+  planetary(): Promise<void>;
   project(): Promise<void>;
   error(error: unknown): void;
 }
@@ -45,7 +46,7 @@ export function installWelcome(actions: WelcomeActions) {
   };
 
   let choosing = false;
-  for (const action of ["folder", "files", "image", "project"] as const) {
+  for (const action of ["folder", "files", "image", "planetary", "project"] as const) {
     document.getElementById("home-" + action)!.onclick = async () => {
       if (choosing || !actions.available()) return;
       showFiles(false);

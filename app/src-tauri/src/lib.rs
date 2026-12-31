@@ -24,6 +24,7 @@ mod native_message;
 mod noise_apply;
 mod noise_preview;
 mod optics;
+mod planetary;
 mod project;
 mod project_files;
 mod quality;
@@ -1891,6 +1892,11 @@ struct AutotestConfig {
     association: bool,
     ghs: bool,
     sliders: bool,
+    planetary: bool,
+    planetary_stack: bool,
+    planetary_finish: bool,
+    planetary_series: bool,
+    planetary_balance: bool,
     file: Option<String>,
     contract: bool,
     walkthrough: bool,
@@ -1939,6 +1945,11 @@ fn autotest_config() -> Option<AutotestConfig> {
             .then(|| std::env::var("HP_VERSION_NOTICE_SCENARIO").unwrap_or_else(|_| "unavailable".into())),
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),
         ghs: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("ghs"),
+        planetary_series: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-p4"),
+        planetary_finish: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-p3"),
+        planetary_balance: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-balance"),
+        planetary_stack: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-p2"),
+        planetary: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary"),
         sliders: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("sliders"),
         file: std::env::var("HP_FILE").ok(),
         contract,
@@ -1986,8 +1997,20 @@ fn finish_autotest(report: String, passed: Option<bool>, app: tauri::AppHandle) 
     Ok(())
 }
 
+fn qualification_language() -> Option<&'static str> {
+    std::env::var_os("HP_AUTOTEST")?;
+    match std::env::var("HP_P5_LANGUAGE").as_deref() {
+        Ok("fr") => Some("fr"),
+        Ok("en") => Some("en"),
+        _ => None,
+    }
+}
+
 /// Dimensionne la fenêtre avant de l’afficher, en pixels physiques sur l’écran courant.
 fn fit_startup_window(window: &WebviewWindow) -> tauri::Result<()> {
+    if qualification_language().is_some() {
+        return window.set_size(tauri::LogicalSize::new(800, 600));
+    }
     let Some(monitor) = window
         .current_monitor()
         .ok()
@@ -2027,7 +2050,12 @@ pub fn run() {
             }
         }
     }
-    tauri::Builder::default()
+    // Le contrat P5 peut exercer les deux langues sans écrire la préférence utilisateur.
+    let mut builder = tauri::Builder::default();
+    if let Some(language) = qualification_language() {
+        builder = builder.append_invoke_initialization_script(format!(";window.__HP_TEST_LANG__='{language}';"));
+    }
+    builder
         .plugin(diagnostics::plugin())
         .on_menu_event(diagnostics::menu)
         .on_page_load(|window,payload| {
@@ -2080,10 +2108,25 @@ pub fn run() {
         .manage(project_files::LaunchProjects::from_args())
         .manage(project::file::recovery::Sessions::default())
         .manage(stacking::StackState::default())
+        .manage(planetary::PlanetaryState::default())
+        .manage(planetary::FinishState::default())
         .invoke_handler(diagnostics::logged_handler![
             diagnostics::diagnostic_event,
             filters::filter_library,
             filters::change_filter,
+            planetary::planetary_inspect,
+            planetary::planetary_frame,
+            planetary::planetary_close,
+            planetary::planetary_task,
+            planetary::planetary_session,
+            planetary::planetary_project,
+            planetary::planetary_finish_cancel,
+            planetary::planetary_finish_open,
+            planetary::planetary_finish,
+            planetary::planetary_series,
+            planetary::planetary_cancel,
+            planetary::planetary_ranking,
+            planetary::planetary_stack_preview,
             stacking::stack_task_ipc,
             stacking::stack_cancel,
             stacking::stack_space,

@@ -4,6 +4,8 @@ import { Menu, MenuItem, Submenu, type MenuItemOptions } from "@tauri-apps/api/m
 interface Actions {
   open(): void;
   stack(): void;
+  planetary(): void;
+  series(): void;
   saveImage(): void;
   quit(): void;
   saveProject(asNew?: boolean): void;
@@ -66,6 +68,8 @@ export async function installAppMenu(actions: Actions): Promise<AppMenu> {
     text: t("ui.appMenu.file"), items: [
       { id: "open-image", text: t("ui.appMenu.openAnImage"), accelerator: "CmdOrCtrl+O", action: action(actions.open) },
       { id: "stack", text: t("ui.appMenu.stackImages"), action: action(actions.stack) },
+      { id: "planetary", text: t("ui.planetary.open"), action: action(actions.planetary) },
+      { id: "planetary-series", text: t("ui.series.open"), action: action(actions.series) },
       saveImage,
       { item: "Separator" }, project,
       ...(!mac ? [settings, { item: "Separator" as const }, { id: "quit", text: t("ui.appMenu.quit"), accelerator: "CmdOrCtrl+Q", action: actions.quit }] : []),

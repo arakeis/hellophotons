@@ -260,7 +260,7 @@ fn paint(image: &mut Image, x: usize, y: usize, tint: f32, alpha: f32) {
     }
 }
 
-fn text(image: &mut Image, value: &str, x: usize, y: usize, scale: usize, alpha: f32) {
+pub(crate) fn text(image: &mut Image, value: &str, x: usize, y: usize, scale: usize, alpha: f32) {
     for (column, ch) in value.chars().enumerate() {
         let Some(glyph) = BASIC_FONTS
             .get(ch)

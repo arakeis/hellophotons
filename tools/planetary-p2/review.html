@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HelloPhotons · Tri et empilement</title>
+<style>
+/*STYLE*/
+body{background:#080b11;padding:clamp(0px,3vw,40px);color:#e8ecf4}
+.app{max-width:1090px;margin:auto;border:1px solid var(--line);overflow:hidden}
+header{flex-wrap:wrap}header small{color:var(--mute)}
+aside{padding:20px;gap:16px}
+aside .buttons{flex-wrap:wrap}aside .buttons button{min-width:50px}
+figure.inspect{display:flex;flex-direction:column}
+.viewer{flex:1;display:grid;place-items:center;position:relative;background:#030406;overflow:hidden;min-height:clamp(300px,50vh,540px)}
+.viewer img{position:absolute;width:100%;height:100%;object-fit:contain;user-select:none;transform:translate(var(--dx,0),var(--dy,0)) scale(var(--zoom,1))}
+.viewer.zoomed img{cursor:grab;touch-action:none}
+.viewer.zoomed img:active{cursor:grabbing}
+.viewer button{position:absolute;right:12px;top:12px;min-width:50px;background:#121722e6}
+.inspect figcaption{padding:12px 16px}
+.inspect strong{color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);margin:0;padding:0 16px 14px}
+.plot{position:relative;isolation:isolate;margin:8px 0;background:#0b0e14;border-radius:5px}
+.plot svg{height:116px;background:none;border-radius:inherit}
+.plot input{position:absolute;inset:0;width:100%;height:100%;margin:0;cursor:crosshair;opacity:0;touch-action:pan-y}
+.plot:focus-within{outline:2px solid var(--reco);outline-offset:3px}
+.plot:before,.plot:after{content:"";position:absolute;pointer-events:none;left:var(--x);background:#ffd082;transform:translateX(-50%)}
+.plot:before{top:0;bottom:0;width:1px}
+.plot:after{top:var(--y);width:10px;height:10px;transform:translate(-50%,-50%);border-radius:50%;box-shadow:0 0 0 2px #121722}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.axis span:first-child,#status.kept{color:var(--reco)}
+#status{color:#ffd082}
+.position{display:flex;align-items:center;gap:6px;justify-content:space-between}
+.position button{font-size:20px;min-width:40px;padding:2px 10px}
+.position output{color:#ffd082;font-weight:600}
+.retention{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:10px}
+.retention .buttons button{font-size:14px}
+.retention p{min-height:2.9em}
+aside details{font-size:13px}
+@media(max-width:610px){.viewer{min-height:clamp(180px,32vh,310px)}.inspect figcaption{padding:8px 14px}.hint{padding:0 14px 8px}.plot svg{height:86px}.inspect+aside{gap:10px}}
+@media(max-width:610px){body{padding:0}aside{padding:14px}header small{display:none}}
+main.results{--gold:#ffbf76;--mint:#8cdec5;grid-template-columns:1fr 1.05fr}
+.results .inspect{min-height:0}
+.results .viewer{min-height:clamp(280px,44vh,490px)}
+.results aside{gap:13px}
+.results .buttons,.retention .buttons{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;padding:0}
+aside .buttons [data-keep]{min-width:0;font-size:13px}
+.values{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:13px}
+.values strong{display:block;font-size:21px;letter-spacing:-.4px;font-weight:600}
+.values span:last-child{text-align:right}
+.sharp{color:var(--reco)}.clean{color:var(--gold)}
+.values .sharp:before,.values .clean:before{display:inline-block;content:"";height:8px;width:8px;border-radius:50%;background:currentColor;margin-right:6px}
+.values .clean:before{border-radius:1px}
+.chart{position:relative;cursor:crosshair;touch-action:pan-y}
+.chart svg{display:block;width:100%;height:155px;background:#0b0e14}
+.chart .scale{display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:4px 0}
+.scale span:nth-child(2){color:var(--mute)}
+#explain table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}
+#explain td,#explain th{padding:4px;text-align:right;border-top:1px solid var(--line)}
+#explain td:first-child,#explain th:first-child{text-align:left}
+#explain tr.chosen{color:var(--mint)}
+#explain caption{text-align:left;padding:6px 0}
+.chart .scale span{min-width:40px}
+.chart .scale span:last-child{text-align:right}
+.chart .scale span:nth-child(2){text-align:center}
+.chart .range{fill:#162b43}
+.chart .suggested{stroke:var(--mint);stroke-width:1.5;stroke-dasharray:4 4}
+.chart polyline{fill:none;stroke:currentColor;stroke-width:2.4;stroke-linejoin:round}
+.chart .clean polyline{stroke-dasharray:6 4}
+.chart circle,.chart rect.point{fill:currentColor;stroke:#0b0e14;stroke-width:1.6}
+.results .buttons [data-suggested]{border-color:var(--mint)}
+.proposal{border-left:2px solid var(--mint);padding-left:12px}
+.proposal strong{color:var(--mint)}
+.proposal p{margin:4px 0 0;color:var(--ink)}
+.proposal button{margin-top:7px;font-size:13px}
+.more{grid-column:1/-1;border-top:1px solid var(--line);padding:12px 18px;font-size:13px}
+.more .row{margin-top:12px}
+.more p{color:var(--mute)}
+.more select{max-width:100%}
+.pair{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:12px}
+.pair figure{border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.pair figcaption{justify-content:center;text-align:center;gap:3px 12px}
+.pair strong{color:var(--ink);font-size:15px}
+.pair figure+figure strong{color:var(--reco)}
+.pair .viewer{min-height:0;height:min(46vh,43vw,480px)}
+@media(max-width:850px){
+ main.results{grid-template-columns:minmax(0, .8fr) minmax(340px,1fr)}
+ .results aside{padding:14px}
+}
+@media(max-width:610px){
+ .results .viewer{min-height:clamp(145px,25vh,245px)}
+ .results h1{font-size:19px}
+ .results aside{gap:9px}
+ .values{font-size:12px}.values strong{font-size:17px}
+ .chart svg{height:110px}
+ .pair{gap:6px}.pair figcaption{display:grid;padding:7px 2px}
+ .pair strong{font-size:13px}.pair .viewer{height:44vw}
+ .more{padding:10px 12px}
+ aside .buttons [data-keep]{font-size:12px}
+}
+</style>
+<div class="app">
+<header><strong>HelloPhotons · Planétaire</strong><small>Maquette P2 · Résultats précalculés</small>
+<select id="planet" aria-label="Planète"><option>Jupiter</option><option>Saturne</option><option>Mars</option></select></header>
+<nav><button id="sort">1 · Trier par netteté</button><button id="compare">2 · Trouver le compromis</button></nav>
+<main></main><footer></footer>
+</div>
+<template id="inspection"><figure class="inspect"></figure><aside></aside></template>
+<template id="viewer">
+ <div class="viewer">
+  <img id="frame" alt="" draggable="false">
+  <button id="zoom" type="button" aria-label="Doubler le grossissement" aria-pressed="false">×2</button>
+ </div>
+ <figcaption><strong id="identity"></strong><span id="status"></span></figcaption>
+ <p class="hint"></p>
+</template>
+<template id="sorting">
+ <h1>Combien d’images garder ?</h1>
+ <p>La turbulence brouille certaines images. Clique sur la courbe ou fais glisser le repère pour les examiner.</p>
+ <div>
+  <div class="axis"><span>Plus nettes</span><span>Moins nettes</span></div>
+  <div class="plot">
+   <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+    <rect id="kept" height="100" fill="#20486c"/>
+    <path id="curve" fill="none" stroke="#90caff" stroke-width="2" vector-effect="non-scaling-stroke"/>
+   </svg>
+   <input id="rank" aria-label="Rang de netteté" type="range" min="1" step="1">
+  </div>
+  <div class="position">
+   <button id="prev" aria-label="Rang précédent">‹</button>
+   <output for="rank"></output>
+   <button id="next" aria-label="Rang suivant">›</button>
+  </div>
+ </div>
+ <section class="retention">
+  <strong id="selection"></strong>
+  <div class="buttons" role="group" aria-label="Proportion à empiler"></div>
+  <p id="advice"></p>
+ </section>
+ <details><summary>Comment la netteté est-elle mesurée ?</summary><p>Le logiciel mesure les variations de luminosité au centre du globe après un léger lissage. Plus les détails ressortent, plus l’image monte dans le classement.</p><dl></dl></details>
+ <button class="primary" data-stage="1"></button>
+</template>
+<template id="results">
+ <figure class="inspect">
+  <div class="viewer">
+   <img id="photo" draggable="false" alt="">
+   <button id="zoom" aria-pressed="false" aria-label="Doubler le grossissement">×2</button>
+  </div>
+  <figcaption><strong id="rate"></strong><span id="count"></span></figcaption>
+ </figure>
+ <aside>
+  <h1 tabindex="-1">Quel équilibre entre netteté et grain ?</h1>
+  <p>Plus on garde d’images, plus le grain s’atténue. Mais les images floues peuvent effacer des détails.</p>
+  <div class="values" aria-live="polite">
+   <span class="sharp">Netteté conservée<strong id="detail"></strong></span>
+   <span class="clean">Grain en moins<strong id="gain"></strong></span>
+  </div>
+  <section>
+   <div class="chart">
+    <div class="scale"><span class="sharp"></span><span>Chaque courbe a son échelle</span><span class="clean"></span></div>
+    <svg role="img" aria-label="Netteté et réduction du grain selon la part de la vidéo retenue"></svg>
+    <div class="scale"><span class="sharp"></span><span>Part des images gardées</span><span class="clean"></span></div>
+   </div>
+   <div class="buttons" role="group" aria-label="Part des images gardées"></div>
+  </section>
+  <div class="proposal">
+   <strong></strong>
+   <p></p>
+   <button id="try"></button>
+  </div>
+  <details id="explain"><summary>Comment lire les courbes ?</summary>
+   <p>Clique sur un point pour voir la photo. Le bleu indique ton essai, le trait vert indique le conseil.</p>
+   <p>Chaque courbe va de sa plus faible valeur à sa plus forte. Lis la netteté à gauche et la réduction du grain à droite. Les échelles diffèrent pour rendre visibles les petits écarts.</p>
+   <p>Pour chaque taux, on partage les images en deux groupes de même taille. Sur la même zone, les contours communs donnent une estimation de la netteté. Les petites différences permettent d’estimer le grain. La turbulence peut aussi y contribuer.</p>
+   <p>Le conseil retient l’essai où la plus basse des deux courbes monte le plus haut. Leur croisement donne un repère visuel. Tu peux préférer un autre équilibre.</p>
+   <table><caption>Les six essais</caption><thead><tr><th>Part gardée</th><th>Netteté</th><th>Grain en moins</th></tr></thead><tbody></tbody></table>
+  </details>
+  <button data-stage="0">Revoir le tri</button>
+ </aside>
+ <details class="more">
+  <summary>Comparaisons avancées à 25 %</summary>
+  <div class="row">
+   <select id="mode" aria-label="Ce qu’on compare">
+    <option>Alignement de la planète</option>
+    <option>Poids des images</option>
+   </select>
+   <button id="pairZoom" aria-pressed="false">Zoom ×2</button>
+  </div>
+  <p class="guide"></p>
+  <div class="pair"></div>
+ </details>
+</template>
+<template id="result">
+ <figure>
+  <figcaption><strong></strong><span></span></figcaption>
+  <div class="viewer"><img draggable="false" alt=""></div>
+ </figure>
+</template>
+<script>
+const data=/*DATA*/[], $=s=>document.querySelector(s);
+let stage=location.hash==='#comparaison'?1:0,keep=25,rank=0;
+const fmt=n=>n.toLocaleString("fr-FR");
+const button=(kind,i,txt,on)=>'<button data-'+kind+'="'+i+'" aria-pressed="'+on+'">'+txt+'</button>';
+const row=(k,v)=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>';
+const hints=[
+ 'Observe les bandes de Jupiter. À quel moment leurs contours deviennent-ils flous ?',
+ 'Observe les anneaux de Saturne. Leur bord reste-t-il bien distinct du fond du ciel ?',
+ 'Observe les taches sombres sur Mars. Distingues-tu encore leurs contours ?'
+];
+const advice={
+ 5:'Seules les images les plus nettes sont retenues. Sur cet essai, le grain peut rester visible.',
+ 10:'Tu ne gardes que les plus nettes. Avec moins d’images, le grain reste plus visible.',
+ 25:'Tu gardes le quart le plus net. Avec plus d’images, le bruit diminue mais les détails peuvent s’estomper.',
+ 50:'En empilant davantage d’images, tu réduis le bruit. Vérifie que les détails restent nets.',
+ 75:'Tu gardes trois images sur quatre pour réduire le grain en écartant les plus floues.',
+ 100:'Toutes les images contribuent à réduire le bruit, mais les plus floues peuvent adoucir les détails.'
+};
+const inspection={zoomed:false,x:0,y:0};
+function choices(d){
+ $('.buttons').innerHTML=d.trial.samples.map(({rate})=>button('keep',rate,rate+' %',keep===rate)).join('');
+}
+function markChoice(){
+ for(const b of document.querySelectorAll('[data-keep]'))b.setAttribute('aria-pressed',String(+b.dataset.keep===keep));
+}
+function sorting(d){
+ $('main').replaceChildren($('#inspection').content.cloneNode(true));
+ const n=d.scores.length, hi=d.scores[0], lo=d.scores[n-1];
+ const x=i=>100*i/(n-1);
+ const y=i=>hi===lo?50:92-84*(d.scores[i]-lo)/(hi-lo);
+ $('figure').replaceChildren($('#viewer').content.cloneNode(true));
+ $('aside').replaceChildren($('#sorting').content.cloneNode(true));
+ $('.hint').textContent=hints[$('#planet').selectedIndex];
+ $('#curve').setAttribute('d',d.scores.map((_,i)=>(i?'L':'M')+x(i).toFixed(3)+' '+y(i).toFixed(3)).join(''));
+ choices(d);
+ $('details dl').innerHTML=row('Exclusions techniques',d.rejected)+row('Référence','Image '+fmt(d.reference));
+ const slider=$('#rank'),plot=$('.plot'),frame=$('#frame');
+ slider.max=n;
+ function inspect(i){
+  rank=Math.max(0,Math.min(n-1,i));
+  const f=d.frames[rank],included=rank<Math.ceil(n*keep/100);
+  if(frame.dataset.index!==String(f.index)){
+   frame.src=f.image;
+   frame.dataset.index=f.index;
+   frame.alt=d.name+' · Image '+fmt(f.index);
+  }
+  $('#identity').textContent=frame.alt;
+  $('#status').textContent=included?'Retenue':'Hors sélection';
+  $('#status').classList.toggle('kept',included);
+  plot.style.setProperty('--x',x(rank)+'%');
+  plot.style.setProperty('--y',y(rank)+'%');
+  slider.value=rank+1;
+  $('output').textContent='Rang '+fmt(rank+1)+' sur '+fmt(n);
+  slider.setAttribute('aria-valuetext',$('output').textContent+', '+$('#status').textContent);
+  $('#prev').disabled=rank===0;
+  $('#next').disabled=rank===n-1;
+ }
+ function select(k){
+  keep=k;
+  const count=Math.ceil(n*k/100);
+  $('#kept').setAttribute('width',k===100?100:x(count-0.5));
+  $('#selection').textContent='En bleu · '+fmt(count)+' images retenues';
+  $('#advice').textContent=advice[k];
+  $('.primary').textContent='M’aider à choisir';
+  markChoice();
+  inspect(rank);
+ }
+ $('#prev').onclick=()=>inspect(rank-1);
+ $('#next').onclick=()=>inspect(rank+1);
+ slider.oninput=()=>inspect(slider.valueAsNumber-1);
+ // Le curseur natif réserve la largeur de sa poignée. Ici toute la courbe est active.
+ function point(e){
+  const box=plot.getBoundingClientRect();
+  inspect(Math.round((n-1)*(e.clientX-box.left)/box.width));
+ }
+ slider.onpointerdown=e=>{
+  if(!e.isPrimary || e.button!==0)return;
+  e.preventDefault();
+  slider.focus({preventScroll:true});
+  slider.setPointerCapture(e.pointerId);
+  point(e);
+ };
+ slider.onpointermove=e=>{if(slider.hasPointerCapture(e.pointerId))point(e)};
+ for(const b of document.querySelectorAll('[data-keep]'))b.onclick=()=>select(+b.dataset.keep);
+ select(keep);
+ bindZoom(inspection);
+}
+function bindZoom(state,root=$('.inspect'),toggle=$('#zoom')){
+ const views=root.querySelectorAll('.viewer'),view=views[0];
+ function pan(x,y){
+  // Les cadrages sont carrés. Éviter de déplacer une zone déjà visible en entier.
+  const side=2*Math.min(view.clientWidth,view.clientHeight);
+  const clamp=(v,size)=>Math.sign(v)*Math.min(Math.abs(v),Math.max(0,(side-size)/2));
+  state.x=clamp(x,view.clientWidth);
+  state.y=clamp(y,view.clientHeight);
+  for(const v of views){
+   v.style.setProperty('--dx',state.x+'px');
+   v.style.setProperty('--dy',state.y+'px');
+  }
+ }
+ function zoom(){
+  for(const v of views){
+   v.style.setProperty('--zoom',state.zoomed?2:1);
+   v.classList.toggle('zoomed',state.zoomed);
+  }
+  pan(state.zoomed?state.x:0,state.zoomed?state.y:0);
+  toggle.setAttribute('aria-pressed',String(state.zoomed));
+  toggle.title=state.zoomed?'Revenir au globe entier':'Agrandir et déplacer l’image';
+ }
+ for(const v of views){
+  const frame=v.querySelector('img');
+  let origin;
+  frame.onpointerdown=e=>{
+   if(!state.zoomed || !e.isPrimary || e.button!==0)return;
+   origin=[e.clientX-state.x,e.clientY-state.y];
+   frame.setPointerCapture(e.pointerId);
+  };
+  frame.onpointermove=e=>{
+   if(state.zoomed && origin && frame.hasPointerCapture(e.pointerId))pan(e.clientX-origin[0],e.clientY-origin[1]);
+  };
+  frame.onlostpointercapture=()=>{origin=null};
+ }
+ resize.observe(view);
+ view.onResize=()=>pan(state.x,state.y);
+ toggle.onclick=()=>{state.zoomed=!state.zoomed;zoom()};
+ zoom();
+}
+const percent=value=>value.toLocaleString('fr-FR',{maximumFractionDigits:1})+' %';
+function comparison(d){
+ $('main').replaceChildren($('#results').content.cloneNode(true));
+ const {samples,suggested}=d.trial;
+ const pick=samples.find(s=>s.rate===suggested);
+ const chart=$('.chart svg');
+ choices(d);
+ const controls=[...document.querySelectorAll('[data-keep]')];
+ const recommended=controls.find(b=>+b.dataset.keep===suggested);
+ recommended.dataset.suggested='';
+ recommended.setAttribute('aria-label',suggested+' % conseillés');
+ const range=(key,side)=>{
+  const values=samples.map(s=>s[key]);
+  const [top,bottom]=document.querySelectorAll('.scale .'+side);
+  top.textContent=percent(Math.max(...values));
+  bottom.textContent=percent(Math.min(...values));
+ };
+ range('sharpness','sharp');
+ range('reduction','clean');
+ $('.proposal strong').textContent='Conseil · garder '+suggested+' % des images';
+ $('.proposal p').textContent='Par rapport à l’essai à '+samples[0].rate+' %, le grain baisse de '+percent(pick.reduction)+' et la netteté de '+percent(100*(1-pick.detail/samples[0].detail))+'.';
+ $('#try').textContent='Voir le résultat à '+suggested+' %';
+ $('#try').onclick=()=>{select(pick);recommended.focus({preventScroll:true})};
+ $('tbody').innerHTML=samples.map(s=>'<tr class="'+(s===pick?'chosen':'')+'"><td>'+s.rate+' %</td><td>'+percent(s.sharpness)+'</td><td>'+percent(s.reduction)+'</td></tr>').join('');
+ const caption='Netteté par rapport au meilleur essai. Grain en moins par rapport à l’essai à '+samples[0].rate+' %.';
+ const reference=document.createElement('p');
+ reference.textContent=caption;
+ $('#explain p').after(reference);
+ function draw(){
+  const {width:w,height:h}=chart.getBoundingClientRect();
+  if(!w || !h)return;
+  const step=w/samples.length;
+  const x=s=>step*(samples.indexOf(s)+.5);
+  const y=value=>10+(h-20)*(1-value);
+  const current=samples.find(s=>s.rate===keep);
+  function series(name,key){
+   const points=samples.map(s=>x(s)+','+y(s[key])).join(' ');
+   const marks=samples.map(s=>{
+    const r=s===current?6:4,cy=y(s[key]);
+    return name==='sharp'
+     ? '<circle cx="'+x(s)+'" cy="'+cy+'" r="'+r+'"/>'
+     : '<rect class="point" x="'+(x(s)-r)+'" y="'+(cy-r)+'" width="'+(2*r)+'" height="'+(2*r)+'" rx="1"/>';
+   }).join('');
+   return '<g class="'+name+'"><polyline points="'+points+'"/>'+marks+'</g>';
+  }
+  chart.innerHTML='<rect class="range" x="'+(x(current)-step/2)+'" width="'+step+'" height="'+h+'"/>'
+   +[0,.5,1].map(t=>'<path stroke="#273041" d="M0 '+y(t)+'H'+w+'"/>').join('')
+   +'<path class="suggested" d="M'+x(pick)+' 0V'+h+'"/>'
+   +series('sharp','sharpPosition')+series('clean','cleanPosition');
+ }
+ function select(s){
+  keep=s.rate;
+  const stack=d.stacks[keep+'-global-mean'];
+  $('#photo').src=stack.image;
+  $('#photo').alt=d.name+' · '+fmt(stack.count)+' images alignées et combinées';
+  $('#rate').textContent='Ton essai · '+keep+' %';
+  $('#count').textContent=fmt(stack.count)+' images sur '+fmt(d.scores.length);
+  $('#detail').textContent=percent(s.sharpness);
+  $('#gain').textContent=percent(s.reduction);
+  $('#try').hidden=s===pick;
+  markChoice();
+  draw();
+ }
+ controls.forEach((b,i)=>{
+  b.onclick=()=>select(samples[i]);
+  b.onkeydown=e=>{
+   if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+   e.preventDefault();
+   const next=controls[i+(e.key==='ArrowRight'?1:-1)];
+   if(next){next.focus();next.click()}
+  };
+ });
+ chart.onclick=e=>{
+  const box=chart.getBoundingClientRect();
+  const i=Math.floor((e.clientX-box.left)*samples.length/box.width);
+  select(samples[Math.max(0,Math.min(samples.length-1,i))]);
+ };
+ chart.onResize=draw;
+ resize.observe(chart);
+ bindZoom({zoomed:false,x:0,y:0});
+ select(samples.find(s=>s.rate===keep));
+ advanced(d);
+}
+function advanced(d){
+ const pair=$('.pair'),mode=$('#mode');
+ const zoom={zoomed:false,x:0,y:0};
+ function photo(stack,title){
+  const node=$('#result').content.cloneNode(true);
+  node.querySelector('strong').textContent=title;
+  node.querySelector('span').textContent=fmt(stack.count)+' images';
+  const image=node.querySelector('img');
+  image.alt=d.name+' · '+title;
+  image.src=stack.image;
+  pair.append(node);
+ }
+ function show(){
+  const weighted=mode.selectedIndex===1;
+  if(pair.firstElementChild)resize.unobserve(pair.querySelector('.viewer'));
+  pair.replaceChildren();
+  photo(d.stacks[weighted?'25-local-mean':'25-global-mean'],weighted?'Poids égal':'Globe entier');
+  photo(d.stacks[weighted?'25-local-weighted':'25-local-mean'],weighted?'Priorité à la netteté':'Zone par zone');
+  $('.guide').textContent=weighted
+   ? 'À gauche, chaque image compte autant. À droite, les images les plus nettes comptent davantage.'
+   : 'À gauche, on déplace la planète en bloc. À droite, on ajuste aussi les petites zones pour compenser les déformations dues à la turbulence.';
+  bindZoom(zoom,pair,$('#pairZoom'));
+ }
+ mode.onchange=show;
+ $('.more').ontoggle=e=>{if(e.target.open && !pair.firstElementChild)show()};
+}
+const resize=new ResizeObserver(entries=>{
+ for(const {target} of entries)target.onResize?.();
+});
+function render(){
+ resize.disconnect();
+ const d=data[$('#planet').selectedIndex];
+ $('#sort').setAttribute('aria-pressed',String(!stage));
+ $('#compare').setAttribute('aria-pressed',String(!!stage));
+ $('footer').textContent=d.name+' · Capture de '+d.author+' · '+(stage?'Photos sans accentuation':'Aperçus JPEG recentrés')+' · Usage local';
+ $('main').classList.toggle('results',!!stage);
+ if(stage)comparison(d);
+ else sorting(d);
+}
+$('#planet').onchange=()=>{rank=0;inspection.x=inspection.y=0;inspection.zoomed=false;render()};
+$('#sort').onclick=()=>{stage=0;render()};
+$('#compare').onclick=()=>{stage=1;render()};
+$('main').onclick=e=>{
+ const b=e.target.closest('[data-stage]');
+ if(!b)return;
+ stage=+b.dataset.stage;
+ render();
+ $(stage?'h1':'#rank').focus({preventScroll:true});
+ $('nav').scrollIntoView({block:'nearest'});
+};
+render();
+</script></html>

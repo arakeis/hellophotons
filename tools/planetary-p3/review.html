@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HelloPhotons · Finition planétaire</title>
+<style>
+/*STYLE*/
+body{background:#080b11;padding:clamp(0px,2.4vw,36px);color:#e8ecf4}
+.app{max-width:1110px;margin:auto;border:1px solid var(--line);overflow:hidden}
+header{flex-wrap:wrap}header small{color:var(--mute);font-size:13px}
+main{grid-template-columns:minmax(0,1.8fr) minmax(310px,1fr)}
+figure{display:flex;flex-direction:column}
+figure .row{padding:10px 14px;gap:6px;justify-content:start}
+figure button{font-size:13px;min-height:33px;padding:4px 10px}
+#zoom{margin-left:auto;display:flex;gap:4px}
+#zoom button{min-width:40px}
+#stage{position:relative;min-height:clamp(400px,51vw,550px);flex:1;background:#030305;overflow:hidden;isolation:isolate;--cut:50%;user-select:none;-webkit-user-select:none}
+#stage img{position:absolute;width:100%;height:100%;object-fit:contain;pointer-events:none;user-select:none;transform:translate(var(--x,0),var(--y,0)) scale(var(--z,1))}
+#layer{position:absolute;inset:0;clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+#stage.zoomed{cursor:grab;touch-action:none}
+#stage.zoomed:active{cursor:grabbing}
+#cut{position:absolute;top:0;left:var(--cut);transform:translate(-50%);width:42px;height:100%;cursor:ew-resize;touch-action:none}
+#cut:before{content:"";position:absolute;left:50%;height:100%;border-left:1px solid #fff9}
+#cut span{position:absolute;left:50%;top:85%;transform:translate(-50%,-50%);border-radius:100%;border:1px solid #b1cce3;background:#101826ec;width:36px;text-align:center;line-height:34px;font-size:19px}
+#left,#right{position:absolute;top:14px;background:#0d121dd9;border:1px solid #313949;padding:4px 9px;border-radius:6px;font-size:12px;pointer-events:none}
+#left{left:13px}#right{right:13px;color:var(--reco)}
+#stage[data-view=before] #right,#stage[data-view=after] #left,#stage:not([data-view=split]) #cut{display:none}
+figcaption{padding:12px 14px;min-height:45px}
+aside{padding:21px;gap:17px}
+aside section{display:grid;gap:11px}
+aside section+section,aside details{border-top:1px solid var(--line);padding-top:16px}
+aside p{font-size:14px}
+h1{font-size:22px}
+h2{font-size:15px;font-weight:600;margin:0}
+.buttons{flex-wrap:wrap}
+aside .buttons button{padding:6px 8px;min-width:58px}
+aside label{display:flex;align-items:center;gap:10px;font-weight:550;cursor:pointer}
+input{accent-color:var(--reco);width:17px;height:17px;margin:0;flex-shrink:0}
+aside label+p{padding-left:27px;font-size:13px;margin-top:-7px}
+aside details p{font-size:13px}
+aside .primary{margin-top:auto}
+#test{min-height:100%}
+[hidden]{display:none!important}
+footer{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap}
+@media(max-width:850px){aside{padding:15px;gap:15px}figure .row{padding:8px}figure button{padding-inline:7px}main{grid-template-columns:1.35fr minmax(286px,1fr)}}
+@media(max-width:690px){main{display:block}header select{flex:auto;max-width:120px}header small{order:3;flex:0 0 100%}#stage{min-height:clamp(290px,85vw,430px)}aside .primary{position:static}figcaption{min-height:0}figure .row{gap:4px}aside{border-left:none;border-top:1px solid var(--line)}}
+</style>
+<div class="app">
+<header><strong>HelloPhotons <span style="font-weight:400;color:var(--mute)">· Finition</span></strong>
+<small id="capture"></small><select id="target" aria-label="Planète"><option>Jupiter</option><option>Saturne</option><option>Mars</option></select></header>
+<main>
+<figure>
+<div class="row"><button id="before">Avant</button><button id="split">Comparer</button><button id="after">Après</button>
+<div id="zoom"><button data-zoom="1" aria-label="Vue entière">Entière</button><button data-zoom="2" aria-label="Agrandir deux fois">×2</button></div></div>
+<div id="stage" data-view="split"><img id="result" alt="Finition"><div id="layer"><img id="source" alt="Avant traitement"></div>
+<span id="left"></span><span id="right"></span>
+<div id="cut" tabindex="0" role="slider" aria-label="Position de la séparation" aria-valuemin="0" aria-valuemax="100"><span>↔</span></div></div>
+<figcaption id="hint"></figcaption>
+</figure>
+<aside id="edit">
+<section>
+<h1>Faire ressortir les détails</h1>
+<p id="look"></p>
+<div class="buttons" id="strength" aria-label="Intensité de la finition"><button>Aucune</button><button>Douce</button><button>Moyenne</button><button>Forte</button></div>
+<p id="advice" aria-live="polite"></p>
+</section>
+<section>
+<h2>Couleurs</h2>
+<label><input type="checkbox" id="align" checked>Aligner le rouge et le bleu</label>
+<p id="offset"></p>
+<label><input type="checkbox" id="color" checked>Ajuster les teintes</label>
+<p id="tint"></p>
+</section>
+<section>
+<label><input type="checkbox" id="raw">Comparer au brut</label>
+<p id="baseline"></p>
+<details><summary>Voir les réglages</summary><p id="params"></p><p>Le recalage rapproche les contours colorés. Il ne restitue pas les détails perdus à la prise de vue.</p></details>
+</section>
+<button id="check" class="primary">Vérifier un détail</button>
+</aside>
+<aside id="test" hidden>
+<section><h1>Le détail réapparaît-il ?</h1>
+<p id="explain"></p>
+<p id="watch"></p>
+<p>Passe de A à B au même endroit. Si tu retrouves la même forme, c’est un bon signe. Un point qui change de place peut être du bruit.</p></section>
+<section><h2>Pourquoi deux groupes ?</h2>
+<p>On répartit les images par ordre de netteté, une sur deux. Chaque groupe reçoit ainsi des images de qualité comparable.</p>
+<p>Les deux groupes viennent du même film. Un défaut de l’instrument peut donc se répéter lui aussi.</p></section>
+<button class="primary" id="back">Retour à mes réglages</button>
+</aside>
+</main>
+<footer><span id="credit"></span><span>Maquette P3 · Calculs réels préparés à l’avance</span></footer>
+</div>
+<script>
+const data=/*DATA*/[];
+const $=id=>document.getElementById(id);
+const stage=$('stage'),cut=$('cut');
+let planet=0,level=2,checking=false,view='split',split=50,zoom=1,x=0,y=0,drag=null;
+const tips=[
+  'Observe les petites irrégularités de la bande brune au-dessus de l’équateur.',
+  'Suis le bord intérieur des anneaux. Vérifie que le ciel reste sombre entre les anneaux et le globe.',
+  'Regarde la forme sombre en bas du disque. Son contour doit rester souple.'
+];
+const advice=[
+  'La netteté et le contraste restent ceux de l’empilement.',
+  'Un léger renfort préserve les transitions douces.',
+  'Le contraste augmente à plusieurs échelles. Surveille le bord de la planète.',
+  'Si un liseré clair apparaît ou si le grain prend le dessus, baisse l’intensité.'
+];
+const number=n=>n.toLocaleString('fr-FR',{maximumFractionDigits:2});
+function position(value){
+  split=Math.max(0,Math.min(100,value));
+  stage.style.setProperty('--cut',(view==='split'?split:view==='before'?100:0)+'%');
+  cut.setAttribute('aria-valuenow',Math.round(split));
+}
+function move(dx,dy){
+  let r=stage.getBoundingClientRect(),side=Math.min(r.width,r.height)*zoom;
+  const bound=(v,len)=>Math.sign(v)*Math.min(Math.abs(v),Math.max(0,(side-len)/2));
+  x=bound(dx,r.width);y=bound(dy,r.height);
+  stage.style.setProperty('--x',x+'px');stage.style.setProperty('--y',y+'px');
+}
+function display(){
+  stage.dataset.view=view;stage.classList.toggle('zoomed',zoom>1);
+  stage.style.setProperty('--z',zoom);position(split);move(x,y);
+  for(const id of ['before','split','after']) $(id).setAttribute('aria-pressed',view===id);
+  for(const b of $('zoom').children)b.setAttribute('aria-pressed',+b.dataset.zoom===zoom);
+  $('hint').textContent=[view==='split'?'Fais glisser la séparation pour comparer.':'',zoom>1?'Fais glisser l’image pour l’explorer.':''].join(' ').trim()||'Le zoom et la comparaison ne modifient pas le fichier exporté.';
+}
+function draw(){
+  const p=data[planet],a=p.alignment,base=($('align').checked?8:0)+($('color').checked?4:0),raw=$('raw').checked;
+  const chosen=p.variants[base+level],r=chosen.recipe;
+  $('capture').textContent=p.count+' images · '+p.percent+' % · '+p.width+' × '+p.height+' px';
+  $('credit').textContent=p.name+' · Capture de '+p.author;
+  $('look').textContent=tips[planet];
+  $('advice').textContent=advice[level];
+  $('offset').textContent=a?'Le vert sert de repère. Décalage mesuré de '+number(Math.hypot(a.red.dx,a.red.dy))+' px en rouge et '+number(Math.hypot(a.blue.dx,a.blue.dy))+' px en bleu.':'Décalage incertain. Aucun recalage proposé.';
+  $('align').disabled=!a;
+  $('tint').textContent=!$('color').checked?'Les teintes de la capture sont conservées.':['La dominante verte s’atténue. Les teintes restent une interprétation.','Une correction légère adoucit la teinte jaune.','Une correction légère conserve la dominante orangée.'][planet];
+  $('baseline').textContent=raw?'À gauche, l’empilement sans aucune correction.':'Les deux côtés gardent les mêmes réglages de couleur pour mieux voir les détails.';
+  $('params').textContent='Renfort par échelle, du plus fin au plus large · '+r.details.map(number).join(' / ')+'. Réduction du bruit '+number(100*r.denoise)+' %. Contraste +'+number(100*r.contrast)+' %. Gains RVB × '+r.gains.map(number).join(' / ')+'. Saturation × '+number(r.saturation)+'.';
+  Array.from($('strength').children).forEach((b,i)=>b.setAttribute('aria-pressed',i===level));
+  $('edit').hidden=checking;$('test').hidden=!checking;
+  $('explain').textContent='Les '+p.count+' images sont réparties en deux groupes sans image commune. Tes réglages sont appliqués aux deux groupes.';
+  $('watch').textContent=tips[planet];
+  if(!checking && !raw && level===0)$('baseline').textContent='Aucun renfort actif. Les deux côtés sont identiques.';
+  $('before').textContent=checking?'Groupe A':'Avant';$('after').textContent=checking?'Groupe B':'Après';
+  $('left').textContent=checking?'A · '+p.halves[0].count+' images':raw?'Brut':'Sans renfort';
+  $('right').textContent=checking?'B · '+p.halves[1].count+' images':['Sans renfort','Douce','Moyenne','Forte'][level];
+  $('source').src=checking?p.halves[0].variants[base+level]:p.variants[raw?0:base].src;
+  $('result').src=checking?p.halves[1].variants[base+level]:chosen.src;
+  $('source').alt=$('left').textContent;$('result').alt=$('right').textContent;
+  display();
+}
+for(const id of ['before','split','after'])$(id).onclick=()=>{view=id;display()};
+for(const b of $('zoom').children)b.onclick=()=>{zoom=+b.dataset.zoom;display()};
+Array.from($('strength').children).forEach((b,i)=>b.onclick=()=>{level=i;if(view==='before')view='split';draw()});
+for(const id of ['align','color','raw'])$(id).onchange=()=>{if(id==='raw')view='split';draw()};
+$('target').onchange=e=>{planet=e.target.selectedIndex;zoom=1;draw()};
+let saved;
+$('check').onclick=()=>{saved={view,split,x,y,zoom};checking=true;view='split';split=50;draw();$('back').focus({preventScroll:true})};
+$('back').onclick=()=>{checking=false;({view,split,x,y,zoom}=saved);draw();$('check').focus({preventScroll:true})};
+function slide(e){let r=stage.getBoundingClientRect();position(100*(e.clientX-r.left)/r.width)}
+stage.onpointerdown=e=>{
+  const sliding=cut.contains(e.target);
+  if(!sliding&&zoom===1)return;
+  drag={sliding,id:e.pointerId,x:e.clientX-x,y:e.clientY-y};stage.setPointerCapture(e.pointerId);
+  if(sliding)slide(e);
+};
+stage.onpointermove=e=>{if(drag?.id===e.pointerId)drag.sliding?slide(e):move(e.clientX-drag.x,e.clientY-drag.y)};
+stage.onlostpointercapture=()=>drag=null;
+cut.onkeydown=e=>{
+  let value={ArrowLeft:split-2,ArrowRight:split+2,Home:0,End:100}[e.key];
+  if(value!==undefined){e.preventDefault();position(value)}
+};
+window.onresize=display;draw();
+</script></html>

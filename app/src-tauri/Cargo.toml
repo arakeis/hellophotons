@@ -17,12 +17,15 @@ cc = "1"
 [dependencies]
 arboard = { version = "3.7", default-features = false }
 base64 = "0.22"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
 jpeg-encoder = "0.7"
 hp-analyze.workspace = true
 hp-core.workspace = true
 hp-dust-detect.workspace = true
 hp-external.workspace = true
 hp-io.workspace = true
+hp-planetary.workspace = true
+png = "0.18"
 hp-preview.workspace = true
 hp-process.workspace = true
 hp-stack.workspace = true
@@ -41,6 +44,7 @@ cdshealpix = "0.10"
 flate2 = "1"
 quick-xml = "0.42"
 
+same-file = "1"
 sha2 = "0.10"
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }

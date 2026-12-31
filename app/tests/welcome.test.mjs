@@ -63,3 +63,10 @@ test("une seule ouverture à la fois, puis reprise possible après une erreur du
   await doc.getElementById("home-project").onclick();
   assert.deepEqual(calls, ["sélection impossible", "project"]);
 });
+
+test("la carte planétaire ouvre son parcours sans toucher au traitement du ciel profond", async t => {
+  const calls = [];
+  const doc = welcome(t, { planetary: () => calls.push("planetary"), image: () => calls.push("image") });
+  await doc.getElementById("home-planetary").onclick();
+  assert.deepEqual(calls, ["planetary"]);
+});
