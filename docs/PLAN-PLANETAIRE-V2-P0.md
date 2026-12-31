@@ -9,10 +9,16 @@ Ce dossier accompagne le [plan V2](PLAN-PLANETAIRE-V2.md). Le premier raccordeme
 | Cas | Acquisition | Usage | État |
 |---|---|---|---|
 | JUP-01 | Jupiter, Robin Glover, SER Bayer RGGB 8 bits, 640 × 480. Source de 107 965 images avec horodatages | Premier lecteur, aperçu, tri et comparaisons d’empilement | En-tête et extrait local de 1 200 images contiguës, du début de la capture. Images et horodatages recopiés sans transformation |
-| JUP-02 | Jupiter couleur dans un SER d’origine, seconde caméra ou conditions de turbulence différentes | Vérifier le classement au-delà de JUP-01 et la conservation des détails | À collecter avec les réglages de capture |
+| JUP-02 | Jupiter, ASI224MC, Bayer RGGB 8 bits, 656 × 424, gain 247, pose indiquée 20 ms | Seconde caméra et absence de table de temps | 30 images du jeu AstroSharper. Heure UTC en tête seulement. Trop court pour qualifier le classement sur une longue capture |
+| JUP-03 | Jupiter, ASI585MC Pro, BGR 8 bits par canal, 500 × 500 | Vérifier les trois canaux entrelacés et leur ordre | 50 images horodatées |
 | SAT-01 | Saturne, Borodog, ZWO ASI183MC, SER Bayer RGGB 8 bits, 640 × 640. Source de 8 984 images du 25 octobre 2022 | Vérifier le globe, le limbe et les anneaux inclinés | Extrait local de 1 200 images contiguës, 40,07 s, avec horodatages. PNG 16 bits de l’empilement publié conservé comme référence séparée |
 | MARS-01 | Mars, Borodog, ZWO ASI678MC selon l’en-tête du SER, Bayer RGGB 8 bits, 352 × 352. Source de 32 282 images du 10 décembre 2022 | Tester un disque plus petit et ses variations d’albédo | Extrait local de 1 200 images contiguës, 20,07 s, avec horodatages. PNG 16 bits de l’empilement publié conservé comme référence séparée |
-| MONO-01 | Série mono R, V, B avec heures vérifiables et au moins un fichier sur deux octets par échantillon | Préserver le signal et préparer l’assemblage RVB | À collecter |
+| MARS-02 | Mars, ASI120MC, Bayer GRBG 8 bits, 512 × 440 | Distinguer GRBG de RGGB | 125 images horodatées |
+| MONO-01 | Jupiter, Chris Garry, ASI174MM, mono 8 bits, 640 × 480 | Aligner un disque sans dématriçage | 100 images horodatées. Filtre R suggéré par le nom seul |
+| LUNE-16 | Lune, ASI174MM-Cool, mono 16 bits, 432 × 650 | Vérifier l’ordre des octets et la conservation des valeurs brutes | 20 images horodatées, 3 758 valeurs distinctes |
+| LUNE-08 | Lune, ASI174MM-Cool, mono 8 bits, 968 × 608 | Contrôler les écarts de cadence | 20 images horodatées, intervalles de 7 à 196 ms |
+| SOL-01 | Soleil, ASI678MM, mono 8 bits, 2 100 × 2 100 | Contrôler une grande région de lecture mono | 10 images horodatées |
+| MONO-RVB | Série planétaire mono R, V, B d’une même séance, avec filtres et heures vérifiables et au moins un fichier sur deux octets par échantillon | Préparer l’assemblage RVB | À collecter. Le partage de douze SER de Jupiter repéré sur Cloudy Nights a expiré |
 | AVI-01 | Jupiter et Ganymède, Slooh, AVI non compressé `I420` (`yuv420p`), 640 × 480 à 10 i/s | Vérifier la lecture des couleurs et le traitement des entrées vidéo vides | Source complète locale. 620 entrées dans le conteneur, 418 images décodées et 202 blocs vidéo vides |
 | EDGE-01 | Défauts du conteneur et de la capture | Vérifier le diagnostic, le repli et les exclusions | Cinq variantes SER locales à structure connue. Dérive réelle couverte par SAT-01. Disques coupés et saturation à collecter |
 
@@ -37,6 +43,23 @@ Comme pour JUP-01, seules les premières images contiguës sont prises. La recon
 
 Les empilements PNG 16 bits de l’auteur portent sur 75 % des images de la capture pour Saturne et 67 % pour Mars. Ils servent de repères visuels. Une comparaison mesurée de méthodes part des mêmes 1 200 images et de la même sélection.
 
+### Sept SER courts pour vérifier le décodage
+
+Les sept fichiers complets sont conservés sans transformation dans `corpus/ser-tests/`, hors Git. Les quatre captures mono représentent 150 images sur 355. La Lune et le Soleil servent au contrôle technique du lecteur et de l’empilement. Les comparaisons de qualité planétaire portent sur les planètes.
+
+Le [manifeste des SER courts](PLAN-PLANETAIRE-V2-SER.json) donne les URL figées sur les révisions d’origine, les tailles, les empreintes SHA-256 des fichiers et des pixels seuls, les temps UTC et les valeurs centrales attendues. Pour reproduire le contrôle, conserver le nom en fin d’URL et vérifier `sha256` avant lecture. `raw_sha256` couvre les images concaténées dans l’ordre du fichier, sans en-tête ni dates. `center_samples` donne les valeurs au point (largeur ÷ 2, hauteur ÷ 2) pour les indices 0, ⌊N/2⌋ et N−1, origine en haut à gauche, canaux dans l’ordre de stockage. Tester aussi le refus de l’indice N.
+
+| Source | Cas | Attendu pour P1 |
+|---|---|---|
+| [Fichiers de test d’astro4j, Chris Garry](https://github.com/melix/astro4j/tree/4f0d08c8e61a9146ce06a3f8ea99a8dcd3ffc447/jserfile/src/testFixtures/resources) | MONO-01, MARS-02 | Les noms finissent par `0300` et `0500`. L’en-tête, les pixels et les temps concordent sur 100 et 125 images. Lire le texte des métadonnées jusqu’au premier octet nul dans chaque champ de 40 octets, sans afficher les octets résiduels |
+| [Vidéos de PlanetarySystemStacker, Rolf Hempel](https://github.com/Rolf-Hempel/PlanetarySystemStacker/tree/26e94be05612fce012d1bc0b25930d57232aab17/planetary_system_stacker/Videos) | LUNE-16, LUNE-08 | Conserver les valeurs et les temps de chaque capture. Deux dates et cadrages différents empêchent de déduire un gain de qualité du passage à 16 bits |
+| [Jeux de test de SwiftSER](https://github.com/macmade/SwiftSER/tree/421d2219bdb624aa37969998660d1316ccc25760/Test%20Files) | SOL-01, JUP-03 | Pour JUP-03, les octets centraux de la première image sont B 70, V 67, R 69. Aucun dématriçage |
+| [Exemple d’AstroSharper](https://github.com/joergs-git/AstroSharper/blob/cc0f3366ec4420e694db9b291b0878599499c2ac/appstore/sample/AstroSharper-Sample-Jupiter.ser) | JUP-02 | Les 8 344 498 octets correspondent exactement à l’en-tête et aux 30 images. Garder la cadence annoncée séparée de toute date mesurée |
+
+**Précision de LUNE-16.** Le champ de profondeur annonce 16 bits et le champ d’ordre des octets vaut 0. En petit-boutiste, les 5 616 000 échantillons vont de 16 à 65 504 par multiples de 16. Ce codage est compatible avec 12 bits décalés de quatre positions. Il ne prouve ni la précision du convertisseur ni un réglage de caméra. Préserver les mots de 16 bits tels quels. Au centre, les valeurs attendues sont 22 720, 22 352 et 23 680 aux indices 0, 10 et 19.
+
+Deux rampes synthétiques dans `corpus/EDGE-16/` complètent la capture réelle. Chacune comporte une image mono 256 × 256, sans temps, avec la valeur `256 × y + x`. Les fichiers utilisent le drapeau 0 en petit-boutiste et 1 en grand-boutiste suivant la convention de lecture testée. FFmpeg retrouve les 65 536 valeurs à l’identique dans les deux cas. Ces témoins exercent aussi les quatre bits de poids faible absents de LUNE-16.
+
 ### Cas AVI et fichiers incomplets
 
 AVI-01 est le fichier Jupiter et Ganymède du défi Slooh, conservé sous `jupiter-slooh.avi`. Le fichier complet fait 192 872 648 octets, empreinte SHA-256 `b8c4528f38617839f8ec037441cbc39c2215b58b84a190850f4b9261ffe2590f`. FFprobe 8.1 décode 418 images. La lecture des blocs vidéo et de l’index AVI confirme 418 blocs de 460 800 octets et 202 blocs de longueur nulle. P1 devra distinguer les positions de la cadence des images contenant réellement des pixels. Conserver la cadence de lecture déclarée et signaler les entrées vides. Les conditions de Slooh sur l’attribution de ses images restent attachées à ce jeu. [Source et attribution Slooh](https://images.slooh.com/files/Lucky_Imaging_Challenge/index.htm)
@@ -47,9 +70,9 @@ Dans `corpus/EDGE-01/`, les variantes locales reprennent les huit premières ima
 
 | Entrée | Premier contrôle | Étendue de la vérification |
 |---|---|---|
-| SER mono ou Bayer, un octet par échantillon | Comparer les pixels et les dimensions aux indices choisis. Préserver la mosaïque jusqu’au rendu d’aperçu ou au dématriçage explicite | Bayer RGGB 8 bits pour JUP-01, SAT-01 et MARS-01. Mono et autres matrices à ajouter au corpus |
-| SER mono ou Bayer, deux octets par échantillon | Vérifier indépendamment l’ordre des octets, la profondeur utile et une rampe de valeurs connue | À qualifier. Le sens du champ d’ordre des octets est inversé par rapport à la spécification dans plusieurs implémentations. Fixer la convention sur des fichiers de producteurs identifiés, conserver le champ brut et tracer toute dérogation |
-| SER RGB/BGR | Vérifier le nombre de canaux et leur permutation sur des pixels connus | Selon les variantes du corpus |
+| SER mono ou Bayer, un octet par échantillon | Comparer les pixels et les dimensions aux indices choisis. Préserver la mosaïque jusqu’au rendu d’aperçu ou au dématriçage explicite | Mono, RGGB et GRBG disponibles. Autres matrices à collecter |
+| SER mono ou Bayer, deux octets par échantillon | Conserver le champ brut, l’ordre interprété, la profondeur déclarée et toute dérogation. Ne pas corriger automatiquement le signal à partir de son histogramme | Mono petit-boutiste confirmé sur LUNE-16. Rampes dans les deux ordres. Un SER planétaire et un Bayer sur deux octets restent à trouver |
+| SER RGB/BGR | Vérifier le nombre de canaux et leur permutation sur des pixels connus | BGR 8 bits confirmé sur JUP-03. RGB à collecter |
 | AVI non compressé | Identifier codec ou FourCC, dimensions, disposition des pixels, ordre des lignes et précision conservée par le décodeur | `I420` confirmé sur AVI-01. Identifier aussi des AVI de caméras modernes avant de figer les variantes de P1 |
 | SER incomplet | Détecter un en-tête tronqué, une image partielle ou une table des temps incomplète. Contrôler les multiplications et positions avant lecture | Présenter séparément les nombres déclaré et lisible. Signaler les données récupérées et l’absence de temps utilisables |
 
@@ -84,8 +107,21 @@ Pour isoler l’effet du déplacement, le banc OpenCV 5.1.0 produit deux moyenne
 
 Les TIFF flottants ont été relus sans écart. Cet essai fournit une référence de translation globale. Les mesures d’alignement local et le comparatif spécialisé à sélection égale restent à produire.
 
+### Contrôles sur les sept SER courts
+
+FFmpeg 8.1 a restitué les octets des 355 images à l’identique. Les six tables de temps sont strictement croissantes. Siril 1.4.1 a empilé toutes les images de chaque fichier en somme normalisée flottante sans alignement. Pour vérifier les FITS, la moyenne indépendante de chaque série est divisée par son maximum global, avec inversion verticale pour l’ordre des lignes FITS et permutation BGR vers RVB pour JUP-03. L’écart absolu maximal sur les sept sorties est inférieur à 3 × 10⁻⁸ sur [0, 1]. Inverser les octets de LUNE-16 porte cet écart à 0,949. Ce contrôle valide la référence de lecture du corpus avant l’écriture du lecteur HelloPhotons.
+
+Le banc local `ser-tests/reference_mono.py` reprend la comparaison OpenCV avec et sans translation, sur un canal, sans dématriçage. La moyenne non alignée sur le champ commun a été contrôlée directement contre les mots source divisés par 255 ou 65 535 selon la profondeur. Écart maximal inférieur à 10⁻⁷. Mesures sur le Mac de départ, une exécution par fichier, lecture et exports inclus.
+
+| Cas | Images communes | Champ commun | Durée | Mémoire résidente maximale |
+|---|---:|---:|---:|---:|
+| MONO-01 | 100/100 | 618 × 451 | 0,64 s | 77 Mio |
+| LUNE-16 | 20/20 | 430 × 647 | 0,36 s | 77 Mio |
+| LUNE-08 | 20/20 | 962 × 604 | 0,48 s | 93 Mio |
+| SOL-01 | 10/10 | 2 094 × 2 096 | 2,22 s | 325 Mio |
+
 ## Choix d’interface à valider
 
 L’entrée « Empiler des vidéos planétaires… » peut cohabiter avec « Empiler des prises… ». Une fois la vidéo ouverte, afficher en priorité une image réellement décodée, le nombre d’images lisibles, le format et une navigation dans le temps. Placer l’origine des dates et les détails du capteur dans un volet. Afficher l’alerte sur le fichier concerné lorsque la vidéo est incomplète ou que les temps manquent. La suite proposée est « Analyser les images », puis « Empiler » une fois la sélection relue.
 
-La maquette locale `mockups/planetary-p0-inspection.html` permet de parcourir cinq images décodées par FFmpeg, avec leurs temps réels. Elle montre l’inspection d’une acquisition et reste à valider sur les acquisitions d’Arnaud avant intégration. Les acquisitions mono et celles à deux octets par échantillon restent à collecter.
+La maquette locale `mockups/planetary-p0-inspection.html` permet de parcourir cinq images décodées par FFmpeg, avec leurs temps réels. Elle montre l’inspection d’une acquisition et reste à valider sur les acquisitions d’Arnaud avant intégration.
