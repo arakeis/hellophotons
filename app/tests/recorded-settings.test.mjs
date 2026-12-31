@@ -1,0 +1,24 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {build} from 'esbuild';
+import {mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+globalThis.HTMLElement=class{events=[];classList={toggle(){}};addEventListener(){};querySelector(){return null};dispatchEvent(event){this.events.push(event)}};
+globalThis.HTMLInputElement=class {};
+globalThis.customElements={define(){}};
+globalThis.document={activeElement:null,createDocumentFragment:()=>({append(){}})};
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem(){return null}}});
+const calls=[];globalThis.__recordedIpc=async command=>{calls.push(command);throw Error('Calcul inattendu : '+command)};
+const bundle=await build({stdin:{contents:`export {StepPanel} from './src/ui/step-panel.ts';`,resolveDir:fileURLToPath(new URL('../',import.meta.url)),loader:'ts'},bundle:true,format:'esm',platform:'node',write:false,banner:{js:`import {createRequire} from 'node:module';const require=createRequire(${JSON.stringify(fileURLToPath(new URL('../package.json',import.meta.url)))});`},plugins:[{name:'read-only-stage',setup(b){b.onLoad({filter:/[/\\]wiki[/\\]catalogue\.ts$/},()=>({contents:'export const articles=[];export const articlesById=new Map();',loader:'js'}));b.onLoad({filter:/\.css$/},()=>({contents:'',loader:'js'}));b.onLoad({filter:/[/\\]wiki-text\.ts$/},()=>({contents:'export const wikiHtml=()=>"";export const wikiTerm=()=>()=>null;',loader:'js'}));b.onLoad({filter:/[/\\]i18n[/\\]ipc\.ts$/},()=>({contents:'export const invoke=(command,args)=>globalThis.__recordedIpc(command,args);',loader:'js'}));}}]});
+const folder=await mkdtemp(join(tmpdir(),'hp-recorded-settings-')),path=join(folder,'panel.mjs');await writeFile(path,bundle.outputFiles[0].text);const {StepPanel}=await import(pathToFileURL(path).href).finally(()=>rm(folder,{recursive:true,force:true}));
+const step=n=>({number:n,key:n===5?'sharp':'stretch',state:'done',name:'Test',action:'Appliquer',lead:'',adjustable:true,advice:{level:'available',title:'',sentence:''}});
+const project={width:64,height:48,channels:3,sky:null,analysis:null,steps:[],history:[{step:5,params:{strength:37,protectStars:true},action:'applied'}],greenIntensity:null};
+const panel=()=>{const p=new StepPanel();p.render=()=>{};return p};
+test('les réglages historiques se modifient sans lancer un traitement et demandent la reprise explicite',()=>{calls.length=0;const p=panel();p.show(project,step(5),{strength:37,protectStars:true},false,'history',true);assert.equal(p.sharpParams.strength,37);p.sharpParams.strength=45;p.sharpDirty=true;p.emit({type:'sharp'});assert.equal(p.hasUnappliedDraft,true);assert.deepEqual(p.draftApplication,{type:'resume-recorded'});assert.equal(p.events.length,0);assert.deepEqual(calls,[]);p.emit({type:'resume-recorded'});assert.equal(p.events.at(-1).detail.type,'resume-recorded')});
+test('le brouillon se recharge dans une nouvelle session avec les paramètres modifiés',()=>{const p=panel();p.show(project,step(5),{strength:37,protectStars:true},false,'history',true);p.sharpParams.strength=45;p.sharpDirty=true;const saved=p.savedDrafts();assert.equal(saved.length,1);const restored=panel();restored.restoreDrafts(JSON.parse(JSON.stringify(saved)));restored.show(project,step(5),{strength:37,protectStars:true},false,'new-source',false);assert.equal(restored.sharpParams.strength,45);assert.equal(restored.hasUnappliedDraft,true)});
+test('ouvrir un ancien étirement ne calcule aucun aperçu GHS',async()=>{calls.length=0;const p=panel();p.show({...project,history:[]},step(7),{b:0,lp:0,hp:1,target:0.2,channels:[{black:0,sp:0.1,stretch:2}],extra:[]},false,'stretch-history',true);await p.initialStretchPreview;assert.deepEqual(calls,[]);assert.equal(p.hasUnappliedDraft,false)});
+test('un instantané évincé ne réactive pas le débruitage ni un calcul implicite',()=>{calls.length=0;const p=panel(),s={...step(6),adjustable:false};p.show(project,s,null,false,'',true);p.emit({type:'noise'});assert.deepEqual(calls,[]);assert.equal(p.actions(s).primary.state,'off');assert.equal(p.events.length,0)});
+
+test('les poussières historiques gardent leurs réglages de départ sans alias mutable',()=>{const p=panel(),s=step(12),view={zones:[{id:1,name:'1',power:80,soft:25,enabled:true}],changed:false,canUndo:false,diffuse:false};p.show(project,s,{},false,'dust-history',true);p.loadRecordedDust(view);assert.equal(p.hasUnappliedDraft,false);p.emit({type:'dust-edit',edit:{type:'enable',id:1,on:false}});assert.equal(p.hasUnappliedDraft,true);assert.equal(view.zones[0].enabled,true);p.discardDraft();p.show(project,s,{},false,'dust-history',true);p.loadRecordedDust(view);assert.equal(p.dust.zones[0].enabled,true);assert.equal(p.hasUnappliedDraft,false)});

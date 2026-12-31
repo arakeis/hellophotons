@@ -14,6 +14,9 @@ const STATE_TEXT = { done: t("steps.stepTile.done"), skipped: t("steps.stepTile.
 export class StepTile extends HTMLElement {
   #step: StepView | null = null;
   #current = false;
+  #active = false;
+
+  set active(value: boolean) { this.#active = value; this.render(); }
 
   set step(s: StepView) {
     this.#step = s;
@@ -49,9 +52,9 @@ export class StepTile extends HTMLElement {
     const s = this.#step;
     if (!s) return;
     // L'étape choisie et encore à faire est « en cours » ; une étape faite garde sa coche verte.
-    const now = this.#current && s.state === "todo";
+    const now = this.#active && s.state === "todo";
     const cls = now ? "now" : s.state === "done" ? "done" : s.state === "skipped" ? "skip" : "todo";
-    this.className = `st ${cls}${this.#current ? " sel" : ""}`;
+    this.className = `st ${cls}${this.#current || this.#active ? " sel" : ""}`;
     const stateText = now ? t("steps.stepTile.inProgress") : STATE_TEXT[s.state];
     const name = stepName(s);
     const number = stepNumber(s.number);
@@ -65,7 +68,10 @@ export class StepTile extends HTMLElement {
       : s.state === "done"
         ? `<span class="bd" style="color:var(--ok)">${icon("ok")}</span>`
         : "";
-    this.innerHTML = `<span class="tile" aria-hidden="true">${picto(s.key)}${badge}</span>
+    const preview = !this.#active && s.state === "done" ? s.previewSd : null;
+    const jpeg = preview?.dataUrl.startsWith("data:image/jpeg;base64,") ? preview.dataUrl : null;
+    this.classList.toggle("has-preview", !!jpeg);
+    this.innerHTML = `<span class="tile" aria-hidden="true">${jpeg ? `<span class="step-photo"><img src="${escapeHtml(jpeg)}" alt="" decoding="async"></span>` : picto(s.key)}${badge}</span>
       <span class="nm"><b>${number}. ${escapeHtml(name)}</b>${s.optional ? `<span class="opt">${optional}</span>` : ""}</span>`;
   }
 }

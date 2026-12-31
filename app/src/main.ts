@@ -18,6 +18,8 @@ import { installNaming, suggestedStem } from "./ui/project-name";
 import { listen } from "@tauri-apps/api/event";
 import { appliedColor } from "./ui/color-method";
 import { variantPlan } from "./ui/variant-plan";
+import { askRecordedResume, hasFollowingResults } from "./ui/recorded-resume";
+import { ProjectVersions, type VersionFamily, type ProjectVersion } from "./ui/project-versions";
 import { askDraftNavigation } from "./ui/draft-navigation";
 // HelloPhotons : le chef d'orchestre de l'interface.
 // Il relie les composants (tuiles, panneau d'étape, historique, visionneuse) aux commandes du moteur.
@@ -152,12 +154,22 @@ const detailMs = new Series(); // arrêt du mouvement → zone nette à l'écran
 
 let project: ProjectView | null = null;
 let projectPath: string | null = null;
+interface RecordedSettings {
+  project: ProjectView;
+  params: Record<string, unknown>;
+  index: number;
+  dust: DustView | null;
+}
+let recordedSettings: (RecordedSettings & {step: number; revision: number}) | null = null;
+let reviewingRecordedStep = false;
+const projectVersions = new ProjectVersions($("project-versions"), version => { void switchProjectVersion(version); });
 let savedProjectState = "";
 let revisionVariantProtected=false;
 let lastRecoveryState = "";
 let allowClose = false;
 
 let current = 1; // étape affichée à droite
+let activeStep = 1; // le parcours garde sa place pendant la consultation d'une ancienne étape
 let timings: { readMs: number; prepareMs: number; analyzeMs: number; openMs?: number } | null = null;
 let memMb: number | undefined;
 let busy = false;
@@ -221,10 +233,16 @@ const BASE_SIDE = viewer.mode === "canvas2d" ? 1280 : 2048;
 /** Lire un résultat antérieur ne restaure jamais le curseur de l’historique. */
 function recordedStep() {
   const step = project?.steps.find(s => s.number === current);
-  return step && step.state !== "todo" && !step.adjustable && current !== 10 ? step : null;
+  if (step && recordedSettings?.step === current) {
+    const saved = recordedSettings.project;
+    return {...step,frame:step.frame ?? {width:saved.width,height:saved.height,stretched:saved.stretched,
+      canCompare:saved.canCompare,stretchResultCustom:saved.stretchResultCustom}};
+  }
+  return step && step.state !== "todo" && (!step.adjustable || reviewingRecordedStep) && current !== 10 ? step : null;
 }
 
 function displayedStretch() {
+  if (reviewingRecordedStep && !recordedStep()?.frame) return project?.stretched;
   if (current === 6 && project?.noiseReplaysLater) return false;
   return recordedStep()?.frame?.stretched ?? project?.stretched;
 }
@@ -245,7 +263,17 @@ async function fetchLayer(side: Side, kind: "base" | "detail", rect: Rect, outW:
     adjusted = value;
     if (uploaded && !outdated()) showDisplayAdjustment(adjusted);
   };
-  const buf = await invoke<ArrayBuffer>("render_view", {
+  const buf = await invoke<ArrayBuffer>("render_view", reviewingRecordedStep ? {
+    // Un zoom ou un déplacement ne doit pas envoyer les réglages du brouillon
+    // au moteur avant la confirmation, y compris pour le débruitage rejouable.
+    recordedStep: saved?.frame ? current : null,
+    graxpertStep: saved?.frame ? graxpertStep : null,
+    onDisplay,
+    sharedStretch: viewer.split !== null && current !== 4 && current !== 7,
+    after: side === "after", raw,
+    starLayer: current === 8 ? panel.starLayer : null,
+    ...rect, outW, outH,
+  } : {
     graxpertStep, onDisplay,
     recordedStep: saved?.frame ? current : null,
     sharedStretch: viewer.split !== null && current !== 4 && current !== 7
@@ -348,6 +376,7 @@ function renderSteps() {
       const tile = box.children[i] as StepTile;
       tile.step = s;
       tile.current = s.number === current;
+      tile.active = s.number === activeStep;
     });
     $(`ph${phase}`).classList.toggle("cur", (stepOrder(current) <= 6 ? 1 : 2) === phase);
   }
@@ -407,25 +436,41 @@ async function showStep(n: number, previewStretch = true, discard = false) {
     if (selection !== stepSelection) return;
   }
   graxpertAdjusted = false;
+  recordedSettings = null;
+  reviewingRecordedStep = false;
   current = n;
   renderSteps();
   updateGreenSuggestion();
   const s = steps().find(step => step.number === n);
   if (!s) return;
+  reviewingRecordedStep = !!project && s.state === "done" && n !== 1 && n !== 10 && hasFollowingResults(project.history, n);
+  if (project && reviewingRecordedStep) {
+    const revision = project.revision;
+    const recorded = await invoke<RecordedSettings>("recorded_step_settings", {step:n}).catch(() => null);
+    if (selection !== stepSelection) return;
+    if (recorded) recordedSettings = {...recorded, step:n, revision};
+  }
   const saved = recordedStep();
   if (isPendingOpticsStep(s)) setCompare(false, false);
-  let params: Record<string, unknown> | null = null;
+  let params: Record<string, unknown> | null = recordedSettings?.params ?? null;
   if (!saved && project && s.number !== 1 && s.number !== 12 && s.advice.level !== "unavailable") {
     params = await invoke<Record<string, unknown>>("default_params", { step: n }).catch(() => null);
   }
   if (selection !== stepSelection) return;
-  const sourceKey=project && (!saved || n===1)?await invoke<string>("draft_source_key",{step:n}).catch(()=>""):"";
+  const sourceKey = recordedSettings ? `recorded:${recordedSettings.revision}:${n}`
+    : project && (!saved || n===1)?await invoke<string>("draft_source_key",{step:n}).catch(()=>""):"";
   if(selection!==stepSelection)return;
   // Deux interprétations du même fichier ne partagent pas leurs brouillons couleur.
   const draftKey = n === 4 && sourceKey && project?.identity
     ? JSON.stringify([sourceKey, project.identity.imageType, project.identity.filterChoice])
     : sourceKey;
-  panel.show(project, s, params, previewStretch, draftKey);
+  const recordedView = recordedSettings?.project;
+  const editingStep = recordedView?.steps.find(step => step.number === n);
+  panel.show(recordedView ?? project, editingStep ? {...editingStep, adjustable:true} : reviewingRecordedStep ? {...s,adjustable:false} : s, params, previewStretch, draftKey, reviewingRecordedStep);
+  if (recordedSettings?.dust) panel.loadRecordedDust(recordedSettings.dust);
+  if (reviewingRecordedStep && !recordedSettings) panel.error = t("ui.review.unavailable");
+  if (!reviewingRecordedStep) activeStep = n;
+  renderSteps();
   updateDustViews();
   if(n===7){greenDraft=panel.greenComparisonDraft;updateGreenSuggestion();}
   if (!canCompare()) setCompare(false, false);
@@ -603,6 +648,7 @@ function scheduleGradient() {
 /** Étape 2 : montre ou cache le cadre sur l'image. Pour ajuster un recadrage déjà fait,
  *  l'écran repasse sur l'image d'avant le recadrage (le cadre est en pixels de celle-ci). */
 async function syncCrop() {
+  if (recordedStep()) { cropOverlay.show(null); return; }
   const v = panel.cropView;
   if (v?.adjusting && !sourceMode) {
     const [w, h] = await invoke<[number, number]>("show_source", { step: 2 });
@@ -1233,6 +1279,8 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
     stack.resetLink();
     setStackOrigin(origin);
     projectPath = null;
+    projectVersions.family = null;
+    projectVersions.render();
     savedProjectState = "";
     lastRecoveryState = "";
     raw = false;
@@ -1280,6 +1328,8 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
 const projectFilters = [{name: t("ui.app.hellophotonsProject"), extensions: ["hellophotons"]}];
 
 interface Workspace extends ViewPosition {
+  versions?: VersionFamily | null;
+  drafts?: unknown[];
   stackOrigin?: Origin | null;
   split: number | null;
   raw: boolean;
@@ -1291,6 +1341,8 @@ interface Workspace extends ViewPosition {
 
 function workspace(): Workspace {
   return {
+    versions: projectVersions.family,
+    drafts: panel.savedDrafts(),
     ...viewer.position(),
     stackOrigin,
     split: viewer.split,
@@ -1302,12 +1354,12 @@ function workspace(): Workspace {
 
 function projectFingerprint(view?: Workspace): string {
   if (!project) return "";
-  const {fitted, center, scale, split, raw, starsAmount, starsSize, starsV2, stackOrigin: origin, export: exportSettings} = view ?? workspace();
+  const {fitted, center, scale, split, raw, starsAmount, starsSize, starsV2, stackOrigin: origin, export: exportSettings, drafts} = view ?? workspace();
   // En mode ajusté, les dimensions de la fenêtre déterminent la position à la réouverture.
   const position = fitted ? null : [center.map(value => Math.round(value * 1000)), scale];
   return JSON.stringify([
     project.name, project.revision, project.history, project.identity, project.sky,
-    current, position, split, raw, starsAmount, starsSize, starsV2, exportSettings, origin,
+    current, position, split, raw, starsAmount, starsSize, starsV2, exportSettings, origin, drafts,
   ]);
 }
 
@@ -1362,9 +1414,16 @@ async function saveProject(asNew = false): Promise<boolean> {
     });
     if (!path) return false;
     const view = workspace();
+    if (view.versions && projectPath && path !== projectPath) {
+      const family = structuredClone(projectVersions.family);
+      family!.members.find(member => member.id === family!.current)!.path = path;
+      view.versions = family;
+    }
     const savedState = projectFingerprint(view);
     await invoke("save_project", {path, step: current, workspace: view});
     projectPath = path;
+    projectVersions.family = view.versions ?? null;
+    projectVersions.remember();
     savedProjectState = savedState;
     addRecent(path);
     localStorage.setItem("hp.projectFolder", await dirname(path));
@@ -1385,11 +1444,14 @@ async function openProject(path: string, recovery = false): Promise<void> {
     raw = false;
     sourceMode = false;
     projectPath = recovery ? null : path;
+    projectVersions.load(savedView?.versions, path);
     stack.resetLink();
     setStackOrigin(savedView?.stackOrigin ?? null);
     panel.resetIdentification();
     panel.resetDrafts();revisionVariantProtected=false;
     setProject(opened);
+    activeStep = [...opened.history].reverse().find(entry => entry.action === "applied" && entry.step !== 1 && entry.step !== 10)?.step ?? 1;
+    panel.restoreDrafts(savedView?.drafts);
     panel.starsAmount = Math.min(100, savedView?.starsAmount ?? 100);
     panel.starsSize = Math.min(100, savedView?.starsSize ?? 100);
     panel.starsV2 = savedView?.starsV2 ?? (opened.hasStarLayers ? null : {brightness:100,saturation:100});
@@ -2213,6 +2275,102 @@ async function restartStretch() {
   }
 }
 
+/** Les versions sont des projets autonomes ; chacune garde ses pixels et ses brouillons. */
+async function switchProjectVersion(version: ProjectVersion): Promise<void> {
+  if (busy || !project || version.path === projectPath || document.querySelector("dialog[open]")) return;
+  if (automaticPreview) await stopAutomatic();
+  // Écrire la version quittée protège aussi les réglages qui attendent encore un aperçu.
+  if (!await saveProject()) return;
+  await openProject(version.path);
+}
+
+async function resumeRecordedStep(variantPathOverride?: string): Promise<boolean> {
+  const recorded = recordedSettings, image = project, step = current;
+  if (busy || !image || !recorded || recorded.step !== step || document.querySelector("dialog[open]")) return false;
+  const redo = [...new Set(image.history.slice(recorded.index)
+    .filter(entry => entry.action === "applied" && entry.step !== 1 && entry.step !== 10).map(entry => entry.step))];
+  const names = redo.map(number => {
+    const item = image.steps.find(item => item.number === number);
+    return item ? `${stepNumber(number)}. ${stepName(item)}` : String(number);
+  });
+  const choice = await askRecordedResume(names);
+  if (choice === "cancel" || image !== project || current !== step || busy) return false;
+  if (automaticPreview) await stopAutomatic();
+  let variantPath: string | null = null;
+  let family = projectVersions.family ? structuredClone(projectVersions.family) : null;
+  if (choice === "variant") {
+    if (!projectPath && !await saveProject()) return false;
+    if (!projectPath) return false;
+    family ??= {id:crypto.randomUUID(),current:"original",members:[{id:"original",name:t("ui.review.original"),path:projectPath}]};
+    const base = projectPath.replace(/\.hellophotons$/i, "") + "-variante-" + family.members.length;
+    variantPath = variantPathOverride ?? await save({title:t("ui.app.saveVariant"),defaultPath:await freeBase(base,"project")+".hellophotons",filters:projectFilters});
+    if (!variantPath || image !== project || current !== step) return false;
+    if (family.members.some(member => member.path === variantPath)) {
+      panel.error = t("ui.review.resumeFailed",{detail:t("ui.app.saveVariant")});
+      return false;
+    }
+  }
+  const dustChanges = panel.historicalDustEdits;
+  const previousPath = projectPath;
+  const previousFamily = projectVersions.family;
+  busy = true;
+  let resumed = false;
+  try {
+    if (choice === "variant" && variantPath && family && previousPath) {
+      const id = crypto.randomUUID();
+      family.members.push({id,path:variantPath,name:t("ui.review.variantName",{number:family.members.length,step:stepName(image.steps.find(s=>s.number===step)!)})});
+      const sourceFamily = structuredClone(family);
+      family.current = id;
+      const view = workspace();
+      // Les deux écritures doivent réussir avant de retirer la moindre étape.
+      await invoke("save_project",{path:variantPath,step,workspace:{...view,versions:family}});
+      await invoke("save_project",{path:previousPath,step,workspace:{...view,versions:sourceFamily,drafts:view.drafts?.filter(draft => (draft as {step?:number})?.step !== step)}});
+      projectPath = variantPath;
+      projectVersions.family = family;
+    }
+    const restored = await invoke<ProjectView>("resume_history_step",{index:recorded.index,revision:recorded.revision});
+    resumed = true;
+    const key = await invoke<string>("draft_source_key",{step});
+    const draftKey = step === 4 && restored.identity ? JSON.stringify([key,restored.identity.imageType,restored.identity.filterChoice]) : key;
+    panel.rekeyDraft(draftKey);
+    await forgetDust();
+    raw = false; sourceMode = false;
+    setProject(restored);
+    setCompare(false,false);
+    await showStep(step,false);
+    if (choice === "variant" && projectPath) {
+      await invoke("save_project",{path:projectPath,step,workspace:workspace()});
+      savedProjectState = projectFingerprint();
+      projectVersions.remember();
+      addRecent(previousPath!); addRecent(projectPath);
+    }
+    setNote(t("ui.review.ready"));
+  } catch (error) {
+    if (!resumed) { projectPath = previousPath; projectVersions.family = previousFamily; projectVersions.render(); }
+    panel.error = t("ui.review.resumeFailed",{detail:errorText(error)});
+    return false;
+  } finally { busy = false; }
+  // Le premier calcul n'arrive qu'après le choix explicite de la reprise.
+  if (step === 2) await syncCrop();
+  else if (step === 3 && panel.graxpertGradient) await previewGraXpertGradient();
+  else if (step === 3) await measureGradient(false);
+  else if (step === 4 && panel.colorUsesGaia) await skyOperation("preview");
+  else if (step === 4) await measureColors(false);
+  else if (step === 5 && panel.bxtSettings || step === 11) await correctOptics(false);
+  else if (step === 5) changeSharpSettings();
+  else if (step === 6 && panel.noise.params?.engine !== "integrated") await previewNxt();
+  else if (step === 6) scheduleNoisePreview();
+  else if (step === 8) await previewStars();
+  else if (step === 9) scheduleBoostPreview();
+  else if (step === 12) {
+    clearAutomaticSchedule();
+    await searchDust({type:"open"});
+    for (const edit of dustChanges) dustEdits.push(edit);
+    await dustEdits.idle();
+  }
+  return true;
+}
+
 async function createVariant(step: number, replay=false): Promise<boolean> {
   if(busy || !project)return false;
   const plan=variantPlan(project.history,project.restorable,step);if(!plan && !replay)return false;
@@ -2243,13 +2401,23 @@ async function saveVariant(step:number, path:string, backup:string, replay:boole
     addRecent(backup);
     // La copie de travail existe avant toute modification de l’historique.
     await invoke("save_project",{path,step:current,workspace:workspace()});
-    if(replay){projectPath=path;revisionVariantProtected=true;addRecent(path);setNote(t("ui.app.previousVersionKept", { path: String(backup) }));return true;}
+    const family = projectVersions.family ? structuredClone(projectVersions.family)
+      : {id:crypto.randomUUID(),current:"original",members:[{id:"original",name:t("ui.review.original"),path:backup}]};
+    family.members.find(member=>member.id===family.current)!.path=backup;
+    const id=crypto.randomUUID();
+    family.members.push({id,path,name:t("ui.review.variantName",{number:family.members.length,step:stepName(steps().find(s=>s.number===step)!)})});
+    const sourceFamily=structuredClone(family);
+    family.current=id;
+    await invoke("save_project",{path:backup,step:current,workspace:{...workspace(),versions:sourceFamily}});
+    projectVersions.family=family;
+    if(replay){projectPath=path;await invoke("save_project",{path,step:current,workspace:workspace()});projectVersions.remember();revisionVariantProtected=true;addRecent(path);setNote(t("ui.app.previousVersionKept", { path: String(backup) }));return true;}
     const restored=await invoke<ProjectView>("restore_history",{index});
     await forgetDust();
     setProject(restored);projectPath=path;panel.resetDrafts();
     setCompare(false,false);await showStep(step,false);await reloadCompareLayers();
     await invoke("save_project",{path,step,workspace:workspace()});
     savedProjectState=projectFingerprint();revisionVariantProtected=true;addRecent(path);
+    projectVersions.remember();
     setNote(t("ui.app.variantCreatedPreviousVersionKept", { path: String(backup) }));return true;
   }catch(error){setNote(t(backupSaved ? "ui.app.variantBackup" : "ui.app.variantBackupFailed", { detail: errorText(error), path: String(backup) }));return false;}
   finally{busy=false;}
@@ -2292,6 +2460,7 @@ async function previewStars(): Promise<void> {
 }
 
 async function applyPanelDraft(): Promise<void> {
+  if (panel.historical) { await resumeRecordedStep(); return; }
   const event = panel.draftApplication;
   if (event?.type === "run") {
     if (event.step === 11 || (event.step === 5 && panel.bxtSettings)) await correctOptics(true);
@@ -2307,7 +2476,7 @@ async function requestStep(number: number): Promise<void> {
   if (busy || number === current) return;
   if (panel.hasUnappliedDraft) {
     const image=project, sourceStep=current;
-    const decision=await askDraftNavigation(!!panel.draftApplication);
+    const decision=await askDraftNavigation(!panel.historical && !!panel.draftApplication);
     if (decision==="cancel" || image!==project || sourceStep!==current) return;
     if (decision==="apply") {
       await applyPanelDraft();
@@ -2320,7 +2489,8 @@ async function requestStep(number: number): Promise<void> {
 
 panel.addEventListener("panel", (e) => {
   const ev = (e as CustomEvent<PanelEvent>).detail;
-  if (ev.type === "run") {
+  if (ev.type === "resume-recorded") { void resumeRecordedStep(); }
+  else if (ev.type === "run") {
     if (ev.step === 11 || (ev.step === 5 && panel.bxtSettings)) void correctOptics(true);
     else void runStep(ev.step, ev.params, false, ev.green ?? null);
   }
@@ -3117,6 +3287,77 @@ async function autotest(file?: string) {
 $("auto").addEventListener("click", () => void autotest());
 
 /** Contrôle sur une copie de M51 avec deux étalonnages successifs. */
+async function autotestProjectVersions(file: string, folder: string): Promise<string> {
+  const checks: string[] = [];
+  const ensure = (ok: unknown, message: string) => { if (!ok) throw Error(message); checks.push(message); };
+  const {project: opened} = await invoke<Opened>("open_image", {path:file});
+  ensure(opened.proposed, "Identification disponible");
+  let view = await invoke<ProjectView>("confirm_identification", {identity:opened.proposed});
+  for (const step of [2,5,6,7]) {
+    const params = await invoke<Record<string,unknown>>("default_params",{step});
+    if (step === 5) params.strength = 37;
+    view = await invoke<ProjectView>("run_step",{step,params,onProgress:new Channel<number>()});
+  }
+  projectVersions.family = null; projectVersions.render();
+  panel.resetDrafts();
+  setProject(view); viewer.setImage(view.width,view.height); viewer.fit();
+  projectPath = await join(folder,"original.hellophotons");
+  const original = projectPath;
+  await showStep(7,false);
+  await panel.initialStretchPreview;
+  await invoke("save_project",{path:original,step:7,workspace:workspace()});
+  savedProjectState = projectFingerprint();
+  ensure($("project-versions").hidden,"Sélecteur absent avant toute variante");
+  const sample = async () => new Uint8Array(await invoke<ArrayBuffer>("render_view",{after:true,raw:true,x:0,y:0,w:project!.width,h:project!.height,outW:32,outH:32}));
+  const equal = (a:Uint8Array,b:Uint8Array) => a.length===b.length && a.every((v,i)=>v===b[i]);
+  const before = await sample(), recipe = JSON.stringify(project!.history);
+  await showStep(5,false);
+  ensure(panel.historical && panel.sharpParams?.strength===37,"Réglages de netteté enregistrés restaurés");
+  ensure(document.querySelector('hp-step-tile[aria-label] .step-photo img'),"Vignettes JPEG présentes");
+  const activeTile=[...document.querySelectorAll<StepTile>('hp-step-tile')].find(tile=>tile.getAttribute('aria-label')?.startsWith('7.'));
+  ensure(activeTile && !activeTile.querySelector('.step-photo'),"Icône de l’étape active conservée");
+  const strength = panel.querySelector<HTMLInputElement>('#sharp-strength')!;
+  strength.value='45';strength.dispatchEvent(new Event('input',{bubbles:true}));
+  ensure(project!.revision===view.revision && JSON.stringify(project!.history)===recipe && equal(before,await sample()),"Modifier un réglage historique conserve pixels et recette");
+  let pending = resumeRecordedStep();
+  const dialog = document.querySelector<HTMLDialogElement>('.recorded-resume-dialog')!;
+  ensure(dialog.open && dialog.querySelectorAll('button').length===3,"Trois choix dans l’alerte");
+  dialog.querySelector<HTMLButtonElement>('[value=cancel]')!.click();
+  ensure(!await pending && equal(before,await sample()) && JSON.stringify(project!.history)===recipe,"Annuler conserve le parcours et les pixels");
+  const copy = await join(folder,'variante.hellophotons');
+  pending = resumeRecordedStep(copy);
+  document.querySelector<HTMLButtonElement>('.recorded-resume-dialog [value=variant]')!.click();
+  ensure(await pending,"Variante enregistrée puis reprise");
+  await stopAutomatic();
+  ensure(projectPath===copy && !$("project-versions").hidden,"Sélecteur présent après la première variante");
+  ensure(project!.steps.find(s=>s.number===7)?.state==='todo' && !project!.canRedo,"Suite caduque retirée de la variante");
+  ensure(panel.sharpParams?.strength===45,"Nouveaux réglages transmis à l’aperçu");
+  await runStep(5,panel.sharpParams);
+  ensure([...project!.history].reverse().find(e=>e.step===5)?.params?.strength===45,"Application conserve les nouveaux réglages");
+  const root=projectVersions.family!.members.find(member=>member.path===original)!;
+  await switchProjectVersion(root);
+  ensure(projectPath===original && project!.steps.find(s=>s.number===7)?.state==='done',"Original rouvert avec sa suite intacte");
+  ensure([...project!.history].reverse().find(e=>e.step===5)?.params?.strength===37,"Original conserve la netteté à 37 %");
+  ensure(equal(before,await sample()),"Pixels originaux identiques après réouverture");
+  const branch=projectVersions.family!.members.find(member=>member.path===copy)!;
+  await switchProjectVersion(branch);
+  ensure(projectPath===copy && [...project!.history].reverse().find(e=>e.step===5)?.params?.strength===45,"Variante retrouvée par le sélecteur");
+  await switchProjectVersion(projectVersions.family!.members.find(member=>member.path===original)!);
+  await showStep(5,false);
+  const again=panel.querySelector<HTMLInputElement>('#sharp-strength')!;
+  again.value='42';again.dispatchEvent(new Event('input',{bubbles:true}));
+  pending=resumeRecordedStep();document.querySelector<HTMLButtonElement>('.recorded-resume-dialog [value=resume]')!.click();
+  ensure(await pending,"Reprise dans la version courante");
+  await stopAutomatic();
+  ensure(projectPath===original && projectVersions.family!.members.length===2 && project!.steps.find(s=>s.number===7)?.state==='todo',"Reprendre ne crée pas de variante supplémentaire");
+  await saveProject();
+  await openProject(copy);
+  ensure([...project!.history].reverse().find(e=>e.step===5)?.params?.strength===45,"Reprendre Original ne modifie pas sa variante");
+  await openProject(original);
+  ensure(panel.sharpParams?.strength===42,"Brouillon retrouvé après fermeture et réouverture");
+  return JSON.stringify({passed:true,language:sessionLanguage,checks,files:[original,copy]},null,2);
+}
+
 async function autotestStepFrames(path: string): Promise<string> {
   const upload = viewer.upload;
   const pixels = new Map<Side, Uint8Array>();
@@ -4883,7 +5124,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   if (cfg?.security) {
     try { await invoke("finish_autotest", {report:await (await import("./security-contract.ts")).securityContract(cfg.file),passed:true}); }
     catch(error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error)}),passed:false}); }
@@ -4900,6 +5141,11 @@ void invoke<{ security:boolean;version_notice?:string;file?: string;association:
     return;
   }
   await startupTools;
+  if (cfg.versions && cfg.file) {
+    try { await invoke("finish_autotest",{report:await autotestProjectVersions(cfg.file,cfg.folder),passed:true}); }
+    catch(error) { await invoke("finish_autotest",{report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:undefined}),passed:false}); }
+    return;
+  }
   if (cfg.version_notice && cfg.file) {
     try { await invoke("finish_autotest", { report: await autotestVersionNotice(cfg.file, cfg.version_notice), passed: true }); }
     catch (error) { await invoke("finish_autotest", { report: JSON.stringify({ passed: false, error: errorText(error) }), passed: false }); }

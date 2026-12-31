@@ -3,6 +3,7 @@ import { nativeInvokeOptions } from "./native.ts";
 import { sessionLanguage } from "./session.ts";
 
 const localisedCommands = new Set([
+  "recorded_step_settings", "resume_history_step",
   "open_image", "save_image", "export_image", "save_project", "open_project", "restore_history",
   "recovery_path", "available_name", "sky_plan", "solve_sky", "calibrate_gaia", "import_color_profile", "check_color_profile",
   "prepare_finish_preview", "confirm_identification", "draft_source_key", "default_params",

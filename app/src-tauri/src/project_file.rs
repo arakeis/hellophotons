@@ -475,6 +475,10 @@ struct Manifest {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    versions: Option<serde_json::Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    drafts: Option<serde_json::Value>,
     #[serde(default)]
     stack_origin: Option<StackOrigin>,
     fitted: bool,
@@ -820,7 +824,7 @@ async fn open_project(
     Ok((view, step, workspace))
 }
 
-fn configure(project: &mut Project, state: &AppState) {
+pub(crate) fn configure(project: &mut Project, state: &AppState) {
     let external = state.external_status.read().expect("verrou");
     project.optics_cli = external.cli(crate::rc_astro::Tool::Correct);
     project.star_engine_available = external.stars.available || state.starnet.read().expect("verrou").is_some();
@@ -868,6 +872,38 @@ pub fn history_cache(limit_mib: usize, state: State<'_, AppState>) -> Option<Pro
     project.as_ref().map(|p| history.view(p, &state.registry))
 }
 
+/// Les copies de variantes sont écrites avant la confirmation de cette reprise.
+#[tauri::command(rename = "resume_history_step")]
+pub fn resume_history_step_ipc(
+    index: usize,
+    revision: u64,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<ProjectView, tauri::ipc::InvokeError> {
+    native_messages.reply((|| {
+        let mut target = state.project.write().expect("verrou");
+        let mut history = state.timeline.lock().expect("verrou");
+        if history.revision != revision {
+            return Err(UiMessage::new(
+                "error.history.snapshotUnavailable",
+                "Aucun instantané disponible pour cette action.",
+            ));
+        }
+        let mut project = history.restore(Some(index)).ok_or_else(|| {
+            UiMessage::new(
+                "error.history.snapshotUnavailable",
+                "Aucun instantané disponible pour cette action.",
+            )
+        })?;
+        history.future.clear();
+        configure(&mut project, &state);
+        let view = history.view(&project, &state.registry);
+        *target = Some(project);
+        *state.generation.lock().expect("verrou") += 1;
+        Ok(view)
+    })())
+}
+
 #[tauri::command(rename = "recovery_path")]
 pub fn recovery_path_ipc(
     app: tauri::AppHandle,
@@ -877,6 +913,11 @@ pub fn recovery_path_ipc(
 }
 
 fn recovery_path(app: tauri::AppHandle) -> Result<PathBuf, UiMessage> {
+    if let Some(report) = std::env::var_os("HP_AUTOTEST")
+        && let Some(dir) = Path::new(&report).parent()
+    {
+        return Ok(dir.join("test-recovery.hellophotons"));
+    }
     let dir = app.path().app_local_data_dir().map_err(err)?;
     std::fs::create_dir_all(&dir).map_err(err)?;
     Ok(dir.join("recuperation.hellophotons"))
@@ -1460,6 +1501,8 @@ mod tests {
         history.record(&project);
         history.undo().unwrap();
         let workspace = Workspace {
+            versions: None,
+            drafts: None,
             stack_origin: Some(StackOrigin {
                 path: "absent/bilan.hpstack.json".into(),
                 hash: "a".repeat(64),

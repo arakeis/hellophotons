@@ -217,6 +217,51 @@ fn zone_view(session: &Session, zone: &Zone) -> ZoneView {
     }
 }
 
+/// Les réglages réellement appliqués se consultent sans ouvrir l'établi actif.
+pub(crate) fn recorded_view(params: &Params) -> Result<View, UiMessage> {
+    let selection = Selection::deserialize(params)
+        .map_err(|_| UiMessage::new("error.dust.selectionInvalid", "Sélection de poussières invalide."))?;
+    let zones = selection
+        .zones
+        .iter()
+        .map(|zone| {
+            let base = zone.proposal.as_deref().unwrap_or(zone);
+            let controls = zone.controls.unwrap_or(tuning::settings(base));
+            ZoneView {
+                id: zone.id,
+                name: name(zone),
+                kind: if zone.halo_offset.is_some() {
+                    "pair"
+                } else if zone.sign == Sign::Dark {
+                    "dark"
+                } else {
+                    "bright"
+                },
+                x: zone.x,
+                y: zone.y,
+                radius: zone.radius,
+                axis_ratio: zone.axis_ratio.unwrap_or(1.0),
+                angle: zone.angle.unwrap_or(0.0),
+                halo: zone.halo_offset,
+                power: controls.power,
+                max_power: tuning::max_power(base),
+                soft: zone.halo_offset.is_none().then_some(controls.soft),
+                enabled: true,
+                blocked: false,
+                suggested: false,
+                removable: false,
+                limits: base.limits(true),
+            }
+        })
+        .collect();
+    Ok(View {
+        zones,
+        diffuse: selection.diffuse,
+        changed: false,
+        can_undo: false,
+    })
+}
+
 /// Ce que l'utilisateur perdrait en quittant : corrections retenues, points listés, options.
 fn same(a: &Session, b: &Session) -> bool {
     a.active().eq(b.active()) && a.zones().len() == b.zones().len() && a.options().diffuse == b.options().diffuse

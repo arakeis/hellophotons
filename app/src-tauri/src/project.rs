@@ -407,6 +407,7 @@ pub struct StepView {
     pub advice: Advice,
     /// Les réglages peuvent encore être ajustés, éventuellement en recalculant la suite.
     pub adjustable: bool,
+    pub preview_sd: Option<Arc<hp_core::recipe::SdPreview>>,
     pub available_after_previous: bool,
     pub frame: Option<file::FrameView>,
 }
@@ -778,6 +779,13 @@ impl Project {
             },
             advice: self.advise(s, registry),
             adjustable: self.can_adjust(s.number),
+            preview_sd: self
+                .recipe
+                .entries()
+                .iter()
+                .rev()
+                .filter(|entry| entry.step == s.number)
+                .find_map(|entry| entry.preview_sd.clone()),
             available_after_previous: match s.number {
                 12 => self.identity.is_some() && !self.ctx.stretched,
                 8 => self.star_engine_available && self.recipe.last_action(9) != Some(Action::Applied),

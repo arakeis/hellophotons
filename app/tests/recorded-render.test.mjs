@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+import {runInNewContext} from 'node:vm';
+import test from 'node:test';
+const source=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
+const start=source.indexOf('async function fetchLayer('),end=source.indexOf('\nconst sides',start);
+const implementation=stripTypeScriptTypes(source.slice(start,end));
+test('panoramique et zoom historiques ne transmettent aucun réglage en attente au moteur',async()=>{for(const frame of [{width:90,height:60,stretched:false},null]){const calls=[];const fetch=runInNewContext(implementation+'\nfetchLayer',{reviewingRecordedStep:true,current:6,raw:false,renderGeneration:0,detailGen:0,viewer:{mode:'webgl',split:null,upload(){}},recordedStep:()=>({frame}),Channel:class{},panel:{starLayer:'object',noise:{params:{engine:'graxpert',intensity:99}}},showDisplayAdjustment(){},async invoke(command,args){calls.push([command,args]);return new ArrayBuffer(4)}});await fetch('after','base',{x:0,y:0,w:90,h:60},90,60);assert.equal(calls.length,1);const [command,args]=calls[0];assert.equal(command,'render_view');assert.equal(args.recordedStep,frame?6:null);assert.equal(args.graxpertStep,frame?6:null);for(const key of ['noiseComparison','nxtPreview','graxpertNoisePreview','boostPreview','gradientPreview','stretchGreen'])assert.equal(args[key],undefined)}});
+test('la vue de secours indique le véritable état du dernier résultat affiché',()=>{const body=source.slice(source.indexOf('function displayedStretch()'),source.indexOf('/** Demande à Rust',source.indexOf('function displayedStretch()')));const fn=runInNewContext(body+'\ndisplayedStretch',{current:6,reviewingRecordedStep:true,project:{stretched:true,noiseReplaysLater:true},recordedStep:()=>({frame:null})});assert.equal(fn(),true)});

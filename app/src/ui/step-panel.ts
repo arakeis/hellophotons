@@ -7,6 +7,7 @@ import { appliedColor } from "./color-method";
 import { variantPlan } from "./variant-plan";
 import { DRAFT_PREFERENCE } from "./draft-navigation";
 import { DraftStore } from "./draft-store";
+import { validSavedDraft } from "./saved-drafts";
 import { blurOptions, opticsOptionsHtml, type BlurOptions } from "./optics-options";
 import { opticsWarningHtml, savedOpticsWarning } from "./optics-warning";
 import { bindStarControls } from "./star-controls";
@@ -21,7 +22,7 @@ import type { ActionButton, ButtonState } from "./action-button";
 import { type CropParams, CropForm, type Frame, type SideCut } from "./crop-form";
 import { type ExportOptions, type ExportWorkspace, ExportForm } from "./export-form";
 import { ADVANCED_SUMMARY, automaticSettingsButton, engineRow, picto, SPINNER } from "./icons";
-import { DustForm, type DustEdit, type DustSearch } from "./dust-form";
+import { DustForm, type DustEdit, type DustSearch, type DustView } from "./dust-form";
 import type { ShareAction } from "./dust-share";
 import { GradientForm, type GradientParams } from "./gradient-form";
 import { cornerChart, correctionHint, graxpertAdvice, suggestDivision, type CornerGaps } from "./graxpert-gradient";
@@ -36,6 +37,7 @@ import { wikiHtml, wikiTerm } from "./wiki-text.ts";
 
 /** Ce que le panneau demande à l'application. */
 export type PanelEvent =
+  | { type: "resume-recorded" }
   | { type: "run"; step: number; params: unknown; green?: number | null }
   | { type: "skip"; step: number }
   | { type: "restart-stretch" }
@@ -85,6 +87,38 @@ export interface SharpPreparation {
 }
 
 export class StepPanel extends HTMLElement {
+  #historical = false;
+  #historicalDustEdits: DustEdit[] = [];
+  #importedDrafts = new Map<number, ReturnType<StepPanel["snapshot"]>>();
+  savedDrafts(): unknown[] {
+    this.captureDraft();
+    const latest = new Map<number, ReturnType<StepPanel["snapshot"]>>();
+    for (const draft of [...this.#importedDrafts.values(), ...this.#drafts.values()] as ReturnType<StepPanel["snapshot"]>[]) {
+      if (draft.step) latest.set(draft.step, draft);
+    }
+    return [...latest.values()].filter(draft => draft.pending);
+  }
+  restoreDrafts(values: unknown): void {
+    this.#importedDrafts.clear();
+    if (!Array.isArray(values) || values.length > 100) return;
+    for (const value of values) {
+      if (!validSavedDraft(value)) continue;
+      this.#importedDrafts.set(value.step, structuredClone(value));
+    }
+  }
+  get historical(): boolean { return this.#historical; }
+  get historicalDustEdits(): DustEdit[] { return structuredClone(this.#historicalDustEdits); }
+  rekeyDraft(key: string): void {
+    this.#drafts.set(key, this.snapshot());
+    this.#draftSource = "";
+  }
+  loadRecordedDust(view: DustView): void {
+    if (!this.dust.view) {
+      this.dust.update(structuredClone(view));
+    }
+    this.#baseline = structuredClone(view);
+    this.render();
+  }
   #project: ProjectView | null = null;
   #step: StepView | null = null;
   #params: Record<string, unknown> | null = null;
@@ -264,6 +298,7 @@ export class StepPanel extends HTMLElement {
       case 8: return this.starEngine;
       case 9: return this.boost.params;
       case 11: return this.nativeOptics ? "integrated" : this.opticsOptions;
+      case 12: return this.#historical ? this.dust.view : null;
       default: return null;
     }
   }
@@ -349,7 +384,7 @@ export class StepPanel extends HTMLElement {
       } else if (s.number === 12) {
         this.emit({type: "dust-search", what: {type: "automatic"}});
       } else if (s.number === 3 || s.number === 4 || s.number === 5) {
-        const proposed = await invoke<Record<string, unknown>>("default_params", {step: s.number, automatic: true});
+        const proposed = await invoke<Record<string, unknown>>("default_params", {step: s.number, automatic: true, recorded: this.#historical});
         if (!current()) return;
         if (s.number === 3 && this.gradient.params) {
           const defaults = proposed as unknown as GradientParams;
@@ -387,7 +422,8 @@ export class StepPanel extends HTMLElement {
   }
 
   private snapshot() {
-    return { previewRequested: this.#previewRequested, baseline: this.#baseline, params:this.#params, sharpBxt:this.#sharpBxt,bxt:this.#bxt,opticsOptions:this.opticsOptions,sharpDirty:this.sharpDirty,opticsDirty:this.opticsDirty,nativeOptics:this.nativeOptics,
+    return { step:this.#step?.number, pending:this.hasUnappliedDraft, dustView:this.dust.view, dustSelected:this.dust.selected, dustEdits:this.#historicalDustEdits,
+      previewRequested: this.#previewRequested, baseline: this.#baseline, params:this.#params, sharpBxt:this.#sharpBxt,bxt:this.#bxt,opticsOptions:this.opticsOptions,sharpDirty:this.sharpDirty,opticsDirty:this.opticsDirty,nativeOptics:this.nativeOptics,
       gradient:this.gradient.params,gradientDirty:this.gradient.dirty,graxpert:this.graxpertGradient,graxpertSettings:this.graxpertSettings,graxpertExplicit:this.#graxpertExplicit,
       noise:this.noise.params,noiseDirty:this.noise.dirty,noiseDrafts:this.noise.drafts,
       colorVariants:this.#colorVariants,color:this.color.params,colorDirty:this.color.dirty,colorChoice:this.#colorChoice,
@@ -397,7 +433,7 @@ export class StepPanel extends HTMLElement {
   }
   private captureDraft(): void {if(this.#draftSource)this.#drafts.set(this.#draftSource,this.snapshot());}
   leaveStep():void {this.captureDraft();this.#draftSource="";}
-  resetDrafts(): void {this.#drafts.clear();this.#draftSource="";}
+  resetDrafts(): void {this.#drafts.clear();this.#importedDrafts.clear();this.#draftSource="";}
   applied(): void {this.captureDraft();this.#draftSource="";this.#skipDraftRestore=true;}
   get pendingChanges(): boolean {
     const s=this.#step;if(!s || !this.#project || s.number===10)return false;
@@ -418,6 +454,7 @@ export class StepPanel extends HTMLElement {
     return null;
   }
   get draftApplication(): PanelEvent | null {
+    if (this.#historical) return {type: "resume-recorded"};
     const s=this.#step;if(!s || this.blocked(s) || this.longPreviewEvent)return null;
     if(s.number===1) {const identity=this.#identify.draft;return identity && !this.#identify.hasUnconfirmedObject?{type:"confirm",identity:{...identity}}:null;}
     if(s.number===7 && this.#stretch.greenDirty && !this.stretchDirty)return {type:"green-apply",intensity:this.#stretch.greenDraft??0};
@@ -427,8 +464,12 @@ export class StepPanel extends HTMLElement {
   }
 
   /** Affiche une étape. `params` : réglages par défaut (null si l'étape n'a pas encore de traitement). */
-  show(project: ProjectView | null, step: StepView, params: Record<string, unknown> | null, previewStretch: boolean, sourceKey = ""): void {
+  show(project: ProjectView | null, step: StepView, params: Record<string, unknown> | null, previewStretch: boolean, sourceKey = "", historical = false): void {
     this.captureDraft();
+    this.#historical = historical;
+    this.#historicalDustEdits = [];
+    this.#stretch.recorded = historical;
+    this.classList.toggle("historical-edit", historical);
     this.#draftSource=sourceKey;
     this.#project = project;
     this.#export.hasSky = !!project?.sky;
@@ -455,7 +496,7 @@ export class StepPanel extends HTMLElement {
       this.starLayer = "object";
       this.starEngine = appliedStarEngine(project?.history ?? []) ?? (this.starEngines.sxt ? "sxt" : "starnet");
     }
-    if (step.number !== 12 || step.state !== "todo" && !step.adjustable) this.dust.reset();
+    if (historical || step.number !== 12 || step.state !== "todo" && !step.adjustable) this.dust.reset();
     this.sharp = null;
     this.sharpDirty = false;
     this.#sharpBxt = step.number === 5 && params?.engine === "bxt";
@@ -498,9 +539,10 @@ export class StepPanel extends HTMLElement {
     else this.#stretch.unload();
     this.#previewRequested = this.#previewWork = this.#legacyGaiaEdit = false;
     this.#baseline = structuredClone(step.number === 1 ? project?.identity ?? project?.proposed ?? this.settings : this.settings);
-    const d=this.#drafts.get<ReturnType<typeof this.snapshot>>(sourceKey);
+    const d=this.#drafts.get<ReturnType<typeof this.snapshot>>(sourceKey) ?? this.#importedDrafts.get(step.number);
+    this.#importedDrafts.delete(step.number);
     if(d) {
-      if(step.number===5) {this.#bxt=d.bxt;if(this.#sharpBxt)this.#params=d.params;else this.opticsOptions=d.opticsOptions;}
+      if(step.number===5) {this.#bxt=d.bxt;if(this.#sharpBxt)this.#params=d.params;else this.opticsOptions=blurOptions(d.opticsOptions);}
       if(step.number===6)this.noise.drafts=d.noiseDrafts;
       if(step.number===4)this.#colorVariants=d.colorVariants;
       if (step.number === 3) {
@@ -514,7 +556,7 @@ export class StepPanel extends HTMLElement {
         this.#previewRequested = d.previewRequested;
         if (step.number === 6 && step.state === "todo" && d.noiseDirty) this.#baseline = d.baseline;
         if(step.number===11) this.nativeOptics=d.nativeOptics || !this.bxtAvailable;
-        if(step.number===5 || step.number===11) {this.opticsOptions=d.opticsOptions;this.opticsDirty=d.opticsDirty;}
+        if(step.number===5 || step.number===11) {this.opticsOptions=blurOptions(d.opticsOptions);this.opticsDirty=d.opticsDirty;}
         if(step.number===5) {this.#params=d.params;this.#sharpBxt=d.sharpBxt;this.sharpDirty=d.sharpDirty;}
         if(step.number===3) {this.graxpertGradient=d.graxpert;this.graxpertSettings=d.graxpertSettings;this.gradient.load(d.gradient);this.gradient.dirty=d.gradientDirty;}
         if(step.number===4) {this.color.load(d.color,!!d.color,capture??null,false,(project?.identity ?? project?.proposed)?.filterChoice);this.color.dirty=d.colorDirty;this.#colorChoice=d.colorChoice;}
@@ -529,6 +571,15 @@ export class StepPanel extends HTMLElement {
       this.color.pending = false;
     }
     if(step.number===9 && step.state==="todo" && !d)this.boost.dirty=true;
+    if (d && step.number === 12) {
+      this.dust.update(d.dustView); this.dust.selected = d.dustSelected;
+      this.#historicalDustEdits = d.dustEdits;
+    }
+    if (historical) {
+      this.gradient.pending = this.color.pending = false;
+      if (step.number === 5 && !this.bxtSettings) this.sharp = {advice: step.advice, reliable: true};
+      if (step.number === 2) this.#crop.editing = true;
+    }
     this.#skipDraftRestore=false;
     this.render();
   }
@@ -690,6 +741,27 @@ export class StepPanel extends HTMLElement {
   }
 
   private emit(detail: PanelEvent): void {
+    if (this.#historical && !["resume-recorded", "select", "discard", "open", "noise-locate", "star-locate"].includes(detail.type)) {
+      if (detail.type === "dust-edit" && this.dust.view) {
+        const edit = detail.edit;
+        if (edit.type === "adjust" || edit.type === "enable" || edit.type === "enableAll") {
+          const previous = this.#historicalDustEdits.at(-1);
+          if (edit.type === "adjust" && previous?.type === "adjust" && previous.id === edit.id && !previous.keep) this.#historicalDustEdits.pop();
+          this.#historicalDustEdits.push(structuredClone(edit));
+          for (const zone of this.dust.zones) {
+            if (edit.type === "enableAll") zone.enabled = edit.on;
+            else if (zone.id === edit.id && edit.type === "enable") zone.enabled = edit.on;
+            else if (zone.id === edit.id && edit.type === "adjust") {
+              Object.assign(zone, {power:edit.power,soft:edit.soft});
+              for (const key of ["x", "y", "radius"] as const) if (edit[key] !== undefined) zone[key] = edit[key]!;
+            }
+          }
+          this.dust.view.changed = true;
+        }
+      }
+      this.updateButton();
+      return;
+    }
     if (detail.type === "optics-preview" || detail.type === "noise-preview" || detail.type === "star-preview"
       || detail.type === "graxpert-gradient-preview" || detail.type === "gaia" && !detail.apply) {
       this.markPreviewRequested();
@@ -839,7 +911,7 @@ export class StepPanel extends HTMLElement {
       : s.number === 3 && (this.graxpertGradient || !s.adjustable && applied && last?.params?.engine === "graxpert") ? "GraXpert"
       : s.number === 4 && (this.colorUsesGaia || !s.adjustable && applied && appliedColor(this.#project?.history ?? [])?.includes("gaia")) ? "Gaia DR3"
       : s.number === 6 ? this.noise.engineName : s.number === 8 ? this.starEngineName : "HelloPhotons";
-    return stepStatus({
+    const status = stepStatus({
       applied, skipped: s.state === "skipped", pending: this.pendingChanges, running, cancellable: this.#cancellable,
       changed: this.settingsChanged, previewRequested: this.#previewRequested,
       canModify: s.number === 1 ? !!this.#project?.analysis : s.adjustable && (s.number !== 12 || !!this.dust.zones.length),
@@ -864,6 +936,16 @@ export class StepPanel extends HTMLElement {
         : s.number === 9 && this.boost.params ? t("steps.stepPanel.finishContrast", { contrast: String(this.boost.params.contrast) }) : "",
       recomputes: s.number === 6 && !!this.#project?.noiseReplaysLater,
     });
+    if (this.#historical) {
+      status.primary = {state: s.adjustable && this.hasUnappliedDraft ? "reco" : "off", label: t("ui.review.preview")};
+      status.right = this.hasUnappliedDraft ? "discard" : null;
+      status.title = t("ui.review.saved");
+      status.detail = last ? native.history(last).text : "";
+      status.message = this.hasUnappliedDraft ? t("ui.review.pending") : "";
+      status.condition = "normal";
+      status.appliedResult = false;
+    }
+    return status;
   }
 
   private get lastAppliedEntry(): ProjectView["history"][number] | undefined {
@@ -1116,7 +1198,9 @@ export class StepPanel extends HTMLElement {
     const error = this.querySelector(".act .why.err");
     if (error) error.textContent = this.#error;
     btn.addEventListener("run", () => {
-      if (this.nothingToRemove(s)) {
+      if (this.#historical) {
+        this.emit({type: "resume-recorded"});
+      } else if (this.nothingToRemove(s)) {
         this.emit({ type: "skip", step: s.number });
       } else if (skipped) {
         if (resume) this.emit({ type: "variant", step: s.number });

@@ -574,10 +574,77 @@ fn default_params_ipc(
     step: u8,
     linked: Option<bool>,
     automatic: Option<bool>,
+    recorded: Option<bool>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<Params, tauri::ipc::InvokeError> {
+    if recorded == Some(true) {
+        let history = state.timeline.lock().expect("verrou");
+        return native_messages.reply(
+            history
+                .snapshot(step)
+                .ok_or_else(|| {
+                    UiMessage::new(
+                        "error.history.snapshotUnavailable",
+                        "Aucun instantané disponible pour cette action.",
+                    )
+                })
+                .and_then(|p| {
+                    if automatic == Some(true) {
+                        p.suggested_params(step, linked, &state.registry)
+                    } else {
+                        p.default_params(step, linked, &state.registry)
+                    }
+                }),
+        );
+    }
     native_messages.reply(default_params(step, linked, automatic, state))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecordedStepSettings {
+    project: ProjectView,
+    params: Params,
+    index: usize,
+    dust: Option<dust::View>,
+}
+
+/// Ouvrir les réglages historiques ne modifie aucun traitement actif.
+#[tauri::command(rename = "recorded_step_settings")]
+fn recorded_step_settings_ipc(
+    step: u8,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<RecordedStepSettings, tauri::ipc::InvokeError> {
+    native_messages.reply((|| {
+        let history = state.timeline.lock().expect("verrou");
+        let mut p = history.snapshot(step).cloned().ok_or_else(|| {
+            UiMessage::new(
+                "error.history.snapshotUnavailable",
+                "Aucun instantané disponible pour cette action.",
+            )
+        })?;
+        project::file::configure(&mut p, &state);
+        let entry = p
+            .recipe
+            .entries()
+            .iter()
+            .rev()
+            .find(|e| e.step == step && e.action == hp_core::Action::Applied)
+            .ok_or_else(|| UiMessage::new("error.step.appliedSettingsMissing", "réglages appliqués introuvables"))?;
+        let params = if step == 12 {
+            entry.params.clone()
+        } else {
+            p.default_params(step, None, &state.registry)?
+        };
+        Ok(RecordedStepSettings {
+            project: p.view(&state.registry),
+            index: p.recipe.entries().len(),
+            dust: (step == 12).then(|| dust::recorded_view(&params)).transpose()?,
+            params,
+        })
+    })())
 }
 
 fn default_params(
@@ -1805,6 +1872,7 @@ fn memory_mb() -> f64 {
 /// `HP_FILE` utilise une image ou vérifie la réouverture d’un fichier `.hellophotons`.
 #[derive(Serialize)]
 struct AutotestConfig {
+    versions: bool,
     security: bool,
     version_notice: Option<String>,
     association: bool,
@@ -1852,6 +1920,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         eprintln!("Contrôles de finition dans {}", folder.display());
     }
     Some(AutotestConfig {
+        versions: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions"),
         security: std::env::var_os("HP_UI_SECURITY").is_some(),
         version_notice: (std::env::var("HP_UI_CONTRACT").as_deref() == Ok("version_notice"))
             .then(|| std::env::var("HP_VERSION_NOTICE_SCENARIO").unwrap_or_else(|_| "unavailable".into())),
@@ -1894,6 +1963,12 @@ fn autotest_trace(message: String) {
 fn finish_autotest(report: String, passed: Option<bool>, app: tauri::AppHandle) -> Result<(), String> {
     let path = std::env::var("HP_AUTOTEST").map_err(|e| e.to_string())?;
     std::fs::write(&path, report).map_err(|e| e.to_string())?;
+    if passed != Some(false)
+        && std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions")
+        && std::env::var_os("HP_AUTOTEST_HOLD").is_some()
+    {
+        return Ok(());
+    }
     app.exit(if passed == Some(false) { 1 } else { 0 });
     Ok(())
 }
@@ -1934,6 +2009,9 @@ pub fn run() {
     if std::env::var_os("HP_AUTOTEST").is_some() {
         for window in &mut context.config_mut().app.windows {
             window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+            if std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions") {
+                window.profile_identifier = Some(*uuid::Uuid::new_v4().as_bytes());
+            }
         }
     }
     tauri::Builder::default()
@@ -2006,6 +2084,8 @@ pub fn run() {
             confirm_identification_ipc,
             lookup_object,
             default_params_ipc,
+            recorded_step_settings_ipc,
+            project::file::resume_history_step_ipc,
             draft_source_key_ipc,
             preview_step_ipc,
             prepare_boost_ipc,
