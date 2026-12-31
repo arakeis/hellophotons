@@ -59,6 +59,15 @@ def fixture(path, partial):
             f.write(struct.pack("<Q", 638713702242561773 + i*200000))
 
 
+def playback_report(series):
+    """Conserver les intervalles de dessin sans inclure les chemins ni les images du lot."""
+    data = series["playback"]
+    intervals = data["intervalsMs"]
+    assert data["visibility"] in ("visible", "hidden") and data["fps"] == 6
+    assert len(intervals) >= 5 and all(math.isfinite(ms) and ms > 0 for ms in intervals)
+    return {"visibility": data["visibility"], "fps": data["fps"], "intervalsMs": intervals}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary", type=Path)
@@ -143,6 +152,7 @@ def main():
             assert 740 <= series["width"] <= 800 and 500 <= series["height"] <= 600, (
                 lang, series["width"], series["height"])
             report["viewport"] = [series["width"], series["height"]]
+            report.setdefault("playback", {})[lang] = playback_report(series)
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n")
 
 
