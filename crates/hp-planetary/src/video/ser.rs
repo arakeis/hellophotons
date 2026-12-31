@@ -22,8 +22,9 @@ fn ticks(bytes: &[u8]) -> u64 {
     u64::from_le_bytes(bytes.try_into().expect("champ de 8 octets"))
 }
 
-fn validate_times(stream: &mut impl Read, mut count: u32) -> Result<TimeTable, Error> {
+fn validate_times(stream: &mut impl Read, mut count: u32) -> Result<Option<[String; 2]>, Error> {
     let mut buffer = [0; 8192];
+    let mut first = 0;
     let mut previous = 0;
     while count > 0 {
         let n = count.min(1024);
@@ -32,13 +33,16 @@ fn validate_times(stream: &mut impl Read, mut count: u32) -> Result<TimeTable, E
         for stamp in chunk.as_chunks::<8>().0 {
             let time = ticks(stamp);
             if time <= previous || time > LAST_TICK {
-                return Ok(TimeTable::Invalid);
+                return Ok(None);
+            }
+            if previous == 0 {
+                first = time;
             }
             previous = time;
         }
         count -= n;
     }
-    Ok(TimeTable::Ordered)
+    Ok(Some([first.to_string(), previous.to_string()]))
 }
 
 impl<R: Read + Seek> SerReader<R> {
@@ -82,12 +86,15 @@ impl<R: Read + Seek> SerReader<R> {
             return Err(Error::NoUsableFrames);
         }
         let expected = 8 * u64::from(declared);
-        let time_table = match len.checked_sub(trailer) {
-            None | Some(0) => TimeTable::Absent,
-            Some(n) if n < expected => TimeTable::Partial,
+        let (time_table, frame_utc_bounds) = match len.checked_sub(trailer) {
+            None | Some(0) => (TimeTable::Absent, None),
+            Some(n) if n < expected => (TimeTable::Partial, None),
             Some(n) if n == expected => {
                 stream.seek(SeekFrom::Start(trailer))?;
-                validate_times(&mut stream, declared)?
+                match validate_times(&mut stream, declared)? {
+                    Some(bounds) => (TimeTable::Ordered, Some(bounds)),
+                    None => (TimeTable::Invalid, None),
+                }
             }
             Some(_) => return Err(Error::InvalidHeader),
         };
@@ -99,6 +106,7 @@ impl<R: Read + Seek> SerReader<R> {
             format,
             endian_flag,
             time_table,
+            frame_utc_bounds,
             observer: field(&bytes[42..82]),
             camera: field(&bytes[82..122]),
             telescope: field(&bytes[122..162]),
@@ -110,6 +118,20 @@ impl<R: Read + Seek> SerReader<R> {
             description,
             stride,
             trailer,
+        })
+    }
+    /// Lecture de la table seule pour la provenance de l’empilement.
+    pub fn utc_at(&mut self, index: u32) -> Result<Option<u64>, Error> {
+        if index >= self.description.readable {
+            return Err(Error::OutOfRange);
+        }
+        Ok(if self.description.time_table == TimeTable::Ordered {
+            self.stream.seek(SeekFrom::Start(self.trailer + 8 * u64::from(index)))?;
+            let mut raw = [0; 8];
+            self.stream.read_exact(&mut raw)?;
+            Some(ticks(&raw))
+        } else {
+            None
         })
     }
 }
@@ -128,14 +150,8 @@ impl<R: Read + Seek> VideoReader for SerReader<R> {
             .seek(SeekFrom::Start(HEADER + u64::from(index) * self.stride))?;
         let mut bytes = vec![0; self.stride as usize];
         self.stream.read_exact(&mut bytes)?;
-        let utc_ticks = if d.time_table == TimeTable::Ordered {
-            self.stream.seek(SeekFrom::Start(self.trailer + 8 * u64::from(index)))?;
-            let mut raw = [0; 8];
-            self.stream.read_exact(&mut raw)?;
-            Some(ticks(&raw))
-        } else {
-            None
-        };
+        let utc_ticks = self.utc_at(index)?;
+        let d = &self.description;
         Ok(Frame {
             index,
             utc_ticks,

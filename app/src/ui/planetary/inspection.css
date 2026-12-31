@@ -29,6 +29,11 @@
 .pv-grid summary { color: #8fc9ff; cursor: pointer; }
 .pv-grid .pv-alert { color: #ffcd83; border-left: 2px solid; padding-left: 9px; }
 .pv-grid [data-recover] { margin-bottom: 16px; }
+.pv-grid [data-metadata] { margin-top: 16px; border-top: 1px solid var(--line); }
+.pv-grid [data-metadata] label { display: block; margin: 10px 0; }
+.pv-grid [data-metadata] input { display: block; box-sizing: border-box; width: 100%; margin-top: 4px; }
+.pv-grid [data-metadata-error] { color: #ffcd83; }
+.pv-grid [data-provenance] { white-space: pre-wrap; }
 @media (max-width: 720px) {
   .pv-grid { grid-template-columns: 1fr; }
   .pv-grid aside { border-left: none; border-top: 1px solid var(--line); }

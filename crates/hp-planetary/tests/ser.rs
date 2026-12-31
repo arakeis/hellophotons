@@ -24,6 +24,7 @@ fn positions_and_times_remain_independent() {
     let d = reader.description();
     assert_eq!(d.camera, "CAM");
     assert_eq!(d.time_table, TimeTable::Ordered);
+    assert_eq!(d.frame_utc_bounds, Some([start.to_string(), (start + 1).to_string()]));
     assert_eq!(d.header_utc_ticks.as_deref(), Some("638713702242747106"));
     assert_eq!(reader.frame(1).unwrap().utc_ticks, Some(start + 1));
     assert!(matches!(reader.frame(2), Err(Error::OutOfRange)));
@@ -46,10 +47,25 @@ fn only_complete_frames_and_trustworthy_times() {
     ] {
         let mut reader = SerReader::open(Cursor::new(ser(0, 8, 2, &vec![0; n], &times))).unwrap();
         assert_eq!(reader.description().time_table, status);
+        assert_eq!(reader.description().frame_utc_bounds, None);
         assert_eq!(reader.description().readable, readable);
         assert_eq!(reader.frame(0).unwrap().utc_ticks, None);
         assert!(reader.frame(readable).is_err());
     }
+}
+
+#[test]
+fn time_bounds_cross_validation_blocks() {
+    let mut times: Vec<u64> = (1..=1025).collect();
+    let open = |times: &[u64]| SerReader::open(Cursor::new(ser(0, 8, 1025, &[0; 4100], times))).unwrap();
+    let mut reader = open(&times);
+    assert_eq!(reader.description().frame_utc_bounds, Some(["1".into(), "1025".into()]));
+    assert_eq!(reader.frame(1024).unwrap().utc_ticks, Some(1025));
+    times[1024] = times[1023];
+    let mut reader = open(&times);
+    assert_eq!(reader.description().time_table, TimeTable::Invalid);
+    assert_eq!(reader.description().frame_utc_bounds, None);
+    assert_eq!(reader.frame(0).unwrap().utc_ticks, None);
 }
 
 #[test]

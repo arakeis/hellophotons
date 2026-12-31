@@ -5,10 +5,13 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tauri::{State, ipc::Response};
 use uuid::Uuid;
+mod tasks;
+pub use tasks::*;
 
 struct Capture {
     id: String,
     reader: Mutex<SerReader<File>>,
+    tasks: tasks::Tasks,
 }
 
 #[derive(Default)]
@@ -20,32 +23,51 @@ pub struct Inspection {
     session_id: String,
     name: String,
     description: Description,
+    resumed: Option<serde_json::Value>,
 }
 
 #[tauri::command]
-pub async fn planetary_inspect(path: PathBuf, state: State<'_, PlanetaryState>) -> Result<Inspection, String> {
+pub async fn planetary_inspect(
+    path: PathBuf,
+    resume: Option<PathBuf>,
+    state: State<'_, PlanetaryState>,
+) -> Result<Inspection, String> {
     let (capture, info) = tauri::async_runtime::spawn_blocking(move || {
         let file = File::open(&path).map_err(|_| "unreadableFrame")?;
         if !file.metadata().is_ok_and(|m| m.is_file()) {
             return Err("unreadableFrame".to_string());
         }
+        let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let tasks = tasks::Tasks::new(&file, name.clone()).map_err(|_| "unreadableFrame")?;
         let reader = SerReader::open(file).map_err(|e| e.to_string())?;
         let info = Inspection {
             session_id: Uuid::new_v4().to_string(),
-            name: path.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            name,
+            resumed: resume
+                .as_deref()
+                .map(|p| tasks::session::resume(p, &tasks, reader.description()))
+                .transpose()?,
             description: reader.description().clone(),
         };
         Ok((
             Capture {
                 id: info.session_id.clone(),
                 reader: Mutex::new(reader),
+                tasks,
             },
             info,
         ))
     })
     .await
     .map_err(|_| "unreadableFrame")??;
-    *state.0.lock().map_err(|_| "unreadableFrame")? = Some(Arc::new(capture));
+    if let Some(old) = state
+        .0
+        .lock()
+        .map_err(|_| "unreadableFrame")?
+        .replace(Arc::new(capture))
+    {
+        old.tasks.close();
+    }
     Ok(info)
 }
 
@@ -59,16 +81,24 @@ impl Capture {
         let frame = reader.frame(index).map_err(|e| e.to_string())?;
         let preview = frame.preview(side, swap);
         // Une seule réponse binaire associe l'instant exact à ses pixels.
-        let mut bytes = frame.utc_ticks.unwrap_or_default().to_le_bytes().to_vec();
-        let mut encoder = png::Encoder::new(&mut bytes, preview.width, preview.height);
-        encoder.set_color(png::ColorType::Rgb);
-        encoder.set_depth(png::BitDepth::Eight);
-        encoder.set_compression(png::Compression::Fast);
-        let mut writer = encoder.write_header().map_err(|_| "unreadableFrame")?;
-        writer.write_image_data(&preview.rgb).map_err(|_| "unreadableFrame")?;
-        writer.finish().map_err(|_| "unreadableFrame")?;
-        Ok(bytes)
+        encode(
+            frame.utc_ticks.unwrap_or_default().to_le_bytes().to_vec(),
+            preview.width,
+            preview.height,
+            &preview.rgb,
+        )
     }
+}
+
+fn encode(mut bytes: Vec<u8>, width: u32, height: u32, rgb: &[u8]) -> Result<Vec<u8>, String> {
+    let mut encoder = png::Encoder::new(&mut bytes, width, height);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().map_err(|_| "unreadableFrame")?;
+    writer.write_image_data(rgb).map_err(|_| "unreadableFrame")?;
+    writer.finish().map_err(|_| "unreadableFrame")?;
+    Ok(bytes)
 }
 
 #[tauri::command]
@@ -96,7 +126,9 @@ pub async fn planetary_frame(
 
 #[tauri::command]
 pub fn planetary_close(session_id: String, state: State<'_, PlanetaryState>) {
-    if let Ok(mut slot) = state.0.lock() {
-        slot.take_if(|capture| capture.id == session_id);
+    if let Ok(mut slot) = state.0.lock()
+        && let Some(old) = slot.take_if(|capture| capture.id == session_id)
+    {
+        old.tasks.close();
     }
 }

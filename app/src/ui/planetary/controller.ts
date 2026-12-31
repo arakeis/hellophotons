@@ -1,11 +1,14 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../i18n/ipc.ts";
-import { t, display, escapeHtml } from "../../i18n/session.ts";
-import { type Inspection, sampleIndices, utc } from "./model.ts";
+import { t, display, displayPercent, escapeHtml } from "../../i18n/session.ts";
+import { type Resume, type Inspection, type CaptureCorrection, captureCorrections, correctedTicks, offsetSeconds, sampleIndices, utc } from "./model.ts";
 import "./inspection.css";
+import { planetaryWorkflow } from "./workflow.ts";
 
 function message(error: unknown): string {
   switch (error) {
+    case "invalidSession": return t("ui.planetary.sessionError");
+    case "sourceChanged": return t("ui.planetary.wrongSource");
     case "invalidHeader": case "unsupportedFormat": case "sizeOverflow": case "noUsableFrames":
     case "outOfRange": case "missingSource":
       return t(`ui.planetary.${error}` as const);
@@ -33,7 +36,8 @@ function workspace({name, description: d}: Inspection): string {
     </figure>
     <aside>
       <h3>${escapeHtml(name)}</h3>
-      <p>${escapeHtml(d.camera)}</p>
+      <p data-camera>${escapeHtml(d.camera) || t("ui.planetary.unknown")}</p>
+      <p>${t("ui.planetary.filter")} · <span data-filter>${t("ui.planetary.unknown")}</span></p>
       <dl>
         ${row(t("ui.planetary.frames"), display.number(d.readable))}
         ${row(t("ui.planetary.format"), t("ui.planetary.bits", {format, depth: d.format === "mono16" ? "16" : "8"}))}
@@ -43,7 +47,24 @@ function workspace({name, description: d}: Inspection): string {
         <button class="btn reco" type="button" data-recover>${t("ui.planetary.recover")}</button>` : ""}
       ${d.timeTable === "partial" || d.timeTable === "invalid" ? `<p class="pv-alert">${d.timeTable === "partial" ? t("ui.planetary.partialTimes") : t("ui.planetary.invalidTimes")}</p>` : ""}
       <details><summary>${t("ui.planetary.details")}</summary>
+        <p>${t("ui.planetary.sourceCamera")}<br>${escapeHtml(d.camera) || "—"}</p>
+        <p>${t("ui.planetary.observer")}<br>${escapeHtml(d.observer) || "—"}</p>
+        <p>${t("ui.planetary.telescope")}<br>${escapeHtml(d.telescope) || "—"}</p>
         <p>${t("ui.planetary.header")}<br>${d.headerUtcTicks ? utc(BigInt(d.headerUtcTicks)) : "—"}</p>
+        <p>${t("ui.planetary.localHeader")}<br>${d.headerLocalTicks ? utc(BigInt(d.headerLocalTicks)).replace(" UTC", "") : "—"}</p>
+        <p data-time-source></p>
+        <p data-raw-time></p>
+        <form data-metadata>
+          <p>${t("ui.planetary.sessionOnly")}</p>
+          <label>${t("ui.planetary.camera")}<input name="camera" maxlength="160" value="${escapeHtml(d.camera)}"></label>
+          <label>${t("ui.planetary.filter")}<input name="filter" maxlength="160"></label>
+          <label>${t("ui.planetary.offset")}<input name="offset" type="text" value="0" required maxlength="24" ${d.frameUtcBounds ? "" : "disabled"}></label>
+          <label>${t("ui.planetary.reason")}<input name="reason" maxlength="500"></label>
+          <p data-metadata-error role="alert"></p>
+          <button type="submit" class="tb">${t("ui.planetary.applyMetadata")}</button>
+          <button type="reset" class="tb">${t("ui.planetary.resetMetadata")}</button>
+          <p data-provenance></p>
+        </form>
         ${d.format === "mono16" ? `<p>${t("ui.planetary.order")} · <span data-order></span></p>
           <label><input type="checkbox" data-swap> ${t("ui.planetary.swap")}</label>` : ""}
       </details>
@@ -57,9 +78,11 @@ export class Planetary {
   private status = document.createElement("p");
   private content = document.createElement("div");
   private session?: Inspection;
+  private disposeWorkflow?: () => void;
   private generation = 0;
   private opening = false;
   private urls = new Set<string>();
+  private corrections: CaptureCorrection[] = [];
 
   constructor() {
     this.dialog.className = "external-dialog pv-dialog";
@@ -69,7 +92,7 @@ export class Planetary {
     this.status.setAttribute("role", "status");
     const choose = document.createElement("button");
     choose.className = "tb";
-    choose.textContent = t("ui.planetary.choose");
+    choose.textContent = t("ui.planetary.openSession");
     choose.onclick = () => void this.show();
     this.dialog.append(this.status, this.content, choose);
     this.dialog.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => this.dialog.close();
@@ -78,24 +101,44 @@ export class Planetary {
   }
 
   private clear() {
+    this.disposeWorkflow?.();
+    this.disposeWorkflow = undefined;
     this.generation++;
     if (this.session) void invoke("planetary_close", {sessionId: this.session.sessionId});
     this.session = undefined;
+    this.corrections = [];
     this.content.replaceChildren();
     for (const url of this.urls) URL.revokeObjectURL(url);
     this.urls.clear();
   }
 
-  async show(path?: string) {
+  async show(path?: string, resume?: string, chooseDirectory?:()=>Promise<string|null>) {
     if (this.opening) return;
     this.opening = true;
     const generation = this.generation;
     try {
-      const file = path ?? await open({multiple:false, title:t("ui.planetary.open"), filters:[{name:"SER",extensions:["ser","SER"]}]});
+      const file = path ?? await open({multiple:false, title:t(resume?"ui.planetary.resume":"ui.planetary.openSession"), filters:[{name:resume?"SER":"SER / session.json",extensions:resume?["ser","SER"]:["ser","SER","json"]}]});
       if (!file || generation !== this.generation) return;
       if (!this.dialog.open) this.dialog.showModal();
       this.status.textContent = t("ui.planetary.loading");
-      const info = await invoke<Inspection>("planetary_inspect", {path:file});
+      if (!resume && file.toLowerCase().endsWith(".json")) {
+        const saved = await invoke<{name:string; count:number; percent:number; preview:string; corrections:Resume["corrections"]}>("planetary_session",{path:file});
+        if (generation !== this.generation || !this.dialog.open) return;
+        this.clear();
+        this.status.textContent = "";
+        const title = t("ui.planetary.offline",{count:display.number(saved.count),rate:displayPercent(saved.percent)});
+        this.content.innerHTML = `<div class="pv-grid"><figure><div class="pv-photo"><img data-offline alt=""></div>
+          <figcaption>${title}</figcaption></figure><aside><h3>${escapeHtml(saved.name)}</h3>
+          <p>${t("ui.planetary.offlineHelp")}</p>
+          ${saved.corrections.map(c=>`<p>${escapeHtml(c.original??"—")} → ${escapeHtml(c.value)} · ${escapeHtml(c.reason)}</p>`).join("")}
+          <button class="btn reco" data-resume>${t("ui.planetary.resume")}</button></aside></div>`;
+        const image=this.content.querySelector<HTMLImageElement>("[data-offline]")!;
+        image.src="data:image/png;base64,"+saved.preview;
+        image.alt=title;
+        this.content.querySelector<HTMLButtonElement>("[data-resume]")!.onclick=()=>void this.show(undefined,file);
+        return;
+      }
+      const info = await invoke<Inspection>("planetary_inspect", {path:file,resume:resume??null});
       if (generation !== this.generation || !this.dialog.open) {
         await invoke("planetary_close", {sessionId:info.sessionId});
         return;
@@ -104,15 +147,21 @@ export class Planetary {
       this.session = info;
       this.status.textContent = "";
       this.content.innerHTML = workspace(info);
+      if(info.resumed) {
+        this.corrections=info.resumed.corrections.filter((c):c is CaptureCorrection=>c.field!=="byteOrder");
+        const swap=this.content.querySelector<HTMLInputElement>("[data-swap]");
+        if(swap)swap.checked=info.resumed.swap;
+      }
+      this.metadata(info);
       const recover = this.content.querySelector<HTMLButtonElement>("[data-recover]");
       if (recover) {
         recover.onclick = () => {
           recover.remove();
           this.content.querySelector<HTMLElement>("[data-controls]")!.hidden = false;
-          this.navigate(info, true);
+          this.navigate(info, true, chooseDirectory);
         };
         recover.focus();
-      } else this.navigate(info, false);
+      } else this.navigate(info, false, chooseDirectory);
     } catch (error) {
       if (generation === this.generation) {
         if (!this.dialog.open) this.dialog.showModal();
@@ -121,7 +170,64 @@ export class Planetary {
     } finally { this.opening = false; }
   }
 
-  private navigate(info: Inspection, recover: boolean) {
+  private renderTime() {
+    const raw = this.content.querySelector<HTMLImageElement>("[data-photo]")?.dataset.ticks;
+    const label = this.content.querySelector<HTMLElement>("[data-utc]");
+    if (!label || raw === undefined) return;
+    const ticks = BigInt(raw) || null;
+    const original = this.content.querySelector<HTMLElement>("[data-raw-time]")!;
+    original.textContent = ticks ? `${t("ui.planetary.rawTime")} · ${utc(ticks)} · ${raw} ticks` : t("ui.planetary.noTime");
+    try {
+      const time = correctedTicks(ticks, this.corrections);
+      label.textContent = time === null ? t("ui.planetary.noTime") : utc(time);
+    } catch { label.textContent = t("ui.planetary.invalidOffset"); }
+  }
+
+  private metadata(info: Inspection) {
+    const get = (selector: string) => this.content.querySelector<HTMLElement>(selector)!;
+    const form = get("[data-metadata]") as HTMLFormElement;
+    const d = info.description;
+    const source = d.timeTable === "ordered" ? t("ui.planetary.frameTimes") : t("ui.planetary.noTime");
+    get("[data-time-source]").textContent = source;
+    const refresh = () => {
+      get("[data-camera]").textContent = this.corrections.find(c => c.field === "camera")?.value ?? (d.camera || t("ui.planetary.unknown"));
+      get("[data-filter]").textContent = this.corrections.find(c => c.field === "filter")?.value ?? t("ui.planetary.unknown");
+      get("[data-provenance]").textContent = this.corrections.map(c => {
+        const key = c.field === "utcOffsetTicks" ? "offset" : c.field;
+        const value = c.field === "utcOffsetTicks" ? offsetSeconds(BigInt(c.value)) : c.value;
+        return `${t(`ui.planetary.${key}`)} · ${c.original ?? "—"} → ${value} · ${c.reason}`;
+      }).join("\n");
+      get("[data-metadata-error]").textContent = "";
+      this.renderTime();
+    };
+    if (info.resumed) {
+      for (const c of this.corrections) {
+        const offset=c.field==="utcOffsetTicks";
+        (form.elements.namedItem(offset?"offset":c.field) as HTMLInputElement).value=offset?offsetSeconds(BigInt(c.value)):c.value;
+        (form.elements.namedItem("reason") as HTMLInputElement).value=c.reason;
+      }
+      refresh();
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      const data = new FormData(form);
+      try {
+        const corrections = captureCorrections(d.camera, {
+          camera: String(data.get("camera")), filter: String(data.get("filter")),
+          offset: d.frameUtcBounds ? String(data.get("offset")) : "0", reason: String(data.get("reason")),
+        });
+        // Le lecteur garantit l'ordre strict. Les deux bornes suffisent, même avant le premier aperçu.
+        for (const bound of d.frameUtcBounds ?? []) correctedTicks(BigInt(bound), corrections);
+        this.corrections = corrections;
+        refresh();
+      } catch (error) {
+        get("[data-metadata-error]").textContent = error instanceof Error && error.message === "missingReason" ? t("ui.planetary.missingReason") : t("ui.planetary.invalidOffset");
+      }
+    };
+    form.onreset = () => { this.corrections = []; refresh(); };
+  }
+
+  private navigate(info: Inspection, recover: boolean, chooseDirectory?:()=>Promise<string|null>) {
     const d = info.description;
     const get = <T extends HTMLElement>(selector:string) => this.content.querySelector<T>(selector)!;
     const slider = get<HTMLInputElement>("[type=range]");
@@ -169,7 +275,8 @@ export class Planetary {
               photo.alt = label;
               photo.dataset.frame = String(index);
               get("[data-number]").textContent = label;
-              get("[data-utc]").textContent = ticks ? utc(ticks) : t("ui.planetary.noTime");
+              photo.dataset.ticks = ticks.toString();
+              this.renderTime();
               for (const button of samples) button.setAttribute("aria-pressed", String(Number(button.dataset.index)===index));
             }
           } catch (error) {
@@ -196,7 +303,9 @@ export class Planetary {
       order();
       swap.onchange = () => { order(); thumbs = [...samples]; seek(slider.valueAsNumber); };
     }
+    this.disposeWorkflow = planetaryWorkflow(this.content,info,recover,()=>this.corrections,chooseDirectory);
     seek(0);
     slider.focus();
+    if(info.resumed)this.content.querySelector<HTMLButtonElement>("[data-analyze]")!.click();
   }
 }

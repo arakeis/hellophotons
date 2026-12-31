@@ -11,7 +11,7 @@ Ce dossier accompagne le [plan V2](PLAN-PLANETAIRE-V2.md). Le premier raccordeme
 | [P0.1 · Références](planetary-p0/references.md) | Comparaison spécialisée, sélections et budgets | Trois séries de 1 200 images, témoins OpenCV et PlanetarySystemStacker, quatre fractions par série |
 | [P0.2 · Architecture](planetary-p0/architecture.md) | Contrats F22 à F25 et périmètre du lecteur | Séparation des modules Rust, des échanges Tauri, du contrôleur et de la finition |
 | [P0.3 · Séance](planetary-p0/seance.md) | Schéma versionné et dépendances de recalcul | Exemple Jupiter contrôlé sur les fichiers, deux cas valides et dix rejets attendus |
-| [P0.4 · Parcours](planetary-p0/parcours.md) | Maquette interactive et états d’erreur | Trois planètes, mono 16 bits, fichier tronqué, 243 états vérifiés. Avis d’Arnaud attendu |
+| [P0.4 · Parcours](planetary-p0/parcours.md) | Maquette interactive et états d’erreur | Trois planètes, mono 16 bits, fichier tronqué, 243 états vérifiés. Parcours validé par Arnaud |
 
 **Passage en P1 validé.** La lecture indexée de JUP-01 et le premier écran sont décrits dans le [bilan P1](PLAN-PLANETAIRE-V2-P1.md).
 

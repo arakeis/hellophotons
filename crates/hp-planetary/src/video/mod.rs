@@ -4,7 +4,7 @@ mod ser;
 pub use ser::SerReader;
 use serde::Serialize;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Format {
     Mono8,
@@ -14,7 +14,7 @@ pub enum Format {
     Bgr8,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum TimeTable {
     Absent,
@@ -23,7 +23,7 @@ pub enum TimeTable {
     Invalid,
 }
 
-#[derive(Clone, Debug, Serialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Description {
     pub width: u32,
@@ -39,6 +39,8 @@ pub struct Description {
     pub header_utc_ticks: Option<String>,
     pub header_local_ticks: Option<String>,
     pub time_table: TimeTable,
+    /// Extrémités incluses, uniquement si tous les temps sont strictement croissants.
+    pub frame_utc_bounds: Option<[String; 2]>,
 }
 
 #[derive(Debug, thiserror::Error)]

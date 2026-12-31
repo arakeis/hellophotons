@@ -1,0 +1,333 @@
+//! Calculs liés à la capture ouverte. Seul un résultat terminé remplace le cache.
+pub(super) mod session;
+use super::{Capture, PlanetaryState, encode};
+use hp_core::Job;
+use hp_planetary::{
+    quality::{Analysis, analyze},
+    stack::{Options, Stack, stack},
+    trials::{Trial, compare_excluding},
+    video::VideoReader,
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+pub use session::*;
+use std::{
+    collections::VecDeque,
+    fs::File,
+    sync::{Arc, Mutex},
+    time::SystemTime,
+};
+use tauri::{
+    State,
+    ipc::{Channel, Response},
+};
+use uuid::Uuid;
+
+#[derive(Default)]
+struct Cache {
+    closed: bool,
+    sha256: Option<String>,
+    running: Option<(String, Job)>,
+    analysis: Option<(String, Arc<Analysis>)>,
+    trials: Vec<(String, Arc<Trial>)>,
+    pinned: Option<String>,
+    stacks: VecDeque<(String, Arc<Stack>)>,
+}
+pub(super) struct Tasks {
+    name: String,
+    file: File,
+    stamp: Option<(u64, SystemTime)>,
+    cache: Mutex<Cache>,
+}
+fn stamp(file: &File) -> Option<(u64, SystemTime)> {
+    let meta = file.metadata().ok()?;
+    Some((meta.len(), meta.modified().ok()?))
+}
+impl Tasks {
+    pub(super) fn new(file: &File, name: String) -> std::io::Result<Self> {
+        Ok(Self {
+            name,
+            file: file.try_clone()?,
+            stamp: stamp(file),
+            cache: Mutex::default(),
+        })
+    }
+    pub(super) fn close(&self) {
+        if let Ok(mut c) = self.cache.lock() {
+            c.closed = true;
+            if let Some((_, job)) = &c.running {
+                job.cancel();
+            }
+        }
+    }
+    fn check(&self) -> Result<(), String> {
+        if self.stamp.is_none() || stamp(&self.file) != self.stamp {
+            return Err("sourceChanged".into());
+        }
+        Ok(())
+    }
+}
+impl PlanetaryState {
+    fn capture(&self, id: &str) -> Result<Arc<Capture>, String> {
+        self.0
+            .lock()
+            .map_err(|_| "unreadableFrame")?
+            .as_ref()
+            .filter(|s| s.id == id)
+            .cloned()
+            .ok_or_else(|| "missingSource".into())
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "operation",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Task {
+    Analyze {
+        swap: bool,
+        recover: bool,
+    },
+    Compare {
+        analysis_id: String,
+        #[serde(default)]
+        exclude: Vec<u32>,
+    },
+    Save {
+        save: Save,
+    },
+    Stack {
+        analysis_id: String,
+        options: Options,
+        #[serde(default)]
+        pin: bool,
+    },
+}
+enum Output {
+    Analysis(Analysis, String),
+    Saved(session::Pending),
+    Trials(Vec<Trial>),
+    Stack(Stack, bool),
+}
+
+impl Capture {
+    fn compute(&self, task: Task, job: &Job) -> Result<Output, String> {
+        self.tasks.check()?;
+        let mut reader = self.reader.lock().map_err(|_| "unreadableFrame")?;
+        match task {
+            Task::Analyze { swap, recover } => {
+                let d = reader.description();
+                if d.readable < d.declared && !recover {
+                    return Err("partialFrames".into());
+                }
+                let hash = self.tasks.fingerprint(&job.segment(0., 0.15))?;
+                analyze(&mut *reader, swap, &job.segment(0.15, 1.)).map(|a| Output::Analysis(a, hash))
+            }
+            Task::Save { save } => {
+                let (analysis, stack) = {
+                    let cache = self.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
+                    let analysis = cache.analysis.as_ref().ok_or("missingAnalysis")?.1.clone();
+                    let stack = cache
+                        .stacks
+                        .iter()
+                        .find(|(id, _)| id == &save.stack_id)
+                        .ok_or("missingStack")?
+                        .1
+                        .clone();
+                    (analysis, stack)
+                };
+                return save
+                    .prepare(&self.tasks, &mut reader, &analysis, &stack, job)
+                    .map(Output::Saved);
+            }
+            Task::Stack { ref analysis_id, .. } | Task::Compare { ref analysis_id, .. } => {
+                let analysis = self
+                    .tasks
+                    .cache
+                    .lock()
+                    .map_err(|_| "unreadableFrame")?
+                    .analysis
+                    .as_ref()
+                    .filter(|(id, _)| id == analysis_id)
+                    .map(|(_, a)| Arc::clone(a))
+                    .ok_or("missingAnalysis")?;
+                if let Task::Stack { options, pin, .. } = task {
+                    stack(&mut *reader, &analysis, options, job).map(|s| Output::Stack(s, pin))
+                } else if let Task::Compare { exclude, .. } = task {
+                    compare_excluding(&mut *reader, &analysis, &exclude, job).map(Output::Trials)
+                } else {
+                    unreachable!()
+                }
+            }
+        }
+        .map_err(|e| e.to_string())
+    }
+}
+
+#[tauri::command]
+pub async fn planetary_task(
+    session_id: String,
+    request_id: String,
+    task: Task,
+    progress: Channel<Value>,
+    state: State<'_, PlanetaryState>,
+) -> Result<Value, String> {
+    let capture = state.capture(&session_id)?;
+    let correlation = request_id.clone();
+    let job = Job::with_progress(move |fraction| {
+        let _ = progress.send(json!({"sessionId":session_id,"requestId":correlation,"fraction":fraction}));
+    });
+    {
+        let mut cache = capture.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
+        if cache.closed {
+            return Err("missingSource".into());
+        }
+        if cache.running.is_some() {
+            return Err("busy".into());
+        }
+        cache.running = Some((request_id.clone(), job.clone()));
+    }
+    let worker = Arc::clone(&capture);
+    let result = tauri::async_runtime::spawn_blocking(move || worker.compute(task, &job)).await;
+    let mut cache = capture.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
+    let (_, job) = cache.running.take().ok_or("cancelled")?;
+    if cache.closed || job.is_cancelled() {
+        return Err("cancelled".into());
+    }
+    capture.tasks.check()?;
+    let id = Uuid::new_v4().to_string();
+    let mut report = match result.map_err(|_| "unreadableFrame")?? {
+        Output::Saved(s) => s.publish()?,
+        Output::Analysis(a, hash) => {
+            cache.sha256 = Some(hash);
+            let report =
+                json!({"analysisId":id,"usable":a.ranked().len(),"rejected":a.rejected().len(),"anchor":a.anchor()});
+            cache.analysis = Some((id, Arc::new(a)));
+            cache.trials.clear();
+            cache.stacks.clear();
+            cache.pinned = None;
+            report
+        }
+        Output::Trials(items) => {
+            let mut rows = Vec::new();
+            cache.trials = items
+                .into_iter()
+                .map(|trial| {
+                    let key = format!("{id}:{}", trial.rate);
+                    let mut row = json!(trial);
+                    row["stackId"] = json!(key);
+                    rows.push(row);
+                    (key, Arc::new(trial))
+                })
+                .collect();
+            json!({"samples":rows})
+        }
+        Output::Stack(s, pin) => {
+            let frames = s.contributions.len();
+            let missing = s.coverage.iter().filter(|&&c| c < frames as u32).count();
+            let fallback = s
+                .contributions
+                .iter()
+                .filter_map(|m| m.field.as_ref())
+                .flat_map(|f| &f.nodes)
+                .filter(|n| n.is_none())
+                .count();
+            let report = json!({"stackId":id,"frames":frames,"reference":s.reference,"partialPixels":missing,"fallbackNodes":fallback,"options":s.options});
+            if pin {
+                cache.pinned = Some(id.clone())
+            }
+            cache.stacks.push_front((id, Arc::new(s)));
+            // Garder le résultat à enregistrer même après les deux essais avancés.
+            let pinned = cache.pinned.clone();
+            let mut other = 0;
+            cache.stacks.retain(|(key, _)| {
+                if Some(key) == pinned.as_ref() {
+                    return true;
+                }
+                other += 1;
+                other <= 2
+            });
+            report
+        }
+    };
+    report["sessionId"] = json!(capture.id);
+    report["requestId"] = json!(request_id);
+    Ok(report)
+}
+
+#[tauri::command]
+pub fn planetary_cancel(session_id: String, request_id: String, state: State<'_, PlanetaryState>) {
+    if let Ok(capture) = state.capture(&session_id)
+        && let Ok(cache) = capture.tasks.cache.lock()
+        && let Some((id, job)) = &cache.running
+        && id == &request_id
+    {
+        job.cancel();
+    }
+}
+
+#[tauri::command]
+pub fn planetary_ranking(
+    session_id: String,
+    analysis_id: String,
+    offset: usize,
+    state: State<'_, PlanetaryState>,
+) -> Result<Value, String> {
+    let capture = state.capture(&session_id)?;
+    let cache = capture.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
+    let (_, a) = cache
+        .analysis
+        .as_ref()
+        .filter(|(id, _)| id == &analysis_id)
+        .ok_or("missingAnalysis")?;
+    Ok(
+        json!({"ranked":a.ranked().iter().skip(offset).take(256).collect::<Vec<_>>(),
+        "rejected":a.rejected().iter().skip(offset).take(256).collect::<Vec<_>>()}),
+    )
+}
+
+#[tauri::command]
+pub async fn planetary_stack_preview(
+    session_id: String,
+    stack_id: String,
+    state: State<'_, PlanetaryState>,
+) -> Result<Response, String> {
+    let capture = state.capture(&session_id)?;
+    let (trial, result) = {
+        let cache = capture.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
+        let trial = cache
+            .trials
+            .iter()
+            .find(|(id, _)| id == &stack_id)
+            .map(|(_, s)| Arc::clone(s));
+        let full = cache
+            .stacks
+            .iter()
+            .find(|(id, _)| id == &stack_id)
+            .map(|(_, s)| Arc::clone(s));
+        (trial, full)
+    };
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Some(trial) = trial {
+            let p = &trial.preview;
+            return encode(Vec::new(), p.width, p.height, &p.rgb).map(Response::new);
+        }
+        let result = result.ok_or("missingStack")?;
+        preview(&result.image).map(Response::new)
+    })
+    .await
+    .map_err(|_| "unreadableFrame")?
+}
+
+fn preview(image: &hp_core::Image) -> Result<Vec<u8>, String> {
+    let mut rgb = Vec::with_capacity(image.plane_len() * 3);
+    for i in 0..image.plane_len() {
+        for c in 0..3 {
+            rgb.push((image.plane(c.min(image.channels() - 1))[i].clamp(0., 1.) * 255.).round() as u8);
+        }
+    }
+    encode(Vec::new(), image.width() as u32, image.height() as u32, &rgb)
+}

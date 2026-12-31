@@ -2,7 +2,7 @@
 
 Date : 31 décembre 2026. **Milestone : `v2`.**
 
-Les quatre lots de conception sont documentés sur la branche `planetary`. Arnaud a validé la maquette du [bilan P0](PLAN-PLANETAIRE-V2-P0.md). [P1 est en cours](PLAN-PLANETAIRE-V2-P1.md) avec le premier lot SER.
+Les quatre lots de conception sont documentés sur la branche `planetary`. Arnaud a validé la maquette du [bilan P0](PLAN-PLANETAIRE-V2-P0.md). [P1 est validé sur Mac](PLAN-PLANETAIRE-V2-P1.md) pour les variantes SER retenues. [P2 est validé sur Mac](PLAN-PLANETAIRE-V2-P2.md) pour le tri, la comparaison des six taux, l’empilement, le FITS brut et la reprise sur Jupiter, Saturne et Mars. La finition relève de P3.
 
 ## Objectif
 

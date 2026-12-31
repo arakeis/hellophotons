@@ -4887,12 +4887,16 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ planetary:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
-  if (cfg?.planetary && cfg.file) {
+void invoke<{ planetary_balance:boolean;planetary_stack:boolean;planetary:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  if ((cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_balance) && cfg.file) {
     try {
       await initialStep;
       const { inspectCapture } = await import("./ui/planetary/autotest");
-      const report = await inspectCapture(planetary, cfg.file);
+      const report = cfg.planetary_balance
+        ? await (await import("./ui/planetary/stack-autotest")).checkBalance(planetary,cfg.file,cfg.folder)
+        : cfg.planetary_stack
+        ? await (await import("./ui/planetary/stack-autotest")).checkStack(cfg.file)
+        : await inspectCapture(planetary, cfg.file);
       await invoke("finish_autotest", {report: JSON.stringify(report), passed: true});
     } catch (error) {
       await invoke("finish_autotest", {report: JSON.stringify({passed:false, error:String(error)}), passed:false});

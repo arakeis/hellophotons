@@ -1,5 +1,5 @@
 //! Les captures des auteurs restent hors Git. Lancer avec --ignored sur le poste du corpus P0.
-use hp_planetary::video::{SerReader, TimeTable, VideoReader};
+use hp_planetary::video::{Format, SerReader, TimeTable, VideoReader};
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -22,12 +22,48 @@ fn short_files_and_ramps() {
         assert_eq!(case["frames"], d.readable);
         assert_eq!(case["width"], d.width);
         assert_eq!(case["height"], d.height);
+        assert_eq!(case["endian_flag"], d.endian_flag);
+        assert_eq!(
+            case["raw_format"],
+            match d.format {
+                Format::Mono8 => "gray",
+                Format::Mono16 => "gray16le",
+                Format::Rggb8 => "bayer_rggb8",
+                Format::Grbg8 => "bayer_grbg8",
+                Format::Bgr8 => "bgr24",
+            }
+        );
         assert_eq!(case["first_utc"].is_null(), d.time_table == TimeTable::Absent);
+        let count = d.readable;
+        let center = ((d.height / 2) * d.width + d.width / 2) as usize;
+        let format = d.format;
+        let bounds = d.frame_utc_bounds.clone();
+        let mut previous = None;
         let mut hash = Sha256::new();
-        for i in 0..d.readable {
+        for i in 0..count {
             let frame = r.frame(i).unwrap();
+            assert_eq!(frame.index, i);
+            if let Some(times) = &bounds {
+                let stamp = frame.utc_ticks.unwrap();
+                assert!(previous.is_none_or(|t| t < stamp));
+                previous = Some(stamp);
+                if i == 0 || i == count - 1 {
+                    assert_eq!(stamp.to_string(), times[usize::from(i != 0)]);
+                }
+            } else {
+                assert_eq!(frame.utc_ticks, None);
+            }
+            if let Some(k) = [0, count / 2, count - 1].iter().position(|&index| index == i) {
+                let sample = match format {
+                    Format::Mono16 => serde_json::json!(frame.mono16(false).unwrap().nth(center).unwrap()),
+                    Format::Bgr8 => serde_json::json!(&frame.bytes()[3 * center..3 * center + 3]),
+                    _ => serde_json::json!(frame.bytes()[center]),
+                };
+                assert_eq!(case["center_samples"][k], sample, "{name} · {i}");
+            }
             hash.update(frame.bytes());
         }
+        assert!(r.frame(count).is_err());
         assert_eq!(case["raw_sha256"], format!("{:x}", hash.finalize()), "{name}");
     }
     for endian in ["le", "be"] {
