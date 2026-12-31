@@ -26,6 +26,8 @@ test('une famille appartient au projet ouvert et ses chemins restent distincts',
   assert.deepEqual(readVersions(family, original), family);
   for(const value of [null, {}, {...family,current:'missing'}, {...family,members:[family.members[0],family.members[0]]}, {...family,members:[{id:'root',name:'Root',path:'/etc/passwd'}]}]) assert.equal(readVersions(value,original),null);
   assert.equal(readVersions(family,variant),null);
+  assert.deepEqual(readVersions(family,null), family);
+  assert.equal(readVersions({...family,current:'missing'},null),null);
   const clone=readVersions(family,original);clone.members[0].name='Changed';assert.equal(family.members[0].name,'Original');
 });
 test('sélecteur masqué sans variante, liens récents retrouvés depuis un projet plus ancien', () => {

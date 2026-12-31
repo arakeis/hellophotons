@@ -1,4 +1,5 @@
 import { SaveRequests, confirmChanges, guardClose, whenIdle } from "./ui/project-commands.ts";
+import { ProjectRecovery, type RecoveryCopy, workState } from "./ui/project-recovery.ts";
 import { installVersionNotice } from "./ui/version-notice-view.ts";
 import { signedUpdate } from "./ui/signed-update.ts";
 import { settingsTabs } from "./ui/settings-tabs";
@@ -32,7 +33,7 @@ import { installAppMenu, type AppMenu } from "./ui/app-menu";
 import { getVersion } from "@tauri-apps/api/app";
 import { dirname, join } from "@tauri-apps/api/path";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { confirm as confirmDialog, open, save } from "@tauri-apps/plugin-dialog";
+import { confirm as confirmDialog, message, open, save } from "@tauri-apps/plugin-dialog";
 import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import { FrameMeter, Series, fmt } from "./metrics";
 import type { Identity, Opened, ProjectView, StepView } from "./types";
@@ -166,7 +167,7 @@ let reviewingRecordedStep = false;
 const projectVersions = new ProjectVersions($("project-versions"), version => { void switchProjectVersion(version); });
 let savedProjectState = "";
 let revisionVariantProtected=false;
-let lastRecoveryState = "";
+const recovery = new ProjectRecovery();
 let opening = false;
 
 let current = 1; // étape affichée à droite
@@ -1295,6 +1296,9 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
   try {
     await filtersReady;
     const o = await invoke<Opened>(cmd, args);
+    // Le moteur a changé de document. Même si l'affichage échoue ensuite,
+    // sa prochaine sauvegarde ne doit jamais réutiliser l'ancienne session.
+    await replaceRecovery();
     await forgetDust();
     stack.resetLink();
     setStackOrigin(origin);
@@ -1302,7 +1306,6 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
     projectVersions.family = null;
     projectVersions.render();
     savedProjectState = "";
-    lastRecoveryState = "";
     raw = false;
     sourceMode = false;
     gradientTab = "image";
@@ -1331,6 +1334,7 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
     setNote("");
     if (origin) await showStep(1, false);
     else await showNextStep();
+    savedProjectState = projectFingerprint();
     if (viewer.mode === "canvas2d") scheduleDetail();
     solveOnOpen = o.solveOnOpen;
   } catch (e) {
@@ -1342,13 +1346,20 @@ async function openWith(cmd: "open_image", args: Record<string, unknown> = {}, o
     refreshAppMenu();
   }
   if (origin) $<HTMLDialogElement>("stacking").close();
-  if (solveOnOpen && current === 1) await skyOperation("solve", undefined, false);
+  if (solveOnOpen && current === 1) {
+    const initial = workspace();
+    await skyOperation("solve", undefined, false);
+    // La résolution automatique termine l'ouverture. Garder les réglages
+    // capturés avant le calcul pour ne masquer aucune modification entre-temps.
+    savedProjectState = projectFingerprint(initial);
+  }
   return true;
 }
 
 const projectFilters = [{name: t("ui.app.hellophotonsProject"), extensions: ["hellophotons"]}];
 
 interface Workspace extends ViewPosition {
+  recoveryTitle?: string;
   versions?: VersionFamily | null;
   drafts?: unknown[];
   stackOrigin?: Origin | null;
@@ -1374,14 +1385,7 @@ function workspace(): Workspace {
 }
 
 function projectFingerprint(view?: Workspace): string {
-  if (!project) return "";
-  const {fitted, center, scale, split, raw, starsAmount, starsSize, starsV2, stackOrigin: origin, export: exportSettings, drafts} = view ?? workspace();
-  // En mode ajusté, les dimensions de la fenêtre déterminent la position à la réouverture.
-  const position = fitted ? null : [center.map(value => Math.round(value * 1000)), scale];
-  return JSON.stringify([
-    project.name, project.revision, project.history, project.identity, project.sky,
-    current, position, split, raw, starsAmount, starsSize, starsV2, exportSettings, origin, drafts,
-  ]);
+  return project ? workState(project, view ?? workspace()) : "";
 }
 
 function recentProjects(): string[] {
@@ -1427,6 +1431,15 @@ function freeBase(base: string, kind: "project" | "image" | ExportOptions) {
   });
 }
 
+/** Seule une écriture du projet actif peut remplacer le secours. Les copies
+ * intermédiaires préparées lors de la création d'une variante ne suffisent pas. */
+async function writeCurrentProject(path: string, step: number, view: Workspace): Promise<void> {
+  const state = projectFingerprint(view);
+  await invoke("save_project", {path, step, workspace: view});
+  savedProjectState = state;
+  if (state === projectFingerprint()) await replaceRecovery();
+}
+
 async function saveProject(asNew = false): Promise<boolean> {
   if (!project || busy) return false;
   busy = true;
@@ -1441,21 +1454,20 @@ async function saveProject(asNew = false): Promise<boolean> {
       setNote("");
       return false;
     }
+    await recovery.pending;
     const view = workspace();
-    if (view.versions && projectPath && path !== projectPath) {
+    if (view.versions && path !== projectPath) {
       const family = structuredClone(projectVersions.family);
       family!.members.find(member => member.id === family!.current)!.path = path;
       view.versions = family;
     }
-    const savedState = projectFingerprint(view);
-    await invoke("save_project", {path, step: current, workspace: view});
+    await writeCurrentProject(path, current, view);
     projectPath = path;
     projectVersions.family = view.versions ?? null;
     projectVersions.remember();
-    savedProjectState = savedState;
     addRecent(path);
     localStorage.setItem("hp.projectFolder", await dirname(path));
-    if (savedState !== projectFingerprint()) {
+    if (savedProjectState !== projectFingerprint()) {
       setNote(t("ui.app.projectChanged"));
       return false;
     }
@@ -1467,17 +1479,22 @@ async function saveProject(asNew = false): Promise<boolean> {
   } finally { busy = false; }
 }
 
-async function openProject(path: string, recovery = false): Promise<void> {
+async function openProject(source: string | RecoveryCopy): Promise<void> {
   if (busy || !await confirmProjectReplacement()) return;
   busy = opening = true;
   refreshAppMenu();
   try {
-    const [opened, step, savedView] = await invoke<[ProjectView, number, Workspace | null]>("open_project", {path});
+    const copy = typeof source === "string" ? undefined : source;
+    const [opened, step, savedView] = await invoke<[ProjectView, number, Workspace | null]>(
+      copy ? "open_recovery" : "open_project", copy ? {id: copy.id} : {path: source},
+    );
+    await replaceRecovery(copy);
+    savedProjectState = "";
     await forgetDust();
     raw = false;
     sourceMode = false;
-    projectPath = recovery ? null : path;
-    projectVersions.load(savedView?.versions, path);
+    projectPath = typeof source === "string" ? source : null;
+    projectVersions.load(savedView?.versions, projectPath);
     stack.resetLink();
     setStackOrigin(savedView?.stackOrigin ?? null);
     panel.resetIdentification();
@@ -1526,9 +1543,10 @@ async function openProject(path: string, recovery = false): Promise<void> {
     renderPreviewBadge();
     await reloadCompareLayers();
     finishLabels.setLabels(labels);
-    savedProjectState = recovery ? "" : projectFingerprint();
-    if (!recovery) addRecent(path);
-    setNote(recovery ? t("ui.app.recoveryBackupRestored") : "");
+    if (copy) recovery.restored(projectFingerprint());
+    else savedProjectState = projectFingerprint();
+    if (projectPath) addRecent(projectPath);
+    setNote(copy ? t("ui.app.recoveryBackupRestored") : "");
   } catch (error) { setNote(errorText(error)); }
   finally {
     busy = opening = false;
@@ -1559,28 +1577,68 @@ async function chooseProject(path?: string): Promise<void> {
   if (typeof selected === "string") await openProject(selected);
 }
 
-async function recoverProject(): Promise<void> {
-  const path = await invoke<string>("recovery_path").catch(() => null);
-  if (path) await openProject(path, true);
+function recoveryDate(modified: number): string {
+  return new Date(modified).toLocaleString(sessionLanguage, {dateStyle: "medium", timeStyle: "short"});
+}
+
+async function replaceRecovery(copy?: RecoveryCopy): Promise<void> {
+  try {
+    await recovery.replace(id => invoke("finish_recovery", {id}), copy);
+  } catch (error) {
+    await message(t("ui.app.recoveryCleanupFailed", {detail: errorText(error)}), {kind: "warning"});
+  }
+}
+
+let choosingRecovery = false;
+async function recoverProject(startup = false): Promise<void> {
+  if (choosingRecovery) return;
+  choosingRecovery = true;
+  try {
+    const copies = await invoke<RecoveryCopy[]>("list_recoveries");
+    if (!copies.length) {
+      if (!startup) setNote(t("ui.app.recoveryEmpty"));
+      return;
+    }
+    if (busy || document.querySelector("dialog[open]") || (startup && project)) {
+      setNote(t("ui.app.recoveryAvailable"));
+      return;
+    }
+    const yes = t("ui.app.recoveryResume"), no = t("ui.app.recoveryNext"), cancel = t("ui.app.later");
+    for (const [index, copy] of copies.entries()) {
+      const date = recoveryDate(copy.modified);
+      const choice = await message(copy.name ? t("ui.app.recoveryOffer", {name: copy.name, date})
+        : t("ui.app.recoveryUnnamed", {date}), {
+        title: t("ui.appMenu.restoreRecoveryBackup"),
+        buttons: index + 1 < copies.length ? {yes, no, cancel} : {ok: yes, cancel},
+      });
+      if (choice === yes) await openProject(copy);
+      if (choice !== no) break;
+    }
+  } catch (error) { setNote(t("ui.app.recoveryListFailed", {detail: errorText(error)})); }
+  finally { choosingRecovery = false; }
 }
 history.addEventListener("restore-history", event => { void restoreHistory((event as CustomEvent<number>).detail); });
-let recoveryRunning = false;
-window.setInterval(async () => {
-  const active = project;
-  const snapshot = projectFingerprint();
-  if (!snapshot || busy || recoveryRunning || snapshot === lastRecoveryState || snapshot === savedProjectState) return;
-  recoveryRunning = true;
+
+async function backupProject(): Promise<void> {
+  // Ne pas perdre un intervalle complet si un calcul se termine juste après l’échéance.
+  if (busy || saves.current || choosingRecovery || unsavedDialog.open) {
+    window.setTimeout(backupProject, 5_000);
+    return;
+  }
   try {
-    const path = await invoke<string>("recovery_path");
-    if (busy || project !== active) return;
+    if (!project) return;
     const view = workspace();
-    const state = projectFingerprint(view);
-    if (state === savedProjectState || state === lastRecoveryState) return;
-    await invoke("save_project", {path, step: current, workspace: view});
-    if (project === active) lastRecoveryState = state;
-  } catch { /* La sauvegarde manuelle reste disponible. */ }
-  finally { recoveryRunning = false; }
-}, 150_000);
+    view.recoveryTitle = projectPath?.split(/[\\/]/).at(-1)?.replace(/\.hellophotons$/i, "") ?? recovery.title;
+    await recovery.backup(projectFingerprint(view), savedProjectState,
+      id => invoke<string>("save_recovery", {id, step: current, workspace: view}),
+      (error, last) => {
+        const detail = errorText(error);
+        setNote(last ? t("ui.app.recoveryStale", {date: recoveryDate(last), detail})
+          : t("ui.app.recoveryFailed", {detail}));
+      });
+  } finally { window.setTimeout(backupProject, 150_000); }
+}
+window.setTimeout(backupProject, 150_000);
 
 const saves = new SaveRequests(() => busy, saveProject, () => setNote(t("ui.app.savePending")));
 const unsavedDialog = $<HTMLDialogElement>("unsaved-dialog");
@@ -1614,7 +1672,7 @@ async function confirmProjectReplacement(): Promise<boolean> {
 }
 
 async function canQuit(): Promise<boolean> {
-  if (unsavedDialog.open) return false;
+  if (unsavedDialog.open || choosingRecovery) return false;
   const saving = saves.current;
   if (!await stack.canQuit(() => askToSave(t("ui.app.saveStackChanges")))) return false;
   if (automaticPreview) await stopAutomatic();
@@ -1628,7 +1686,7 @@ async function canQuit(): Promise<boolean> {
   // L’accusé d’annulation précède l’arrêt de l’outil et le nettoyage du moteur.
   // Une écriture déjà lancée, y compris la récupération, va jusqu’à son terme.
   if (saving && !await saving) return false;
-  await whenIdle(() => busy || recoveryRunning);
+  await whenIdle(() => busy || !!recovery.pending);
   if (!await confirmProjectReplacement()) return false;
   if (starNetSettings.downloading) {
     const confirmed = projectFingerprint();
@@ -1636,10 +1694,16 @@ async function canQuit(): Promise<boolean> {
     await whenIdle(() => starNetSettings.downloading);
     if (confirmed !== projectFingerprint()) return false;
   }
-  return !busy && !stack.working && !recoveryRunning && !saves.current;
+  return !busy && !stack.working && !recovery.pending && !saves.current;
 }
 
-const requestClose = guardClose(canQuit, () => getCurrentWindow().destroy(), error => setNote(errorText(error)));
+const requestClose = guardClose(canQuit, async () => {
+  busy = true;
+  try {
+    await replaceRecovery();
+    await getCurrentWindow().destroy();
+  } finally { busy = false; }
+}, error => setNote(errorText(error)));
 void getCurrentWindow().onCloseRequested(requestClose).catch(error => setNote(errorText(error)));
 
 async function openFile() {
@@ -2411,8 +2475,7 @@ async function resumeRecordedStep(variantPathOverride?: string): Promise<boolean
     setCompare(false,false);
     await showStep(step,false);
     if (choice === "variant" && projectPath) {
-      await invoke("save_project",{path:projectPath,step,workspace:workspace()});
-      savedProjectState = projectFingerprint();
+      await writeCurrentProject(projectPath, step, workspace());
       projectVersions.remember();
       addRecent(previousPath!); addRecent(projectPath);
     }
@@ -2482,13 +2545,13 @@ async function saveVariant(step:number, path:string, backup:string, replay:boole
     family.current=id;
     await invoke("save_project",{path:backup,step:current,workspace:{...workspace(),versions:sourceFamily}});
     projectVersions.family=family;
-    if(replay){projectPath=path;await invoke("save_project",{path,step:current,workspace:workspace()});projectVersions.remember();revisionVariantProtected=true;addRecent(path);setNote(t("ui.app.previousVersionKept", { path: String(backup) }));return true;}
+    if(replay){projectPath=path;await writeCurrentProject(path, current, workspace());projectVersions.remember();revisionVariantProtected=true;addRecent(path);setNote(t("ui.app.previousVersionKept", { path: String(backup) }));return true;}
     const restored=await invoke<ProjectView>("restore_history",{index});
     await forgetDust();
     setProject(restored);projectPath=path;panel.resetDrafts();
     setCompare(false,false);await showStep(step,false);await reloadCompareLayers();
-    await invoke("save_project",{path,step,workspace:workspace()});
-    savedProjectState=projectFingerprint();revisionVariantProtected=true;addRecent(path);
+    await writeCurrentProject(path, step, workspace());
+    revisionVariantProtected=true;addRecent(path);
     projectVersions.remember();
     setNote(t("ui.app.variantCreatedPreviousVersionKept", { path: String(backup) }));return true;
   }catch(error){setNote(t(backupSaved ? "ui.app.variantBackup" : "ui.app.variantBackupFailed", { detail: errorText(error), path: String(backup) }));return false;}
@@ -4552,6 +4615,7 @@ async function autotestGaia(path: string, folder: string) {
 // puis passer par les mêmes protections que le menu Projet.
 async function receiveDocuments(check: boolean) {
   let pending = Promise.resolve();
+  let startup = !check;
   const drain = () => {
     pending = pending.then(async () => {
       const paths = await invoke<string[]>("take_projects");
@@ -4573,6 +4637,10 @@ async function receiveDocuments(check: boolean) {
           await invoke("finish_autotest", { report, passed: true });
           return;
         }
+      }
+      if (startup) {
+        startup = false;
+        await recoverProject(true);
       }
     }).catch(async error => {
       if (check) await invoke("finish_autotest", { report: JSON.stringify({passed:false,error:errorText(error)}), passed:false });

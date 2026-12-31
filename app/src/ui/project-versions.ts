@@ -4,7 +4,7 @@ export interface ProjectVersion { id: string; name: string; path: string }
 export interface VersionFamily { id: string; current: string; members: ProjectVersion[] }
 
 /** Les liens d'un fichier projet ne déclenchent jamais d'ouverture automatique. */
-export function readVersions(value: unknown, path: string): VersionFamily | null {
+export function readVersions(value: unknown, path: string | null): VersionFamily | null {
   if (!value || typeof value !== "object") return null;
   const family = value as VersionFamily;
   if (typeof family.id !== "string" || family.id.length > 100 || typeof family.current !== "string"
@@ -14,7 +14,7 @@ export function readVersions(value: unknown, path: string): VersionFamily | null
     && typeof member.path === "string" && member.path.length <= 4096 && /\.hellophotons$/i.test(member.path));
   if (members.length !== family.members.length || new Set(members.map(m => m.id)).size !== members.length
     || new Set(members.map(m => m.path)).size !== members.length
-    || !members.some(member => member.id === family.current && member.path === path)) return null;
+    || !members.some(member => member.id === family.current && (path === null || member.path === path))) return null;
   return structuredClone({id: family.id, current: family.current, members});
 }
 
@@ -30,12 +30,15 @@ export class ProjectVersions {
     });
     document.addEventListener("keydown", event => { if (event.key === "Escape") root.open = false; });
   }
-  load(value: unknown, path: string): void {
+  load(value: unknown, path: string | null): void {
     const saved = readVersions(value, path);
+    // Une reprise n'a pas encore de chemin d'enregistrement. Le lien du projet
+    // d'origine sert uniquement à retrouver les autres variantes.
+    const original = saved?.members.find(member => member.id === saved.current)?.path;
     let cached: VersionFamily | null = null;
     try {
       const value = JSON.parse(localStorage.getItem("hp.versions:" + saved?.id) ?? "null");
-      cached = saved && value ? readVersions({...value,current:saved.current}, path) : null;
+      cached = saved && value && original ? readVersions({...value,current:saved.current}, original) : null;
     } catch { /* réglage ancien ou absent */ }
     this.family = cached && saved && cached.members.length >= saved.members.length ? cached : saved;
     this.render();

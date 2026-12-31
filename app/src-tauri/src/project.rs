@@ -107,6 +107,7 @@ impl NoisePreviews {
 /// Une image prête à l'affichage : sa pyramide de tailles et son étirement d'écran.
 pub struct Shown {
     measurements: Arc<OnceLock<FrameMetrics>>,
+    recovery_hash: Arc<OnceLock<String>>,
     preview_times: PreviewTimes,
     /// Partagée : on peut changer l'étirement d'écran sans recopier l'image.
     pub pyramid: Arc<Pyramid>,
@@ -142,6 +143,7 @@ impl Shown {
     pub fn with_pyramid(pyramid: Arc<Pyramid>, stretch: DisplayStretch) -> Self {
         Self {
             measurements: Arc::default(),
+            recovery_hash: Arc::default(),
             preview_times: Arc::default(),
             raw: DisplayStretch::identity(pyramid.full().channels()),
             linked: Arc::new(OnceLock::new()),
@@ -168,6 +170,7 @@ impl Shown {
             stretch: self.raw.clone(),
             raw: self.raw.clone(),
             measurements: self.measurements.clone(),
+            recovery_hash: self.recovery_hash.clone(),
             preview_times: self.preview_times.clone(),
             linked: Arc::default(),
             noise: self.noise.clone(),
@@ -186,6 +189,16 @@ impl Shown {
 
     pub fn metrics(&self) -> &FrameMetrics {
         self.measurements.get_or_init(|| quality::measure(self.image()))
+    }
+
+    // Les images auxiliaires n'ont pas toujours de mesures. Calculer uniquement
+    // leur empreinte, une fois, sans lancer l'analyse des étoiles.
+    fn recovery_hash(&self) -> &str {
+        let fingerprint = match self.measurements.get() {
+            Some(metrics) => &metrics.fingerprint,
+            None => self.recovery_hash.get_or_init(|| quality::fingerprint(self.image())),
+        };
+        fingerprint.strip_prefix("sha256-tree-v1:").expect("empreinte locale")
     }
 
     pub fn remember_preview(&self, pyramid: &Arc<Pyramid>, started: std::time::Instant) {

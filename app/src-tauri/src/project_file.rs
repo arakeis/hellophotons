@@ -12,10 +12,13 @@ use std::{
 use hp_core::{Action, Context, Recipe, recipe::SdPreview};
 use hp_preview::DisplayStretch;
 use serde::{Deserialize, Serialize};
-use tauri::{Manager, State};
+use tauri::State;
 
 use super::{BeforeStretch, HistoryLine, Identity, NoiseCheckpoint, Project, ProjectView, Shown};
 use crate::{AppState, star_layers::Layers};
+
+#[path = "recovery.rs"]
+pub mod recovery;
 
 const SIGNATURE: &[u8; 8] = b"HPROJ\x01\0\0";
 // Le bloc de métadonnées des grands historiques spectraux est compressé.
@@ -26,6 +29,7 @@ const HISTORY_LIMIT: usize = 14;
 const DEFAULT_CACHE_MIB: usize = 1024;
 const MIB: usize = 1024 * 1024;
 const MAX_MANIFEST: u64 = 16 * 1024 * 1024;
+const MAX_FRAME: u64 = 1_200_000_000;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -476,6 +480,8 @@ struct Manifest {
 #[serde(rename_all = "camelCase")]
 pub struct Workspace {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovery_title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     versions: Option<serde_json::Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     drafts: Option<serde_json::Value>,
@@ -533,6 +539,32 @@ pub(crate) fn save(
     future: &[Project],
     step: u8,
     workspace: Option<Workspace>,
+) -> Result<(), UiMessage> {
+    save_with(path, past, future, step, workspace, encode_frame)
+}
+
+fn encode_frame(shown: &Shown) -> Result<Vec<u8>, UiMessage> {
+    let mut chunk = Vec::new();
+    hp_io::write_xisf(
+        &mut chunk,
+        shown.image(),
+        &[],
+        hp_io::XisfOptions {
+            compression: Some(hp_io::Codec::Lz4),
+            shuffle: true,
+        },
+    )
+    .map_err(err)?;
+    Ok(chunk)
+}
+
+fn save_with(
+    path: &Path,
+    past: &[Project],
+    future: &[Project],
+    step: u8,
+    workspace: Option<Workspace>,
+    mut frame: impl FnMut(&Shown) -> Result<Vec<u8>, UiMessage>,
 ) -> Result<(), UiMessage> {
     let mut frames = Frames(Vec::new(), RefCell::default(), RefCell::default());
     // Une même action peut appartenir à tous les états de l'historique.
@@ -604,17 +636,7 @@ pub(crate) fn save(
         out.write_all(&(meta.len() as u64).to_le_bytes()).map_err(err)?;
         out.write_all(&meta).map_err(err)?;
         for shown in frames.0 {
-            let mut chunk = Vec::new();
-            hp_io::write_xisf(
-                &mut chunk,
-                shown.image(),
-                &[],
-                hp_io::XisfOptions {
-                    compression: Some(hp_io::Codec::Lz4),
-                    shuffle: true,
-                },
-            )
-            .map_err(err)?;
+            let chunk = frame(&shown)?;
             out.write_all(&(chunk.len() as u64).to_le_bytes()).map_err(err)?;
             out.write_all(&chunk).map_err(err)?;
         }
@@ -673,6 +695,19 @@ pub(crate) fn read_manifest(input: &mut impl Read, total: u64) -> Result<Vec<u8>
 }
 
 pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), UiMessage> {
+    load_with(path, MAX_FRAME, decode_frame)
+}
+
+fn decode_frame(bytes: &[u8]) -> Result<Shown, UiMessage> {
+    let image = hp_io::read_project_frame(bytes).map_err(err)?.image;
+    Ok(Shown::new(image, false))
+}
+
+fn load_with(
+    path: &Path,
+    frame_limit: u64,
+    mut frame: impl FnMut(&[u8]) -> Result<Shown, UiMessage>,
+) -> Result<(Timeline, u8, Option<Workspace>), UiMessage> {
     let file = File::open(path).map_err(err)?;
     let total = file.metadata().map_err(err)?.len();
     let mut input = BufReader::new(file);
@@ -704,11 +739,10 @@ pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), UiM
     );
     for _ in 0..manifest.count {
         let remaining = total.saturating_sub(input.stream_position().map_err(err)? + 8);
-        let size = read_size(&mut input, remaining.min(1_200_000_000))?;
+        let size = read_size(&mut input, remaining.min(frame_limit))?;
         let mut chunk = vec![0; size];
         input.read_exact(&mut chunk).map_err(err)?;
-        let image = hp_io::read_project_frame(&chunk).map_err(err)?.image;
-        frames.0.push(Arc::new(Shown::new(image, false)));
+        frames.0.push(Arc::new(frame(&chunk)?));
     }
     let mut previews = Vec::<Arc<SdPreview>>::new();
     for _ in 0..manifest.preview_count {
@@ -776,18 +810,20 @@ async fn save_project(
     workspace: Option<Workspace>,
     state: State<'_, AppState>,
 ) -> Result<(), UiMessage> {
-    let (past, future) = {
-        let guard = state.project.read().expect("verrou");
-        let project = guard
-            .as_ref()
-            .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
-        let mut history = state.timeline.lock().expect("verrou");
-        history.record(project);
-        (history.past.clone(), history.future.clone())
-    };
+    let (past, future) = snapshot(&state)?;
     tauri::async_runtime::spawn_blocking(move || save(&path, &past, &future, step, workspace))
         .await
         .map_err(err)?
+}
+
+fn snapshot(state: &AppState) -> Result<(Vec<Project>, Vec<Project>), UiMessage> {
+    let guard = state.project.read().expect("verrou");
+    let project = guard
+        .as_ref()
+        .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
+    let mut history = state.timeline.lock().expect("verrou");
+    history.record(project);
+    Ok((history.past.clone(), history.future.clone()))
 }
 
 #[tauri::command(rename = "open_project")]
@@ -803,15 +839,19 @@ async fn open_project(
     path: PathBuf,
     state: State<'_, AppState>,
 ) -> Result<(ProjectView, u8, Option<Workspace>), UiMessage> {
-    let (mut timeline, step, workspace) = tauri::async_runtime::spawn_blocking(move || load(&path))
+    let (timeline, step, workspace) = tauri::async_runtime::spawn_blocking(move || load(&path))
         .await
         .map_err(err)??;
+    Ok((install(timeline, &state)?, step, workspace))
+}
+
+fn install(mut timeline: Timeline, state: &AppState) -> Result<ProjectView, UiMessage> {
     let mut active = timeline
         .past
         .last()
         .cloned()
         .ok_or(UiMessage::new("error.project.empty", "Projet vide."))?;
-    configure(&mut active, &state);
+    configure(&mut active, state);
     let mut project = state.project.write().expect("verrou");
     let mut history = state.timeline.lock().expect("verrou");
     timeline.cache_mib = history.cache_mib;
@@ -821,7 +861,7 @@ async fn open_project(
     *project = Some(active);
     *history = timeline;
     *state.generation.lock().expect("verrou") += 1;
-    Ok((view, step, workspace))
+    Ok(view)
 }
 
 pub(crate) fn configure(project: &mut Project, state: &AppState) {
@@ -902,25 +942,6 @@ pub fn resume_history_step_ipc(
         *state.generation.lock().expect("verrou") += 1;
         Ok(view)
     })())
-}
-
-#[tauri::command(rename = "recovery_path")]
-pub fn recovery_path_ipc(
-    app: tauri::AppHandle,
-    native_messages: crate::native_message::NativeMessages,
-) -> Result<PathBuf, tauri::ipc::InvokeError> {
-    native_messages.reply(recovery_path(app))
-}
-
-fn recovery_path(app: tauri::AppHandle) -> Result<PathBuf, UiMessage> {
-    if let Some(report) = std::env::var_os("HP_AUTOTEST")
-        && let Some(dir) = Path::new(&report).parent()
-    {
-        return Ok(dir.join("test-recovery.hellophotons"));
-    }
-    let dir = app.path().app_local_data_dir().map_err(err)?;
-    std::fs::create_dir_all(&dir).map_err(err)?;
-    Ok(dir.join("recuperation.hellophotons"))
 }
 
 #[cfg(test)]
@@ -1501,6 +1522,7 @@ mod tests {
         history.record(&project);
         history.undo().unwrap();
         let workspace = Workspace {
+            recovery_title: None,
             versions: None,
             drafts: None,
             stack_origin: Some(StackOrigin {

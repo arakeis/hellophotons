@@ -2063,6 +2063,7 @@ pub fn run() {
             Ok(())
         })
         .manage(project_files::LaunchProjects::from_args())
+        .manage(project::file::recovery::Sessions::default())
         .manage(stacking::StackState::default())
         .invoke_handler(tauri::generate_handler![
             filters::filter_library,
@@ -2088,7 +2089,10 @@ pub fn run() {
             project::file::save_project_ipc,
             project::file::open_project_ipc,
             project::file::restore_history_ipc,
-            project::file::recovery_path_ipc,
+            project::file::recovery::list_ipc,
+            project::file::recovery::open_ipc,
+            project::file::recovery::save_ipc,
+            project::file::recovery::finish_ipc,
             project::file::history_cache,
             save_image_ipc,
             export_image_ipc,
