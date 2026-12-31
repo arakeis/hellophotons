@@ -47,6 +47,28 @@ pub struct Frame {
     pub library: bool,
     pub metrics: Option<Metrics>,
 }
+
+/// Contrôle de données enregistrées, sans exiger la présence des acquisitions.
+pub fn valid_hash(hash: &str) -> bool {
+    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+impl Frame {
+    pub fn valid_archive(&self) -> bool {
+        valid_hash(&self.hash)
+            && self.width > 0
+            && self.height > 0
+            && self.width.checked_mul(self.height).is_some()
+            && matches!(self.channels, 1 | 3)
+            && self.bin.iter().all(|n| *n > 0)
+            && self.exposure.is_finite()
+            && self.exposure >= 0.
+            && [self.temp, self.gain, self.offset, self.focal]
+                .iter()
+                .flatten()
+                .all(|n| n.is_finite())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Problem {
     pub path: PathBuf,

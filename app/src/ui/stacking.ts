@@ -1,4 +1,5 @@
 import { compactPlan, compactProject, restorePlan, restoreSpectra } from "./stack-spectra.ts";
+import { stackCheck as check } from "./stack-controls.ts";
 import { gainActions, gainOptions, gainSheet, type GainStage } from "./stack-gain";
 import { FilterForm } from "./filter-form.ts";
 import { isPersonal, sameFilterChoice, validFilterChoice } from "./filter-model.ts";
@@ -160,10 +161,8 @@ const time = (f: Frame) => Date.parse(f.date.slice(0, 19) + "Z") / 1000;
 const unique = (v: string[]) => [...new Set(v)];
 const h = (id: string, text: string, primary = false, disabled = false) =>
   `<button type="button" class="${primary ? "primary" : ""}" data-do="${e(id)}" ${disabled ? "disabled" : ""}>${e(text)}</button>`;
-const check = (id: string, title: string, value: boolean) =>
-  `<label class="sk-check"><input type="checkbox" data-field="${id}" ${value ? "checked" : ""}> ${e(title)}</label>`;
 const select = (field: string, title: string, opts: [string, string][], value: string, disabled = false) =>
-  `<label>${e(title)}<select data-field="${field}" ${disabled ? "disabled" : ""}>${opts.map(([k, v]) => `<option value="${e(k)}" ${value === k ? "selected" : ""}>${e(v)}</option>`).join("")}</select></label>`;
+  `<label>${e(title)}<select data-field="${e(field)}" ${disabled ? "disabled" : ""}>${opts.map(([k, v]) => `<option value="${e(k)}" ${value === k ? "selected" : ""}>${e(v)}</option>`).join("")}</select></label>`;
 const list = (field: string, title: string, items: string[], i: number) =>
   select(
     field,

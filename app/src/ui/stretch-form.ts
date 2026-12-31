@@ -1,4 +1,5 @@
 import { displayPercent, display, errorText, rich, t } from "../i18n/session.ts";
+import { htmlNumber } from "./html-number.ts";
 // Étape 7 · l'histogramme et les réglages de l'étirement GHS (maquettes 7 et 43).
 //
 // Les réglages trouvés automatiquement par le moteur sont affichés dans « Options avancées ».
@@ -148,7 +149,7 @@ export class StretchForm {
     const sky = p.sky?.level ?? this.#skyReference;
     const sliders = SLIDERS.filter((s) => p.linked || !s.perChannel)
       .map((s) => {
-        const v = stretchValue(p, s.key);
+        const v = htmlNumber(stretchValue(p, s.key));
         const origin = this.#origin!;
         const max = Math.max(s.max(origin), stretchValue(origin, s.key), v);
         const buttons = fineSliderButtons(s.key, s.label, num(s.step, s.digits), num(v, s.digits), disabled);

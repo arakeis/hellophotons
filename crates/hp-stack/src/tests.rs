@@ -76,6 +76,22 @@ fn first_exposure_date_is_independent_of_alignment_reference() {
 }
 
 #[test]
+fn report_rejects_hostile_frame_hashes_even_when_both_copies_agree() {
+    let dir = tempfile::tempdir().unwrap();
+    let report = recipe(dir.path()).run(&no_progress).unwrap();
+    load_report(&report.path).unwrap();
+    let mut doc = serde_json::to_value(&report).unwrap();
+    let hostile = serde_json::json!("\" autofocus onfocus=window.__hpSecurityInjection=1 x=\"");
+    doc["plan"]["groups"][0]["lights"][0]["hash"] = hostile.clone();
+    doc["preparation"]["frames"][0]["hash"] = hostile;
+    let path = dir.path().join("hostile.json");
+    fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    assert!(load_report(&path).is_err());
+    // L'archive d'origine reste lisible et inchangée.
+    assert_eq!(load_report(&report.path).unwrap().hash, report.hash);
+}
+
+#[test]
 fn registration_union_reopen_and_resume() {
     let dir = tempfile::tempdir().unwrap();
     let plan = recipe(dir.path());

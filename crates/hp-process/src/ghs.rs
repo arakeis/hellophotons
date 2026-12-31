@@ -231,7 +231,7 @@ impl GhsParams {
         }
     }
 
-    fn from_params(p: &Params, channels: usize) -> Result<Self, ProcessError> {
+    pub fn from_params(p: &Params, channels: usize) -> Result<Self, ProcessError> {
         let g: Self = serde_json::from_value(p.clone()).map_err(|e| ProcessError::BadParams(e.to_string().into()))?;
         if g.channels.is_empty() || (g.channels.len() != channels && g.channels.len() != 1) {
             return Err(ProcessError::BadParams(
@@ -252,6 +252,9 @@ impl GhsParams {
             .iter()
             .all(|c| ok(c.black, 0.0, 0.99) && ok(c.sp, 0.0, 1.0) && ok(c.stretch, 0.0, 30.0));
         if !(channels_ok
+            && g.extra
+                .iter()
+                .all(|p| ok(p.stretch, 0.0, 30.0) && ok(p.b, -5.0, 20.0) && ok(p.sp, 0.0, 1.0))
             && ok(g.b, -5.0, 20.0)
             && ok(g.lp, 0.0, 1.0)
             && ok(g.hp, 0.0, 1.0)

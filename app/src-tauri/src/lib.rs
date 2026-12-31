@@ -12,6 +12,7 @@ pub mod batch;
 mod color_preview;
 mod dust;
 mod dust_share;
+mod executable_consent;
 mod filters;
 mod finishing;
 mod gaia;
@@ -121,10 +122,22 @@ impl AppState {
 #[tauri::command(rename = "external_tools")]
 async fn external_tools_ipc(
     path: Option<PathBuf>,
+    app: tauri::AppHandle,
+    language: Option<String>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<rc_astro::Status, tauri::ipc::InvokeError> {
-    native_messages.reply(external_tools(path, state).await)
+    let result = async {
+        let path = match path {
+            Some(path) if rc_astro::executable_matches(&path) => {
+                Some(executable_consent::approve(app, path, language.as_deref() == Some("en")).await?)
+            }
+            other => other,
+        };
+        external_tools(path, state).await
+    }
+    .await;
+    native_messages.reply(result)
 }
 
 async fn external_tools(path: Option<PathBuf>, state: State<'_, AppState>) -> Result<rc_astro::Status, UiMessage> {
@@ -1792,6 +1805,7 @@ fn memory_mb() -> f64 {
 /// `HP_FILE` utilise une image ou vérifie la réouverture d’un fichier `.hellophotons`.
 #[derive(Serialize)]
 struct AutotestConfig {
+    security: bool,
     version_notice: Option<String>,
     association: bool,
     ghs: bool,
@@ -1838,6 +1852,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         eprintln!("Contrôles de finition dans {}", folder.display());
     }
     Some(AutotestConfig {
+        security: std::env::var_os("HP_UI_SECURITY").is_some(),
         version_notice: (std::env::var("HP_UI_CONTRACT").as_deref() == Ok("version_notice"))
             .then(|| std::env::var("HP_VERSION_NOTICE_SCENARIO").unwrap_or_else(|_| "unavailable".into())),
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),

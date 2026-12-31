@@ -554,7 +554,20 @@ fn evaluate(
 }
 
 #[tauri::command]
-pub async fn star_engines(path: Option<PathBuf>, request: Request, app: AppHandle) -> Result<Status, String> {
+pub async fn star_engines(
+    path: Option<PathBuf>,
+    request: Request,
+    app: AppHandle,
+    language: Option<String>,
+) -> Result<Status, String> {
+    let path = match path {
+        Some(path) if EXE.matches(&path) => Some(
+            crate::executable_consent::approve(app.clone(), path, language.as_deref() == Some("en"))
+                .await
+                .map_err(|e| e.to_string())?,
+        ),
+        other => other,
+    };
     let job = if matches!(request, Request::Download) {
         let state = app.state::<AppState>();
         let mut download = state.starnet_download.lock().expect("verrou");

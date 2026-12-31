@@ -171,7 +171,7 @@ export class StarNetSettings {
     const closing = this.closing;
     this.render();
     try {
-      this.status = await invoke<Status>("star_engines", { path: localStorage.getItem(pathKey), request });
+      this.status = await invoke<Status>("star_engines", { path: localStorage.getItem(pathKey), request, language: sessionLanguage });
       this.onAvailable(this.isReady());
       if (this.closing === closing && previous === this.pane && previous) {
         if (pathChanged && this.isReady()) this.close(true);

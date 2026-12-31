@@ -4883,7 +4883,12 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+  if (cfg?.security) {
+    try { await invoke("finish_autotest", {report:await (await import("./security-contract.ts")).securityContract(cfg.file),passed:true}); }
+    catch(error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error)}),passed:false}); }
+    return;
+  }
   if (cfg?.starnet_settings && cfg.file) {
     try { await invoke("finish_autotest", {report: await autotestStarNetSettings(cfg.file, cfg.starnet_settings), passed: true}); }
     catch (error) { await invoke("finish_autotest", {report: JSON.stringify({passed: false, error: errorText(error)}), passed: false}); }

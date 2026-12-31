@@ -1,4 +1,4 @@
-import { native, t } from "../i18n/session.ts";
+import { native, t, sessionLanguage } from "../i18n/session.ts";
 import { invoke } from "../i18n/ipc.ts";
 import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -114,7 +114,7 @@ export class ExternalTools {
     const revision = ++this.graxpertRevision;
     const search = this.dialog.querySelector<HTMLElement>("[data-graxpert-status]")!;
     search.textContent = t("ui.window.checking");
-    const status = await invoke<GraXpertStatus>("graxpert_status", {path: localStorage.getItem(graxpertKey)})
+    const status = await invoke<GraXpertStatus>("graxpert_status", {path: localStorage.getItem(graxpertKey), language: sessionLanguage})
       .catch(() => ({path: null, version: null, gradient: false, noise: false}));
     if (revision !== this.graxpertRevision) return;
     this.dialog.querySelector("[data-graxpert-path]")!.textContent = status.path ?? t("ui.externalTools.executableNotFound");
@@ -131,7 +131,7 @@ export class ExternalTools {
     this.error = "";
     this.render();
     try {
-      this.status = await invoke<ToolsStatus>("external_tools", { path: localStorage.getItem(pathKey) });
+      this.status = await invoke<ToolsStatus>("external_tools", { path: localStorage.getItem(pathKey), language: sessionLanguage });
       this.onStatus(this.status);
     } catch {
       this.error = t("ui.externalTools.couldNotCheckExternalToolsYou");

@@ -127,10 +127,29 @@ pub(crate) fn probe_cli(path: Option<PathBuf>) -> Status {
 #[tauri::command(rename = "graxpert_status")]
 pub async fn graxpert_status_ipc(
     path: Option<PathBuf>,
+    app: tauri::AppHandle,
+    language: Option<String>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<Status, tauri::ipc::InvokeError> {
-    native_messages.reply(graxpert_status(path, state).await)
+    let result = async {
+        let path = path.map(|p| {
+            if p.extension().is_some_and(|ext| ext == "app") {
+                p.join("Contents/MacOS/GraXpert")
+            } else {
+                p
+            }
+        });
+        let path = match path {
+            Some(path) if executable_matches(&path) => {
+                Some(crate::executable_consent::approve(app, path, language.as_deref() == Some("en")).await?)
+            }
+            other => other,
+        };
+        graxpert_status(path, state).await
+    }
+    .await;
+    native_messages.reply(result)
 }
 
 async fn graxpert_status(path: Option<PathBuf>, state: State<'_, AppState>) -> Result<Status, UiMessage> {

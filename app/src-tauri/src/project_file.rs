@@ -674,6 +674,13 @@ pub(crate) fn load(path: &Path) -> Result<(Timeline, u8, Option<Workspace>), UiM
     let mut input = BufReader::new(file);
     let meta = read_manifest(&mut input, total)?;
     let mut manifest: Manifest = serde_json::from_slice(&meta).map_err(err)?;
+    // Avant de décoder les images et avant toute transmission à la fenêtre,
+    // contrôler tous les états, y compris les annulations et rétablissements.
+    for state in &manifest.states {
+        for entry in state.recipe.entries() {
+            super::recipe_validation::validate(entry, state.image.display.as_ref().map_or(3, Vec::len))?;
+        }
+    }
     if manifest.cursor == 0
         || manifest.cursor > manifest.states.len()
         || manifest.states.len() > HISTORY_LIMIT
@@ -998,7 +1005,11 @@ mod tests {
         for (step, value) in [(11, 0.2), (3, 0.3), (4, 0.4), (4, 0.5)] {
             p.apply(
                 step,
-                "test",
+                match step {
+                    11 => "optics.integrated.v7",
+                    3 => "gradient.integre",
+                    _ => "color.balance",
+                },
                 "Test",
                 serde_json::json!({}),
                 Shown::new(image(4, value), false),
@@ -1012,7 +1023,10 @@ mod tests {
             7,
             "stretch.ghs",
             "Étirement",
-            serde_json::json!({}),
+            hp_process::Registry::new()
+                .for_step(7)
+                .unwrap()
+                .default_params(p.current.image(), &p.ctx),
             Shown::new(image(4, 0.6), true),
             0,
         );
@@ -1338,6 +1352,79 @@ mod tests {
         assert_eq!(step, 2);
         assert!(workspace.is_none());
         assert_eq!(timeline.past[0].current.image(), &image);
+    }
+
+    #[test]
+    fn hostile_settings_in_redo_are_rejected_before_decoding_any_image() {
+        let p = Project::open("source.fits".into(), hp_core::Image::black(90, 60, 3).unwrap());
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("hostile.hellophotons");
+        save(&path, &[p], &[], 2, None).unwrap();
+        let mut input = File::open(&path).unwrap();
+        let size = input.metadata().unwrap().len();
+        let mut meta: serde_json::Value = serde_json::from_slice(&read_manifest(&mut input, size).unwrap()).unwrap();
+        let mut future = meta["states"][0].clone();
+        future["recipe"]["entries"][0]["step"] = 2.into();
+        future["recipe"]["entries"][0]["process"] = "crop".into();
+        future["recipe"]["entries"][0]["params"] =
+            serde_json::json!({"rotate":"<img src=x onerror=window.__hpSecurityInjection=1>"});
+        meta["states"].as_array_mut().unwrap().push(future);
+        // Curseur toujours sur le premier état ; le deuxième n'est que du redo.
+        let json = serde_json::to_vec(&meta).unwrap();
+        let mut output = File::create(&path).unwrap();
+        output.write_all(SIGNATURE).unwrap();
+        output.write_all(&(json.len() as u64).to_le_bytes()).unwrap();
+        output.write_all(&json).unwrap();
+        drop(output); // Aucun bloc image : l'erreur doit précéder son décodage.
+        let error = load(&path).err().unwrap();
+        assert_eq!(error.code, "operation.invalidParameters");
+    }
+
+    #[test]
+    #[ignore = "corpus local fourni dans HP_SECURITY_CORPUS (liste JSON de chemins)"]
+    fn legacy_security_corpus_preserves_recipes_pixels_and_workspace() {
+        use sha2::{Digest, Sha256};
+        let files: Vec<PathBuf> = serde_json::from_str(&std::env::var("HP_SECURITY_CORPUS").unwrap()).unwrap();
+        assert!(!files.is_empty());
+        for path in files {
+            let mut input = File::open(&path).unwrap();
+            let size = input.metadata().unwrap().len();
+            let original: Manifest = serde_json::from_slice(&read_manifest(&mut input, size).unwrap()).unwrap();
+            let (timeline, step, workspace) = load(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+            let restored: Vec<_> = timeline.past.iter().chain(&timeline.future).collect();
+            assert_eq!(restored.len(), original.states.len());
+            for (p, state) in restored.iter().zip(&original.states) {
+                let mut recipe = p.recipe.clone();
+                // Les JPEG sont réattachés depuis l'annexe au chargement.
+                for slot in recipe.previews_mut() {
+                    *slot = None;
+                }
+                assert_eq!(recipe, state.recipe, "recette modifiée dans {}", path.display());
+            }
+            let pixels = |p: &Project| {
+                let mut digest = Sha256::new();
+                for v in p.current.image().data() {
+                    digest.update(v.to_bits().to_le_bytes());
+                }
+                format!("{:x}", digest.finalize())
+            };
+            let before: Vec<_> = restored.iter().map(|p| pixels(p)).collect();
+            let dir = tempfile::tempdir().unwrap();
+            let output = dir.path().join("roundtrip.hellophotons");
+            save(&output, &timeline.past, &timeline.future, step, workspace.clone()).unwrap();
+            let (again, same_step, same_workspace) = load(&output).unwrap();
+            assert_eq!(same_step, step);
+            assert_eq!(same_workspace, workspace);
+            for ((p, expected), state) in again.past.iter().chain(&again.future).zip(before).zip(restored) {
+                assert_eq!(pixels(p), expected, "pixels modifiés dans {}", path.display());
+                assert_eq!(p.recipe, state.recipe);
+            }
+            eprintln!(
+                "COMPATIBLE {} · {} états · pixels et recettes identiques",
+                path.display(),
+                original.states.len()
+            );
+        }
     }
 
     #[test]

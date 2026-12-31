@@ -17,11 +17,18 @@ struct Selection {
 
 impl Selection {
     fn validate(&self, image: &Image) -> Result<(), ProcessError> {
+        self.validate_dimensions(image.width(), image.height(), image.channels())
+    }
+
+    fn validate_dimensions(&self, width: usize, height: usize, channels: usize) -> Result<(), ProcessError> {
         if !matches!(self.version, 1..=3)
             || (self.version == 3) != self.zones.iter().any(Zone::paired)
-            || (self.width, self.height, self.channels) != (image.width(), image.height(), image.channels())
+            || (self.width, self.height, self.channels) != (width, height, channels)
+            || !matches!(channels, 1 | 3)
             || self.zones.is_empty()
-            || self.zones.len() > image.plane_len() / (80 * 80)
+            || width
+                .checked_mul(height)
+                .is_none_or(|n| self.zones.len() > n / (80 * 80))
         {
             return Err(ProcessError::BadParams(hp_core::UiMessage::new(
                 "error.dust.selectionImageMismatch",
@@ -43,6 +50,12 @@ impl Selection {
 /// Vérifier qu'une sélection convient à cette image, sans la rejouer.
 pub fn check(image: &Image, params: &Params) -> Result<(), ProcessError> {
     parse(image, params).map(|_| ())
+}
+
+/// Valider une recette historique dont l'image de départ n'est plus conservée.
+pub fn check_saved(params: &Params) -> Result<(), ProcessError> {
+    let s = Selection::deserialize(params).map_err(|e| ProcessError::BadParams(e.to_string().into()))?;
+    s.validate_dimensions(s.width, s.height, s.channels)
 }
 
 fn parse(image: &Image, params: &Params) -> Result<Selection, ProcessError> {

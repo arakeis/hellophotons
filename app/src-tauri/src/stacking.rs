@@ -14,6 +14,9 @@ use std::{
 };
 use tauri::{State, ipc::Channel};
 
+#[path = "stack_archive.rs"]
+mod archive;
+
 #[derive(Default)]
 pub struct StackState(Mutex<Option<Arc<AtomicBool>>>);
 
@@ -143,6 +146,7 @@ fn load(path: &std::path::Path) -> stack::Result<Value> {
         )
         .into());
     }
+    archive::validate(&doc["project"])?;
     Ok(doc["project"].clone())
 }
 
@@ -229,6 +233,7 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
         Request::Report { path } => serde_json::to_value(stack::load_report(&path)?)?,
         Request::Load { path } => load(&path)?,
         Request::Save { path, project } => {
+            archive::validate(&project)?;
             if path.extension().is_none_or(|e| e != "hpstack") {
                 return Err(UiMessage::new("error.stack.project.extension", "Utilise l’extension .hpstack.").into());
             }

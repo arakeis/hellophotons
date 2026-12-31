@@ -28,6 +28,9 @@ type PreviewTimes = Arc<Mutex<Vec<(std::sync::Weak<Pyramid>, u64)>>>;
 #[path = "project_file.rs"]
 pub mod file;
 
+#[path = "recipe_validation.rs"]
+mod recipe_validation;
+
 /// Luminosité du fond de ciel à l'écran pour une image encore linéaire.
 pub(crate) const DISPLAY_TARGET: f32 = 0.25;
 
@@ -995,6 +998,7 @@ impl Project {
                     "error.step.appliedSettingsMissing",
                     "réglages appliqués introuvables",
                 ))?;
+            recipe_validation::validate(last, self.current.image().channels())?;
             if step == 9 {
                 let mut saved = BoostParams::parse(&last.params).map_err(UiMessage::from)?;
                 let palette_reset = !saved.palette.supports(self.boost_bands());

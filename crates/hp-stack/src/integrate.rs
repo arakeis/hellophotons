@@ -1751,24 +1751,7 @@ pub fn load_report(path: &Path) -> Result<Report> {
             "Ce fichier n’est pas un bilan d’empilement HelloPhotons.",
         )
     })?;
-    let n = report.preparation.frames.len();
-    if report.version != 1
-        || n < 2
-        || report.preparation.reference >= n
-        || report.plan.frames().count() != n
-        || report.comparison.witness >= n
-        || report.comparison.watch >= n
-        || report.comparison.stars.len() != 5
-        || report.hash.len() != 64
-        || !report.hash.bytes().all(|b| b.is_ascii_hexdigit())
-        || report
-            .plan
-            .frames()
-            .zip(&report.preparation.frames)
-            .any(|(f, a)| f.hash != a.hash)
-    {
-        return Err(UiMessage::new("error.stack.report.incompatible", "Bilan incompatible.").into());
-    }
+    report.validate_archive()?;
     let file = report
         .fits
         .file_name()
@@ -1776,6 +1759,48 @@ pub fn load_report(path: &Path) -> Result<Report> {
     report.fits = path.with_file_name(file);
     report.path = path.to_owned();
     Ok(report)
+}
+
+impl Report {
+    /// Même contrôle pour un bilan autonome ou inclus dans un projet .hpstack.
+    /// Les fichiers peuvent être hors ligne : aucune lecture du disque ici.
+    pub fn validate_archive(&self) -> Result<()> {
+        let report = self;
+        let n = report.preparation.frames.len();
+        if report.version != 1
+            || n < 2
+            || report.preparation.reference >= n
+            || report.plan.frames().count() != n
+            || report.comparison.witness >= n
+            || report.comparison.watch >= n
+            || report.comparison.stars.len() != 5
+            || !valid_hash(&report.hash)
+            || report.plan.groups.iter().any(|g| {
+                g.lights
+                    .iter()
+                    .chain(&g.calibration.dark)
+                    .chain(&g.calibration.flat)
+                    .chain(&g.calibration.dark_flat)
+                    .chain(&g.calibration.bias)
+                    .any(|f| !f.valid_archive())
+            })
+            || report.preparation.frames.iter().any(|f| !valid_hash(&f.hash))
+            || report.preparation.asides.iter().any(|f| !valid_hash(&f.hash))
+            || report
+                .preparation
+                .masters
+                .iter()
+                .any(|m| !m.frame.valid_archive() || m.sources.iter().any(|h| !valid_hash(h)))
+            || report
+                .plan
+                .frames()
+                .zip(&report.preparation.frames)
+                .any(|(f, a)| f.hash != a.hash)
+        {
+            return Err(UiMessage::new("error.stack.report.incompatible", "Bilan incompatible.").into());
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

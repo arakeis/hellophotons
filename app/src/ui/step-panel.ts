@@ -1,5 +1,6 @@
 import { displayPercent, display, errorText, escapeHtml, native, rich as messageWithLinks, sessionLanguage, t } from "../i18n/session.ts";
 import { invoke } from "../i18n/ipc.ts";
+import { htmlNumber } from "./html-number.ts";
 import { OperationProgress } from "./operation-progress";
 import { appliedStarEngine, sameSettings, stepStatus } from "./step-status";
 import { appliedColor } from "./color-method";
@@ -858,7 +859,7 @@ export class StepPanel extends HTMLElement {
       recorded: applied && !s.adjustable,
       historyLabel: last ? native.history(last).text : "",
       settings: s.number === 5 && this.bxtSettings ? t("steps.stepPanel.bxtSettings", { stars: String(this.bxtSettings.stars), details: String(this.bxtSettings.details) })
-        : s.number === 5 && this.sharpParams ? t("steps.stepPanel.sharpnessStrength", { strength: String(this.sharpParams.strength) })
+        : s.number === 5 && this.sharpParams ? t("steps.stepPanel.sharpnessStrength", { strength: String(htmlNumber(this.sharpParams.strength, 50, 0, 100)) })
         : s.number === 6 && this.noise.params ? t("steps.stepPanel.noiseStrength", { strength: String(this.noise.params.intensity) })
         : s.number === 9 && this.boost.params ? t("steps.stepPanel.finishContrast", { contrast: String(this.boost.params.contrast) }) : "",
       recomputes: s.number === 6 && !!this.#project?.noiseReplaysLater,
@@ -1336,7 +1337,7 @@ export class StepPanel extends HTMLElement {
       return bxt ? this.bxtAvailable ? `<div class="adv">${slider("stars", t("steps.stepPanel.starSharpening"), 70)}
         ${slider("details", t("steps.stepPanel.objectDetail"), 100)}</div>` : ""
         : this.sharp?.reliable ? `<div class="adv"><label for="sharp-strength">${t("steps.stepPanel.strength")} <output for="sharp-strength">${displayPercent(Number(this.sharpParams.strength))}</output></label>
-          <input id="sharp-strength" type="range" min="0" max="100" value="${this.sharpParams.strength}" ${disabled}></div>` : "";
+          <input id="sharp-strength" type="range" min="0" max="100" value="${htmlNumber(this.sharpParams.strength, 50, 0, 100)}" ${disabled}></div>` : "";
     }
     if (s.number === 6) return this.noise.primaryHtml(this.#running);
     if (this.isStretch(s)) return `<div class="ghs-primary">${this.#stretch.html(this.#running, true)}</div>`;
