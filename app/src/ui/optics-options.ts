@@ -20,7 +20,7 @@ export function opticsOptionsHtml(options: BlurOptions, sharpen: boolean, runnin
   const d = running ? "disabled" : "";
   return `<div class="adv">
     <label class="chk"><input type="checkbox" data-optics-param="preserveBackground" ${options.preserveBackground ? "checked" : ""} ${d}>${t("steps.opticsOptions.preserveTheSkyBackground")}</label>
-    <small>${escapeHtml(t("steps.opticsOptions.theWarningStaysActiveEitherWay", { status: String(options.preserveBackground ? t("steps.opticsOptions.automaticCorrectionOfBackgroundOffsetsIs") : t("steps.opticsOptions.engineResultWithoutAdditionalBackgroundCorrection")) }))}</small>
+    <small data-optics-background-hint>${escapeHtml(t("steps.opticsOptions.theWarningStaysActiveEitherWay", { status: String(options.preserveBackground ? t("steps.opticsOptions.automaticCorrectionOfBackgroundOffsetsIs") : t("steps.opticsOptions.engineResultWithoutAdditionalBackgroundCorrection")) }))}</small>
     <label class="chk"><input type="checkbox" data-optics-param="protectBorders" ${options.protectBorders ? "checked" : ""} ${d}>${t("steps.opticsOptions.protectTheEdges")}</label>
     <label for="bxt-overlap">${t("steps.opticsOptions.tileOverlap")} <output>${displayPercent(options.overlap)}</output></label>
     <input id="bxt-overlap" type="range" min="0" max="50" value="${options.overlap}" data-optics-param="overlap" ${d}>

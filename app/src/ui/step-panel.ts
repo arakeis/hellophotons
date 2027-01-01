@@ -163,7 +163,32 @@ export class StepPanel extends HTMLElement {
     if (!this.#graxpertExplicit && !this.graxpertPreviewReady && !this.gradient.pending) {
       this.graxpertSettings.division = suggestDivision(this.flatCoverage, this.gradient.view?.analysis);
     }
-    this.render();
+    this.refreshGradientAnalysis();
+  }
+
+  /** Une mesure ne doit pas recréer le curseur encore tenu au clavier ou à la souris. */
+  private refreshGradientAnalysis(): void {
+    const s = this.#step;
+    if (!s || s.number !== 3 || this.graxpertGradient || this.#running || !this.querySelector("#gradient-strength")) {
+      this.render();
+      return;
+    }
+    this.keepSliderStill(() => {
+      if (!this.#error) this.querySelector(".act .why.err")?.remove();
+      const advice = this.advice(s);
+      const diag = this.querySelector(".diag");
+      const measuring = this.gradient.pending;
+      const title = diag?.querySelector("b");
+      const sentence = diag?.querySelector("small");
+      if (title) title.textContent = measuring ? t("steps.stepPanel.measuringTheSkyBackground") : advice.title;
+      if (sentence) sentence.textContent = measuring ? "" : advice.sentence;
+      diag?.classList.toggle("vignette", !measuring && !!this.gradient.view?.analysis.possibleVignetting);
+      const template = document.createElement("template");
+      template.innerHTML = this.gradient.html(false);
+      const hint = this.querySelector("#gradient-mode-hint");
+      if (hint) hint.textContent = template.content.querySelector("#gradient-mode-hint")?.textContent ?? "";
+      this.updateActions(s);
+    });
   }
 
   get sharpParams(): Record<string, unknown> | null {
@@ -246,9 +271,10 @@ export class StepPanel extends HTMLElement {
       this.#error = "";
       this.emit({ type: "color" });
     };
-    this.gradient.onChange = () => {
+    this.gradient.onChange = (controlsUnchanged) => {
       this.#error = "";
-      this.render();
+      if (controlsUnchanged) this.refreshGradientAnalysis();
+      else this.render();
       this.emit({ type: "gradient" });
     };
     this.gradient.onTool = (focusImage) => {
@@ -1064,6 +1090,10 @@ export class StepPanel extends HTMLElement {
   private render(): void {
     const s = this.#step;
     if (!s) return;
+    const active = document.activeElement;
+    const gradientFocus = active instanceof HTMLElement && this.contains(active)
+      && (active.id === "gradient-fineness" || active.id === "gradient-mode") ? active.id : null;
+    const opticsExpanded = this.querySelector<HTMLDetailsElement>(".optics-options")?.open;
     const graxpertFocus = this.querySelector("#graxpert-correction:focus, #graxpert-smoothing:focus")?.id;
     const dustFocus = this.querySelector<HTMLElement>("[data-dust-key]:focus")?.dataset.dustKey;
     const objectInput = this.querySelector<HTMLInputElement>("#objName");
@@ -1185,6 +1215,13 @@ export class StepPanel extends HTMLElement {
       ${project && s.state==="done" && !s.adjustable && variantPlan(project.history,project.restorable,s.number) ? `<button class="btn ghost" type="button" data-a="variant">${t("steps.stepPanel.adjustInAVariant")}</button>` : ""}
       ${helpArticle ? `<button class="wiki-help" type="button" data-wiki-article="${helpArticle}">${t("steps.stepPanel.learnMore")}</button>` : ""}
       ${this.advanced(s)}`;
+
+    if (opticsExpanded) this.querySelector<HTMLDetailsElement>(".optics-options")?.setAttribute("open", "");
+    if (gradientFocus) {
+      const field = this.querySelector<HTMLElement>("#" + gradientFocus);
+      // WebKit doit avoir disposé le détail déplié avant de pouvoir y rendre le focus.
+      if (field?.getClientRects().length) field.focus({preventScroll: true});
+    }
 
     if (s.number === 12) this.dust.bind(this);
     if (dustFocus) {
@@ -1331,13 +1368,28 @@ export class StepPanel extends HTMLElement {
     }
     this.querySelectorAll<HTMLInputElement>("[data-optics-param]").forEach(input => input.addEventListener("input", () => {
       const key=input.dataset.opticsParam as keyof BlurOptions;
+      // Un champ vide (ou un séparateur en cours de saisie) n'est pas une nouvelle PSF.
+      if (input.type === "number" && !Number.isFinite(input.valueAsNumber)) return;
       Object.assign(this.opticsOptions,{[key]:input.type==="checkbox" ? input.checked : input.valueAsNumber});
       this.opticsOptions=blurOptions(this.opticsOptions);
       this.opticsDirty=true;this.sharpDirty ||= s.number===5;this.opticsWarning=false;this.opticsPreviewState="idle";
       if (input.type==="range") {const output=input.previousElementSibling?.querySelector("output");if(output)output.textContent=displayPercent(Number(input.value));}
-      else this.render();
+      if (key === "automaticPsf") {
+        const psf = this.querySelector<HTMLInputElement>("#bxt-psf");
+        if (psf) psf.disabled = this.#running || this.opticsOptions.automaticPsf;
+      }
+      if (key === "preserveBackground") {
+        const template = document.createElement("template");
+        template.innerHTML = opticsOptionsHtml(this.opticsOptions, s.number === 5, this.#running);
+        const hint = this.querySelector("[data-optics-background-hint]");
+        if (hint) hint.textContent = template.content.querySelector("[data-optics-background-hint]")?.textContent ?? "";
+      }
       this.updateButton();this.emit({type:"optics-options"});
     }));
+    this.querySelector<HTMLInputElement>("#bxt-psf")?.addEventListener("change", event => {
+      // Normaliser seulement à la validation, sans réécrire la saisie à chaque frappe.
+      (event.currentTarget as HTMLInputElement).value = String(this.opticsOptions.psfDiameter);
+    });
     if (s.number === 4) this.color.bind(this, this.#project);
     if (s.number === 5) {
       this.querySelectorAll<HTMLButtonElement>("[data-sharp-engine]").forEach(button => {
@@ -1488,7 +1540,8 @@ export class StepPanel extends HTMLElement {
   private keepSliderStill(update: () => void): void {
     const focused = document.activeElement;
     const input = this.querySelector<HTMLInputElement>('input[type="range"]:active')
-      ?? (focused instanceof HTMLInputElement && focused.type === "range" && this.contains(focused) ? focused : null);
+      ?? (focused instanceof HTMLInputElement && this.contains(focused)
+        && (focused.type === "range" || !!focused.closest(".optics-options")) ? focused : null);
     if (!input) return update();
     const before = input.getBoundingClientRect().top;
     update();

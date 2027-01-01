@@ -62,7 +62,7 @@ export class GradientForm {
   pending = false;
   dirty = false;
   expanded = false;
-  onChange: () => void = () => {};
+  onChange: (controlsUnchanged?: boolean) => void = () => {};
   onTool: (focusImage?: boolean) => void = () => {};
   private edits: ("points" | "boxes" | "protected" | "protectedPolygons")[] = [];
 
@@ -147,10 +147,10 @@ export class GradientForm {
     this.onTool();
   }
 
-  private changed(): void {
+  private changed(controlsUnchanged = false): void {
     this.dirty = true;
     this.pending = true;
-    this.onChange();
+    this.onChange(controlsUnchanged);
   }
 
   primaryHtml(running: boolean): string {
@@ -227,18 +227,18 @@ export class GradientForm {
     const slider = root.querySelector<HTMLInputElement>("#gradient-strength");
     slider?.addEventListener("input", () => {
       root.querySelector("#gradient-strength-value")!.textContent = displayPercent(Number(slider.value));
-    });
-    slider?.addEventListener("change", () => {
       p.intensity = Number(slider.value);
-      this.changed();
+      this.changed(true);
     });
     const select = root.querySelector<HTMLSelectElement>("#gradient-fineness");
     select?.addEventListener("change", () => {
+      this.expanded = options?.open ?? this.expanded;
       p.fineness = select.value as Fineness;
-      this.changed();
+      this.changed(true);
     });
     const mode = root.querySelector<HTMLSelectElement>("#gradient-mode");
     mode?.addEventListener("change", () => {
+      this.expanded = options?.open ?? this.expanded;
       p.mode = mode.value === "manual" ? "manual" : "automatic";
       if (p.mode === "automatic" && this.tool !== "protect") this.tool = null;
       this.changed();
