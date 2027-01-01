@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { filterChoice } from "../src/ui/filter-model.ts";
 import { batches, candidates, cautions, choice, darkFlatLimit, DARK_FLAT_SECONDS, emptyProject, forgetMissing, groupKey, ignoredHeat, limits, lots, mainTarget, merge, plans, recipe, refusal, retained, selected, targetKey } from "../src/ui/stack-model.ts";
 import { accepted, answer, carry, focusChange, ownTriage, setTriage, sharpOnly, space, suggest, summarize } from "../src/ui/stack-summary.ts";
 
@@ -749,4 +750,45 @@ test("la température des dark-flats courts ne compte pas, et la durée limite s
   assert.equal(ignoredHeat(none), "");
   assert.deepEqual(cautions(none, many(2)), []);
   assert.deepEqual(["0", "2.5", "60", "", " ", null, "-1", "61", "abc", "NaN"].map(darkFlatLimit), [0, 2.5, 60, ...Array(7).fill(undefined)]);
+});
+
+test("les masters XISF sont proposés sans deviner le filtre ou le gain", () => {
+  const xisf = { master: true, bits: -32, creator: "PixInsight", path: "/master/dark.xisf" };
+  const black = dark(1, xisf), field = flat(1, { ...xisf, path: "/master/flat.xisf" });
+  const ready = project(many(4), black, field);
+  assert.deepEqual(links(ready).dark, [black[0].hash]);
+  assert.deepEqual(links(ready).flat, [field[0].hash]);
+  assert.deepEqual(links(ready).darkFlat, []);
+
+  const review = project(many(4, { filter: "" }), dark(1, { ...xisf, gain: null }),
+    flat(1, { ...xisf, path: "/master/flat.xisf", filter: "NoFilter" }));
+  assert.deepEqual(links(review).dark, []);
+  assert.deepEqual(links(review).flat, []);
+  assert.equal(line(review, "dark").action[0], "reviewMaster:dark:0");
+  assert.match(line(review, "flat").action[0], /^reviewFlatFilter:0:/);
+  const wrong = project(many(4), dark(1, { ...xisf, exposure: 300 }), flat(1, { ...xisf, filter: "Ha" }));
+  assert.equal(line(wrong, "dark").action, undefined);
+  assert.equal(line(wrong, "flat").action, undefined);
+});
+
+test("les indications de calibration PixInsight empêchent une seconde correction", () => {
+  const lights = many(4, { applied: ["dark", "flat"] });
+  const master = { master: true, bits: -32 };
+  const p = project(lights, dark(1, master), flat(1, master), bias(10));
+  assert.deepEqual(links(p), { dark: [], flat: [], bias: [], darkFlat: [] });
+  assert.match(line(p, "dark").title, /déjà corrigé/);
+  assert.match(line(p, "flat").title, /déjà appliqué/);
+  assert.notEqual(groupKey(lights[0]), groupKey({ ...lights[0], applied: undefined }));
+  assert.match(refusal(lights[0], { dark: dark(1, master), flat: [], bias: [], darkFlat: [] }).text, /déjà appliquée/);
+});
+
+test("un master flat sans filtre exige une déclaration avant rapprochement", () => {
+  const lights = many(4, { filter: "", filterChoice: filterChoice("") });
+  const master = flat(1, { master: true, filter: "NoFilter", filterChoice: filterChoice("NoFilter") });
+  const errors = () => candidates(project(lights, master), lights[0], "flat")[0].errors;
+  assert.deepEqual(errors(), ["filter"]);
+  for (const f of lights) f.filter = "NoFilter";
+  assert.deepEqual(errors(), []);
+  for (const f of lights) f.filterChoice = filterChoice("R");
+  assert.deepEqual(errors(), ["filter"]);
 });

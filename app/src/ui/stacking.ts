@@ -207,8 +207,9 @@ const desc = (f: Frame) =>
 const physical = (f: Frame) =>
   st("stack.workflow.sensorDetails", { camera: f.camera || st("stack.calibration.unknownCamera"), width: f.width, height: f.height, colour: f.bayer || (f.channels === 3 ? st("stack.pile.rgb") : st("stack.pile.mono")), bin: f.bin.join("×"), temperature: f.temp == null ? "?" : fmt(f.temp, 20), focalLength: String(f.focal ?? "?") });
 const fitFilters = [{ name: st("stack.workflow.fitsImages"), extensions: ["fit", "fits", "fts"] }];
+const acquisitionFilters = [{ name: st("stack.workflow.acquisitionImages"), extensions: [...fitFilters[0].extensions, "xisf"] }];
 function chooseInputs(kind: "files" | "folders" | "library") {
-  return open({ multiple: true, directory: kind !== "files", filters: kind === "files" ? fitFilters : [] });
+  return open({ multiple: true, directory: kind !== "files", filters: kind === "files" ? acquisitionFilters : [] });
 }
 const projectFilters = [{ name: st("stack.workflow.stackingProject"), extensions: ["hpstack"] }];
 const savedFilters = [{ name: st("stack.workflow.stackingProjectOrReport"), extensions: ["hpstack", "json"] }];
@@ -741,6 +742,8 @@ export class Stacking {
     // Sans dossier d’images, seule la bibliothèque est lue.
     const expected = "paths" in args && !(args.paths as string[]).length ? "dark" : "light";
     if (drop) {
+      // Ne pas laisser les erreurs du dossier précédent derrière le nouvel inventaire.
+      for (const old of this.dialog.querySelectorAll<HTMLElement>(".sk-start > .warn, .sk-start > details")) old.hidden = true;
       overlay.className = "sk-drop";
       overlay.innerHTML = readingHtml(expected);
       drop.replaceWith(overlay);
@@ -777,9 +780,11 @@ export class Stacking {
       const left = () => duration(Math.round(((now - since) * (total - n)) / n / 1000));
       if (drop) {
         if (counts) overlay.querySelector(".sk-count")!.innerHTML = tally(counts, expected);
-        if (total)
-          overlay.querySelector("progress + small")!.textContent =
-            st("stack.workflow.readFiles", { count: n, total }) + (n > 4 && n < total ? st("stack.workflow.aboutLeft", { duration: left() }) : "");
+        if (total) {
+          const label = overlay.querySelector("progress + small")!;
+          label.textContent = st("stack.workflow.readFiles", { count: n, total });
+          if (n < total && text) label.append(document.createElement("br"), text);
+        }
         return;
       }
       const name = stages[stage]?.name ?? phase;
@@ -807,7 +812,10 @@ export class Stacking {
       this.shown = [];
       this.locked = false;
       for (const el of content) el.inert = false;
-      if (drop) overlay.replaceWith(drop);
+      if (drop) {
+        overlay.replaceWith(drop);
+        for (const old of this.dialog.querySelectorAll<HTMLElement>(".sk-start > .warn, .sk-start > details")) old.hidden = false;
+      }
       else overlay.remove();
       if (active) this.refocus(active);
     }
@@ -1518,7 +1526,7 @@ export class Stacking {
       <details><summary>${sh("stack.workflow.targetAndCaptureSoftware")}</summary><div class="sk-line">${fields.map(([id, text]) => `<label>${text}<input data-edit="${id}" placeholder="${sh("stack.workflow.keep")}" maxlength="66"></label>`).join("")}</div></details>
       <div class="sk-line">${h("edit", st("stack.workflow.applyToProject"), true)}${picked.some((f) => p.originals[f.hash]) ? h("reset", st("stack.workflow.undoCorrections")) : ""}</div>
       ${
-        picked.some((f) => p.originals[f.hash] && !f.library && !f.master)
+        this.corrected().length
           ? `<details ${changes.length ? "open" : ""}><summary>${sh("stack.workflow.correctOriginalFitsHeaders")}</summary>
       <p>${sh("stack.workflow.mastersAndTheLibraryAreExcludedA")}</p>
       ${changes.length ? `<table><thead><tr><th>${sh("stack.workflow.file")}</th><th>${sh("stack.workflow.keyword")}</th><th>${sh("stack.workflow.before")}</th><th>${sh("stack.workflow.after")}</th></tr></thead><tbody>${changes.map((c) => c.cards.map(([k, a, b]) => `<tr><td>${e(c.path)}</td><td>${e(k)}</td><td>${e(a)}</td><td>${e(b)}</td></tr>`).join("")).join("")}</tbody></table>${h("apply", st("stack.workflow.confirmWriting"))}` : h("changes", st("stack.workflow.previewChanges"))}</details>`
@@ -1709,7 +1717,7 @@ export class Stacking {
       const current = lots.findIndex((l) => l.frames.length === links.length && l.frames.every((x) => links.includes(x.hash)));
       const names = lots.map(({ frames, errors, warnings }, i) => {
         const a = frames[0];
-        return `${a.master ? st("stack.workflow.masterLabel") : stackCount("stack.count.image", frames.length)} · ${desc(a)} · ${temperatures(frames)} · ${a.library ? st("stack.workflow.library") : st("stack.workflow.project")}${role === "dark" && i === current && c.darkGainOverride ? " · " + st("stack.gain.active") : errors.length ? st("stack.workflow.incompatible") + errors.map(compatibilityLabel).join(", ") + ")" : ""}${warnings.length ? " · ⚠ " + warnings.join(", ") : ""}`;
+        return `${a.master ? [st("stack.workflow.masterLabel"), a.creator].filter(Boolean).join(" · ") : stackCount("stack.count.image", frames.length)} · ${desc(a)} · ${temperatures(frames)} · ${a.library ? st("stack.workflow.library") : st("stack.workflow.project")}${role === "dark" && i === current && c.darkGainOverride ? " · " + st("stack.gain.active") : errors.length ? st("stack.workflow.incompatible") + errors.map(compatibilityLabel).join(", ") + ")" : ""}${warnings.length ? " · ⚠ " + warnings.join(", ") : ""}`;
       });
       return `<article class="sk-node ${links.length ? "linked" : ""}"><h3>${kinds[role]} ${links.length ? st("stack.workflow.linked", { count: links.length }) : ""}</h3>
       <select aria-label="${kinds[role]}" data-field="link:${role}"><option value="-1">${sh("stack.summary.withoutCalibration", { calibration: kinds[role].toLowerCase() })}</option>
@@ -2204,7 +2212,7 @@ export class Stacking {
   }
   private corrected() {
     return this.chosen().filter(
-      (f) => !f.master && !f.library && this.p.originals[f.hash] && this.p.originals[f.hash].kind !== "result",
+      (f) => /\.(?:fits?|fts)$/i.test(f.path) && !f.master && !f.library && this.p.originals[f.hash] && this.p.originals[f.hash].kind !== "result",
     );
   }
   private edit(reset: boolean) {
@@ -2485,7 +2493,7 @@ export class Stacking {
       return this.render();
     }
     if (action === "choose") {
-      const items = await open({multiple:true,filters:fitFilters});
+      const items = await open({multiple:true,filters:acquisitionFilters});
       if (items?.length) {
         this.openLine = "";
         await this.scan(items);
@@ -2537,7 +2545,7 @@ export class Stacking {
       case "calFolder": {
         const [role, mode] = arg.split("/");
         if (!this.recalibration || !roles.includes(role as Role)) return;
-        const paths = await open({multiple:true,directory:op === "calFolder",filters:op === "calFolder"?[]:fitFilters});
+        const paths = await open({multiple:true,directory:op === "calFolder",filters:op === "calFolder"?[]:acquisitionFilters});
         if (!paths?.length) return;
         return this.importCalibration(typeof paths === "string"?[paths]:paths, role as Role, mode === "master");
       }
@@ -2786,7 +2794,26 @@ export class Stacking {
           this.group = 0;
         }
         break;
+      case "reviewFlatFilter": {
+        const flat = p.frames.find(f => f.hash === id.split(":")[2] && f.kind === "flat" && f.master);
+        const lights = this.groups()[i];
+        if (!flat || !lights) return;
+        const key = groupKey(lights[0]);
+        const group = selected(p).filter(f => groupKey(f) === key);
+        this.selectedIds = new Set([...group, flat].map(f => f.hash));
+        this.navigate(1);
+        const filter = this.dialog.querySelector<HTMLSelectElement>('[data-field="filterChoice"]')!;
+        // Simple proposition. Le projet reste intact jusqu’à « Appliquer au projet ».
+        filter.value = flat.filter || lights[0].filter;
+        filter.focus();
+        return;
+      }
+      case "reviewMaster":
       case "links": {
+        if (op === "reviewMaster") {
+          this.group = Number(id.split(":")[2]);
+          this.navigate(3);
+        }
         this.dialog.querySelector<HTMLDetailsElement>("[data-links]")!.open = true;
         this.dialog.querySelector<HTMLElement>(`[data-field="link:${arg}"]`)?.focus();
         return;
@@ -3054,6 +3081,18 @@ export class Stacking {
     }
     if (this.step !== SUMMARY) throw Error("Récapitulatif absent après l’import. " + this.note);
     if (separate && this.p.scope?.mode !== "separate") throw Error("Nuits non séparées.");
+    // Un master à vérifier doit ouvrir le bon réglage sans valider le choix.
+    for (const prefix of ["reviewFlatFilter:", "reviewMaster:dark:", "reviewMaster:flat:"]) {
+      const action = this.dialog.querySelector<HTMLButtonElement>(`[data-do^="${prefix}"]`)?.dataset.do;
+      if (!action) continue;
+      const before = JSON.stringify(this.p.choices);
+      await press(action);
+      const field = prefix === "reviewFlatFilter:" ? "filterChoice" : "link:" + action.split(":")[1];
+      if (document.activeElement?.getAttribute("data-field") !== field)
+        throw Error("Le master proposé n’ouvre pas le réglage attendu.");
+      await press("step:" + SUMMARY);
+      if (before !== JSON.stringify(this.p.choices)) throw Error("Vérifier le master a modifié les associations.");
+    }
     await press("line:settings");
     await press("identify");
     await checkScreen();
@@ -3173,11 +3212,11 @@ export class Stacking {
     this.show();
     this.p.folder = folder;
     await this.scan([file]);
-    if (!this.p.frames.length) throw Error("Aucun FITS dans le scénario filtre.");
+    if (!this.p.frames.length) throw Error("Aucune image dans le scénario filtre.");
     this.selectedIds = new Set(this.p.frames.map(f => f.hash));
     this.navigate(1);
     const original = JSON.stringify(this.p.frames.map(f=>[f.hash,f.filter]));
-    const raw = "Antlia Tri-Band", name = personalId ? "Jardin II" : "Antlia Triband RGB Ultra";
+    const raw = /\.xisf$/i.test(file) ? "ANTLIA_tri band" : "Antlia Tri-Band", name = personalId ? "Jardin II" : "Antlia Triband RGB Ultra";
     if (this.p.frames.some(f => f.filter !== raw)) throw Error("Nom Antlia absent de l’inventaire.");
     this.dialog.querySelector<HTMLButtonElement>("[data-filter-edit]")!.click();
     const picker = document.querySelector<HTMLDialogElement>(".filter-picker[open]")!;

@@ -299,3 +299,14 @@ test("un dark changé de type se corrige sous les darks, sans accuser les poses"
   assert.match(part(page, "dark"), /sk-ic ask.*type d’image.*Reprendre la proposition/s);
   assert.doesNotMatch(page, /ne peuvent pas être empilées/);
 });
+
+test("les masters à vérifier se trouvent sur leur carte et les poses déjà calibrées sont identifiées", () => {
+  const xisf = { master: true, bits: -32, gain: null, creator: "PixInsight" };
+  const page = html(project(many(4, { filter: "" }), dark(1, xisf), flat(1, { ...xisf, filter: "NoFilter" })));
+  assert.match(part(page, "dark"), /data-do="reviewMaster:dark:0".*Vérifier le master dark/);
+  assert.match(part(page, "flat"), /data-do="reviewFlatFilter:0:.*Vérifier le filtre du master flat/);
+  const calibrated = html(project(many(4, { applied: ["dark", "flat"] }), dark(1, xisf), flat(1, xisf)));
+  assert.match(part(calibrated, "dark"), /Niveau noir déjà corrigé/);
+  assert.match(part(calibrated, "flat"), /Flat déjà appliqué/);
+  assert.doesNotMatch(calibrated, /reviewMaster:|reviewFlatFilter:/);
+});

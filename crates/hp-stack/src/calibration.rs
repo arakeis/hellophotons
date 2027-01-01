@@ -206,6 +206,20 @@ impl Calibrations {
     }
 
     pub fn validate(&self, light: &Frame) -> Result<()> {
+        if ((!self.dark.is_empty() || !self.bias.is_empty())
+            && light.applied.iter().any(|role| matches!(role, Kind::Dark | Kind::Bias)))
+            || (!self.flat.is_empty() && light.applied.contains(&Kind::Flat))
+        {
+            return Err(UiMessage::new(
+                "error.stack.calibration.applied",
+                format!(
+                    "{} · Cette correction a déjà été appliquée dans PixInsight.",
+                    light.name()
+                ),
+            )
+            .arg("frame", light.name())
+            .into());
+        }
         if self
             .dark_gain_override
             .as_ref()
@@ -384,7 +398,7 @@ fn master(
         // vers un lot de brutes de calibration doit toujours vérifier ce lot.
         for (i, item) in items.iter().enumerate() {
             progress(ProgressEvent::frame(Stage::MasterSources, i, items.len(), item))?;
-            if file_hash(&item.path)? != item.hash {
+            if !inventory::cache::unchanged(item)? {
                 return Err(UiMessage::new(
                     "error.stack.calibration.sourceChanged",
                     format!("{} a changé. Vérifie le lot de calibration.", item.name()),

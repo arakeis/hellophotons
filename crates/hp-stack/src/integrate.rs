@@ -310,7 +310,7 @@ impl Plan {
                     .ok()
                     .and_then(|b| serde_json::from_slice::<Catalog>(&b).ok())
                 {
-                    let hash = file_hash(&f.path).map_err(|e| {
+                    let unchanged = inventory::cache::unchanged(f).map_err(|e| {
                         UiMessage::new(
                             "error.stack.inventory.unreadableFrame",
                             format!("{} · fichier illisible. {e}", f.name()),
@@ -318,7 +318,7 @@ impl Plan {
                         .arg("frame", f.name())
                         .detail(e)
                     })?;
-                    if hash != f.hash {
+                    if !unchanged {
                         return Err(UiMessage::new(
                             "error.stack.inventory.changedSinceScan",
                             format!("{} a changé depuis l’inventaire.", f.name()),
@@ -1666,7 +1666,7 @@ impl Plan {
             )
             .into());
         }
-        let meta = hp_io::read_sensor_fits(&source)?.header;
+        let meta = inventory::read_acquisition(&f.path, &source)?.header;
         let get = |key: &str| meta.iter().find(|(k, _)| k == key).map(|(_, v)| v.trim());
         for key in ["TELESCOP", "OBJCTRA", "OBJCTDEC"] {
             if let Some(value) = get(key) {

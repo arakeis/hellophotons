@@ -1,9 +1,9 @@
+pub(crate) mod cache;
 use super::*;
 use crate::ProgressData;
 use crate::{ProgressEvent, Stage};
 use chrono::{Duration, NaiveDateTime};
 use std::collections::HashSet;
-use std::io::Read;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -25,6 +25,9 @@ pub struct Frame {
     pub bytes: u64,
     pub kind: Kind,
     pub master: bool,
+    /// Corrections explicitement attestées par l’historique de cette pose.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub applied: Vec<Kind>,
     pub object: String,
     pub filter: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -43,7 +46,7 @@ pub struct Frame {
     pub channels: usize,
     pub bayer: String,
     pub bits: i32,
-    /// Blanc physique déclaré par les FITS flottants récents.
+    /// Blanc physique déclaré par HPWHITE ou les bornes XISF.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub white: Option<f32>,
     pub creator: String,
@@ -121,6 +124,11 @@ impl Frame {
         self.path.file_name().unwrap_or_default().to_string_lossy().into_owned()
     }
     pub fn scale(&self) -> f32 {
+        if let Some(white) = self.white
+            && hp_io::Format::from_path(&self.path) == Some(hp_io::Format::Xisf)
+        {
+            return white;
+        }
         match self.bits {
             8 => 255.,
             16 => 65535.,
@@ -153,7 +161,7 @@ impl Frame {
             .arg("frame", self.name())
             .into());
         }
-        let f = hp_io::read_sensor_fits(&b)?;
+        let f = read_acquisition(&self.path, &b)?;
         let raw = describe(self.path.clone(), &f);
         if (
             raw.width,
@@ -167,6 +175,7 @@ impl Frame {
             raw.gain,
             raw.offset,
             raw.exposure,
+            &raw.applied,
         ) != (
             self.width,
             self.height,
@@ -179,6 +188,7 @@ impl Frame {
             self.gain,
             self.offset,
             self.exposure,
+            &self.applied,
         ) {
             return Err(UiMessage::new(
                 "error.stack.inventory.sensorMetadata",
@@ -221,9 +231,16 @@ impl Frame {
                         == b.and_then(|c| c.snapshot.as_ref()?.definition.as_ref())
             }
             (None, None) => {
-                let left = a.map_or(self.filter.as_str(), |c| c.raw.as_str());
-                let right = b.map_or(other.filter.as_str(), |c| c.raw.as_str());
-                left.eq_ignore_ascii_case(right)
+                // Comme dans sameOptics, une déclaration du projet peut compléter
+                // un filtre absent pour un master flat, sans effacer un nom connu.
+                fn source(f: &Frame, master: bool) -> &str {
+                    match &f.filter_choice {
+                        Some(c) if !(master && c.raw.is_empty() && !c.confirmed) => &c.raw,
+                        _ => &f.filter,
+                    }
+                }
+                let master = self.kind == Kind::Flat && self.master || other.kind == Kind::Flat && other.master;
+                source(self, master).eq_ignore_ascii_case(source(other, master))
                     && a.filter(|c| c.confirmed).map(|c| (&c.name, c.kind))
                         == b.filter(|c| c.confirmed).map(|c| (&c.name, c.kind))
             }
@@ -245,11 +262,55 @@ impl Frame {
             && (self.offset.is_none() || other.offset.is_none() || self.offset == other.offset)
     }
 }
+/// Même décodage à l’inventaire, pour les aperçus, pendant le calcul et à la
+/// reprise des informations de pointage dans le FITS final.
+pub(crate) fn read_acquisition(path: &Path, bytes: &[u8]) -> Result<hp_io::ImageFile> {
+    if hp_io::Format::from_path(path) != Some(hp_io::Format::Xisf) {
+        return Ok(hp_io::read_sensor_fits(bytes)?);
+    }
+    let mut file = hp_io::read_sensor_xisf(bytes).map_err(UiMessage::from)?;
+    // PixInsight conserve souvent les cartes du FITS d’origine. Les propriétés
+    // de l’image complètent les champs absents, dans les unités du moteur.
+    let info = hp_analyze::HeaderInfo::read(&file.header, &file.properties);
+    let prop = |id: &str| {
+        file.properties
+            .iter()
+            .find(|(k, _)| k == id)
+            .map(|(_, v)| v.trim().to_owned())
+            .filter(|v| !v.is_empty())
+    };
+    for (key, value) in [
+        ("OBJECT", info.object),
+        ("INSTRUME", info.camera),
+        ("TELESCOP", info.telescope),
+        ("DATE-OBS", info.date_obs),
+        ("FILTER", info.filter),
+        ("EXPTIME", info.exposure_s.map(|v| v.to_string())),
+        ("FOCALLEN", info.focal_mm.map(|v| v.to_string())),
+        ("XPIXSZ", info.pixel_um.map(|v| v.to_string())),
+        ("RA", prop("Observation:Center:RA")),
+        ("DEC", prop("Observation:Center:Dec")),
+        ("XBINNING", prop("Instrument:Camera:XBinning")),
+        ("YBINNING", prop("Instrument:Camera:YBinning")),
+        ("GAIN", prop("Instrument:Camera:Gain")),
+        ("OFFSET", prop("Instrument:Camera:Offset")),
+        ("CCD-TEMP", prop("Instrument:Sensor:Temperature")),
+        ("CREATOR", prop("XISF:CreatorApplication")),
+    ] {
+        if let Some(value) = value
+            && !file.header.iter().any(|(k, v)| k == key && !v.trim().is_empty())
+        {
+            file.header.push((key.to_owned(), value));
+        }
+    }
+    Ok(file)
+}
+
 fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
     let key = |k: &str| {
         file.header
             .iter()
-            .find(|(n, _)| n == k)
+            .find(|(n, v)| n == k && !v.trim().is_empty())
             .map(|(_, s)| s.trim().to_owned())
             .unwrap_or_default()
     };
@@ -296,12 +357,32 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
         }
     };
     let object = first(&["OBJECT", "OBJNAME"]);
+    let mut applied = Vec::new();
+    if kind == Kind::Light && hp_io::Format::from_path(&path) == Some(hp_io::Format::Xisf) {
+        for (role, flag) in [
+            (Kind::Dark, "ImageCalibration.masterDark.enabled"),
+            (Kind::Bias, "ImageCalibration.masterBias.enabled"),
+            (Kind::Flat, "ImageCalibration.masterFlat.enabled"),
+        ] {
+            if file.header.iter().any(|(key, value)| {
+                key == "HISTORY"
+                    && value
+                        .trim()
+                        .strip_prefix(flag)
+                        .and_then(|v| v.strip_prefix(':'))
+                        .is_some_and(|v| v.trim() == "true")
+            }) {
+                applied.push(role);
+            }
+        }
+    }
     Frame {
         path,
         hash: String::new(),
         bytes: 0,
         kind,
         master,
+        applied,
         object,
         filter: key("FILTER"),
         filter_choice: None,
@@ -336,7 +417,11 @@ pub fn inspect(path: &Path, library: bool) -> Result<Frame> {
 
 /// Mesurer une acquisition déjà ouverte par l'appelant. Le chemin sert uniquement à l'inventaire.
 pub fn inspect_bytes(path: &Path, b: &[u8], library: bool) -> Result<Frame> {
-    let image = hp_io::read_sensor_fits(b)?;
+    Ok(measured(path, b, library)?.0)
+}
+
+fn measured(path: &Path, b: &[u8], library: bool) -> Result<(Frame, Image)> {
+    let image = read_acquisition(path, b)?;
     let mut f = describe(path.to_owned(), &image);
     f.hash = digest(b);
     f.bytes = b.len() as u64;
@@ -344,8 +429,69 @@ pub fn inspect_bytes(path: &Path, b: &[u8], library: bool) -> Result<Frame> {
     if f.kind != Kind::Result {
         f.metrics = Some(measure::analyse(&image.image, &f, f.kind == Kind::Light || f.kind == Kind::Unknown).0);
     }
-    Ok(f)
+    Ok((f, image.image))
 }
+
+// Les suffixes WBPP indiquent une piste, jamais une preuve. Il faut aussi
+// retrouver le nom de la source, la date exacte, la caméra et la durée.
+fn wbpp_parent(stem: &str) -> Option<&str> {
+    let (parent, step) = stem.rsplit_once('_')?;
+    matches!(step, "c" | "d" | "r" | "cc" | "n").then_some(parent)
+}
+
+fn priority(path: &Path) -> u8 {
+    if hp_io::Format::from_path(path) != Some(hp_io::Format::Xisf) {
+        return 0;
+    }
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or_default();
+    if stem.starts_with("masterLight") || stem.starts_with("LN_Reference_Light") {
+        return u8::MAX;
+    }
+    std::iter::successors(Some(stem), |s| wbpp_parent(s)).count().min(254) as u8
+}
+
+fn derived(path: &Path, frames: &[Frame]) -> Option<UiMessage> {
+    let rank = priority(path);
+    if rank <= 1 || !frames.iter().any(|f| f.kind == Kind::Light && !f.library) {
+        return None;
+    }
+    let keys = hp_io::read_xisf_keywords(fs::File::open(path).ok()?).ok()?;
+    let key = |name: &str| keys.iter().find(|(k, _)| k == name).map(|(_, v)| v.trim());
+    match classify(key("IMAGETYP")?).0 {
+        Kind::Result => Some(UiMessage::new("stack.inventory.integrated", "Image déjà empilée")),
+        Kind::Light => {
+            let when = key("DATE-OBS")?;
+            let camera = key("INSTRUME")?;
+            let time = key("EXPTIME")?.parse::<f64>().ok()?;
+            if when.len() < 19 || camera.is_empty() || time <= 0. {
+                return None;
+            }
+            let mut stem = path.file_stem()?.to_str()?;
+            while let Some(parent) = wbpp_parent(stem) {
+                if let Some(light) = frames.iter().find(|f| {
+                    f.kind == Kind::Light
+                        && !f.library
+                        && f.date == when
+                        && f.camera == camera
+                        && f.exposure == time
+                        && f.path.file_stem().is_some_and(|s| s == parent)
+                }) {
+                    return Some(
+                        UiMessage::new(
+                            "stack.inventory.processedCopy",
+                            format!("Version traitée de {}", light.name()),
+                        )
+                        .arg("frame", light.name()),
+                    );
+                }
+                stem = parent;
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
 fn visit(
     path: &Path,
     library: bool,
@@ -354,16 +500,32 @@ fn visit(
     issues: &mut Vec<Problem>,
 ) -> Result<()> {
     // Le chemin réel évite les doublons. L'inventaire garde celui du dossier choisi.
-    if !seen.insert(path.canonicalize().map_err(plain)?) {
+    let real = path.canonicalize().map_err(plain)?;
+    if !seen.insert(real.clone()) {
         return Ok(());
     }
     if path.is_dir() {
         for entry in path.read_dir().map_err(plain)? {
             let entry = entry?;
-            if entry.file_name().to_string_lossy().starts_with('.') || entry.file_type()?.is_symlink() {
+            let name = entry.file_name();
+            if name.to_string_lossy().starts_with('.') {
                 continue;
             }
-            if let Err(e) = visit(&entry.path(), library, files, seen, issues) {
+            let ty = entry.file_type()?;
+            if ty.is_symlink() {
+                continue;
+            }
+            // Les fichiers auxiliaires (.xdrz, .xnml…) ne justifient pas plusieurs
+            // allers-retours sur le partage. Le dossier parent a déjà été canonisé.
+            if ty.is_file() {
+                if hp_io::Format::from_path(&entry.path()).is_some() && seen.insert(real.join(name)) {
+                    files.push((entry.path(), library));
+                }
+                continue;
+            }
+            if ty.is_dir()
+                && let Err(e) = visit(&entry.path(), library, files, seen, issues)
+            {
                 issues.push(Problem::new(entry.path(), UiMessage::unknown(e)));
             }
         }
@@ -391,7 +553,7 @@ pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Resu
             }
         }
     }
-    files.sort_by_key(|(p, lib)| (*lib, p.clone()));
+    files.sort_by_cached_key(|(p, lib)| (*lib, priority(p), p.clone()));
     let mut hashes = HashSet::new();
     // Compte par type, après le message. La bibliothèque n'y figure que si elle est lue seule.
     let tally = |frames: &[Frame]| {
@@ -419,30 +581,28 @@ pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Resu
             Some(&name),
             tally(&output.frames),
         ))?;
-        if hp_io::Format::from_path(path) != Some(hp_io::Format::Fits) {
+        if !matches!(
+            hp_io::Format::from_path(path),
+            Some(hp_io::Format::Fits | hp_io::Format::Xisf)
+        ) {
             if !lib {
-                let mut buffer = vec![0; 65536];
-                let len = fs::File::open(path)
-                    .and_then(|mut f| f.read(&mut buffer))
-                    .unwrap_or_default();
-                let data = String::from_utf8_lossy(&buffer[..len]);
-                let author = ["PixInsight", "HelloPhotons", "Siril"].into_iter().find(|s| {
-                    data.split("Creation:Application")
-                        .nth(1)
-                        .is_some_and(|v| v.chars().take(220).collect::<String>().contains(s))
-                });
-                let message = match author {
-                    Some(author) => {
-                        UiMessage::new("stack.inventory.nonFits", format!("Hors inventaire FITS · {author}"))
-                            .arg("author", author)
-                    }
-                    None => UiMessage::new("stack.inventory.nonFitsUnknown", "Hors inventaire FITS · à identifier"),
-                };
+                let message = UiMessage::new(
+                    "stack.inventory.nonFitsUnknown",
+                    "Format non pris en charge pour l’empilement",
+                );
                 output.issues.push(Problem::new(path.clone(), message));
             }
             continue;
         }
-        match inspect(path, *lib) {
+        // Une sélection explicite permet toujours de travailler sur des poses traitées.
+        if !lib
+            && !paths.contains(path)
+            && let Some(message) = derived(path, &output.frames)
+        {
+            output.issues.push(Problem::new(path.clone(), message));
+            continue;
+        }
+        match cache::inspect(path, *lib) {
             Ok(f) if *lib && matches!(f.kind, Kind::Light | Kind::Result | Kind::Unknown) => continue,
             Ok(f) if hashes.insert(f.hash.clone()) => output.frames.push(f),
             Ok(_) => output.issues.push(Problem::new(

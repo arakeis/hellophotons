@@ -7,7 +7,9 @@ mots: [stacking, intégration, brutes, dark, flat, bias, offset, dark-flat, mast
 
 ## L’idée
 
-Dans **Fichier → Empiler des images**, dépose le dossier de ta nuit dans la fenêtre ou clique sur **Choisir un dossier**. Les sous-dossiers sont lus aussi. HelloPhotons compte les brutes et les calibrations pendant la lecture. Pour plusieurs nuits, ajoute tous les dossiers. Réunis uniquement les vues du même champ prises avec le même filtre. Deux nuits marquées « L » peuvent correspondre à deux filtres différents. Vérifie ton carnet d’observation avant de les associer.
+Dans **Fichier → Empiler des images**, dépose le dossier de ta nuit dans la fenêtre ou clique sur **Choisir un dossier**. Les sous-dossiers sont lus aussi. Tu peux mélanger des brutes FITS et des masters XISF de PixInsight. Un master dark ou flat est une calibration déjà combinée. Un « Master Light » est une image déjà empilée, à ouvrir avec **Fichier → Ouvrir une image…**. HelloPhotons compte les brutes et les calibrations pendant la lecture. Pour plusieurs nuits, ajoute tous les dossiers. Réunis uniquement les vues du même champ prises avec le même filtre. Deux nuits marquées « L » peuvent correspondre à deux filtres différents. Vérifie ton carnet d’observation avant de les associer.
+
+Quand le dossier contient à la fois une brute et ses versions traitées par PixInsight, HelloPhotons vérifie le nom, l’heure, la caméra et la durée pour éviter de compter plusieurs fois la même pose. Pour empiler uniquement les versions traitées, choisis directement leurs fichiers. Quand l’historique XISF indique que le dark ou le flat a déjà été appliqué, cette correction est écartée. Si les réglages d’un master sont incomplets, ouvre sa carte pour vérifier son association. Un filtre absent doit être renseigné dans le projet avant d’utiliser un master flat.
 
 ### Choisir les poses
 
@@ -17,13 +19,13 @@ Si le dossier contient plusieurs cibles, choisis celle que tu reconnais sur les 
 - **Choisir une seule nuit** conserve les autres dans le projet pour plus tard.
 - **Traiter chaque nuit séparément** lance tous les empilements en une fois. Deux filtres présents chaque nuit pendant deux nuits donnent quatre images.
 
-Dans **Quels filtres as-tu utilisés ?**, compare le nom du filtre dans l’en-tête FITS avec le nom du filtre dans le projet. Donne un nom commun aux séries prises avec le même filtre physique. Décoche une série pour l’écarter de ce calcul. En cas de doute, sépare les nuits.
+Dans **Quels filtres as-tu utilisés ?**, compare le nom du filtre dans l’en-tête de l’image avec le nom du filtre dans le projet. Donne un nom commun aux séries prises avec le même filtre physique. Décoche une série pour l’écarter de ce calcul. En cas de doute, sépare les nuits.
 
 ### Vérifier les fichiers
 
 Pour un dark possible, compare le fond du capteur et celui d’une brute affichés avec le même éclaircissement. Une image sombre peut aussi être une brute ratée. Vérifie la date, la durée, le gain, l’offset et la température. Classe uniquement les images prises capteur couvert. Dans la synthèse, **Utiliser** relie les darks compatibles aux brutes. **Retirer** défait ce lien.
 
-**Vérifier les fichiers** regroupe les points à examiner et permet d’annuler le classement. **Tous les lots** permet de choisir des fichiers ou une plage. Les corrections restent dans le projet. Si tu veux aussi corriger les originaux, ouvre le détail des en-têtes FITS, prévisualise les changements et confirme l’écriture. Une sauvegarde de chaque en-tête sera conservée.
+**Vérifier les fichiers** regroupe les points à examiner et permet d’annuler le classement. **Tous les lots** permet de choisir des fichiers ou une plage. Les corrections restent dans le projet. Les XISF restent intacts. Si tu veux aussi corriger les FITS originaux, ouvre le détail des en-têtes FITS, prévisualise les changements et confirme l’écriture. Une sauvegarde de chaque en-tête sera conservée.
 
 ### Le récapitulatif
 

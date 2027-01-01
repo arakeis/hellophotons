@@ -46,6 +46,7 @@ export interface Frame extends Labels {
   hash: string;
   bytes: number;
   master: boolean;
+  applied?: ("dark" | "flat" | "bias")[];
   camera: string;
   date: string;
   night: string;
@@ -349,7 +350,14 @@ export function sameOptics(a: Frame, b: Frame) {
   if (!usable(a) || !usable(b) || a.filter.toLowerCase() !== b.filter.toLowerCase()) return false;
   const x = a.filterChoice, y = b.filterChoice;
   if (JSON.stringify(filterKey(x)) !== JSON.stringify(filterKey(y))) return false;
-  if (!x?.record) return (x?.raw ?? a.filter).toLowerCase() === (y?.raw ?? b.filter).toLowerCase();
+  if (!x?.record) {
+    // Si le filtre était absent, la déclaration explicite du projet fait foi
+    // pour ce master flat. Ne jamais rapprocher deux libellés physiques différents.
+    const master = a.kind === "flat" && a.master || b.kind === "flat" && b.master;
+    const source = (f: Frame) => master && f.filterChoice?.raw === "" && !f.filterChoice.confirmed
+      ? f.filter : f.filterChoice?.raw ?? f.filter;
+    return source(a).toLowerCase() === source(b).toLowerCase();
+  }
   return x.kind === y?.kind && x.name === y.name && sameDefinition(x, y);
 }
 
@@ -378,7 +386,7 @@ export function bindFrameFilters(p: StackProject, fresh: Set<string> = new Set()
     }
   }
 }
-export const groupKey = (f: Frame) => JSON.stringify([targetKey(f), f.night, f.exposure, f.gain, f.offset]);
+export const groupKey = (f: Frame) => JSON.stringify([targetKey(f), f.night, f.exposure, f.gain, f.offset, ...(f.applied ?? [])]);
 export const batchKey = (f: Frame) =>
   JSON.stringify([
     groupKey(f),
@@ -632,7 +640,7 @@ export interface Remark {
 export function cautions(cal: Linked, lights: Frame[]) {
   const notes: Remark[] = [];
   if (cal.darkGainOverride) notes.push({ on: "dark", text: gainNotice(cal.darkGainOverride) });
-  const black = cal.dark.length || cal.bias.length;
+  const black = cal.dark.length || cal.bias.length || lights.every(f => alreadyApplied(f, "dark"));
   if (cal.flat.length && !cal.flat[0].master && !cal.darkFlat.length && !cal.bias.length)
     notes.push({ on: "flat", text: st("stack.calibration.flatWithoutADarkFlatOrBias") });
   if (cal.flat.length && !black)
@@ -661,6 +669,7 @@ export function flatExclusion(f: Frame, light: Frame) {
 }
 /** Écarts qui interdisent une association, comme les contrôle le moteur. */
 const compatibilityLabels = {
+  applied: st("stack.calibration.alreadyApplied"),
   missing: st("stack.calibration.fileMissing"),
   sensor: st("stack.calibration.sensorFormat"),
   camera: st("stack.calibration.camera"),
@@ -677,10 +686,15 @@ const compatibilityLabels = {
 };
 export type CompatibilityCode = keyof typeof compatibilityLabels;
 export const compatibilityLabel = (code: CompatibilityCode) => compatibilityLabels[code];
+export function alreadyApplied(f: Frame, role: Role) {
+  if (role === "flat") return f.applied?.includes("flat") ?? false;
+  return role !== "darkFlat" && !!f.applied?.some(r => r === "dark" || r === "bias");
+}
 export function mismatch(role: Role, f: Frame, r: Frame, filter: string) {
   const differs = (a: number | null, b: number | null) => a != null && b != null && a !== b;
   return ([
     f.missing ? "missing" : "",
+    alreadyApplied(r, role) ? "applied" : "",
     f.width !== r.width ||
     f.height !== r.height ||
     f.channels !== r.channels ||

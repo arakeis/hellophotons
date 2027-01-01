@@ -80,11 +80,11 @@ test("le dossier et la bibliothèque disent leur état", () => {
   assert.doesNotMatch(placesHtml({ ...full, free: "" }), /libres/);
   assert.match(placesHtml({ ...full, reachable: false }), /inaccessible/);
 });
-test("un dossier sans FITS dit quels fichiers n’ont pas été lus", () => {
+test("un dossier sans image compatible dit quels fichiers n’ont pas été lus", () => {
   assert.equal(unreadHtml([]), "");
   assert.equal(unreadHtml([{ path: "/a.fits", reason: "Doublon identique" }]), "");
-  const issues = Array.from({ length: 14 }, (_, i) => ({ path: `/nuit/${i}.xisf`, reason: "Hors inventaire FITS · Siril" }));
-  assert.match(unreadHtml(issues), /14 éléments non lus.*0\.xisf · ce n’est pas un FITS.*Et 2 autres/s);
+  const issues = Array.from({ length: 14 }, (_, i) => ({ path: `/nuit/${i}.tiff`, reason: "Hors inventaire FITS · Siril" }));
+  assert.match(unreadHtml(issues), /14 éléments non lus.*0\.tiff · format non pris en charge.*Et 2 autres/s);
 });
 test("un fichier de métadonnées déposé avec les images ne bloque pas l’import", () => {
   assert.deepEqual(dropped(["/a.fits", "/meta.json", "/b.fits"]), { add: ["/a.fits", "/b.fits"] });
@@ -108,4 +108,10 @@ test("un dossier voisin au nom proche n’est pas dans la bibliothèque", () => 
   assert.ok(within("/d/Darks/a.fits", "/d/Darks/"));
   assert.ok(within("C:\\Darks\\a.fits", "C:\\Darks"));
   assert.ok(!within("/d/Darks2/a.fits", "/d/Darks"));
+});
+
+test("l’accueil d’empilement accepte les XISF dans une sélection mixte", () => {
+  const files = ["/n/light.fit", "/n/masterDark.XISF", "/n/masterFlat.xisf"];
+  assert.deepEqual(dropped(files), { add: files });
+  assert.match(homeHtml({ note: "", extra: "", recent: "", places: "" }), /choisir des fichiers FITS ou XISF/);
 });

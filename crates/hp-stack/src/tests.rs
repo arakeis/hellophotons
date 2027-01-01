@@ -1546,3 +1546,252 @@ fn dark_gain_override_is_bound_to_both_sets_and_only_changes_dark_gain_matching(
         g.calibration.flat.push(flat);
     });
 }
+
+fn xisf_copy(path: &Path, image: &Image, keys: &[(&str, &str)]) {
+    let keys = keys
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect::<Vec<_>>();
+    let mut file = fs::File::create(path).unwrap();
+    hp_io::write_xisf(
+        &mut file,
+        image,
+        &keys,
+        hp_io::XisfOptions {
+            compression: Some(hp_io::Codec::Zstd),
+            shuffle: true,
+        },
+    )
+    .unwrap();
+}
+
+#[test]
+fn xisf_scan_library_and_stacking_keep_sensor_and_originals() {
+    let dir = tempfile::tempdir().unwrap();
+    let calibration_dir = tempfile::tempdir().unwrap();
+    let mut p = recipe(dir.path());
+    let keys = [
+        ("IMAGETYP", "Light Frame"),
+        ("EXPTIME", "180"),
+        ("FILTER", "L"),
+        ("INSTRUME", "Cam"),
+        ("OBJECT", "NGC 7023"),
+        ("DATE-OBS", "2026-09-13T03:11:20.0"),
+        ("RA", "314.12"),
+        ("DEC", "68.17"),
+    ];
+    // Conversion des trois poses. Garder la première en FITS pour tester un inventaire mixte.
+    for light in p.groups[0].lights.iter_mut().skip(1) {
+        let path = light.path.with_extension("XISF");
+        let image = light.load().unwrap();
+        xisf_copy(&path, &image, &keys);
+        fs::remove_file(&light.path).unwrap();
+        *light = inspect(&path, false).unwrap();
+        assert_eq!(light.load().unwrap(), image);
+        assert_eq!(light.bits, -32);
+        assert_eq!(light.white, Some(1.));
+    }
+    let lights = &mut p.groups[0].lights;
+    let original = lights[1].clone();
+    assert_eq!(original.kind, Kind::Light);
+    let mut corrected = original.clone();
+    corrected.object = "Iris".into();
+    assert!(headers::preview(&[corrected]).unwrap().is_empty());
+    let forbidden = headers::Change {
+        path: original.path.clone(),
+        hash: original.hash.clone(),
+        cards: vec![("OBJECT".into(), original.object.clone(), "Iris".into())],
+    };
+    assert!(headers::apply(&[forbidden]).failure.is_some());
+    let lib = calibration_dir.path();
+    let mut image = Image::black(192, 148, 1).unwrap();
+    for (name, kind, value) in [
+        ("masterDark.xisf", "Master Dark", 0.001),
+        ("masterFlat.xisf", "Master Flat", 0.5),
+    ] {
+        image.data_mut().fill(value);
+        xisf_copy(
+            &lib.join(name),
+            &image,
+            &[("IMAGETYP", kind), ("EXPTIME", "180"), ("FILTER", "L")],
+        );
+    }
+    fs::write(dir.path().join("broken.xisf"), b"XISF").unwrap();
+    let scan_once = || scan(&[dir.path().to_owned()], &[lib.to_owned()], &no_progress).unwrap();
+    let inv = scan_once();
+    assert_eq!(inv.frames.len(), 5);
+    assert_eq!(inv.issues.len(), 1);
+    assert!(
+        inv.issues[0]
+            .reason_message
+            .as_ref()
+            .unwrap()
+            .code
+            .starts_with("error.xisf.")
+    );
+    assert_eq!(inv.frames, scan_once().frames);
+    let masters: Vec<_> = inv.frames.into_iter().filter(|x| x.library && x.master).collect();
+    assert_eq!(masters.len(), 2);
+    let cal = &mut p.groups[0].calibration;
+    cal.dark = vec![masters.iter().find(|x| x.kind == Kind::Dark).unwrap().clone()];
+    cal.flat = vec![masters.iter().find(|x| x.kind == Kind::Flat).unwrap().clone()];
+    cal.confirm_setup = true;
+    p.reference = Some(original.hash.clone());
+    let r = p.run(&no_progress).unwrap();
+    assert_eq!(r.preparation.frames.len(), 3);
+    assert_eq!(r.preparation.masters.len(), 2);
+    assert_eq!(load_report(&r.path).unwrap().hash, file_hash(&r.fits).unwrap());
+    assert_eq!(inspect(&r.fits, false).unwrap().kind, Kind::Result);
+    let meta = hp_io::read_fits(&r.fits).unwrap().header;
+    assert!(meta.iter().any(|(k, v)| k == "RA" && v.parse::<f64>() == Ok(314.12)));
+    assert_eq!(file_hash(&original.path).unwrap(), original.hash);
+    fs::write(&original.path, b"XISF0100").unwrap();
+    assert!(original.load().is_err());
+    assert!(!inventory::cache::unchanged(&original).unwrap());
+}
+
+#[test]
+fn pixinsight_versions_need_a_matching_original_and_masters_keep_their_role() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let raw = synthetic(root, 0, 0, false).load().unwrap();
+    fs::remove_file(root.join("Light_0.fits")).unwrap();
+    let image = Image::black(192, 148, 3).unwrap();
+    let source = root.join("pose.xisf");
+    let debayered = root.join("pose_d.xisf");
+    let aligned = root.join("pose_d_r.xisf");
+    let mut keys = [
+        ("IMAGETYP", "Light Frame"),
+        ("DATE-OBS", "2024-06-05T07:35:48.710"),
+        ("EXPTIME", "30"),
+        ("INSTRUME", "Cam"),
+        ("BAYERPAT", "RGGB"),
+    ];
+    xisf_copy(&source, &raw, &keys);
+    for path in [&debayered, &aligned] {
+        xisf_copy(path, &image, &keys);
+    }
+    keys[0].1 = "Master Light";
+    xisf_copy(&root.join("masterLight_test.xisf"), &image, &keys);
+    keys[0].1 = "Master Dark";
+    xisf_copy(&root.join("masterDark_test.xisf"), &raw, &keys);
+    let inv = scan(&[root.to_owned()], &[], &no_progress).unwrap();
+    assert_eq!(inv.frames.len(), 2);
+    assert!(inv.frames.iter().any(|f| f.kind == Kind::Dark && f.master));
+    assert!(inv.frames.iter().any(|f| f.path == source && f.bayer == "RGGB"));
+    assert_eq!(inv.issues.len(), 3);
+    let rgb = scan(std::slice::from_ref(&debayered), &[], &no_progress)
+        .unwrap()
+        .frames
+        .remove(0);
+    assert_eq!((rgb.kind, rgb.channels, rgb.bayer.as_str()), (Kind::Light, 3, ""));
+    keys[0].1 = "Light Frame";
+    keys[1].1 = "2024-06-05T09:30:01.111";
+    xisf_copy(&debayered, &image, &keys);
+    let updated = scan(&[root.to_owned()], &[], &no_progress).unwrap();
+    assert!(
+        updated
+            .frames
+            .iter()
+            .any(|f| f.path == debayered && f.hash != rgb.hash && f.date == keys[1].1)
+    );
+}
+
+#[test]
+fn xisf_camera_properties_and_image_type_do_not_require_fits_keywords() {
+    let xml = r#"<xisf><Image geometry="4:4:1" location="attachment:2048:32" sampleFormat="UInt16" imageType="Light">
+       <FITSKeyword name="HISTORY" value="" comment="ImageCalibration.masterDark.enabled: true" />
+       <FITSKeyword name="HISTORY" value="" comment="ImageCalibration.masterFlat.enabled: true" />
+       <FITSKeyword name="HISTORY" value="" comment="ImageCalibration.masterBias.enabled: false" />
+       <Property id="Instrument:Camera:Name" value="Cam" />
+       <Property id="Instrument:ExposureTime" value="30" />
+       <Property id="Instrument:Camera:Gain" value="121" />
+       <Property id="Instrument:Camera:Offset" value="4" />
+       <Property id="Instrument:Filter:Name" value="Ha" />
+       <Property id="Instrument:Telescope:FocalLength" value="0.8" />
+       <Property id="Observation:Time:Start" value="2024-06-05T07:35:48" />
+       <Property id="Observation:Object:Name" value="M 81" />
+       <ColorFilterArray pattern="RGGB" width="2" height="2" />
+    </Image><Image geometry="4:4:1" sampleFormat="Float32">
+       <Property id="Instrument:ExposureTime" value="314" />
+       <FITSKeyword name="IMAGETYP" value="Master Flat" />
+    </Image><Metadata><Property id="XISF:CreatorApplication" type="String">PixInsight</Property></Metadata></xisf>"#;
+    let mut bytes = b"XISF0100".to_vec();
+    bytes.extend_from_slice(&(xml.len() as u32).to_le_bytes());
+    bytes.extend_from_slice(&[0; 4]);
+    bytes.extend_from_slice(xml.as_bytes());
+    bytes.resize(2048, 0);
+    bytes.extend_from_slice(&[255; 32]);
+    let f = inspect_bytes(Path::new("M81.xisf"), &bytes, false).unwrap();
+    assert_eq!(
+        (f.kind, f.exposure, f.gain, f.offset, f.focal),
+        (Kind::Light, 30., Some(121.), Some(4.), Some(800.))
+    );
+    assert_eq!((f.bits, f.scale()), (16, 65535.));
+    assert_eq!(f.applied, [Kind::Dark, Kind::Flat]);
+    let cal = Calibrations {
+        dark: vec![f.clone()],
+        ..Default::default()
+    };
+    assert_eq!(
+        ui_error(cal.validate(&f).unwrap_err().as_ref()).code,
+        "error.stack.calibration.applied"
+    );
+    assert_eq!(
+        [f.object, f.camera, f.filter, f.bayer, f.night, f.creator],
+        ["M 81", "Cam", "Ha", "RGGB", "2024-06-04", "PixInsight"]
+    );
+}
+
+#[test]
+fn unchanged_sources_reuse_measurements_but_changed_samples_force_a_fresh_scan() {
+    use std::io::{Seek, SeekFrom};
+    let tmp = tempfile::tempdir().unwrap();
+    let original = synthetic(tmp.path(), 0, 0, false);
+    let read = || {
+        scan(std::slice::from_ref(&original.path), &[], &no_progress)
+            .unwrap()
+            .frames
+            .remove(0)
+    };
+    let first = read();
+    assert_eq!(first, original);
+    assert!(inventory::cache::unchanged(&first).unwrap());
+    assert_eq!(tile(&first).unwrap(), tile(&read()).unwrap());
+    // Simuler un partage qui conserve l’heure de modification malgré une réécriture.
+    let mut file = fs::OpenOptions::new().write(true).open(&first.path).unwrap();
+    let stamp = file.metadata().unwrap().modified().unwrap();
+    let middle = first.bytes / 2;
+    let mut data = fs::read(&first.path).unwrap();
+    data[middle as usize] ^= 1;
+    file.seek(SeekFrom::Start(middle)).unwrap();
+    file.write_all(&[data[middle as usize]]).unwrap();
+    file.set_modified(stamp).unwrap();
+    drop(file);
+    assert!(!inventory::cache::unchanged(&first).unwrap());
+    let latest = read();
+    assert_ne!(latest.hash, first.hash);
+    assert_eq!(latest.hash, digest(&data));
+    assert!(first.load().is_err());
+    assert!(latest.load().is_ok());
+}
+
+#[test]
+fn master_flat_requires_explicit_filter_when_source_card_is_absent() {
+    use hp_analyze::filter::{FilterChoice, Resolver};
+    let d = tempfile::tempdir().unwrap();
+    let mut light = synthetic(d.path(), 0, 0, false);
+    let choice = |raw: &str| FilterChoice::from_metadata(raw, &Resolver::builtins().resolve(Some(raw)), &[]);
+    light.filter = String::new();
+    light.filter_choice = Some(choice(""));
+    let mut flat = light.clone();
+    flat.kind = Kind::Flat;
+    flat.master = true;
+    flat.filter = "NoFilter".into();
+    flat.filter_choice = Some(choice("NoFilter"));
+    assert!(!flat.same_filter(&light));
+    light.filter = flat.filter.clone();
+    assert!(flat.same_filter(&light));
+    light.filter_choice = Some(choice("R"));
+    assert!(!flat.same_filter(&light));
+}

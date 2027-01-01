@@ -87,7 +87,13 @@ fn shrink(im: &Image, bayer: &str, r: Window) -> Result<Image> {
 }
 /// Petite vue d'une image entière, pour la reconnaître dans une pile.
 pub fn tile(f: &Frame) -> Result<String> {
+    if let Some(tile) = inventory::cache::tile(f) {
+        return Ok(tile);
+    }
     encode_at(&small(f)?, 86)
+}
+pub(crate) fn tile_from_image(f: &Frame, im: &Image) -> Result<String> {
+    encode_at(&vignette_from_image(f, im, 180, None)?, 86)
 }
 pub(crate) fn small(f: &Frame) -> Result<Image> {
     vignette(f, 180, None)
@@ -99,7 +105,9 @@ pub fn portrait(f: &Frame, sky: Option<f32>) -> Result<String> {
     encode_at(&vignette(f, 640, sky)?, 90)
 }
 fn vignette(f: &Frame, size: usize, sky: Option<f32>) -> Result<Image> {
-    let im = f.load()?;
+    vignette_from_image(f, &f.load()?, size, sky)
+}
+fn vignette_from_image(f: &Frame, im: &Image, size: usize, sky: Option<f32>) -> Result<Image> {
     let mut k = f.width.max(f.height).div_ceil(size).max(1);
     if !f.bayer.is_empty() {
         k = k.next_multiple_of(2);
@@ -111,7 +119,7 @@ fn vignette(f: &Frame, size: usize, sky: Option<f32>) -> Result<Image> {
         h: (f.height / k).max(1),
         k,
     };
-    let mut small = shrink(&im, &f.bayer, whole)?;
+    let mut small = shrink(im, &f.bayer, whole)?;
     if let Some(level) = sky.filter(|v| v.is_finite() && *v > 0.) {
         for value in small.data_mut() {
             *value = ((*value / level * 4.).asinh() / 4.).clamp(0., 1.);

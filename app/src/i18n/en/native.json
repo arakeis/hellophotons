@@ -306,6 +306,7 @@
   "error.stack.calibration.bitDepth": "{frame} · The bit depth differs from the images to be corrected.",
   "error.stack.calibration.confirmFlatSetup": "Confirm that the light frames and flats share the same filter and setup.",
   "error.stack.calibration.darkFlatNeedsFlat": "A dark flat must be linked to a flat.",
+  "error.stack.calibration.applied": "{frame} · PixInsight has already applied this correction.",
   "error.stack.calibration.darkIncludesBias": "The dark already includes the bias.",
   "error.stack.calibration.flatFocal": "{frame} · The flat has an incompatible focal length.",
   "error.stack.calibration.flatNoSignal": "{frame} · The flat has no signal.",
@@ -522,8 +523,10 @@
   "stack.channel.green": "Green channel",
   "stack.channel.red": "Red channel",
   "stack.inventory.duplicate": "Identical duplicate",
+  "stack.inventory.integrated": "Already stacked image",
+  "stack.inventory.processedCopy": "Processed version of {frame}",
   "stack.inventory.nonFits": "Outside the FITS inventory · {author}",
-  "stack.inventory.nonFitsUnknown": "Outside the FITS inventory · creator unknown",
+  "stack.inventory.nonFitsUnknown": "Unsupported format for stacking",
   "stack.progress.aligned": {
     "countBy": "excluded",
     "forms": {

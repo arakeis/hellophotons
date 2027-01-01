@@ -1142,6 +1142,7 @@
 }
 #stacking section.sk-drop {
   border-style: solid;
+  overflow-wrap: anywhere;
 }
 #stacking .sk-drop .big {
   width: 66px;

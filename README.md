@@ -48,7 +48,7 @@ Le [code source de l’alpha](https://www.hellophotons.org/downloads/alpha-0-3-5
 
 ## Par où commencer ?
 
-**Vous rentrez avec une série de poses.** Choisissez **Fichier → Empiler des images…** et ajoutez vos brutes, ainsi que vos darks et vos flats si vous en avez. Examinez les poses où les étoiles sont allongées et décidez lesquelles garder. Une fois l’empilement terminé, vous pouvez inspecter les étoiles et le fond de ciel dans le bilan, puis choisir **Poursuivre le traitement**.
+**Vous rentrez avec une série de poses.** Choisissez **Fichier → Empiler des images…** et ajoutez vos brutes FITS ou XISF, ainsi que vos darks et vos flats si vous en avez. Examinez les poses où les étoiles sont allongées et décidez lesquelles garder. Une fois l’empilement terminé, vous pouvez inspecter les étoiles et le fond de ciel dans le bilan, puis choisir **Poursuivre le traitement**.
 
 **Vous avez déjà fait l’empilement.** Choisissez **Fichier → Ouvrir une image…** et sélectionnez votre fichier FITS, XISF ou TIFF. Si vous avez conservé plusieurs versions, prenez l’image linéaire, celle que vous n’avez pas encore étirée.
 

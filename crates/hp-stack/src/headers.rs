@@ -25,6 +25,9 @@ fn values(f: &Frame) -> [(&'static str, &str); 3] {
 pub fn preview(frames: &[Frame]) -> Result<Vec<Change>> {
     let mut list = vec![];
     for frame in frames {
+        if hp_io::Format::from_path(&frame.path) != Some(hp_io::Format::Fits) {
+            continue;
+        }
         let original = inspect(&frame.path, false)?;
         if frame.hash != original.hash {
             return Err(UiMessage::new(
@@ -116,7 +119,8 @@ fn replace(path: &Path, header: &[u8], pixels: &[u8], previous: &str) -> Result<
 fn patch(change: &Change) -> Result<Frame> {
     let path = &change.path;
     let bytes = fs::read(path)?;
-    if digest(&bytes) != change.hash
+    if hp_io::Format::from_path(path) != Some(hp_io::Format::Fits)
+        || digest(&bytes) != change.hash
         || path.symlink_metadata()?.file_type().is_symlink()
         || fs::metadata(path)?.permissions().readonly()
     {

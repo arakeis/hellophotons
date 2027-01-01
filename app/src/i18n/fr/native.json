@@ -307,6 +307,7 @@
   "error.stack.calibration.bitDepth": "{frame} · profondeur différente de celle des images à corriger.",
   "error.stack.calibration.confirmFlatSetup": "Confirme le filtre et le montage communs aux brutes et aux flats.",
   "error.stack.calibration.darkFlatNeedsFlat": "Un dark-flat doit être relié à un flat.",
+  "error.stack.calibration.applied": "{frame} · Cette correction a déjà été appliquée dans PixInsight.",
   "error.stack.calibration.darkIncludesBias": "Le dark inclut déjà le bias.",
   "error.stack.calibration.flatFocal": "{frame} · association de calibration incompatible ou en double.",
   "error.stack.calibration.flatNoSignal": "{frame} · flat nul ou saturé.",
@@ -523,8 +524,10 @@
   "stack.channel.green": "Canal vert",
   "stack.channel.red": "Canal rouge",
   "stack.inventory.duplicate": "Doublon identique",
+  "stack.inventory.integrated": "Image déjà empilée",
+  "stack.inventory.processedCopy": "Version traitée de {frame}",
   "stack.inventory.nonFits": "Hors inventaire FITS · {author}",
-  "stack.inventory.nonFitsUnknown": "Hors inventaire FITS · à identifier",
+  "stack.inventory.nonFitsUnknown": "Format non pris en charge pour l’empilement",
   "stack.progress.aligned": {
     "countBy": "excluded",
     "forms": {

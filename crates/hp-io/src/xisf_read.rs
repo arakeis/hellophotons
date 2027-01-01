@@ -8,12 +8,14 @@
 //!
 //! Parallèle PHP : l'en-tête se lit comme un `SimpleXMLElement`, et les données comme un `unpack()`.
 
+use crate::fingerprint::hex;
 use crate::xisf_codec::{self, Compression};
 use crate::{ImageFile, ScaleReport, ScaleSource};
 use hp_core::Image;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use rayon::prelude::*;
+use std::io::Read;
 use std::path::Path;
 use thiserror::Error;
 
@@ -93,6 +95,8 @@ enum Location {
 /// Ce que l'en-tête dit de l'image.
 #[derive(Debug, Default)]
 struct ImageDesc {
+    image_type: Option<String>,
+    history: Vec<String>,
     geometry: Option<(usize, usize, usize)>,
     sample: Option<Sample>,
     bounds: Option<(f64, f64)>,
@@ -116,35 +120,66 @@ pub fn read_project_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
 
 /// Lit un XISF déjà en mémoire.
 pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
-    decode_xisf(bytes, false)
+    decode_xisf(bytes, Mode::Image)
+}
+
+/// Acquisitions et masters, dans les mêmes unités que `read_sensor_fits`.
+/// La calibration a besoin des pixels manquants et d’une échelle commune à toute la série.
+pub fn read_sensor_xisf(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    decode_xisf(bytes, Mode::Sensor)
 }
 
 /// Bloc interne non compressé d'un projet planétaire. Le masque de couverture
 /// est validé par le lecteur du projet, qui a besoin des NaN d'origine.
 pub fn read_planetary_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
-    decode_xisf(bytes, true)
+    decode_xisf(bytes, Mode::Planetary)
 }
 
-fn decode_xisf(bytes: &[u8], planetary: bool) -> Result<ImageFile, XisfError> {
-    // --- 1. Signature et longueur de l'en-tête ---
+enum Mode {
+    Image,
+    Sensor,
+    Planetary,
+}
+
+/// Inventaire d’un dossier PixInsight. Limiter cette lecture facultative à
+/// l’en-tête XML pour écarter les images dérivées avant de transférer leurs pixels.
+pub fn read_xisf_keywords(mut input: impl Read) -> Result<Pairs, XisfError> {
+    let mut prefix = [0; 16];
+    input.read_exact(&mut prefix)?;
+    let len = header_len(&prefix)?;
+    if len > 2 * 1024 * 1024 {
+        return Err(invalid("en-tête trop grand pour la lecture rapide"));
+    }
+    let mut xml = vec![0; len];
+    input.read_exact(&mut xml)?;
+    let (desc, mut header, _) = parse_xml(&xml)?;
+    if let Some(kind) = desc.image_type {
+        header.push(("IMAGETYP".into(), kind));
+    }
+    Ok(header)
+}
+
+fn header_len(bytes: &[u8]) -> Result<usize, XisfError> {
     if bytes.len() < 16 || &bytes[..8] != SIGNATURE {
         return Err(invalid("signature XISF0100 absente"));
     }
-    let header_len = u32::from_le_bytes(bytes[8..12].try_into().expect("4 octets")) as usize;
-    let xml = bytes
-        .get(16..16 + header_len)
-        .ok_or_else(|| invalid("en-tête tronqué"))?;
-    let xml = std::str::from_utf8(xml).map_err(|_| invalid("en-tête qui n'est pas de l'UTF-8"))?;
-    // L'en-tête peut être complété par des octets nuls : on les retire.
-    let xml = xml.trim_end_matches('\0');
+    Ok(u32::from_le_bytes(bytes[8..12].try_into().expect("4 octets")) as usize)
+}
 
-    // --- 2. L'en-tête XML ---
-    let (desc, header, properties) = parse_header(xml)?;
+fn parse_xml(xml: &[u8]) -> Result<(ImageDesc, Pairs, Pairs), XisfError> {
+    let xml = std::str::from_utf8(xml).map_err(|_| invalid("en-tête qui n'est pas de l'UTF-8"))?;
+    parse_header(xml.trim_end_matches('\0'))
+}
+
+fn decode_xisf(bytes: &[u8], mode: Mode) -> Result<ImageFile, XisfError> {
+    let len = header_len(bytes)?;
+    let xml = bytes[16..].get(..len).ok_or_else(|| invalid("en-tête tronqué"))?;
+    let (desc, mut header, properties) = parse_xml(xml)?;
 
     // --- 3. Les données ---
     let (w, h, c) = desc.geometry.ok_or_else(|| invalid("attribut geometry manquant"))?;
     let sample = desc.sample.ok_or_else(|| invalid("attribut sampleFormat manquant"))?;
-    if planetary
+    if matches!(mode, Mode::Planetary)
         && (w
             .checked_mul(h)
             .is_none_or(|n| n == 0 || n > hp_core::MAX_PLANETARY_PIXELS)
@@ -177,26 +212,60 @@ fn decode_xisf(bytes: &[u8], planetary: bool) -> Result<ImageFile, XisfError> {
     if let Some(sum) = &desc.checksum {
         verify_checksum(sum, stored)?;
     }
+    let size = w
+        .checked_mul(h)
+        .and_then(|n| n.checked_mul(c))
+        .and_then(|n| n.checked_mul(sample.size()))
+        .filter(|&n| n > 0 && n <= isize::MAX as usize)
+        .ok_or_else(|| invalid("dimensions excessives"))?;
     let raw = match &desc.compression {
         Some(attr) => {
             let comp = Compression::parse(attr).map_err(XisfError::Unsupported)?;
+            if comp.uncompressed != size {
+                return Err(invalid("taille décompressée incompatible avec la géométrie"));
+            }
             let subs = parse_subblocks(desc.subblocks.as_deref())?;
             xisf_codec::decompress(comp, stored, &subs).map_err(XisfError::Invalid)?
         }
         None => stored.to_vec(),
     };
-    let size = w
-        .checked_mul(h)
-        .and_then(|n| n.checked_mul(c))
-        .and_then(|n| n.checked_mul(sample.size()))
-        .filter(|&n| n > 0 && n <= raw.len())
+    let raw = raw
+        .get(..size)
         .ok_or_else(|| invalid("données trop courtes pour la taille annoncée"))?;
-    let values = decode(&raw[..size], sample, desc.big_endian);
+    let values = decode(raw, sample, desc.big_endian);
     let mut data = to_planes(values, w, h, c, keep, desc.planar);
-    let scale = if planetary {
-        ScaleReport::identity(ScaleSource::Header)
-    } else {
-        normalize(&mut data, sample, desc.bounds, desc.offset)?
+    let scale = match mode {
+        Mode::Planetary => ScaleReport::identity(ScaleSource::Header),
+        Mode::Image => normalize(&mut data, sample, desc.bounds, desc.offset)?,
+        Mode::Sensor => {
+            // Une carte FITS recopiée peut décrire la brute avant conversion par PixInsight.
+            header.retain(|(key, _)| !matches!(key.as_str(), "BITPIX" | "HPWHITE"));
+            let bits = (sample.size() * 8) as i32;
+            let floating = matches!(sample, Sample::F32 | Sample::F64);
+            header.push(("BITPIX".into(), if floating { -bits } else { bits }.to_string()));
+            if let Some(kind) = desc.image_type {
+                header.push(("IMAGETYP".into(), kind));
+            }
+            header.extend(desc.history.into_iter().map(|line| ("HISTORY".into(), line)));
+            let (low, high) = desc.bounds.unwrap_or((0., 1.));
+            let offset = (low + desc.offset) as f32;
+            let white = (high - low) as f32;
+            if !offset.is_finite() || !hp_core::scale::valid_white(white) {
+                return Err(invalid("échelle XISF invalide"));
+            }
+            if offset != 0. {
+                data.par_iter_mut().for_each(|v| *v -= offset);
+            }
+            if desc.bounds.is_some() {
+                header.push(("HPWHITE".into(), white.to_string()));
+            } else if sample == Sample::U64 {
+                header.push(("HPWHITE".into(), u64::MAX.to_string()));
+            }
+            ScaleReport {
+                offset,
+                ..ScaleReport::identity(ScaleSource::Sensor)
+            }
+        }
     };
     let image = Image::from_planes(w, h, keep, data).map_err(|e| invalid(e.to_string()))?;
     Ok(ImageFile {
@@ -228,7 +297,16 @@ fn parse_header(xml: &str) -> Result<(ImageDesc, Pairs, Pairs), XisfError> {
                 let empty = matches!(event, Event::Empty(_));
                 let a = attrs(e)?;
                 match e.local_name().as_ref() {
-                    "Image" if !image_done => {
+                    // Les masters PixInsight peuvent aussi contenir des cartes de rejet.
+                    // Leurs propriétés ne décrivent pas l’image principale.
+                    "Image" if image_done => {
+                        if !empty {
+                            reader
+                                .read_to_end(e.name())
+                                .map_err(|e| invalid(format!("XML : {e}")))?;
+                        }
+                    }
+                    "Image" => {
                         desc = Some(image_desc(&a)?);
                         in_image = !empty;
                         image_done = empty;
@@ -252,6 +330,14 @@ fn parse_header(xml: &str) -> Result<(ImageDesc, Pairs, Pairs), XisfError> {
                     "FITSKeyword" if in_image => {
                         let name = get(&a, "name").unwrap_or_default().trim().to_string();
                         let value = unquote(get(&a, "value").unwrap_or_default());
+                        // PixInsight place le texte des cartes HISTORY dans comment.
+                        if name == "HISTORY"
+                            && value.is_empty()
+                            && let Some(comment) = get(&a, "comment")
+                            && let Some(d) = desc.as_mut()
+                        {
+                            d.history.push(comment.to_owned());
+                        }
                         header.push((name, value));
                     }
                     "Property" => {
@@ -342,6 +428,7 @@ fn unquote(v: &str) -> String {
 
 fn image_desc(a: &Pairs) -> Result<ImageDesc, XisfError> {
     let mut d = ImageDesc {
+        image_type: get(a, "imageType").map(str::to_owned),
         planar: true,
         ..Default::default()
     };
@@ -455,10 +542,6 @@ fn verify_checksum(attr: &str, data: &[u8]) -> Result<(), XisfError> {
     } else {
         Err(XisfError::Checksum(algo))
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Convertit les octets en `f32`, en parallèle. XISF est petit-boutiste par défaut.
@@ -615,6 +698,11 @@ mod tests {
         assert_eq!(f.scale.replaced_non_finite, 1);
         assert_eq!(f.scale.divisor, 4.);
         assert_eq!(f.scale.offset, 1.);
+        let sensor = read_sensor_xisf(&build(&tag, &[])).unwrap();
+        assert_eq!(&sensor.image.data()[..3], &[-1., 2., 4.08]);
+        assert!(sensor.image.data()[3].is_nan());
+        assert_eq!(sensor.scale.replaced_non_finite, 0);
+        assert!(sensor.header.contains(&("HPWHITE".into(), "4".into())));
     }
 
     #[test]

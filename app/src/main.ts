@@ -5484,9 +5484,8 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   ensure(panel.color.params?.filter === "dual-band" && !panel.colorUsesGaia,
     "Retour aux couleurs avec la nouvelle catégorie et sans Gaia");
   await wait(() => !panel.color.pending, "Mesure bi-bande non terminée");
-  // L’inventaire d’empilement lit les poses FITS uniquement.
-  const stacking = xisf ? null : await stack.smokeFilters(file, folder);
-  if (stacking) checks.push("Choix Antlia de première génération restauré depuis .hpstack, regroupement inchangé");
+  const stacking = await stack.smokeFilters(file, folder);
+  checks.push("Choix Antlia de première génération restauré depuis .hpstack, regroupement inchangé");
   return JSON.stringify({passed:true,file,path,proposed,choice,stacking,language:sessionLanguage,checks},null,2);
 }
 

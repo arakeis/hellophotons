@@ -83,8 +83,8 @@ Contrôles du 22 décembre sur copies de SD Orange. IC 5070 a produit un FITS de
 
 **Entrée** depuis « Empiler des prises… » à l’accueil ou dans le menu Fichier. Le parcours regroupe les neuf blocs en sept écrans. La pondération se règle dans les options avancées. Les deux projets ont des commandes d’ouverture et d’enregistrement distinctes.
 
-1. Importer les dossiers et les FITS. Les acquisitions restent en place. La bibliothèque mémorise les répertoires sur ce poste. Choisir un dossier de travail accessible avant de préparer les masters.
-2. Choisir une cible et un filtre. Déplier un groupe pour corriger les types et les libellés de tout ou partie des prises. Une confirmation distincte après prévisualisation est nécessaire pour écrire dans les originaux. Les FITS munis de CHECKSUM, les masters et les fichiers de la bibliothèque sont protégés.
+1. Importer les dossiers ou les fichiers FITS et XISF. Les acquisitions restent en place. La bibliothèque mémorise les répertoires sur ce poste. Choisir un dossier de travail accessible avant de préparer les masters.
+2. Choisir une cible et un filtre. Déplier un groupe pour corriger les types et les libellés de tout ou partie des prises. Une confirmation distincte après prévisualisation est nécessaire pour écrire dans les originaux. Les XISF, les FITS munis de CHECKSUM, les masters et les fichiers de la bibliothèque sont protégés.
 3. Examiner les barres et les mesures de chaque pose. Un écart à la médiane du groupe ou une détection de traînée constitue un indice. Le tri est toujours explicite. Pour plusieurs nuits, choisir entre un filtre commun confirmé et une sortie par nuit.
 4. Associer les lots de calibration par groupe. Les darks doivent avoir la même durée que les brutes. Vérifier la compatibilité des flats, y compris le montage. Les dark-flats suivent la durée des flats. L’utilisateur peut valider l’absence de correction.
 5. Contrôler la calibration avec une pose témoin. Les masters sont créés par médiane dans « Masters HelloPhotons ». Le master flat est normalisé par canal ou position de la matrice de Bayer.
@@ -97,13 +97,15 @@ Avec une sortie par nuit, le bilan sélectionne la nuit affichée lors du lancem
 
 ### Fichiers et reprise
 
+Pour les acquisitions déjà mesurées pendant cette session, HelloPhotons contrôle la taille, la date de modification et trois extraits de 1 % chacun (début, milieu, fin), comme pour les SER. Les mesures et la petite vignette sont alors réutilisables. Un changement hors des extraits avec une date et une taille inchangées peut échapper à ce contrôle rapide. La lecture des pixels pour le calcul, la modification des en-têtes et la vérification des résultats conservent le contrôle intégral.
+
 Le projet `.hpstack` référence les prises par chemin et empreinte SHA-256. Il garde les corrections, les exclusions, les associations, les paramètres et les versions du bilan avec leurs images de comparaison. Il faut l’enregistrer pour retrouver les décisions antérieures au calcul. Le fichier `bilan.hpstack.json` permet aussi de rouvrir isolément une intégration. On peut examiner ses aperçus du résultat hors ligne et retrouver le FITS par son empreinte.
 
 Le projet `.hellophotons` conserve ses pixels et ses états de traitement. Son lien facultatif vers le projet, le bilan et l’empreinte du résultat n’est jamais nécessaire à sa réouverture. Une autre intégration démarre un nouveau traitement après le contrôle habituel des modifications non enregistrées.
 
 ### Périmètre et contrôles
 
-- Entrées de calcul FITS, image primaire mono, Bayer ou RVB. Les fichiers XISF et TIFF restent accessibles par l’ouverture d’image. Le regroupement des nuits utilise une coupure à midi UTC. Les propositions de note, pondération et rejet restent empiriques.
+- Entrées de calcul FITS et XISF, image principale mono, Bayer ou RVB. Les cartes de rejet annexes des masters PixInsight ne participent pas au calcul. Les résultats restent des FITS. Les TIFF restent accessibles par l’ouverture d’image. Le regroupement des nuits utilise une coupure à midi UTC. Les propositions de note, pondération et rejet restent empiriques.
 - Le champ maximal n’implique pas une couverture uniforme. L’alignement ne corrige pas la distorsion optique locale. Le drizzle dépose des gouttes carrées de largeur 0,8 pixel du capteur après dématriçage. Son intérêt dépend des décalages entre les poses.
 - Tests Rust avec `cargo test --release -p hp-stack -p hp-io -p hellophotons --lib`. Tests d’interface avec `node --test tests/*.test.mjs` depuis le répertoire de l’application.
 - Scénario natif dédié avec `HP_AUTOTEST` désignant le rapport de contrôle, `HP_UI_STACK=1` et `HP_FILE` désignant un dossier de prises de test ou un bilan. Le scénario travaille dans un nouveau dossier, ignore la bibliothèque personnelle, confirme le filtre commun de la série de test, choisit le seul lot de darks compatible le cas échéant et n’écrit aucun en-tête d’origine. Il clique sur le bouton du bilan avant toute sauvegarde, vérifie le refus d’un fichier incohérent et l’annulation du remplacement d’un projet modifié. Il sauvegarde et rouvre les deux projets. Le mode par défaut évite le solveur externe. Utiliser `HP_UI_STACK=separate` avec au moins deux nuits de deux poses ou plus pour contrôler les résultats séparés. Utiliser `HP_UI_STACK=solve` sur un poste équipé du solveur et du catalogue local pour exiger une solution astrométrique.

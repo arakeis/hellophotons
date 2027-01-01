@@ -211,7 +211,7 @@ export function summaryHtml(p: StackProject, { summary, folder, targets, darkAct
     const q = kind === "flat" ? about : undefined;
     const asking = !!q && !q.value;
     const line: Line | undefined = asking && l ? { ...l, state: "ask" } : l;
-    const action = line?.state === "ask" && line.action ? button(...line.action) : "";
+    const action = !asking && line?.action ? button(...line.action, line.state === "ask" ? "" : "link") : "";
     const caption = kind === "flat" && !frames.length && discarded ? st("stack.pile.excluded", { count: discarded }) : time(frames);
     const text = line && !asking && (line.state === "ask" || (frames.length && line.state !== "ok")) ? line.text : caption;
     return part(

@@ -1,4 +1,4 @@
-//! Essai reproductible depuis un groupe homogène de brutes FITS ou une recette JSON.
+//! Essai reproductible depuis un groupe homogène de brutes FITS ou XISF, ou une recette JSON.
 //! `HP_STACK_VIEWS=dossier` y range les vues montrées pendant le calcul.
 use hp_stack::*;
 use std::path::PathBuf;

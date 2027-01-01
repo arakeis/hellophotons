@@ -1,4 +1,4 @@
-//! Empilement FITS. Les décisions utilisateur sont portées par une recette distincte
+//! Empilement FITS et XISF. Les décisions utilisateur sont portées par une recette distincte
 //! du projet de post-traitement. Les calculs ne modifient jamais les acquisitions.
 mod align;
 mod calibration;

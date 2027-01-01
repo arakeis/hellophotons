@@ -6,6 +6,7 @@ import { locales } from "../i18n/language.ts";
 // rares questions auxquelles seule la personne qui a fait les images peut répondre.
 // Une proposition n’écrase jamais un choix fait à la main.
 import {
+  alreadyApplied,
   batches,
   candidates,
   clearDark,
@@ -190,7 +191,7 @@ function proposal(p: StackProject, lights: Frame[], answer = recipe(p).flats): P
     const bias = hashes(sure(p, lights, "bias")[0]);
     if (!links.dark.length) links.bias = bias;
     // Sans niveau noir, diviser par le flat déformerait le fond.
-    if (!links.dark.length && !links.bias.length) return { links };
+    if (!links.dark.length && !links.bias.length && !alreadyApplied(lights[0], "dark")) return { links };
     let doubtful: Frame[] | undefined;
     for (const lot of sure(p, lights, "flat")) {
       links.flat = hashes(lot);
@@ -836,6 +837,15 @@ function calibrationLine(p: StackProject, role: "dark" | "flat"): Line {
   const withRole = groups.filter((g) => linked(g, role).length);
   const count = (set: Frame[][]) => set.reduce((n, g) => n + g.length, 0);
   if (!withRole.length) {
+    if (groups.length && groups.every(([light]) => alreadyApplied(light, role))) {
+      return {
+        ...lines,
+        state: "ok",
+        title: st(role === "dark" ? "stack.summary.blackAlreadyCorrected" : "stack.summary.flatAlreadyApplied"),
+        text: st("stack.summary.pixInsightCalibration"),
+        more: [purpose[role]],
+      };
+    }
     const biased = role === "dark" ? groups.filter((g) => linked(g, "bias").length) : [];
     const reasons = groups.map((g) => absence(p, g, role));
     const reason = uniq(reasons.map((x) => x.text)).join(" ");
@@ -848,8 +858,24 @@ function calibrationLine(p: StackProject, role: "dark" | "flat"): Line {
         text: st("stack.summary.theBiasRemovesTheSensorSBlack", { reason: reason }),
         more: [purpose.dark, ...biased.map((g) => st("stack.summary.for2", { bias: named("bias", linked(g, "bias")), exposures: poses(g.length) })), ...advice],
       };
+    // Un master dont les réglages manquent doit être proposé à la vérification
+    // sans l’appliquer silencieusement. La fiche du lot garde les incompatibilités.
+    let action: Line["action"];
+    if (retained(p).length >= 2 && p.frames.some(f => f.kind === role && f.master && !f.missing)) {
+      for (const [index, group] of groups.entries()) {
+        const lots = candidates(p, group[0], role).filter(lot => lot.frames[0].master);
+        if (lots.some(lot => !lot.errors.length)) {
+          action = [`reviewMaster:${role}:${index}`, st("stack.summary.reviewMaster", { calibration: calibrationName(role) })];
+          break;
+        }
+        const flat = role === "flat" && lots.find(lot => lot.errors.length === 1 && lot.errors[0] === "filter" &&
+          (!group[0].filter || !lot.frames[0].filter))?.frames[0];
+        if (flat) action = [`reviewFlatFilter:${index}:${flat.hash}`, st("stack.summary.reviewFlatFilter")];
+      }
+    }
     return {
       ...lines,
+      action,
       state: "none",
       title: st("stack.summary.withoutCalibration", { calibration: calibrationName(role) }),
       text: role === "flat" ? st("stack.summary.checkForVignettingAndDustShadows", { reason: reason }) : reason,
