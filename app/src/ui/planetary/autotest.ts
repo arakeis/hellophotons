@@ -146,6 +146,9 @@ export async function checkLive(inspector: Planetary, file: string) {
   if(!get("[data-rank]"))throw Error(get("#pv-status").textContent??"ranking");
   const canvas=get<HTMLCanvasElement>(".pv-sorted canvas");
   await until(()=>!!canvas.dataset.image);
+  const title=get(".pv-sorted aside h3");
+  if(document.activeElement!==title || getComputedStyle(title).outlineStyle!=="none")
+    throw Error("ranking title focus: "+document.activeElement?.tagName+" / "+getComputedStyle(title).outlineStyle);
   const first=Number(canvas.dataset.image)+1;
   const label=get(".pv-tag").textContent;
   if(!get(".pv-winner") || !get(".pv-peak").textContent || dialog.scrollWidth>dialog.clientWidth+1)throw Error("winner");
@@ -154,6 +157,9 @@ export async function checkLive(inspector: Planetary, file: string) {
   const second=Number(canvas.dataset.image)+1;
   get("[data-score]").click();
   const range=get<HTMLInputElement>("[data-rank]");
+  range.focus();
+  if(document.activeElement!==range || getComputedStyle(get(".pv-quality")).outlineStyle==="none")
+    throw Error("missing keyboard focus on quality curve");
   if(range.valueAsNumber!==2)throw Error("rank");
   range.value="1";range.dispatchEvent(new Event("input"));
   await until(()=>Number(canvas.dataset.image)+1===first);

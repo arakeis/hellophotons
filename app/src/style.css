@@ -43,6 +43,11 @@ select {
 select:enabled:hover { border-color: var(--reco); }
 select:disabled { opacity: .6; cursor: default; }
 :focus-visible { outline: 2px solid var(--reco); outline-offset: 2px; }
+/* Ces titres annoncent un changement d’étape au lecteur d’écran.
+   Même dans les fenêtres avec leur propre style de focus, le cadre reste réservé aux commandes. */
+:is(h1, h2, h3, h4, h5, h6, b)[tabindex="-1"]:focus:not([contenteditable]):is(:not([role]), [role="heading"], [role="status"]) {
+  outline: none !important;
+}
 svg.i { width: 18px; height: 18px; flex: none; }
 @media (prefers-reduced-motion: no-preference) {
   .spin { animation: sp 1.2s linear infinite; transform-origin: 12px 12px; transform-box: view-box; }

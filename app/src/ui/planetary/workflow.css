@@ -10,7 +10,7 @@
 .pv-zoomed canvas:active { cursor:grabbing; }
 .pv-view [data-zoom] { position:absolute; top:10px; right:10px; background:var(--panel); }
 .pv-work aside { display:flex; flex-direction:column; min-width:0; gap:10px; padding:16px; }
-.pv-work aside h3 { font-size:19px; outline:none; }
+.pv-work aside h3 { font-size:19px; }
 .pv-work p { margin:0; font-size:13px; line-height:1.45; }
 .pv-work details p { margin-top:8px; }
 .pv-work .pv-seek { padding:8px 0 0; color:#ffcb86; }

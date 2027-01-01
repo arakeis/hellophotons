@@ -56,7 +56,6 @@
 .pv-grid.pf-grid aside:not([data-groups]) { padding:0; gap:0 }
 .pf-grid .pf-content,.pf-grid aside[data-groups] { padding:20px; gap:13px; overflow:auto; flex:1 }
 .pf-grid aside h3 { margin:0; font-size:20px; line-height:1.25; letter-spacing:-.02em }
-.pf-grid aside h3:focus { outline:none }
 .pf-grid aside p { font-size:14px; line-height:1.45; color:#bcc8db; margin:0 }
 .pf-grid [data-editor] p,.pf-grid .pf-actions p { font-size:13px }
 .pf-grid aside p:empty,.pf-grid aside strong:empty { display:none }
