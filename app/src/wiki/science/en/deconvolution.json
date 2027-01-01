@@ -1,0 +1,62 @@
+{
+  "brightness": "Brightness",
+  "chapters": [
+    "The star",
+    "Blur",
+    "Width",
+    "Restore",
+    "Result"
+  ],
+  "questions": [
+    "Why does a star cover several pixels?",
+    "Where does the light go as blur increases?",
+    "How wide is a star in the image?",
+    "One star or two close neighbours?",
+    "What changes after deconvolution?"
+  ],
+  "photoTag": [
+    "NGC 6960",
+    "Simulated blur",
+    "Moffat model",
+    "Simulation"
+  ],
+  "origin": [
+    "53 exposures",
+    "NGC 6960 star",
+    "Fitted profile",
+    "Two stars"
+  ],
+  "graphTag": [
+    "Measured surface",
+    "Simulated surface",
+    "Profile width",
+    "Richardson–Lucy"
+  ],
+  "star": "Optics and the atmosphere spread the light from the circled star. <strong>Brighter pixels rise higher in the plot.</strong>",
+  "blur": "Simulated blur spreads the same light over more pixels. <strong>The peak drops and the base gets wider.</strong>",
+  "halfway": "Halfway up, the profile is <strong>3.4 pixels</strong> wide. That’s the full width at half maximum, or <strong>FWHM</strong>. ",
+  "slice": "The width depends on where you slice the peak. Return to <strong>50%</strong> to compare stars of different brightness.",
+  "doubleStar": "Blur blends two simulated stars. <strong>Advance several iterations</strong> to see what deconvolution recovers.",
+  "iterate": "The algorithm blurs its estimate and compares the prediction to the simulated photo. <strong>Each iteration refines the estimate.</strong>",
+  "peaks": "<strong>Two peaks emerge.</strong> Keep going and watch the grain around the stars.",
+  "artefact": "Without protection, repeated correction also concentrates noise. <strong>A small peak may be an artifact.</strong>",
+  "compare": "Move the white divider across the blue filament. <strong>The effect is subtle.</strong> HelloPhotons limits noise amplification and protects the stars.",
+  "addedBlur": "Added blur",
+  "sliceHeight": "Slice height",
+  "iterations": "Iterations",
+  "relief": "3D view",
+  "side": "Side view",
+  "section": "Slice through the image centre",
+  "rotate": "Drag to rotate the surface",
+  "reset": "Reset view",
+  "graphLabel": "Brightness plot. Drag or use arrow keys to rotate.",
+  "returnHalf": "Return to half maximum",
+  "sigma": "Standard deviation of ",
+  "half": "Halfway",
+  "field": "Veil Nebula, the selected star is circled in gold.",
+  "about": "NGC 6960, 53 exposures stacked in HelloPhotons. Gradient removal at 90% and background neutralisation before measurement. The inset shows the circled star in greyscale. Height interpolates the mean of the three channels, local sky removed, on a 17 × 17 grid. Added blur is Gaussian and expressed as its standard deviation. The slice uses a Moffat profile fitted to this star. The noisy double star is simulated and normalised to a peak of 1 after each iteration to compare shapes. The final result shows another detail from the same field before and after the built-in engine, with the same display stretch.",
+  "after": "NGC 6960 filament after deconvolution",
+  "before": "Same area before processing",
+  "leftLabel": "Before",
+  "rightLabel": "After · 100%"
+}

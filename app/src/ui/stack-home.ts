@@ -1,3 +1,4 @@
+import { scienceButton } from "../wiki/science/topics.ts";
 import { st, sh, reasonText, reasonDetail, stackCount, stackNumber, filterLabel } from "../i18n/stack-messages.ts";
 import { sessionLanguage } from "../i18n/session.ts";
 import { locales } from "../i18n/language.ts";
@@ -163,7 +164,7 @@ export function placesHtml(p: Places) {
       ? st("stack.home.resultsInFolder", { folder: e(p.folder.split(/[\\/]/).filter(Boolean).slice(-2).join("/")) })
       : st("stack.home.unreachableFolder", { folder: e(fileName(p.folder)) });
   return `<div>${icons.out}<span title="${e(p.folder)}">${folder}</span>${p.folder && p.reachable && p.free ? `<small>${sh("stack.home.free", { space: p.free })}</small>` : ""}${p.folder ? button("folder", st("stack.home.change")) : ""}</div>
-    <div>${icons.library}<span>${sh("stack.home.calibrationLibrary", { contents: n ? stackCount("stack.count.folder", n) : st("stack.home.emptyLibrary") })}</span>${n ? button("line:library", p.open ? st("stack.home.close") : st("stack.home.manage"), `aria-expanded="${p.open}"`) : button("library", st("stack.home.add"))}</div>
+    <div>${icons.library}<span>${sh("stack.home.calibrationLibrary", { contents: n ? stackCount("stack.count.folder", n) : st("stack.home.emptyLibrary") })}</span>${scienceButton("calibration")}${n ? button("line:library", p.open ? st("stack.home.close") : st("stack.home.manage"), `aria-expanded="${p.open}"`) : button("library", st("stack.home.add"))}</div>
     ${
       p.open && n
         ? `<section><p>${sh("stack.home.yourDarksFlatsAndBiasesAreAvailable")}</p>

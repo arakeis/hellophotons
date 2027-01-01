@@ -1,0 +1,330 @@
+{
+  "calibration": {
+    "info": "NGC 6960 · Références de la série. Chaque case résume une zone de 40 × 40 pixels. Les contrastes sont amplifiés séparément. Le calcul du dernier chapitre utilise des nombres fictifs.",
+    "steps": [
+      {
+        "name": "Dans le noir",
+        "mode": "dark",
+        "q": "Que voit la caméra quand on la couvre ?",
+        "lesson": "Même avec le bouchon, la caméra enregistre un signal. Cette image prise dans le noir s’appelle un <em>dark</em>. Fais tourner le relief pour repérer les zones où la caméra ajoute le plus de lumière apparente.",
+        "graph": "Signal ajouté en relief",
+        "param": "Hauteur du relief",
+        "start": 62,
+        "min": 5,
+        "max": 100
+      },
+      {
+        "name": "Écran éclairé",
+        "mode": "flat",
+        "q": "Pourquoi les coins sont-ils plus sombres ?",
+        "lesson": "On photographie une surface éclairée uniformément. Cette image, appelée <em>flat</em>, révèle où l’instrument laisse passer moins de lumière. Le trait jaune désigne la colonne mesurée. Fais-le glisser du centre vers un bord.",
+        "graph": "Réponse à la lumière",
+        "param": "Colonne mesurée",
+        "start": 50,
+        "min": 1,
+        "max": 100
+      },
+      {
+        "name": "Corriger",
+        "mode": "cal",
+        "q": "Comment retrouver la lumière reçue ?",
+        "lesson": "Imaginons deux endroits aussi lumineux. Au bord, seuls 80 des 100 points de lumière arrivent au capteur, qui ajoute ensuite 5 points. Essaie les corrections dans l’ordre.",
+        "graph": "Deux zones du capteur",
+        "param": [
+          "Brut",
+          "Retirer le dark",
+          "Puis corriger le flat"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      }
+    ]
+  },
+  "empilement": {
+    "info": "Alignement et moyenne sur trois extraits de NGC 6960, poses 19, 32 et 53. Le décalage initial est illustratif. Le résultat final montre un autre champ, l’Iris, à éclaircissement identique. Images redimensionnées et recompressées.",
+    "steps": [
+      {
+        "name": "Aligner",
+        "mode": "align",
+        "q": "Pourquoi les étoiles se dédoublent-elles ?",
+        "lesson": "Une <em>pose</em>, c’est une photo. D’une pose à l’autre, le ciel peut bouger dans le cadre. Les <em>cercles jaunes</em> repèrent la même étoile sur trois photos. Déplace le curseur pour les faire coïncider.",
+        "graph": "Trois photos du même ciel",
+        "param": "Alignement",
+        "start": 16,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Le grain",
+        "mode": "mean",
+        "q": "Pourquoi le grain s’atténue-t-il ?",
+        "lesson": "Le grain, c’est la multitude de petits points clairs et sombres qui changent au hasard. Ajoute des poses. La bande bleue montre où toutes les photos choisies se recouvrent.",
+        "graph": "Photos par colonne",
+        "param": "Poses",
+        "start": 1,
+        "min": 1,
+        "max": 3
+      },
+      {
+        "name": "Résultat",
+        "mode": "compare",
+        "q": "Que gagne-t-on avec une nuit entière ?",
+        "lesson": "Sur la nébuleuse de l’Iris, déplace la barre blanche. Regarde les nuages sombres autour du centre bleu, là où le grain gênait la lecture.",
+        "a": "pose",
+        "b": "empilement",
+        "left": "1 pose · 3 min",
+        "right": "148 poses · 7 h 24",
+        "caption": "Les nuages apparaissent mieux à éclaircissement égal. Les deux vues montrent exactement la même région de NGC 7023."
+      }
+    ]
+  },
+  "drizzle": {
+    "info": "Schéma calculé sur une étoile artificielle. Chaque grande case intègre sa lumière. Les décalages valent un demi-pixel. On mesure les recouvrements sur une zone commune, sans bruit ni rotation. Les réglages de ce schéma servent à comprendre le principe.",
+    "steps": [
+      {
+        "name": "Les pixels",
+        "mode": "sample",
+        "q": "Une étoile peut-elle tomber entre deux pixels ?",
+        "lesson": "Chaque case est un <em>pixel</em>. Il additionne toute la lumière qui tombe dedans. Change de pose. La même étoile éclaire des cases différentes quand la caméra bouge un tout petit peu.",
+        "graph": "Ce que mesure la caméra",
+        "param": "Numéro de pose",
+        "start": 1,
+        "min": 1,
+        "max": 4
+      },
+      {
+        "name": "Les décalages",
+        "mode": "drops",
+        "q": "À quoi servent ces petits décalages ?",
+        "lesson": "On découpe chaque case en quatre. Chaque petit carré bleu dépose la mesure d’un pixel à sa place sur cette grille plus fine. Ajoute des poses décalées pour couvrir les cases vides, en orange.",
+        "graph": "Cases ayant reçu de la lumière",
+        "param": "Poses",
+        "start": 1,
+        "min": 1,
+        "max": 4
+      },
+      {
+        "name": "La taille",
+        "mode": "width",
+        "q": "Pourquoi ne pas tout agrandir simplement ?",
+        "lesson": "Avec quatre poses décalées, chaque pixel peut partager sa lumière entre plusieurs cases. Le carré jaune montre la taille du dépôt d’un seul pixel. Fais-le grandir et observe le contour de l’étoile.",
+        "graph": "Étoile reconstruite ×2",
+        "param": "Largeur du dépôt",
+        "start": 80,
+        "min": 20,
+        "max": 100
+      }
+    ]
+  },
+  "couleurs": {
+    "info": "NGC 6960 · ASI294MC Pro, filtre L Extreme. Canaux isolés sur un détail de l’empilement. Vues couleur du champ de 4 000 × 2 000 après retrait du gradient à 90 %. Même courbe d’affichage dans les trois vues. La vue neutre isole la première opération.",
+    "steps": [
+      {
+        "name": "Les couleurs",
+        "mode": "rgb",
+        "q": "D’où viennent les couleurs du filament ?",
+        "lesson": "Une photo couleur combine trois images de lumière, appelées <em>canaux</em>. Choisis une couleur. Dans sa vue en gris, les parties claires indiquent où elle est la plus présente.",
+        "graph": "Les trois canaux",
+        "param": [
+          "Rouge",
+          "Vert",
+          "Bleu",
+          "Ensemble"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Le ciel",
+        "mode": "sky",
+        "q": "Pourquoi le ciel paraît-il bleu ?",
+        "lesson": "Entre les étoiles, loin de la nébuleuse, il reste une faible lueur. C’est le <em>fond du ciel</em>. Les barres mesurent sa lumière dans chaque couleur. Égalise-les pour retirer la teinte dominante.",
+        "graph": "Lueur mesurée par couleur",
+        "param": [
+          "Ciel mesuré",
+          "Ciel neutralisé"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Résultat",
+        "mode": "compare",
+        "q": "Qu’est-ce qui change encore dans la nébuleuse ?",
+        "lesson": "Le ciel a déjà perdu sa teinte bleue. Déplace la barre blanche sur le filament rouge. Le filtre de cette prise de vue ne laisse passer que certaines couleurs.",
+        "a": "neutral",
+        "b": "balanced",
+        "left": "Ciel neutre",
+        "right": "Couleurs équilibrées",
+        "caption": "Le rouge ressort davantage. Avec ce filtre, HelloPhotons équilibre le signal des trois canaux. Les couleurs dépendent toujours de la lumière que le filtre a transmise."
+      }
+    ]
+  },
+  "debruitage": {
+    "info": "NGC 6960 · Même extrait de 864 × 576 pixels, même affichage, protection à 80 %. Cinq cartes des détails et trois reliefs issus des mesures du moteur. La baisse de grain concerne uniquement une petite zone de ciel de cet extrait.",
+    "steps": [
+      {
+        "name": "Les tailles",
+        "mode": "bands",
+        "q": "Comment distinguer le grain d’une étoile ?",
+        "lesson": "On classe les détails par taille. Chaque plaque montre une taille différente. Parcours les cinq plaques, des points les plus fins aux grandes formes, et suis la même étoile brillante.",
+        "graph": "Cinq tailles de détails",
+        "param": "Taille des détails",
+        "start": 1,
+        "min": 1,
+        "max": 5
+      },
+      {
+        "name": "Le relief",
+        "mode": "noise",
+        "q": "Que reste-t-il quand on lisse le ciel ?",
+        "lesson": "Le relief grossit les petites variations de lumière dans une zone de ciel. Les bosses et les creux traduisent le grain. Change la force du débruitage et observe leur hauteur.",
+        "graph": "Grain du ciel en relief",
+        "param": [
+          "Sans traitement",
+          "35 %",
+          "75 %"
+        ],
+        "start": 1,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Résultat",
+        "mode": "compare",
+        "q": "Le filament a-t-il gardé sa finesse ?",
+        "lesson": "Déplace la barre blanche de l’étoile vers les filaments colorés. Compare le grain dans le ciel et les fines lignes de la nébuleuse.",
+        "a": "avant",
+        "b": "v75",
+        "left": "Avant",
+        "right": "Débruitage 75 %",
+        "caption": "Une baisse du grain est utile tant que les petits détails restent lisibles. Si une nervure disparaît, essaie une force plus faible."
+      }
+    ]
+  },
+  "etirement": {
+    "info": "NGC 6960 · Trois aperçus du moteur après correction du gradient et des couleurs. Les 128 barres comptent les pixels d’après la moyenne rouge, vert, bleu avant compression. Hauteurs logarithmiques. La courbe manipulable est un exemple GHS simplifié, distinct du réglage automatique.",
+    "steps": [
+      {
+        "name": "La photo",
+        "mode": "hist",
+        "q": "Pourquoi la photo semble-t-elle presque noire ?",
+        "lesson": "Le graphique compte les pixels, du plus sombre à gauche au plus clair à droite. Plus une barre est haute, plus ce ton est fréquent. Essaie les trois vues pour voir les tons sombres se séparer.",
+        "graph": "Répartition des tons",
+        "param": [
+          "Sans étirement",
+          "Doux · 5,2",
+          "Auto · 6,25"
+        ],
+        "start": 1,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "La courbe",
+        "mode": "curve",
+        "q": "Comment rendre deux gris presque noirs distincts ?",
+        "lesson": "Les deux bandes représentent le ciel et un filament un peu plus clair. La hauteur de chaque point indique la luminosité obtenue. Augmente la force de l’étirement et regarde les deux gris se séparer.",
+        "graph": "Entrée sur l’axe horizontal, rendu en hauteur",
+        "param": "Force de l’étirement",
+        "start": 25,
+        "min": 0,
+        "max": 65
+      },
+      {
+        "name": "Résultat",
+        "mode": "compare",
+        "q": "Où se cachait la nébuleuse ?",
+        "lesson": "Fais glisser la barre blanche pour voir le même détail avant et après.",
+        "a": "linear",
+        "b": "ghs",
+        "left": "Sans étirement",
+        "right": "Étirement auto",
+        "caption": "Les faibles différences de lumière étaient déjà dans la photo. L’étirement les rend perceptibles. Le grain aussi devient plus visible."
+      }
+    ]
+  },
+  "etoiles": {
+    "info": "NGC 6960 · Deux aperçus du même essai, avant et après séparation. Les variations d’intensité utilisent leurs valeurs d’affichage, après réduction et compression. La vue des étoiles seules éclaircit les différences positives. Les taches sombres sont déjà présentes dans le champ initial.",
+    "steps": [
+      {
+        "name": "Séparer",
+        "mode": "layers",
+        "q": "Comment regarder la nébuleuse sans les étoiles ?",
+        "lesson": "On estime ce qui serait visible derrière les étoiles. En retirant cette estimation de la photo, on obtient une seconde image qui contient surtout les étoiles. Affiche chaque couche séparément.",
+        "graph": "Deux couches de la photo",
+        "param": [
+          "Photo",
+          "Nébuleuse",
+          "Étoiles"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Réunir",
+        "mode": "mix",
+        "q": "Peut-on retrouver un peu du ciel étoilé ?",
+        "lesson": "Le curseur règle la lumière des étoiles qu’on rajoute à la nébuleuse. Observe l’étoile brillante au centre et les petites étoiles autour. Le cadre jaune repère la zone agrandie.",
+        "graph": "Autour de l’étoile brillante",
+        "param": "Lumière des étoiles",
+        "start": 48,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Résultat",
+        "mode": "compare",
+        "q": "Qu’y avait-il sous l’étoile brillante ?",
+        "lesson": "Déplace la barre blanche sur la grande étoile. Suis le filament de part et d’autre de son emplacement.",
+        "a": "full",
+        "b": "object",
+        "left": "Photo",
+        "right": "Sans étoiles",
+        "caption": "Sous une étoile très brillante, la vraie forme du filament reste incertaine. Vérifie aussi si des traces ou des petits trous apparaissent."
+      }
+    ]
+  },
+  "finition": {
+    "info": "NGC 6960 · Extrait de 840 × 420 pixels. Contraste 95 %, saturation 62 %, réglages adaptatifs par défaut. La carte montre la confiance dans les structures. Elle contribue au choix des zones à renforcer, avec d’autres protections.",
+    "steps": [
+      {
+        "name": "Les zones",
+        "mode": "mask",
+        "q": "Comment faire ressortir les filaments sans accentuer le grain ?",
+        "lesson": "La carte en noir et blanc indique où le logiciel reconnaît des formes. Le blanc signale les zones les plus convaincantes. Superpose la carte à la photo pour voir où elles se trouvent.",
+        "graph": "La carte et la photo",
+        "param": "Opacité de la carte",
+        "start": 34,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "À la loupe",
+        "mode": "zoom",
+        "q": "Qu’est-ce qui a changé dans les petits détails ?",
+        "lesson": "Le carré jaune délimite la zone agrandie dans les deux loupes. Fais-le glisser sur le ciel, puis sur le filament. Les deux loupes montrent exactement le même endroit.",
+        "graph": "Avant et après, au même endroit",
+        "param": "Position de la loupe",
+        "start": 60,
+        "min": 8,
+        "max": 92
+      },
+      {
+        "name": "Résultat",
+        "mode": "compare",
+        "q": "Le regard suit-il mieux la nébuleuse ?",
+        "lesson": "Fais glisser la barre blanche pour voir le même détail avant et après.",
+        "a": "detail",
+        "b": "boost",
+        "left": "Avant",
+        "right": "Après",
+        "caption": "Le contraste sépare les nervures claires et sombres. La saturation rend les couleurs plus franches. Surveille les liserés autour des étoiles et la texture du ciel."
+      }
+    ]
+  }
+}

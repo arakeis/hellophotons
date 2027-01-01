@@ -15,6 +15,37 @@ const clamp = (a: number, b: number, c: number) => Math.max(b, Math.min(a, c)),
 const during = (a: number, b: number, t: number) => smooth(clamp((t - a) / (b - a), 0, 1));
 const bytes = (s: string) => Uint8Array.from(atob(s), (x) => x.charCodeAt(0));
 
+const make = (w: number, h: number) => {
+  const b = document.createElement("canvas");
+  b.width = w;
+  b.height = h;
+  return b;
+};
+
+export function detailTexture(s: string, k: number) {
+  const b = make(288, 192),
+    p = b.getContext("2d")!,
+    im = p.createImageData(288, 192),
+    values = bytes(s),
+    colors = [
+      [255, 199, 112],
+      [241, 228, 209],
+      [165, 210, 215],
+      [152, 175, 207],
+      [167, 162, 183],
+    ];
+  values.forEach((v, i) => {
+    let v1 = v / 255,
+      r = Math.pow(v1, k === 0 ? 1.86 : 1.55),
+      col = colors[k];
+    for (let j = 0; j < 3; j++)
+      im.data[4 * i + j] = [5, 15, 34][j] + r * col[j] * (k ? 1.08 : 1.05) + Math.max(v1 - 0.88, 0) * 520;
+    im.data[i * 4 + 3] = 255;
+  });
+  p.putImageData(im, 0, 0);
+  return b;
+}
+
 type XY = [number, number];
 export function createScene(c: HTMLCanvasElement, src: HTMLImageElement[]) {
   const g = c.getContext("2d", { alpha: false })!;
@@ -24,36 +55,7 @@ export function createScene(c: HTMLCanvasElement, src: HTMLImageElement[]) {
     mob = false,
     unit = 1;
   const rawH = data.relief.map((a) => bytes(a.heights));
-  const make = (w: number, h: number) => {
-    const b = document.createElement("canvas");
-    b.width = w;
-    b.height = h;
-    return b;
-  };
-  const plane = data.bands.map(tex);
-  function tex(s: string, k: number) {
-    const b = make(288, 192),
-      p = b.getContext("2d")!,
-      im = p.createImageData(288, 192),
-      values = bytes(s),
-      colors = [
-        [255, 199, 112],
-        [241, 228, 209],
-        [165, 210, 215],
-        [152, 175, 207],
-        [167, 162, 183],
-      ];
-    values.forEach((v, i) => {
-      let v1 = v / 255,
-        r = Math.pow(v1, k === 0 ? 1.86 : 1.55),
-        col = colors[k];
-      for (let j = 0; j < 3; j++)
-        im.data[4 * i + j] = [5, 15, 34][j] + r * col[j] * (k ? 1.08 : 1.05) + Math.max(v1 - 0.88, 0) * 520;
-      im.data[i * 4 + 3] = 255;
-    });
-    p.putImageData(im, 0, 0);
-    return b;
-  }
+  const plane = data.bands.map(detailTexture);
   function line(points: number[][], color: string, width = 1, dash: number[] = []) {
     g.beginPath();
     points.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));

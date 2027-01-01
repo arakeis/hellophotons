@@ -31,6 +31,7 @@ import { IdentifyForm } from "./identify";
 import { NoiseForm, type NoiseParams, type NoiseWarning } from "./noise-form";
 import { type GhsParams, StretchForm } from "./stretch-form";
 import { rich } from "../wiki/terms";
+import { scienceButton, scienceFor } from "../wiki/science/topics.ts";
 import { stepArticles } from "../wiki/content";
 import { adviceText, stepName } from "./step-text.ts";
 import { wikiHtml, wikiTerm } from "./wiki-text.ts";
@@ -1153,6 +1154,7 @@ export class StepPanel extends HTMLElement {
       <div class="sh">
         <span class="stile ${state === "ok" || (this.isExport(s) && s.state === "done" && !this.#running) ? "ok" : s.state === "skipped" ? "skip" : ""}">${picto(s.key, "")}</span>
         <div><small>${s.number === 11 || s.number === 12 ? t("steps.stepPanel.afterCropping") : t("steps.stepPanel.stepPosition", { step: String(s.number), phase: String(s.phase) })}</small><h2>${escapeHtml(stepName(s))}</h2></div>
+        ${scienceButton(scienceFor(helpArticle))}
       </div>
       <p class="lead">${lead}</p>
       ${project && s.number!==1 ? '<div class="processing-state" role="status" data-processing-state><strong></strong><small hidden></small></div>' : ""}

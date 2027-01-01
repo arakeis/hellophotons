@@ -1,0 +1,62 @@
+{
+  "brightness": "Luminosité",
+  "chapters": [
+    "L’étoile",
+    "Le flou",
+    "La largeur",
+    "Restaurer",
+    "Résultat"
+  ],
+  "questions": [
+    "Pourquoi une étoile s’étale-t-elle sur plusieurs pixels ?",
+    "Que devient la lumière quand le flou augmente ?",
+    "Comment mesurer la largeur d’une étoile ?",
+    "Une seule étoile ou deux étoiles très proches ?",
+    "Que change la déconvolution sur la nébuleuse ?"
+  ],
+  "photoTag": [
+    "NGC 6960",
+    "Flou simulé",
+    "Modèle de Moffat",
+    "Simulation"
+  ],
+  "origin": [
+    "53 poses",
+    "Étoile de NGC 6960",
+    "Profil ajusté",
+    "Deux étoiles"
+  ],
+  "graphTag": [
+    "Relief mesuré",
+    "Relief simulé",
+    "Largeur du profil",
+    "Richardson–Lucy"
+  ],
+  "star": "L’optique et l’atmosphère étalent la lumière de l’étoile entourée. <strong>Plus un pixel est clair, plus il monte.</strong>",
+  "blur": "Le flou simulé répartit la même lumière sur davantage de pixels. <strong>Le sommet baisse et la base s’élargit.</strong>",
+  "halfway": "À mi-hauteur, le profil mesure <strong>3,4 pixels</strong> de large. C’est la largeur à mi-hauteur, ou <strong>FWHM</strong>. ",
+  "slice": "La largeur dépend de l’endroit où tu coupes. Reviens à <strong>mi-hauteur</strong> pour comparer des étoiles de luminosités différentes.",
+  "doubleStar": "Deux étoiles simulées se confondent sous le flou. <strong>Avance de plusieurs tours</strong> pour voir ce que la déconvolution retrouve.",
+  "iterate": "Le calcul applique le flou connu à son estimation et la compare à la photo simulée. <strong>À chaque tour, il corrige son estimation.</strong>",
+  "peaks": "<strong>Deux sommets se distinguent.</strong> Continue et surveille le grain autour des deux étoiles.",
+  "artefact": "À force de répéter le calcul sans protection, le bruit se concentre aussi. <strong>Un petit pic peut être un artefact.</strong>",
+  "compare": "Déplace le trait blanc sur le filament bleu. <strong>La correction reste discrète.</strong> HelloPhotons limite le renforcement du grain et protège les étoiles.",
+  "addedBlur": "Flou ajouté",
+  "sliceHeight": "Hauteur de coupe",
+  "iterations": "Tours de calcul",
+  "relief": "Relief 3D",
+  "side": "De profil",
+  "section": "Coupe au centre de l’image",
+  "rotate": "Glisse pour tourner le relief",
+  "reset": "Rétablir la vue",
+  "graphLabel": "Luminosité en relief. Glisse ou utilise les flèches pour tourner.",
+  "returnHalf": "Revenir à mi-hauteur",
+  "sigma": "Écart type de ",
+  "half": "Mi-hauteur",
+  "field": "Dentelles du Cygne, l’étoile étudiée est entourée en jaune.",
+  "about": "NGC 6960, 53 poses empilées avec HelloPhotons. Retrait du gradient à 90 % et neutralisation du fond avant la mesure. L’étoile entourée est agrandie en gris. La hauteur interpole la moyenne des trois canaux, fond local déduit, sur 17 × 17 pixels. Le flou ajouté est gaussien, exprimé par son écart type. La coupe utilise le profil de Moffat ajusté sur cette étoile. Les deux étoiles sont simulées, avec du bruit et un sommet ramené à 1 à chaque tour pour comparer les formes. Le résultat final montre un autre détail du même champ, avant et après le calcul du moteur intégré, avec le même étirement d’affichage.",
+  "after": "Filament de NGC 6960 après déconvolution",
+  "before": "Même zone avant correction",
+  "leftLabel": "Avant",
+  "rightLabel": "Après · 100 %"
+}

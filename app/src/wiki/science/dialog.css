@@ -1,0 +1,218 @@
+.science-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+button.science-open,
+#stacking button.science-open,
+.science-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  min-height: 36px;
+  padding: 0;
+  border: 1px solid #395c7e;
+  border-radius: 9px;
+  font:
+    500 23px/1 Georgia,
+    serif;
+  color: #99d1ff;
+  background: #192c41;
+}
+#stacking button.science-open > span {
+  flex: none;
+  color: inherit;
+}
+.sh .science-open {
+  margin-inline-start: auto;
+}
+.sh:has(.science-open) {
+  gap: 10px;
+}
+button.science-open:hover,
+#stacking button.science-open:hover {
+  border-color: var(--reco);
+  background: #243c56;
+  color: white;
+}
+button.science-open:focus-visible,
+.science :focus-visible {
+  outline: 2px solid #ffd084;
+  outline-offset: 2px;
+}
+dialog.science {
+  container: science-dialog / inline-size;
+  --ice: #8fc9ff;
+  --gold: #ffd084;
+  width: min(940px, calc(100vw - 32px));
+  padding: 0 clamp(16px, 3vw, 34px) 18px;
+  max-height: calc(100vh - 36px);
+  margin: auto;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid #344057;
+  border-radius: 14px;
+  box-shadow: 0 20px 60px #000b;
+  overscroll-behavior: contain;
+}
+.science::backdrop {
+  background: #040710b8;
+}
+.science [hidden] {
+  display: none !important;
+}
+.science header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  padding: 19px 0 14px;
+  background: var(--panel);
+}
+.science .science-mark {
+  width: 46px;
+  min-height: 46px;
+  font-size: 29px;
+  border-radius: 11px;
+}
+.science h2 {
+  font-size: clamp(22px, 3.8vw, 30px);
+  letter-spacing: -0.02em;
+}
+.science h2:focus {
+  outline: none;
+}
+.science .frub {
+  text-transform: uppercase;
+  font-size: 11px;
+  color: #b1bed3;
+  letter-spacing: 0.11em;
+}
+.science .fclose {
+  margin-left: auto;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  flex: none;
+  width: 38px;
+  min-height: 38px;
+  font:
+    400 25px/1 Inter,
+    sans-serif;
+}
+.science .view-tabs {
+  width: fit-content;
+}
+.science .view-tabs button {
+  font-size: 14px;
+  font-weight: 550;
+  padding: 6px clamp(7px, 1.3vw, 15px);
+  min-height: 34px;
+}
+.science .view-tabs button[aria-selected="true"] {
+  color: var(--ice);
+  background: #192d45;
+  border-color: #528fc8;
+}
+.science .wiki-markdown {
+  max-width: 76ch;
+  line-height: 1.6;
+  color: #cbd5e7;
+  padding: 18px 0 8px;
+  overflow-wrap: anywhere;
+  min-height: 355px;
+}
+.science .wiki-markdown h3,
+.science .wiki-markdown h4 {
+  color: var(--ink);
+  font:
+    600 19px/1.3 Outfit,
+    sans-serif;
+}
+.science .wiki-markdown h4 {
+  font-size: 17px;
+  margin: 20px 0 6px;
+}
+.science .wiki-markdown p {
+  margin: 8px 0;
+}
+.science .wiki-markdown li {
+  margin: 8px 0;
+}
+.science .wiki-markdown .btn {
+  width: auto;
+  margin-top: 22px;
+}
+.science .wiki-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 13px 10px;
+  background: #0a101d;
+  border-radius: 8px;
+  color: var(--ink);
+}
+.science a {
+  color: var(--ice);
+  text-underline-offset: 3px;
+}
+.science button:hover:not(:disabled, .reco) {
+  background: #243148;
+  color: white;
+}
+@supports (zoom: 1) {
+  dialog.science {
+    zoom: var(--reading-scale, 1);
+    width: min(940px, calc((100vw - 32px) / var(--reading-scale, 1)));
+    max-height: calc((100vh - 36px) / var(--reading-scale, 1));
+  }
+}
+@media (max-width: 735px) {
+  dialog.science {
+    padding: 0 12px 12px;
+  }
+  .science header {
+    padding: 12px 0;
+    gap: 9px;
+  }
+  .science .science-mark {
+    width: 38px;
+    min-height: 38px;
+    font-size: 25px;
+  }
+}
+@container science-dialog (max-width: 630px) {
+  .science .view-tabs {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    width: 100%;
+    gap: 3px;
+  }
+  .science .view-tabs button {
+    grid-column: span 2;
+    font-size: 12px;
+    min-height: 38px;
+    padding: 4px 2px;
+  }
+  .science .view-tabs button:nth-last-child(-n + 2) {
+    grid-column: span 3;
+  }
+}
+@media (max-width: 500px) {
+  dialog.science {
+    max-width: 100vw;
+    width: 100vw;
+    max-height: 100vh;
+    border: 0;
+    border-radius: 8px;
+    padding: 0 9px 12px;
+  }
+  .science .frub {
+    font-size: 9px;
+  }
+  .science h2 {
+    font-size: 20px;
+  }
+}

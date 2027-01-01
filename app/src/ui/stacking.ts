@@ -17,6 +17,7 @@ import { join } from "@tauri-apps/api/path";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { escapeHtml, termButton } from "../wiki/terms";
+import { scienceButton } from "../wiki/science/topics.ts";
 import { openWiki } from "../wiki/ui";
 import {
   activeReport,
@@ -979,7 +980,7 @@ export class Stacking {
     if (this.first) {
       this.visibleTiles = [];
       this.dialog.innerHTML = `<div class="sk-layout sk-first">
-        <header><strong>${sh("stack.progress.trackStacking")}</strong><span>${e(this.path ? fileName(this.path) : "")}</span><div class="sk-line">
+        <header><strong>${sh("stack.progress.trackStacking")}</strong>${scienceButton("empilement")}<span>${e(this.path ? fileName(this.path) : "")}</span><div class="sk-line">
         ${this.blank ? "" : h("new", st("stack.workflow.new")) + h("save", st("stack.workflow.save"))}${p.reports.length ? h("versions", st("stack.workflow.viewReport")) : ""}${h("load", st("stack.workflow.openAProject"))}${h("wiki", st("stack.workflow.miniWiki"))}${h("close", st("stack.home.close"))}</div></header>
         <main>${body}</main></div>`;
       this.dialog.querySelectorAll<HTMLElement>("[data-comparator]").forEach(bindComparison);
@@ -1001,7 +1002,9 @@ export class Stacking {
     const sheet = gain ? gainSheet(p, gain, this.openLine, this.gainStage, this.tiles)
       : this.step < 6 && this.openLine ? this.detailSheet() : "";
     this.dialog.innerHTML = `<div class="sk-layout sk-simple">
-      <header><strong>${sh("stack.progress.trackStacking")}</strong><span>${e(this.path ? fileName(this.path) : "")}${this.dirty ? " •" : ""}</span>
+      <header><strong>${sh("stack.progress.trackStacking")}</strong>
+      ${scienceButton([3, DARKS, CALIBRATION].includes(this.step) ? "calibration" : "empilement")}
+      <span>${e(this.path ? fileName(this.path) : "")}${this.dirty ? " •" : ""}</span>
       ${menu}${this.step < 6 && chosen ? h("step:" + SUMMARY, st("stack.workflow.summaryHeading")) : ""}
       ${this.recalibration ? "" : `<details class="sk-project"><summary>${sh("stack.workflow.project")}</summary><div>
       ${h("new", st("stack.workflow.new"))}${h("load", st("stack.workflow.open"))}${h("save", st("stack.workflow.save"), false, !has && !p.reports.length)}${this.path ? h("saveAs", st("stack.workflow.saveAs")) : ""}${p.reports.length ? h("versions", st("stack.workflow.viewReports")) : ""}${h("wiki", st("stack.workflow.miniWiki"))}</div></details>`}${h("close", st("stack.home.close"))}</header>
@@ -1599,7 +1602,8 @@ export class Stacking {
     }
     if (!title) return "";
     return `<div class="sk-veil" data-do="line:${e(id)}"></div><section class="sk-sheet sk-detail" role="dialog" aria-modal="true" aria-label="${e(title)}">
-      <h2 tabindex="-1">${e(title)}</h2>${body}<div class="sk-line"><span class="grow"></span>${h("line:" + id, st("stack.home.close"))}</div></section>`;
+      <div class="science-pair"><h2 tabindex="-1">${e(title)}</h2>${id === "calibration" ? scienceButton("calibration") : ""}</div>
+      ${body}<div class="sk-line"><span class="grow"></span>${h("line:" + id, st("stack.home.close"))}</div></section>`;
   }
   private review() {
     const p = this.p,
@@ -1906,7 +1910,7 @@ export class Stacking {
         s.reject,
       )}
       ${check("cosmetic", st("stack.workflow.correctDefectivePixels"), s.cosmetic !== false)}
-      ${check("drizzle", st("stack.workflow.drizzle2"), s.drizzle)}
+      <div class="science-pair">${check("drizzle", st("stack.workflow.drizzle2"), s.drizzle)}${scienceButton("drizzle")}</div>
       ${s.reject !== "none" ? ["low", "high"].map((k, i) => `<label>${i ? sh("stack.workflow.highThreshold") : sh("stack.workflow.lowThreshold")}<input type="text" inputmode="decimal" data-field="${k}" value="${fmt(i ? s.high : s.low, 20)}"></label>`).join("") : ""}</div>
       <h3>${sh("stack.workflow.weightTheLights")}</h3>${select("priority", st("stack.workflow.priority"), Object.entries(titles), s.priority, s.method !== "weighted")}
       ${s.method === "weighted" ? `<div class="sk-weights" style="--mean:${100 / max}%">${w.map((v, j) => `<button aria-label="${e(fileName(all[j].path))} · ${fmt(v)}" data-do="weight:${j}" class="${i === j ? "active" : ""}" style="height:${(100 * v) / max}%"></button>`).join("")}</div><p>${sh("stack.workflow.weightMean1WidthPxCorrectedNoise", { file: fileName(all[i].path), weight: fmt(w[i]), width: fmt(f.metrics.width), noise: fmt(f.metrics.noise * f.registration.gain, 5) })}</p>` : `<p>${sh("stack.workflow.thisMethodGivesExposuresEqualWeights")}</p>`}

@@ -17,6 +17,7 @@ import {
 } from "./stack-model.ts";
 import { blurred, hours, shots, summarize, weak, type Line, type Question } from "./stack-summary.ts";
 
+import { scienceButton } from "../wiki/science/topics.ts";
 // `escapeHtml` du mini-wiki charge tout le catalogue, absent des tests.
 const attr = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** Texte à lire : aucune ponctuation double ne commence une ligne. */
@@ -158,7 +159,7 @@ function sheet(p: StackProject, line: Line, tiles: Tiles, extra: string) {
   const frames = line.id === "dark" ? black(p) : line.id === "flat" ? linked(p, "flat") : [];
   if (frames.length) views = view(frames[0], fileName(frames[0].path), st("stack.pile.theFirstImageInTheSet"));
   return `<div class="sk-veil" data-do="line:${e(line.id)}"></div><section class="sk-sheet" role="dialog" aria-modal="true" aria-label="${e(line.title)}">
-    <h2 tabindex="-1">${e(line.title)}</h2><p>${e(line.text)}</p>${warn(line)}${views ? `<div class="views">${views}</div>` : ""}
+    <div class="science-pair"><h2 tabindex="-1">${e(line.title)}</h2>${["dark", "flat", "calibration"].includes(line.id) ? scienceButton("calibration") : ""}</div><p>${e(line.text)}</p>${warn(line)}${views ? `<div class="views">${views}</div>` : ""}
     ${line.more.map((m) => `<p>${e(m)}</p>`).join("")}
     ${extra}<div class="sk-line">${line.action ? button(...line.action) : ""}${line.also ? button(...line.also) : ""}${button("line:" + line.id, st("stack.home.close"))}</div></section>`;
 }

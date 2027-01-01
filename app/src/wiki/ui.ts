@@ -10,10 +10,13 @@ import { renderMarkdown } from "./markdown";
 import { escapeHtml, rich, termButton } from "./terms";
 import { isRelief } from "./relief/objects";
 import { visualGuide } from "./visual/guides";
+import { scienceArticles, scienceButton, scienceFor, scienceTitle, scienceTopics } from "./science/topics";
+import { openScience } from "./science/dialog";
 
 type ArticleSection = Section | "visual";
 let visual: AbortController | undefined;
-type Page = { source: string } | { article: string; section?: ArticleSection } | { category?: Category; query: string };
+type IndexPage = { category?: Category | "science"; query: string };
+type Page = { source: string } | { article: string; section?: ArticleSection } | IndexPage;
 const focusable = 'button:not([disabled]), a[href], input, summary, [tabindex="0"]';
 let history: Page[] = [];
 let reader: HTMLElement | null = null;
@@ -107,7 +110,8 @@ function renderPage(focus: string): void {
   box.querySelector<HTMLElement>(focus)?.focus({ preventScroll: true });
 }
 
-function renderIndex(container: HTMLElement, page: { category?: Category; query: string }): void {
+function renderIndex(container: HTMLElement, page: IndexPage): void {
+  const filters = [undefined, ...categories, "science"] as const;
   container.innerHTML = `
     <h2 class="wiki-title" id="wiki-title">Mini-wiki</h2>
     <div class="wiki-search">
@@ -115,7 +119,7 @@ function renderIndex(container: HTMLElement, page: { category?: Category; query:
       <input id="wiki-search" type="search" placeholder="${wt("wiki.placeholder")}" autocomplete="off">
     </div>
     <div class="view-tabs wiki-tabs wiki-categories" role="group" aria-label="${wt("wiki.categories")}">
-      ${[wt("wiki.all"), ...categories.map(categoryLabel)].map((category, i) => `<button type="button" data-category="${i}">${category}</button>`).join("")}
+      ${filters.map((id, i) => `<button type="button" data-category="${i}">${id === "science" ? "Σ " + wt("wiki.science.category") : id ? categoryLabel(id) : wt("wiki.all")}</button>`).join("")}
     </div>
     <p class="wiki-count" role="status"></p>
     <ul class="wiki-results"></ul>`;
@@ -125,20 +129,27 @@ function renderIndex(container: HTMLElement, page: { category?: Category; query:
   const count = container.querySelector(".wiki-count")!;
   field.value = page.query;
   function refresh(): void {
-    const results = searchArticles(articles, page.query, page.category);
+    const category = page.category;
+    const science = category === "science";
+    const results = science
+      ? searchArticles(scienceTopics.map(topic => {
+          const article = articlesById.get(scienceArticles[topic])!;
+          return { ...article, title: scienceTitle(topic), related: [...article.related, article.title] };
+        }), page.query)
+      : searchArticles(articles, page.query, category);
     count.textContent = wt("wiki.count", { count: results.length });
-    list.innerHTML = results.map(article => `<li><button type="button" data-wiki-article="${article.id}">
-      <span class="frub">${categoryLabel(article.category)}</span><strong>${escapeHtml(article.title)}</strong>
+    list.innerHTML = results.map(article => `<li><button type="button" ${science ? `data-science="${scienceFor(article.id)}" aria-haspopup="dialog"` : `data-wiki-article="${article.id}"`}>
+      <span class="frub">${science ? "Σ " + wt("wiki.science.category") : categoryLabel(article.category)}</span><strong>${escapeHtml(article.title)}</strong>
       <span>${escapeHtml(plainText(article.summary))}</span>
     </button></li>`).join("");
-    buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(categories[index - 1] === page.category)));
+    buttons.forEach((button, index) => button.setAttribute("aria-pressed", String(filters[index] === page.category)));
   }
   field.addEventListener("input", () => {
     page.query = field.value;
     refresh();
   });
   buttons.forEach((button, index) => button.addEventListener("click", () => {
-    page.category = categories[index - 1];
+    page.category = filters[index];
     refresh();
   }));
   refresh();
@@ -147,8 +158,8 @@ function renderIndex(container: HTMLElement, page: { category?: Category; query:
 function renderArticle(container: HTMLElement, article: Article, page: { section?: ArticleSection }): void {
   container.innerHTML = `
     <small class="frub">Mini-wiki · ${categoryLabel(article.category)}</small>
-    <h2 class="wiki-title" id="wiki-title" tabindex="-1">${escapeHtml(article.title)}
-      ${article.image ? `<span>${escapeHtml(article.image.catalog)}</span>` : ""}</h2>
+    <div class="science-pair"><h2 class="wiki-title" id="wiki-title" tabindex="-1">${escapeHtml(article.title)}
+      ${article.image ? `<span>${escapeHtml(article.image.catalog)}</span>` : ""}</h2>${scienceButton(scienceFor(article.id))}</div>
     <p class="big">${rich(article.summary)}</p>
     <div id="wiki-article-content" class="wiki-markdown" tabindex="0"></div>`;
   const content = container.querySelector<HTMLElement>("#wiki-article-content")!;
@@ -310,6 +321,13 @@ export function initWiki(button: HTMLButtonElement): void {
   });
   document.addEventListener("click", e => {
     if (!(e.target instanceof Element)) return;
+    const trigger = e.target.closest<HTMLButtonElement>("button[data-science]");
+    if (trigger) {
+      const topic = scienceTopics.find(id => id === trigger.dataset.science);
+      hidePopover();
+      if (topic) void openScience(topic, trigger);
+      return;
+    }
     const target = termFrom(e.target);
     if (target) {
       e.preventDefault();

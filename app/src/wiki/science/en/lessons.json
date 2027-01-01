@@ -1,0 +1,330 @@
+{
+  "calibration": {
+    "info": "NGC 6960 · Reference frames from this series. Each sample averages 40 × 40 pixels. Contrast is enhanced separately. The last chapter uses illustrative numbers.",
+    "steps": [
+      {
+        "name": "In the dark",
+        "mode": "dark",
+        "q": "What can a covered camera see?",
+        "lesson": "Even with the lens cap on, the camera records a signal. A frame taken in the dark is a <em>dark frame</em>. Rotate the surface to see where the camera adds the most signal.",
+        "graph": "Added signal in 3D",
+        "param": "Vertical scale",
+        "start": 62,
+        "min": 5,
+        "max": 100
+      },
+      {
+        "name": "Even light",
+        "mode": "flat",
+        "q": "Why are the corners darker?",
+        "lesson": "A picture of an evenly lit surface, called a <em>flat</em>, shows where the optics let less light through. Move the yellow line from the centre to an edge to measure that column.",
+        "graph": "Light response",
+        "param": "Column",
+        "start": 50,
+        "min": 1,
+        "max": 100
+      },
+      {
+        "name": "Correct",
+        "mode": "cal",
+        "q": "How do we recover the incoming light?",
+        "lesson": "Imagine two equally bright locations. At the edge only 80 out of 100 units reach the sensor, which then adds 5 units. Try the corrections in order.",
+        "graph": "Two sensor regions",
+        "param": [
+          "Raw",
+          "Subtract dark",
+          "Then apply flat"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      }
+    ]
+  },
+  "empilement": {
+    "info": "Alignment and averaging use three excerpts from NGC 6960, frames 19, 32 and 53. Initial offsets are illustrative. The final result uses a different field, the Iris, shown at equal stretch. Images resized and recompressed.",
+    "steps": [
+      {
+        "name": "Align",
+        "mode": "align",
+        "q": "Why do the stars appear more than once?",
+        "lesson": "An <em>exposure</em> is one photo. The sky can shift between frames. The <em>yellow rings</em> mark the same star in three photos. Move the slider to line them up.",
+        "graph": "Three shots of the same sky",
+        "param": "Alignment",
+        "start": 16,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Grain",
+        "mode": "mean",
+        "q": "Why does the grain fade?",
+        "lesson": "Grain is the changing pattern of random light and dark specks. Add exposures. The blue strip shows where all the selected frames overlap.",
+        "graph": "Frames per column",
+        "param": "Exposures",
+        "start": 1,
+        "min": 1,
+        "max": 3
+      },
+      {
+        "name": "Result",
+        "mode": "compare",
+        "q": "What can a whole night reveal?",
+        "lesson": "Drag the white divider across the Iris Nebula. Look for dark clouds around the blue centre where grain used to obscure them.",
+        "a": "pose",
+        "b": "empilement",
+        "left": "1 frame · 3 min",
+        "right": "148 frames · 7 h 24 min",
+        "caption": "The clouds are clearer at the same display stretch. Both views show the exact same region of NGC 7023."
+      }
+    ]
+  },
+  "drizzle": {
+    "info": "Computed diagram of an artificial star. Each large square integrates its light. Shifts are half a pixel. Coverage is calculated over a common area without noise or rotation. These controls are for illustration.",
+    "steps": [
+      {
+        "name": "Pixels",
+        "mode": "sample",
+        "q": "Can a star land between pixels?",
+        "lesson": "Each square is a <em>pixel</em>. It collects all the light inside it. Switch exposures. The same star lights up different squares when the camera shifts slightly.",
+        "graph": "Camera measurement",
+        "param": "Exposure number",
+        "start": 1,
+        "min": 1,
+        "max": 4
+      },
+      {
+        "name": "Shifts",
+        "mode": "drops",
+        "q": "What can these tiny shifts tell us?",
+        "lesson": "Split each square into four. Each small blue square places one measurement on this finer grid. Add shifted exposures to fill the empty cells shown in orange.",
+        "graph": "Cells with a measurement",
+        "param": "Exposures",
+        "start": 1,
+        "min": 1,
+        "max": 4
+      },
+      {
+        "name": "Size",
+        "mode": "width",
+        "q": "Why not just enlarge the picture?",
+        "lesson": "With four shifted frames a pixel can share its light across several cells. The yellow square shows one pixel’s footprint. Enlarge it and watch the edge of the star.",
+        "graph": "Reconstructed star ×2",
+        "param": "Footprint width",
+        "start": 80,
+        "min": 20,
+        "max": 100
+      }
+    ]
+  },
+  "couleurs": {
+    "info": "NGC 6960 · ASI294MC Pro, L Extreme filter. Single channels from a close-up of the stack. Colour views of a 4,000 × 2,000 crop after 90% gradient removal, with identical display curves. The neutral view isolates the first operation.",
+    "steps": [
+      {
+        "name": "Channels",
+        "mode": "rgb",
+        "q": "Where do the filament colours come from?",
+        "lesson": "A colour photo combines three light maps called <em>channels</em>. Pick a colour. Bright areas in its grey image show where that colour is strongest.",
+        "graph": "Three colour channels",
+        "param": [
+          "Red",
+          "Green",
+          "Blue",
+          "Combined"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Sky",
+        "mode": "sky",
+        "q": "Why does the sky look blue?",
+        "lesson": "Between stars and away from the nebula there is a faint glow, the <em>sky background</em>. The bars measure it in each colour. Match the levels to remove the colour cast.",
+        "graph": "Sky glow per channel",
+        "param": [
+          "Measured sky",
+          "Neutral sky"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Result",
+        "mode": "compare",
+        "q": "What still changes in the nebula?",
+        "lesson": "The sky cast is already gone. Drag the white divider across the red filament. The filter used here only lets certain colours through.",
+        "a": "neutral",
+        "b": "balanced",
+        "left": "Neutral sky",
+        "right": "Balanced colours",
+        "caption": "Red stands out more. With this filter HelloPhotons balances the three channel signals. The colours still depend on the light the filter transmitted."
+      }
+    ]
+  },
+  "debruitage": {
+    "info": "NGC 6960 · Same 864 × 576 crop and display curve, 80% protection. Five detail maps and three surfaces come from engine measurements. Grain reduction refers only to one sky patch in this crop.",
+    "steps": [
+      {
+        "name": "Scales",
+        "mode": "bands",
+        "q": "How do we tell grain from a star?",
+        "lesson": "Details are grouped by size. Each sheet shows one size. Move through the five sheets from tiny specks to broad shapes and follow the same bright star.",
+        "graph": "Five detail scales",
+        "param": "Detail scale",
+        "start": 1,
+        "min": 1,
+        "max": 5
+      },
+      {
+        "name": "Surface",
+        "mode": "noise",
+        "q": "What remains as the sky gets smoother?",
+        "lesson": "The surface magnifies small brightness variations in a patch of sky. Peaks and dips show the grain. Change the strength and watch their height.",
+        "graph": "Sky grain in 3D",
+        "param": [
+          "Untreated",
+          "35 %",
+          "75 %"
+        ],
+        "start": 1,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Result",
+        "mode": "compare",
+        "q": "Did the filament keep its fine detail?",
+        "lesson": "Drag the white divider from the star towards the coloured filaments. Compare sky grain and the fine lines in the nebula.",
+        "a": "avant",
+        "b": "v75",
+        "left": "Before",
+        "right": "75% denoising",
+        "caption": "Less grain helps as long as small details stay visible. If a delicate strand fades, try a lower strength."
+      }
+    ]
+  },
+  "etirement": {
+    "info": "NGC 6960 · Three previews from the engine after gradient and colour correction. The 128 bars count pixels by RGB average before compression. Logarithmic heights. The adjustable curve is a simplified GHS example separate from the automatic settings.",
+    "steps": [
+      {
+        "name": "Photo",
+        "mode": "hist",
+        "q": "Why does the image look almost black?",
+        "lesson": "The chart counts pixels from darkest on the left to brightest on the right. Taller bars mean more pixels at that brightness. Try the three views to see dark tones spread out.",
+        "graph": "Brightness histogram",
+        "param": [
+          "Linear",
+          "Gentle · 5.2",
+          "Auto · 6.25"
+        ],
+        "start": 1,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Curve",
+        "mode": "curve",
+        "q": "How can we tell two dark greys apart?",
+        "lesson": "The strips represent the sky and a slightly brighter filament. The dots show their brightness after stretching. Raise the strength and watch the greys separate.",
+        "graph": "Across, input · Up, output",
+        "param": "Stretch strength",
+        "start": 25,
+        "min": 0,
+        "max": 65
+      },
+      {
+        "name": "Result",
+        "mode": "compare",
+        "q": "Where was the nebula hiding?",
+        "lesson": "Drag the white divider to see the same detail before and after.",
+        "a": "linear",
+        "b": "ghs",
+        "left": "Linear",
+        "right": "Auto stretch",
+        "caption": "The small differences were already in the photo. Stretching makes them easier to see. It reveals the grain too."
+      }
+    ]
+  },
+  "etoiles": {
+    "info": "NGC 6960 · Two previews from the same test, before and after separation. The adjustable blend uses display values after resizing and compression. The stars-only view brightens positive differences. Dark patches are already present in the original.",
+    "steps": [
+      {
+        "name": "Separate",
+        "mode": "layers",
+        "q": "How can we see the nebula without stars?",
+        "lesson": "We estimate what might be visible behind the stars. Subtracting that estimate from the photo gives a second image containing mostly stars. View each layer separately.",
+        "graph": "Two image layers",
+        "param": [
+          "Photo",
+          "Nebula",
+          "Stars"
+        ],
+        "start": 0,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Blend",
+        "mode": "mix",
+        "q": "Can we bring some of the stars back?",
+        "lesson": "The slider controls how much starlight returns to the nebula. Watch the bright star and the smaller stars around it. The yellow box marks the enlarged area.",
+        "graph": "Around the bright star",
+        "param": "Starlight",
+        "start": 48,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Result",
+        "mode": "compare",
+        "q": "What was under the bright star?",
+        "lesson": "Drag the white divider over the bright star. Follow the filament on either side of it.",
+        "a": "full",
+        "b": "object",
+        "left": "Photo",
+        "right": "Starless",
+        "caption": "Under a very bright star the actual shape of the filament remains uncertain. Check for residual marks or small holes too."
+      }
+    ]
+  },
+  "finition": {
+    "info": "NGC 6960 · 840 × 420 crop. Contrast 95%, saturation 62%, default adaptive settings. The map shows structural confidence. This is one factor in determining where to boost detail, alongside other protections.",
+    "steps": [
+      {
+        "name": "Regions",
+        "mode": "mask",
+        "q": "How can we bring out filaments without boosting grain?",
+        "lesson": "The black and white map shows where the software recognises shapes. White marks areas with the strongest evidence. Overlay the map to see where they are.",
+        "graph": "Map and photo",
+        "param": "Map opacity",
+        "start": 34,
+        "min": 0,
+        "max": 100
+      },
+      {
+        "name": "Close-up",
+        "mode": "zoom",
+        "q": "What changed in the small details?",
+        "lesson": "The yellow square selects the area enlarged in both close-ups. Slide it across the sky and onto the filament. Both close-ups show the exact same spot.",
+        "graph": "Same spot before and after",
+        "param": "Close-up position",
+        "start": 60,
+        "min": 8,
+        "max": 92
+      },
+      {
+        "name": "Result",
+        "mode": "compare",
+        "q": "Is the nebula easier to follow?",
+        "lesson": "Drag the white divider to see the same detail before and after.",
+        "a": "detail",
+        "b": "boost",
+        "left": "Before",
+        "right": "After",
+        "caption": "Contrast separates brighter strands from darker ones. Saturation strengthens the colours. Watch the edges around stars and the texture of the sky."
+      }
+    ]
+  }
+}
