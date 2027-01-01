@@ -272,7 +272,7 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
                 "Destination invalide",
             ))?)?;
             std::io::copy(&mut fs::File::open(source)?, &mut out)?;
-            out.as_file().sync_all()?;
+            stack::sync_file(out.as_file())?;
             if stack::file_hash(out.path())? != hash {
                 return Err(UiMessage::new(
                     "error.stack.export.copyMismatch",

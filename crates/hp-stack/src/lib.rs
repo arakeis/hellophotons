@@ -101,6 +101,22 @@ pub fn free_space(path: &Path) -> Option<u64> {
     let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     volume(path, &disks).map(|d| d.available_space())
 }
+/// Synchronise les écritures avant publication. Sur macOS, certains partages
+/// SMB refusent F_FULLFSYNC mais acceptent fsync. Toute autre erreur reste fatale.
+pub fn sync_file(file: &fs::File) -> std::io::Result<()> {
+    let result = file.sync_all();
+    #[cfg(target_os = "macos")]
+    if matches!(&result, Err(e) if e.kind() == std::io::ErrorKind::Unsupported) {
+        use std::os::fd::AsRawFd;
+        // SAFETY: le fichier reste ouvert pendant l'appel, qui ne conserve pas le descripteur.
+        return if unsafe { libc::fsync(file.as_raw_fd()) } == 0 {
+            Ok(())
+        } else {
+            Err(std::io::Error::last_os_error())
+        };
+    }
+    result
+}
 /// Publie un nouveau fichier sans remplacer une acquisition ou un résultat.
 /// Certains volumes exFAT refusent les liens physiques et le renommage exclusif.
 /// On y réserve d'abord le nom par création exclusive, puis on renomme sur
@@ -129,7 +145,7 @@ pub fn atomic_write(path: &Path, data: &[u8], replace: bool) -> Result<()> {
         "Chemin sans dossier",
     ))?)?;
     tmp.write_all(data)?;
-    tmp.as_file().sync_all()?;
+    sync_file(tmp.as_file())?;
     if replace {
         tmp.persist(path)?;
     } else {
@@ -184,7 +200,7 @@ fn save_fits_with_white(path: &Path, img: &Image, cards: &[(&str, String)], whit
         &cards.iter().map(|(k, v)| (*k, v.as_str())).collect::<Vec<_>>(),
         white,
     )?;
-    tmp.as_file().sync_all()?;
+    sync_file(tmp.as_file())?;
     verify_pixels(tmp.path(), img)?;
     publish_new(tmp, path)?;
     Ok(())

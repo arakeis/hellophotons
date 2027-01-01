@@ -887,7 +887,7 @@ fn aligned_cache(path: &Path, img: &Image) -> Result<String> {
         sha.update(bytes);
         tmp.write_all(bytes)?;
     }
-    tmp.as_file().sync_all()?;
+    sync_file(tmp.as_file())?;
     tmp.persist(path)?;
     let hash = format!("{:x}", sha.finalize());
     atomic_write(&path.with_extension("sha256"), hash.as_bytes(), true)?;

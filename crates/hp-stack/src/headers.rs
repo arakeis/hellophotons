@@ -99,7 +99,7 @@ fn replace(path: &Path, header: &[u8], pixels: &[u8], previous: &str) -> Result<
     ))?)?;
     tmp.write_all(header)?;
     tmp.write_all(pixels)?;
-    tmp.as_file().sync_all()?;
+    sync_file(tmp.as_file())?;
     let bytes = fs::read(tmp.path())?;
     hp_io::read_sensor_fits(&bytes)?;
     if &bytes[split(&bytes)?.1..] != pixels {

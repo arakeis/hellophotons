@@ -799,6 +799,11 @@ fn exclusive_publication_on_work_volume() {
     } else {
         tempfile::tempdir().unwrap()
     };
+    let probe = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+    fs::write(probe.path(), b"synchronisation avant publication").unwrap();
+    sync_file(probe.as_file()).unwrap();
+    assert_eq!(fs::read(probe.path()).unwrap(), b"synchronisation avant publication");
+    drop(probe);
     let path = dir.path().join("test.hpstack");
     atomic_write(&path, b"version initiale", false).unwrap();
     assert!(atomic_write(&path, b"collision", false).is_err());
