@@ -4,7 +4,8 @@ import { invoke } from "../i18n/ipc.ts";
 
 /** Contrôle dans la vraie WebView pendant une lecture native, sans événements simulés. */
 export async function observeScan<T>(dialog: HTMLDialogElement, run: () => Promise<T>, requirePreview: boolean, libraryOnly = false) {
-  const errors = new Set<string>(), samples: { n: number; total: number; file: string }[] = [];
+  const start = performance.now();
+  const errors = new Set<string>(), samples: { n: number; total: number; file: string; elapsedMs: number; estimate: string }[] = [];
   let preview = false, details: HTMLDetailsElement | undefined, summary: HTMLElement | undefined, keptFocus = false;
   const read = () => {
     const root = dialog.querySelector<HTMLElement>(".sk-scan");
@@ -22,7 +23,10 @@ export async function observeScan<T>(dialog: HTMLDialogElement, run: () => Promi
     if (root.querySelector("h1")?.textContent !== st("stack.scan.title")) errors.add("Titre de l’analyse incohérent.");
     if (!samples.length || samples.at(-1)!.n !== bar.value) {
       if (samples.length && samples.at(-1)!.n > bar.value) errors.add("Progression revenue en arrière.");
-      samples.push({ n: bar.value, total: bar.hidden ? 0 : bar.max, file: root.querySelector(".scan-filename")!.textContent ?? "" });
+      samples.push({
+        n: bar.value, total: bar.hidden ? 0 : bar.max, file: root.querySelector(".scan-filename")!.textContent ?? "",
+        elapsedMs: performance.now() - start, estimate: root.querySelector(".scan-estimate")!.textContent ?? "",
+      });
     }
     if (bar.value > 0) {
       const visiblePreview = !!root.querySelector('.scan-done i[style*="background-image"]');

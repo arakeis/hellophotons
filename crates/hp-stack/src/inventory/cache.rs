@@ -10,21 +10,57 @@ use std::time::SystemTime;
 const MAX_ENTRIES: usize = 2048;
 const DOMAIN: &[u8] = b"stack-sampled-3pct-v1";
 
-struct Entry {
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+pub(super) struct Stamp {
     modified: SystemTime,
-    sample: String,
-    frame: Frame,
-    tile: Option<String>,
+    bytes: u64,
+    #[cfg(unix)]
+    identity: (u64, i64, i64),
+}
+
+impl Stamp {
+    pub(super) fn read(meta: &fs::Metadata) -> Option<Self> {
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt;
+        Some(Self {
+            modified: meta.modified().ok()?,
+            bytes: meta.len(),
+            #[cfg(unix)]
+            identity: (meta.ino(), meta.ctime(), meta.ctime_nsec()),
+        })
+    }
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Entry {
+    pub stamp: Stamp,
+    pub sample: String,
+    pub frame: Frame,
+    pub tile: Option<String>,
 }
 
 static ENTRIES: LazyLock<Mutex<HashMap<PathBuf, Arc<Entry>>>> = LazyLock::new(Default::default);
 
-fn lookup(path: &Path) -> Option<Arc<Entry>> {
+pub(super) fn lookup(path: &Path) -> Option<Arc<Entry>> {
     ENTRIES.lock().ok()?.get(path).cloned()
 }
 
-fn matches(entry: &Entry, meta: &fs::Metadata) -> bool {
-    meta.len() == entry.frame.bytes && meta.modified().ok() == Some(entry.modified)
+#[cfg(test)]
+pub(super) fn forget(path: &Path) {
+    ENTRIES.lock().unwrap().remove(path);
+}
+
+fn remember(path: &Path, entry: Arc<Entry>) {
+    if let Ok(mut entries) = ENTRIES.lock() {
+        if entries.len() >= MAX_ENTRIES {
+            entries.clear();
+        }
+        entries.insert(path.to_owned(), entry);
+    }
+}
+
+pub(super) fn matches(entry: &Entry, meta: &fs::Metadata) -> bool {
+    meta.len() == entry.frame.bytes && Stamp::read(meta).as_ref() == Some(&entry.stamp)
 }
 
 // Ne pas garder le verrou pendant une lecture SMB.
@@ -34,10 +70,14 @@ fn current(entry: &Entry, source: &mut fs::File) -> Result<bool> {
         && matches(entry, &source.metadata()?))
 }
 
-pub(super) fn inspect(path: &Path, library: bool) -> Result<Frame> {
+pub(super) fn inspect(path: &Path, library: bool, indexed: Option<&Entry>) -> Result<Frame> {
     let mut source = fs::File::open(path)?;
-    if let Some(entry) = lookup(path) {
+    let restored = indexed.filter(|entry| !entry.sample.is_empty());
+    if let Some(entry) = lookup(path).or_else(|| restored.cloned().map(Arc::new)) {
         if current(&entry, &mut source)? {
+            if restored.is_some() {
+                remember(path, entry.clone());
+            }
             return Ok(Frame {
                 library,
                 ..entry.frame.clone()
@@ -49,9 +89,7 @@ pub(super) fn inspect(path: &Path, library: bool) -> Result<Frame> {
     let mut bytes = Vec::new();
     source.read_to_end(&mut bytes)?;
     let after = source.metadata()?;
-    if before.len() != bytes.len() as u64
-        || before.len() != after.len()
-        || before.modified().ok() != after.modified().ok()
+    if before.len() != bytes.len() as u64 || before.len() != after.len() || Stamp::read(&before) != Stamp::read(&after)
     {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         return Err(UiMessage::new(
@@ -62,7 +100,7 @@ pub(super) fn inspect(path: &Path, library: bool) -> Result<Frame> {
         .into());
     }
     let (frame, image) = measured(path, &bytes, library)?;
-    if let Ok(modified) = after.modified() {
+    if let Some(stamp) = Stamp::read(&after) {
         let sample = hp_io::sampled_sha256(&mut Cursor::new(&bytes), frame.bytes, DOMAIN, || false)?;
         let tile = if frame.kind == Kind::Result {
             None
@@ -70,17 +108,12 @@ pub(super) fn inspect(path: &Path, library: bool) -> Result<Frame> {
             live::tile_from_image(&frame, &image).ok()
         };
         let entry = Arc::new(Entry {
-            modified,
+            stamp,
             sample,
             frame: frame.clone(),
             tile,
         });
-        if let Ok(mut entries) = ENTRIES.lock() {
-            if entries.len() >= MAX_ENTRIES {
-                entries.clear();
-            }
-            entries.insert(path.to_owned(), entry);
-        }
+        remember(path, entry);
     }
     Ok(frame)
 }

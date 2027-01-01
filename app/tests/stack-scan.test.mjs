@@ -56,6 +56,43 @@ test("recherche sans total, dossier vide et protocole historique restent lisible
   assert.equal(empty.left(1000), undefined);
 });
 
+test("les temps du disque local ne sont pas projetés sur les darks du NAS", () => {
+  const p = new ScanProgress(0);
+  // La WebView reçoit le lot d’événements en une seule fois.
+  const send = (n, source, elapsedMs) => p.receive({ ...event(n, 639), source, elapsedMs }, 60000);
+  send(0, 1, 0);
+  send(438, 1, 8760);
+  assert.equal(p.left(60000), 4020);
+  send(439, 2, 8780);
+  assert.equal(p.left(60000), undefined);
+  send(440, 2, 10780);
+  send(441, 2, 12780);
+  assert.equal(p.left(60000), 396000);
+  assert.equal(p.left(61000), 395000);
+  assert.equal(p.left(68000), undefined);
+  for (let n = 442; n <= 453; n++) send(n, 2, 12780 + (n - 441) * 50);
+  assert.equal(p.left(60000), 9300);
+  send(454, 3, 13400);
+  assert.equal(p.left(60000), undefined);
+  send(639, 3, 14000);
+  assert.equal(p.left(60000), 0);
+});
+
+test("une pause du NAS n’est pas projetée sur tout le lot, un ralentissement durable est pris en compte", () => {
+  const p = new ScanProgress(0);
+  let ms = 0;
+  for (const [i, elapsed] of [0, 30, 32, 626, 38, 33].entries()) {
+    ms += elapsed;
+    p.receive({ ...event(489 + i, 639), source: 2, elapsedMs: ms }, ms);
+  }
+  assert.ok(p.left(ms) > 4000 && p.left(ms) < 6000);
+  for (let n = 495; n <= 506; n++) {
+    ms += 600;
+    p.receive({ ...event(n, 639), source: 2, elapsedMs: ms }, ms);
+  }
+  assert.equal(p.left(ms), 600 * (639 - 506));
+});
+
 test("les piles restent bornées et seul un véritable aperçu JPEG peut être affiché", () => {
   const p = new ScanProgress(0);
   p.show({ fileName: "evil.fit", image: 'x);background:url(https://example.com)' });

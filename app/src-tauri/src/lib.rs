@@ -2112,6 +2112,11 @@ pub fn run() {
                 Some(report) => PathBuf::from(report).parent().map(|dir| dir.join("test-starnet")),
                 None => app.path().app_local_data_dir().ok().map(|dir| dir.join("starnet")),
             };
+            let stack_cache = match std::env::var_os("HP_AUTOTEST") {
+                Some(report) => PathBuf::from(report).parent().map(|dir| dir.join("test-stack")),
+                None => app.path().app_cache_dir().ok(),
+            };
+            app.manage(stacking::StackState::new(stack_cache));
             app.manage(AppState {
                 starnet_root,
                 filters: filters::Library::open(filter_dir),
@@ -2142,7 +2147,6 @@ pub fn run() {
         })
         .manage(project_files::LaunchProjects::from_args())
         .manage(project::file::recovery::Sessions::default())
-        .manage(stacking::StackState::default())
         .manage(planetary::PlanetaryState::default())
         .manage(planetary::FinishState::default())
         .invoke_handler(diagnostics::logged_handler![

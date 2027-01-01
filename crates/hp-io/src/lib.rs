@@ -26,7 +26,10 @@ mod xisf_write;
 pub use any::{Format, OpenError, SaveError, read_image, save_image};
 pub use export::{ExportError, ExportFormat, export, to_u8, to_u16, write_jpeg, write_png, write_tiff16};
 pub use fingerprint::sampled_sha256;
-pub use fits_read::{FitsFile, ImageFile, ReadError, read_fits, read_fits_bytes, read_linear_fits, read_sensor_fits};
+pub use fits_read::{
+    FitsFile, FitsHeader, ImageFile, ReadError, read_fits, read_fits_bytes, read_fits_header, read_linear_fits,
+    read_sensor_fits,
+};
 pub use fits_write::{WriteError, write_fits, write_fits_with_white};
 pub use scale::{ScaleReport, ScaleSource};
 pub use tiff_read::{TiffError, read_planetary_tiff, read_tiff, read_tiff_bytes};

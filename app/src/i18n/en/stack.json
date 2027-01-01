@@ -1357,7 +1357,7 @@
   "stack.scan.sourceLibrary": "Files in the calibration library are being checked.",
   "stack.scan.sourceBoth": "Files in the project folders and calibration library are being checked.",
   "stack.scan.details": "Operation details",
-  "stack.scan.detailText": "Identifying frame types, reading metadata and measuring pixels.",
+  "stack.scan.detailText": "FITS headers help rule out incompatible calibration frames in the library. The time estimate uses the most recent files checked in the current folder.",
   "stack.scan.originals": "Originals remain unchanged.",
   "stack.scan.quiet": "No update from the engine for {duration}. The last reported file or folder remains displayed."
 }

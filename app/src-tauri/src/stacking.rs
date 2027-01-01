@@ -18,8 +18,19 @@ use tauri::{State, ipc::Channel};
 #[path = "stack_archive.rs"]
 mod archive;
 
-#[derive(Default)]
-pub struct StackState(Mutex<Option<Arc<AtomicBool>>>);
+pub struct StackState {
+    current: Mutex<Option<Arc<AtomicBool>>>,
+    index: Option<PathBuf>,
+}
+
+impl StackState {
+    pub fn new(cache: Option<PathBuf>) -> Self {
+        Self {
+            current: Mutex::default(),
+            index: cache.map(|dir| dir.join("calibration-library.json")),
+        }
+    }
+}
 
 /// Résultat affiché au moment du clic. Le bilan et les acquisitions peuvent
 /// être hors ligne si le FITS a été retrouvé à un autre emplacement.
@@ -162,7 +173,12 @@ fn decorate_asides(value: &mut Value, preparation: &stack::Preparation) -> stack
     Ok(())
 }
 
-fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -> stack::Result<Value> {
+fn execute(
+    request: Request,
+    channel: Channel<Value>,
+    cancel: Arc<AtomicBool>,
+    index: Option<PathBuf>,
+) -> stack::Result<Value> {
     let _activity = matches!(
         &request,
         Request::Scan { .. } | Request::Prepare { .. } | Request::Run { .. } | Request::Calibration { .. }
@@ -202,7 +218,13 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
             let preview = |frame: &Frame, image: &str| {
                 let _ = channel.send(json!({ "scanPreview": { "image": image, "fileName": frame.name() } }));
             };
-            serde_json::to_value(stack::scan_with_preview(&paths, &library, &progress, &preview)?)?
+            serde_json::to_value(stack::scan_indexed(
+                &paths,
+                &library,
+                index.as_deref(),
+                &progress,
+                &preview,
+            )?)?
         }
         Request::Trail { frame } => serde_json::to_value(stack::trail_preview(&frame)?)?,
         Request::Thumbnail { frame } => Value::String(stack::thumbnail(&frame)?),
@@ -319,20 +341,21 @@ async fn stack_task(
 ) -> Result<Value, UiMessage> {
     let cancel = Arc::new(AtomicBool::new(false));
     {
-        let mut current = state.0.acquire();
+        let mut current = state.current.acquire();
         if current.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
         *current = Some(cancel.clone());
     }
-    let result = tauri::async_runtime::spawn_blocking(move || execute(request, progress, cancel)).await;
-    *state.0.acquire() = None;
+    let index = state.index.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || execute(request, progress, cancel, index)).await;
+    *state.current.acquire() = None;
     result.map_err(UiMessage::unknown)?.map_err(stack_error)
 }
 
 #[tauri::command]
 pub fn stack_cancel(state: State<'_, StackState>) {
-    if let Some(cancel) = state.0.acquire().as_ref() {
+    if let Some(cancel) = state.current.acquire().as_ref() {
         cancel.store(true, Ordering::Relaxed)
     }
 }

@@ -18,6 +18,8 @@ export class ScanProgress {
   last: number;
   preview?: ScanPreview;
   readonly start: number;
+  private reading?: { source: number; n: number; ms: number };
+  private rates: number[] = [];
 
   constructor(start: number) { this.start = this.since = this.last = start; }
 
@@ -32,6 +34,22 @@ export class ScanProgress {
       this.total = Math.max(0, event.total);
       this.n = Math.max(0, Math.min(event.n, this.total));
       this.file = this.n < this.total ? text : "";
+      // Le moteur change de source en passant d’un dossier à l’autre.
+      // Les messages peuvent arriver groupés dans la WebView, utiliser le
+      // chronomètre du moteur pour éviter de chronométrer le dessin des piles.
+      if (event.stageCode && event.messageKind === "inventory" && event.source !== undefined && event.elapsedMs !== undefined) {
+        const { source, elapsedMs: ms } = event;
+        const prev = this.reading;
+        if (!prev || source !== prev.source || ms < prev.ms || this.n < prev.n) {
+          this.rates = [];
+        } else if (this.n > prev.n) {
+          const count = this.n - prev.n;
+          const rate = (ms - prev.ms) / count;
+          for (let i = 0; i < Math.min(12, count); i++) this.rates.push(rate);
+          this.rates = this.rates.slice(-12);
+        }
+        this.reading = { source, n: this.n, ms };
+      }
     }
   }
 
@@ -43,6 +61,21 @@ export class ScanProgress {
   get percent() { return this.total ? Math.round(100 * this.n / this.total) : undefined; }
   left(now: number) {
     if (this.stage !== "inventory" || !this.n || !this.total) return undefined;
+    if (!this.remaining) return 0;
+    if (this.reading) {
+      if (this.rates.length < 2) return undefined;
+      // Une pause isolée du NAS ne doit pas être multipliée par tout le lot.
+      const sorted = [...this.rates].sort((a, b) => a - b);
+      if (sorted.length === 2 && sorted[1] > 4 * sorted[0]) return undefined;
+      const typical = sorted.length >= 3 ? sorted.slice(1, -1) : sorted;
+      const perFile = typical.reduce((sum, ms) => sum + ms, 0) / typical.length;
+      if (perFile <= 0) return undefined;
+      const waiting = now - this.last;
+      // Une lecture anormalement longue invalide la projection précédente.
+      if (waiting > Math.max(2000, 3 * perFile)) return undefined;
+      return Math.max(perFile * this.remaining - waiting, 0);
+    }
+    // Ancien protocole sans chronomètre ni indication du dossier.
     return Math.max(0, (now - this.since) * this.remaining / this.n);
   }
   quiet(now: number) { return now - this.last >= 20_000 ? now - this.last : undefined; }
@@ -139,7 +172,7 @@ export class ScanScreen {
     bar.value = p.n;
     this.text(".scan-elapsed", st("stack.scan.elapsed", { duration: this.duration(Math.round((now - p.start) / 1000)) }));
     const left = p.left(now);
-    this.text(".scan-estimate", done ? st("stack.scan.done") : left === undefined ? st("stack.scan.estimating") : st("stack.scan.estimate", { duration: this.duration(Math.round(left / 1000)) }));
+    this.text(".scan-estimate", done ? st("stack.scan.done") : left === undefined ? st("stack.scan.estimating") : st("stack.scan.estimate", { duration: this.duration(Math.max(1, Math.round(left / 1000))) }));
     const quiet = p.quiet(now), note = this.root.querySelector<HTMLElement>(".scan-quiet")!;
     note.hidden = quiet === undefined || done;
     if (quiet !== undefined) this.text(".scan-quiet", st("stack.scan.quiet", { duration: this.duration(Math.round(quiet / 1000)) }));

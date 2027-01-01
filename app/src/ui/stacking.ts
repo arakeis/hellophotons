@@ -3420,6 +3420,27 @@ export class Stacking {
     return c;
   }
 
+  /** HP_UI_FILTERS=scan-library : un import par lancement, même index local. */
+  async smokeLibraryScan(root: string) {
+    const { observeScan } = await import("./stack-scan-autotest");
+    this.testing = true;
+    this.library = [await join(root, "library")];
+    this.recent = [];
+    this.p = emptyProject();
+    this.show();
+    const paths = [await join(root, "project")];
+    const start = performance.now();
+    const scan = await observeScan(this.dialog, () => this.task<{ frames: Frame[]; issues: Issue[] }>(
+      "scan", { paths, library: this.library },
+    ), true);
+    if (!scan.result.frames.some(f => f.kind === "light")) throw Error("Aucune brute reconnue.");
+    return {
+      passed: true, elapsedMs: performance.now() - start, ...scan.checks,
+      files: scan.result.frames.map(({ path, hash, kind, library }) => ({ path, hash, kind, library })),
+      issues: scan.result.issues,
+    };
+  }
+
   /** HP_UI_FILTERS=scan-progress : vraie lecture, premier import puis actualisation. */
   async smokeScan(file: string, folder: string) {
     const { observeScan } = await import("./stack-scan-autotest");

@@ -72,6 +72,8 @@ pub enum ProgressData<'a> {
     Inventory {
         file_name: Option<&'a str>,
         counts: [usize; 7],
+        source: usize,
+        elapsed_ms: f64,
     },
     Channel {
         channel: Channel,
@@ -131,7 +133,14 @@ impl<'a> ProgressEvent<'a> {
         Self::new(stage, n, total, notice.to_string(), ProgressData::Notice { notice })
     }
 
-    pub fn inventory(n: usize, total: usize, file_name: Option<&'a str>, counts: [usize; 7]) -> Self {
+    pub fn inventory(
+        n: usize,
+        total: usize,
+        file_name: Option<&'a str>,
+        counts: [usize; 7],
+        source: usize,
+        elapsed: std::time::Duration,
+    ) -> Self {
         let tally = counts.map(|n| n.to_string()).join(",");
         let legacy = format!("{}\t{tally}", file_name.unwrap_or("Analyse terminée"));
         Self::new(
@@ -139,7 +148,12 @@ impl<'a> ProgressEvent<'a> {
             n,
             total,
             legacy,
-            ProgressData::Inventory { file_name, counts },
+            ProgressData::Inventory {
+                file_name,
+                counts,
+                source,
+                elapsed_ms: elapsed.as_secs_f64() * 1000.,
+            },
         )
     }
 }

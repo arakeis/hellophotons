@@ -37,7 +37,7 @@ type StageCode = typeof historicalStages[keyof typeof historicalStages];
 type Payload =
   | { messageKind: "folder"; path: string }
   | { messageKind: "frame"; frameName: string; frameHash: string }
-  | { messageKind: "inventory"; fileName: string | null; counts: number[] }
+  | { messageKind: "inventory"; fileName: string | null; counts: number[]; source?: number; elapsedMs?: number }
   | { messageKind: "channel"; channel: string; percent: number }
   | { messageKind: "notice"; notice: unknown };
 export type Message = LegacyProgress & ({ stageCode: StageCode } & Payload | { stageCode?: undefined });

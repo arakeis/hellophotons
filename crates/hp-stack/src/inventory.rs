@@ -1,4 +1,7 @@
 pub(crate) mod cache;
+mod library;
+#[cfg(test)]
+mod library_tests;
 use super::*;
 use crate::ProgressData;
 use crate::{ProgressEvent, Stage};
@@ -252,12 +255,16 @@ impl Frame {
         (self.gain.is_none() || other.gain.is_none() || self.gain == other.gain) && self.compatible_except_gain(other)
     }
 
-    pub(crate) fn compatible_except_gain(&self, other: &Self) -> bool {
+    fn same_sensor_layout(&self, other: &Self) -> bool {
         self.width == other.width
             && self.height == other.height
             && self.channels == other.channels
             && self.bin == other.bin
             && self.bayer == other.bayer
+    }
+
+    pub(crate) fn compatible_except_gain(&self, other: &Self) -> bool {
+        self.same_sensor_layout(other)
             && (self.camera.is_empty() || other.camera.is_empty() || self.camera.eq_ignore_ascii_case(&other.camera))
             && (self.offset.is_none() || other.offset.is_none() || self.offset == other.offset)
     }
@@ -307,8 +314,26 @@ pub(crate) fn read_acquisition(path: &Path, bytes: &[u8]) -> Result<hp_io::Image
 }
 
 fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
+    describe_header(
+        path,
+        &file.header,
+        &file.properties,
+        file.image.width(),
+        file.image.height(),
+        file.image.channels(),
+    )
+}
+
+fn describe_header(
+    path: PathBuf,
+    header: &[(String, String)],
+    properties: &[(String, String)],
+    width: usize,
+    height: usize,
+    channels: usize,
+) -> Frame {
     let key = |k: &str| {
-        file.header
+        header
             .iter()
             .find(|(n, v)| n == k && !v.trim().is_empty())
             .map(|(_, s)| s.trim().to_owned())
@@ -338,12 +363,7 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
                 .to_string()
         })
         .unwrap_or_else(|| date.chars().take(10).collect());
-    let bayer = match hp_analyze::bayer_pattern(
-        file.image.channels(),
-        file.image.height(),
-        &file.header,
-        &file.properties,
-    ) {
+    let bayer = match hp_analyze::bayer_pattern(channels, height, header, properties) {
         Ok(Some(pattern)) => String::from_utf8_lossy(&pattern).into_owned(),
         Ok(None) => String::new(),
         // Conserver les motifs non pris en charge pour les signaler dans le récapitulatif.
@@ -364,7 +384,7 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
             (Kind::Bias, "ImageCalibration.masterBias.enabled"),
             (Kind::Flat, "ImageCalibration.masterFlat.enabled"),
         ] {
-            if file.header.iter().any(|(key, value)| {
+            if header.iter().any(|(key, value)| {
                 key == "HISTORY"
                     && value
                         .trim()
@@ -398,9 +418,9 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
             num("XBINNING").unwrap_or(1.) as usize,
             num("YBINNING").unwrap_or(1.) as usize,
         ],
-        width: file.image.width(),
-        height: file.image.height(),
-        channels: file.image.channels(),
+        width,
+        height,
+        channels,
         bayer,
         bits: num("BITPIX").unwrap_or(-32.) as i32,
         white: num("HPWHITE")
@@ -546,6 +566,17 @@ pub fn scan_with_preview(
     progress: &Progress,
     show: &(dyn Fn(&Frame, &str) + Sync),
 ) -> Result<Inventory> {
+    scan_indexed(paths, library, None, progress, show)
+}
+
+/// Le chemin de l’index est fourni par l’application, hors des dossiers sources.
+pub fn scan_indexed(
+    paths: &[PathBuf],
+    library: &[PathBuf],
+    index_path: Option<&Path>,
+    progress: &Progress,
+    show: &(dyn Fn(&Frame, &str) + Sync),
+) -> Result<Inventory> {
     let mut output = Inventory::default();
     let mut preview_kind = None;
     let mut seen = HashSet::new();
@@ -585,13 +616,35 @@ pub fn scan_with_preview(
                 .count()
         })
     };
-    for (i, (path, lib)) in files.iter().enumerate() {
+    let index_path = index_path.filter(|_| !library.is_empty());
+    let mut index = library::Index::load(index_path);
+    let mut pending = Vec::new();
+    let mut for_flat = std::collections::VecDeque::new();
+    let mut next = files.iter();
+    let mut source = 0;
+    let mut previous = None;
+    let started = std::time::Instant::now();
+    // Un en-tête parcouru compte une seule fois. Si un flat découvert plus
+    // tard requiert ce dark, sa mesure fait partie de la vérification du flat.
+    while let Some((item, revisit)) = for_flat
+        .pop_front()
+        .map(|item| (item, true))
+        .or_else(|| next.next().map(|item| (item, false)))
+    {
+        let (path, lib) = item;
+        let group = (path.parent(), *lib, revisit);
+        if previous != Some(group) {
+            previous = Some(group);
+            source += 1;
+        }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
         progress(ProgressEvent::inventory(
-            i,
+            files.len() - next.len() - 1,
             files.len(),
             Some(&name),
             tally(&output.frames),
+            source,
+            started.elapsed(),
         ))?;
         if !matches!(
             hp_io::Format::from_path(path),
@@ -614,9 +667,42 @@ pub fn scan_with_preview(
             output.issues.push(Problem::new(path.clone(), message));
             continue;
         }
-        match cache::inspect(path, *lib) {
+        let result = if *lib {
+            if !revisit && hp_io::Format::from_path(path) == Some(hp_io::Format::Fits) {
+                let info = match index.header(path) {
+                    Ok(info) => info,
+                    Err(e) => {
+                        output.issues.push(Problem::new(path.clone(), ui_error(e.as_ref())));
+                        continue;
+                    }
+                };
+                match library::screen(&info, &output.frames) {
+                    library::Decision::Skip => continue,
+                    library::Decision::CheckFlats
+                        if !output.frames.iter().any(|flat| library::matches_flat(&info, flat)) =>
+                    {
+                        pending.push((item, info));
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            index.measure(path)
+        } else {
+            cache::inspect(path, false, None)
+        };
+        match result {
             Ok(f) if *lib && matches!(f.kind, Kind::Light | Kind::Result | Kind::Unknown) => continue,
             Ok(f) if hashes.insert(f.hash.clone()) => {
+                if f.kind == Kind::Flat && !f.master {
+                    pending.retain(|(item, dark)| {
+                        let needed = library::matches_flat(dark, &f);
+                        if needed {
+                            for_flat.push_back(*item);
+                        }
+                        !needed
+                    });
+                }
                 if f.kind != Kind::Result
                     && (preview_kind.is_none() || (preview_kind != Some(Kind::Light) && f.kind == Kind::Light))
                     && let Some(image) = cache::tile(&f)
@@ -638,6 +724,12 @@ pub fn scan_with_preview(
         files.len(),
         None,
         tally(&output.frames),
+        source,
+        started.elapsed(),
     ))?;
+    if let Some(path) = index_path {
+        // L'index est facultatif. En cas d'échec, la session reste utilisable.
+        let _ = index.save(path, &files);
+    }
     Ok(output)
 }

@@ -9,7 +9,7 @@ use fitsrs::hdu::header::Bitpix;
 use fitsrs::{Fits, HDU, card::Value};
 use hp_core::Image;
 use rayon::prelude::*;
-use std::io::Cursor;
+use std::io::{BufReader, Cursor, Read, Seek};
 use std::path::Path;
 use thiserror::Error;
 
@@ -70,8 +70,28 @@ enum Scale {
     Linear,
 }
 
-fn read_primary(bytes: &[u8], scale: Scale) -> Result<FitsFile, ReadError> {
-    let mut fits = Fits::from_reader(Cursor::new(bytes));
+/// Description du HDU primaire, vérifiée sans décoder ses pixels.
+pub struct FitsHeader {
+    pub width: usize,
+    pub height: usize,
+    pub channels: usize,
+    pub keywords: Vec<(String, String)>,
+}
+
+type Primary = fitsrs::fits::HDU<fitsrs::hdu::header::extension::image::Image>;
+
+/// Le tampon fait exactement un bloc FITS. Même l’en-tête d’un fichier
+/// incompatible doit signaler des pixels tronqués.
+pub fn read_fits_header(input: impl Read + Seek + std::fmt::Debug, len: u64) -> Result<FitsHeader, ReadError> {
+    let (_, info, _) = primary(BufReader::with_capacity(2880, input), len)?;
+    Ok(info)
+}
+
+fn primary(
+    input: impl Read + Seek + std::fmt::Debug,
+    len: u64,
+) -> Result<(Primary, FitsHeader, std::ops::Range<usize>), ReadError> {
+    let mut fits = Fits::from_reader(input);
     let hdu = match fits.next() {
         Some(Ok(HDU::Primary(hdu))) => hdu,
         Some(Ok(_)) => return Err(ReadError::NoImage),
@@ -91,9 +111,27 @@ fn read_primary(bytes: &[u8], scale: Scale) -> Result<FitsFile, ReadError> {
     let n = w.checked_mul(h).and_then(|n| n.checked_mul(c)).ok_or_else(overflow)?;
     let start = hdu.get_data_unit_byte_offset() as usize;
     let size = n.checked_mul(bitpix.byte_size()).ok_or_else(overflow)?;
-    let raw = bytes
-        .get(start..start.checked_add(size).ok_or_else(overflow)?)
-        .ok_or_else(|| ReadError::NotFits("données tronquées".into()))?;
+    let end = start.checked_add(size).ok_or_else(overflow)?;
+    if end as u64 > len {
+        return Err(ReadError::NotFits("données tronquées".into()));
+    }
+    let info = FitsHeader {
+        width: w,
+        height: h,
+        channels: c,
+        keywords: header
+            .iter()
+            .map(|(k, v)| (k.to_string(), value_to_string(v)))
+            .collect(),
+    };
+    Ok((hdu, info, start..end))
+}
+
+fn read_primary(bytes: &[u8], scale: Scale) -> Result<FitsFile, ReadError> {
+    let (hdu, info, range) = primary(Cursor::new(bytes), bytes.len() as u64)?;
+    let header = hdu.get_header();
+    let bitpix = header.get_xtension().get_bitpix();
+    let raw = &bytes[range];
 
     // BZERO et BSCALE : la valeur physique vaut BZERO + BSCALE × valeur stockée.
     let num = |k: &str, default: f64| match header.get(k) {
@@ -137,16 +175,12 @@ fn read_primary(bytes: &[u8], scale: Scale) -> Result<FitsFile, ReadError> {
         };
         ScaleReport::apply(&mut data, ScaleSource::Integer, 0., full, true)
     };
-    let image = Image::from_planes(w, h, c, data).map_err(|e| ReadError::NotFits(e.to_string()))?;
-
-    let header = header
-        .iter()
-        .map(|(k, v)| (k.to_string(), value_to_string(v)))
-        .collect();
+    let image = Image::from_planes(info.width, info.height, info.channels, data)
+        .map_err(|e| ReadError::NotFits(e.to_string()))?;
     Ok(ImageFile {
         image,
         scale,
-        header,
+        header: info.keywords,
         properties: Vec::new(),
     })
 }
@@ -190,6 +224,24 @@ fn value_to_string(v: &Value) -> String {
 mod tests {
     use super::*;
     use crate::write_fits;
+
+    #[test]
+    fn primary_header_stops_before_pixels_and_checks_length() {
+        let image = Image::black(90, 90, 1).unwrap();
+        let mut bytes = vec![];
+        let mut cards = vec![("HISTORY1", "'test'"); 40];
+        cards.push(("INSTRUME", "'ASI290MC'"));
+        write_fits(&mut bytes, &image, &cards).unwrap();
+        let mut cursor = Cursor::new(&bytes);
+        let info = read_fits_header(&mut cursor, bytes.len() as u64).unwrap();
+        assert_eq!(cursor.position(), 5760);
+        assert_eq!((info.width, info.height, info.channels), (90, 90, 1));
+        assert_eq!(info.keywords, read_sensor_fits(&bytes).unwrap().header);
+        assert!(matches!(
+            read_fits_header(Cursor::new(&bytes), 5760 + 90 * 90 * 4 - 1),
+            Err(ReadError::NotFits(_))
+        ));
+    }
 
     #[test]
     fn roundtrip_color_f32() {

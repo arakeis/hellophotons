@@ -1364,7 +1364,7 @@
   "stack.scan.sourceLibrary": "Les fichiers de la bibliothèque de calibration sont parcourus.",
   "stack.scan.sourceBoth": "Les fichiers des dossiers du projet et de la bibliothèque de calibration sont parcourus.",
   "stack.scan.details": "Détail de l’opération",
-  "stack.scan.detailText": "Identification du type d’image, lecture des métadonnées et mesures sur les pixels.",
+  "stack.scan.detailText": "Les en-têtes FITS permettent d’écarter les calibrations incompatibles de la bibliothèque. Le temps restant est estimé d’après les derniers fichiers du dossier en cours.",
   "stack.scan.originals": "Les originaux restent intacts.",
   "stack.scan.quiet": "Pas de nouvelle du moteur depuis {duration}. Le dernier fichier ou dossier annoncé reste affiché."
 }
