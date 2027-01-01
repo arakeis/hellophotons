@@ -29,11 +29,16 @@ l'empilement.
 - Les projets `.hpstack` passent par des types de lecture avant affichage ou
   sauvegarde. Un contrôle commun couvre les bilans autonomes et ceux inclus
   dans un projet, notamment les empreintes des poses et des calibrations.
-- Pour les chemins manuels RC Astro, GraXpert et StarNet, une confirmation
-  native précède la sonde qui lance le programme. L'accord est conservé hors
-  du stockage de la WebView, lié au chemin réel et à l'empreinte du contenu.
-  Un changement de contenu exige un nouvel accord. Cet accord utilisateur ne
-  certifie pas l'identité de l'éditeur du programme.
+- RC Astro, GraXpert et StarNet se lancent sans question supplémentaire dans deux
+  cas : le programme se trouve à un emplacement d'installation examiné par la
+  détection automatique, ou l'utilisateur l'a choisi dans la fenêtre du système
+  ouverte depuis les Réglages. Ce choix vaut accord. Il est enregistré par le code
+  natif, hors du stockage de la WebView, et lié au chemin réel. Un chemin transmis
+  par la WebView sans ce choix n'est jamais lancé : les Réglages invitent à choisir
+  à nouveau le programme. Une mise à jour au même emplacement garde l'accord.
+  Cet accord ne certifie pas l'identité de l'éditeur du programme.
+  *Règle modifiée le 1er janvier 2027. Une confirmation native était auparavant
+  demandée, puis redemandée à chaque changement de contenu.*
 
 ## Compatibilité
 

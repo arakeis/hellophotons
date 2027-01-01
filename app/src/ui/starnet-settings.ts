@@ -2,10 +2,12 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { invoke } from "../i18n/ipc.ts";
 import { sessionLanguage, t } from "../i18n/session.ts";
+import { chooseProgram } from "./external-tools.ts";
 
 const pathKey = "hp.starnetPath";
 const statusText = {
   missing: "ui.starnet.missing",
+  unchosen: "ui.externalTools.chooseAgain",
   unsupported: "ui.starnet.unsupported",
   incomplete: "ui.starnet.incomplete",
   unverified: "ui.starnet.unverified",
@@ -106,7 +108,7 @@ export class StarNetSettings {
 
   private nextPane(): Pane {
     const condition = this.status?.condition;
-    if (!condition || condition === "missing" || condition === "unsupported" || condition === "incomplete") return "config";
+    if (!condition || condition === "missing" || condition === "unchosen" || condition === "unsupported" || condition === "incomplete") return "config";
     return condition === "unverified" ? "recover" : "licence";
   }
 
@@ -140,12 +142,9 @@ export class StarNetSettings {
     if (this.pending || this.busy()) return;
     const closing = this.closing;
     try {
-      const path = await open({
-        title: t(licence ? "ui.starnet.chooseLicence" : "ui.starnet.chooseProgram"),
-        defaultPath: licence ? undefined : this.status?.path ?? undefined,
-        multiple: false,
-        directory: false,
-      });
+      const path = licence
+        ? await open({ title: t("ui.starnet.chooseLicence"), multiple: false, directory: false })
+        : await chooseProgram("starnet", t("ui.starnet.chooseProgram"), this.status?.path);
       if (typeof path !== "string" || this.busy() || this.closing !== closing) return;
       if (licence) await this.update({ action: "import", file: path });
       else await this.changePath(path);
@@ -175,7 +174,7 @@ export class StarNetSettings {
     const closing = this.closing;
     this.render();
     try {
-      this.status = await invoke<Status>("star_engines", { path: localStorage.getItem(pathKey), request, language: sessionLanguage });
+      this.status = await invoke<Status>("star_engines", { path: localStorage.getItem(pathKey), request });
       this.onAvailable(this.isReady());
       if (this.closing === closing && previous === this.pane && previous) {
         if (pathChanged && this.isReady()) this.close(true);

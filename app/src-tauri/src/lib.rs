@@ -127,27 +127,32 @@ impl AppState {
 async fn external_tools_ipc(
     path: Option<PathBuf>,
     app: tauri::AppHandle,
-    language: Option<String>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<rc_astro::Status, tauri::ipc::InvokeError> {
     let result = async {
-        let path = match path {
+        let choice = match path {
             Some(path) if rc_astro::executable_matches(&path) => {
-                Some(executable_consent::approve(app, path, language.as_deref() == Some("en")).await?)
+                executable_consent::allowed(&app, executable_consent::Tool::RcAstro, &path)
+                    .map(Some)
+                    .ok_or(path)
             }
-            other => other,
+            other => Ok(other),
         };
-        external_tools(path, state).await
+        external_tools(choice, state).await
     }
     .await;
     native_messages.reply(result)
 }
 
-async fn external_tools(path: Option<PathBuf>, state: State<'_, AppState>) -> Result<rc_astro::Status, UiMessage> {
+/// `Err` désigne un programme qui doit d'abord être choisi dans la fenêtre du système.
+async fn external_tools(
+    choice: Result<Option<PathBuf>, PathBuf>,
+    state: State<'_, AppState>,
+) -> Result<rc_astro::Status, UiMessage> {
     use std::sync::atomic::Ordering;
     let revision = state.external_revision.fetch_add(1, Ordering::SeqCst) + 1;
-    let status = tauri::async_runtime::spawn_blocking(move || rc_astro::probe(path))
+    let status = tauri::async_runtime::spawn_blocking(move || choice.map_or_else(rc_astro::unchosen, rc_astro::probe))
         .await
         .map_err(|error| error.to_string())?;
     let mut project = state.project.write_safe();
@@ -2167,6 +2172,7 @@ pub fn run() {
             noise_preview::render_noise_ipc,
             noise_preview::assess_noise_ipc,
             external_tools_ipc,
+            executable_consent::choose_external_program,
             graxpert::graxpert_status_ipc,
             starnet::star_engines,
             starnet::cancel_starnet_download,

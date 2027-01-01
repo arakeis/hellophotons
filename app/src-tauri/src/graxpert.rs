@@ -43,6 +43,8 @@ pub struct Status {
     pub version: Option<String>,
     pub gradient: bool,
     pub noise: bool,
+    /// Chemin enregistré sans choix dans la fenêtre du système.
+    pub unchosen: bool,
 }
 
 impl Status {
@@ -57,11 +59,20 @@ impl Status {
     }
 }
 
-fn executable_matches(path: &Path) -> bool {
+pub(crate) fn executable_matches(path: &Path) -> bool {
     NAMES.iter().any(|name| Executable { name }.matches(path))
 }
 
-fn locate() -> Option<PathBuf> {
+/// Sur Mac, l’utilisateur désigne l’application ; le CLI se trouve à l’intérieur.
+pub(crate) fn inside_bundle(path: PathBuf) -> PathBuf {
+    if path.extension().is_some_and(|ext| ext == "app") {
+        path.join("Contents/MacOS/GraXpert")
+    } else {
+        path
+    }
+}
+
+pub(crate) fn candidates() -> Vec<PathBuf> {
     let mut candidates = vec![PathBuf::from("/Applications/GraXpert.app/Contents/MacOS/GraXpert")];
     if let Some(home) = std::env::var_os("HOME") {
         candidates.push(PathBuf::from(home).join("Applications/GraXpert.app/Contents/MacOS/GraXpert"));
@@ -73,18 +84,19 @@ fn locate() -> Option<PathBuf> {
     }
     NAMES
         .iter()
-        .find_map(|name| Executable { name }.locate(candidates.clone()))
+        .flat_map(|name| Executable { name }.candidates(candidates.clone()))
+        .collect()
+}
+
+fn locate() -> Option<PathBuf> {
+    candidates().into_iter().find(|path| executable_matches(path))
 }
 
 pub(crate) fn probe_cli(path: Option<PathBuf>) -> Status {
     let Some(path) = path.or_else(locate) else {
         return Status::default();
     };
-    let path = if path.extension().is_some_and(|ext| ext == "app") {
-        path.join("Contents/MacOS/GraXpert")
-    } else {
-        path
-    };
+    let path = inside_bundle(path);
     let mut status = Status {
         path: Some(path.clone()),
         ..Status::default()
@@ -129,22 +141,24 @@ pub(crate) fn probe_cli(path: Option<PathBuf>) -> Status {
 pub async fn graxpert_status_ipc(
     path: Option<PathBuf>,
     app: tauri::AppHandle,
-    language: Option<String>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<Status, tauri::ipc::InvokeError> {
     let result = async {
-        let path = path.map(|p| {
-            if p.extension().is_some_and(|ext| ext == "app") {
-                p.join("Contents/MacOS/GraXpert")
-            } else {
-                p
-            }
-        });
-        let path = match path {
-            Some(path) if executable_matches(&path) => {
-                Some(crate::executable_consent::approve(app, path, language.as_deref() == Some("en")).await?)
-            }
+        use crate::executable_consent::{Tool, allowed};
+        let path = match path.map(inside_bundle) {
+            Some(path) if executable_matches(&path) => match allowed(&app, Tool::Graxpert, &path) {
+                Some(path) => Some(path),
+                None => {
+                    let status = Status {
+                        path: Some(path),
+                        unchosen: true,
+                        ..Status::default()
+                    };
+                    *state.graxpert_status.write_safe() = status.clone();
+                    return Ok(status);
+                }
+            },
             other => other,
         };
         graxpert_status(path, state).await

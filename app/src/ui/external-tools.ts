@@ -1,6 +1,5 @@
-import { native, t, sessionLanguage } from "../i18n/session.ts";
+import { native, t } from "../i18n/session.ts";
 import { invoke } from "../i18n/ipc.ts";
-import { open } from "@tauri-apps/plugin-dialog";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 export interface ToolStatus {
@@ -22,6 +21,12 @@ export interface GraXpertStatus {
   version: string | null;
   gradient: boolean;
   noise: boolean;
+  unchosen: boolean;
+}
+
+/** Choisir le programme dans la fenêtre du système vaut accord, enregistré côté natif. */
+export function chooseProgram(tool: "rcAstro" | "graxpert" | "starnet", title: string, near?: string | null): Promise<string | null> {
+  return invoke<string | null>("choose_external_program", { tool, title, near: near ?? null });
 }
 
 const graxpertKey = "hp.graxpertPath";
@@ -49,7 +54,7 @@ export class ExternalTools {
   ) {
     dialog.querySelector("[data-graxpert-choose]")?.addEventListener("click", async () => {
       if (this.busy()) return;
-      const path = await open({ title: t("ui.externalTools.chooseTheGraxpertExecutable"), directory: false, multiple: false }).catch(() => {
+      const path = await chooseProgram("graxpert", t("ui.externalTools.chooseTheGraxpertExecutable")).catch(() => {
         this.dialog.querySelector("[data-graxpert-status]")!.textContent = t("ui.externalTools.graxpertSelectionFailed");
         return null;
       });
@@ -103,7 +108,7 @@ export class ExternalTools {
   private async selectPath(): Promise<void> {
     if (this.busy() || this.pending) return;
     try {
-      const file = await open({ title: t("ui.externalTools.chooseTheRcAstroExecutable"), multiple: false, directory: false });
+      const file = await chooseProgram("rcAstro", t("ui.externalTools.chooseTheRcAstroExecutable"), this.status?.path);
       if (typeof file !== "string" || this.busy()) return;
       localStorage.setItem(pathKey, file);
       await this.detect();
@@ -119,19 +124,20 @@ export class ExternalTools {
     const revision = ++this.graxpertRevision;
     const search = this.dialog.querySelector<HTMLElement>("[data-graxpert-status]")!;
     search.textContent = t("ui.window.checking");
-    const status = await invoke<GraXpertStatus>("graxpert_status", {path: localStorage.getItem(graxpertKey), language: sessionLanguage})
+    const status = await invoke<GraXpertStatus>("graxpert_status", {path: localStorage.getItem(graxpertKey)})
       .catch(() => null);
     if (revision !== this.graxpertRevision) return;
     if (!status) {
       this.dialog.querySelector("[data-graxpert-path]")!.textContent = localStorage.getItem(graxpertKey) ?? "—";
       this.dialog.querySelector("[data-graxpert-version]")!.textContent = "—";
       search.textContent = t("ui.externalTools.verificationUnavailable");
-      this.onGraXpert({path: null, version: null, gradient: false, noise: false});
+      this.onGraXpert({path: null, version: null, gradient: false, noise: false, unchosen: false});
       return;
     }
     this.dialog.querySelector("[data-graxpert-path]")!.textContent = status.path ?? t("ui.externalTools.executableNotFound");
     this.dialog.querySelector("[data-graxpert-version]")!.textContent = status.version ?? t("ui.externalTools.unknown");
-    search.textContent = status.gradient && status.noise ? t("ui.externalTools.gradientAndNoise")
+    search.textContent = status.unchosen ? t("ui.externalTools.chooseAgain")
+      : status.gradient && status.noise ? t("ui.externalTools.gradientAndNoise")
       : status.gradient ? t("ui.externalTools.gradient")
       : status.noise ? t("ui.externalTools.noise") : t("ui.externalTools.noCompatibleCommandDetected");
     this.onGraXpert(status);
@@ -143,7 +149,7 @@ export class ExternalTools {
     this.error = "";
     this.render();
     try {
-      this.status = await invoke<ToolsStatus>("external_tools", { path: localStorage.getItem(pathKey), language: sessionLanguage });
+      this.status = await invoke<ToolsStatus>("external_tools", { path: localStorage.getItem(pathKey) });
       this.onStatus(this.status);
     } catch {
       this.error = t("ui.externalTools.couldNotCheckExternalToolsYou");

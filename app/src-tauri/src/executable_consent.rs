@@ -1,74 +1,169 @@
-//! Un nom de fichier ne prouve pas qu'un programme a été choisi par l'utilisateur.
-//! L'accord natif est lié au chemin réel et au contenu, hors du stockage WebView.
+//! Quels programmes externes l'application peut lancer, sans question supplémentaire.
+//! Les emplacements d'installation habituels sont admis, comme en détection automatique.
+//! Ailleurs, choisir le programme dans la fenêtre du système vaut accord. Cet accord est
+//! écrit ici : la WebView peut demander un chemin, jamais l'autoriser elle-même.
 use crate::locks::RecoverMutex;
 use hp_core::UiMessage;
-use sha2::{Digest, Sha256};
+use serde::Deserialize;
 use std::{
     collections::BTreeMap,
-    fs::File,
-    io::{Read, Write},
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::Mutex,
 };
-use tauri::{AppHandle, Manager};
-use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri::{AppHandle, Manager, WebviewWindow};
+use tauri_plugin_dialog::DialogExt;
 
-static PROMPT: Mutex<()> = Mutex::new(());
+static REGISTER: Mutex<()> = Mutex::new(());
 
-fn fingerprint(path: &std::path::Path) -> Result<String, UiMessage> {
-    let mut input = File::open(path).map_err(UiMessage::unknown)?;
-    let mut digest = Sha256::new();
-    let mut buffer = [0; 65536];
-    loop {
-        let n = input.read(&mut buffer).map_err(UiMessage::unknown)?;
-        if n == 0 {
-            break;
-        }
-        digest.update(&buffer[..n]);
-    }
-    Ok(format!("{:x}", digest.finalize()))
+/// Chemin réel vers empreinte. Les accords des versions qui affichaient une question
+/// restent valables ; l'empreinte n'est plus exigée, une mise à jour garde l'accord.
+type Chosen = BTreeMap<PathBuf, String>;
+
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Tool {
+    RcAstro,
+    Graxpert,
+    Starnet,
 }
 
-pub async fn approve(app: AppHandle, path: PathBuf, english: bool) -> Result<PathBuf, UiMessage> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let _guard = PROMPT.acquire();
-        let path = std::fs::canonicalize(path).map_err(UiMessage::unknown)?;
-        let hash = fingerprint(&path)?;
-        let root = app.path().app_local_data_dir().map_err(UiMessage::unknown)?;
-        let file = root.join("trusted-executables.json");
-        let mut trusted: BTreeMap<PathBuf, String> = std::fs::read(&file).ok()
-            .and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        if trusted.get(&path) != Some(&hash) {
-            let message = if english {
-                format!("Allow this external program to run?\n\n{}\n\nOnly allow a program you installed. This confirmation will be requested again if its contents change.", path.display())
-            } else {
-                format!("Autoriser le lancement de ce programme externe ?\n\n{}\n\nAutorise uniquement un programme que tu as installé. Cette confirmation sera redemandée si son contenu change.", path.display())
-            };
-            if !app.dialog().message(message).title("HelloPhotons").buttons(MessageDialogButtons::YesNo).blocking_show() {
-                return Err(UiMessage::unknown(if english { "External program not authorized." } else { "Programme externe non autorisé." }));
-            }
-            // Un remplacement pendant la confirmation ne bénéficie pas de l'accord.
-            if fingerprint(&path)? != hash { return Err(UiMessage::unknown("Le programme a changé pendant la confirmation.")); }
-            trusted.insert(path.clone(), hash);
-            std::fs::create_dir_all(&root).map_err(UiMessage::unknown)?;
-            let mut out = tempfile::NamedTempFile::new_in(&root).map_err(UiMessage::unknown)?;
-            out.write_all(&serde_json::to_vec(&trusted).map_err(UiMessage::unknown)?).map_err(UiMessage::unknown)?;
-            out.as_file().sync_all().map_err(UiMessage::unknown)?;
-            out.persist(file).map_err(UiMessage::unknown)?;
+impl Tool {
+    fn matches(self, path: &Path) -> bool {
+        match self {
+            Self::RcAstro => crate::rc_astro::executable_matches(path),
+            Self::Graxpert => crate::graxpert::executable_matches(path),
+            Self::Starnet => crate::starnet::executable_matches(path),
         }
-        Ok(path)
-    }).await.map_err(UiMessage::unknown)?
+    }
+
+    fn standard_locations(self) -> Vec<PathBuf> {
+        match self {
+            Self::RcAstro => crate::rc_astro::candidates(),
+            Self::Graxpert => crate::graxpert::candidates(),
+            Self::Starnet => crate::starnet::candidates(),
+        }
+    }
+}
+
+fn register(app: &AppHandle) -> Result<PathBuf, UiMessage> {
+    let root = app.path().app_local_data_dir().map_err(UiMessage::unknown)?;
+    Ok(root.join("trusted-executables.json"))
+}
+
+fn read(file: &Path) -> Chosen {
+    std::fs::read(file)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
+}
+
+fn remember(file: &Path, path: PathBuf) -> std::io::Result<()> {
+    let _guard = REGISTER.acquire();
+    let mut chosen = read(file);
+    if chosen.contains_key(&path) {
+        return Ok(());
+    }
+    chosen.insert(path, String::new());
+    crate::starnet::save_local(file, &serde_json::to_vec(&chosen)?)
+}
+
+fn permitted(path: &Path, standard: &[PathBuf], chosen: &Chosen) -> bool {
+    chosen.contains_key(path)
+        || standard
+            .iter()
+            .any(|known| std::fs::canonicalize(known).is_ok_and(|known| known == path))
+}
+
+/// Le programme désigné par un lanceur de tests n'est pas un choix de la WebView.
+fn tested(path: &Path) -> bool {
+    std::env::var_os("HP_AUTOTEST").is_some()
+        && std::env::var_os("HP_UI_STARNET").is_some()
+        && std::env::var_os("HP_FILE").is_some_and(|file| std::fs::canonicalize(file).is_ok_and(|file| file == path))
+}
+
+/// Chemin réel si le programme peut être lancé, `None` s'il doit d'abord être choisi.
+pub fn allowed(app: &AppHandle, tool: Tool, path: &Path) -> Option<PathBuf> {
+    let path = std::fs::canonicalize(path).ok()?;
+    let chosen = register(app).map(|file| read(&file)).unwrap_or_default();
+    (permitted(&path, &tool.standard_locations(), &chosen) || tested(&path)).then_some(path)
+}
+
+/// Sélection par l'utilisateur dans la fenêtre du système, seule à donner un accord.
+#[tauri::command]
+pub async fn choose_external_program(
+    tool: Tool,
+    title: String,
+    near: Option<PathBuf>,
+    window: WebviewWindow,
+) -> Result<Option<PathBuf>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let app = window.app_handle();
+        let mut dialog = app.dialog().file().set_title(title).set_parent(&window);
+        if let Some(folder) = near.as_deref().and_then(Path::parent).filter(|folder| folder.is_dir()) {
+            dialog = dialog.set_directory(folder);
+        }
+        let Some(file) = dialog.blocking_pick_file() else {
+            return Ok(None);
+        };
+        let mut path = file.into_path().map_err(|error| error.to_string())?;
+        if matches!(tool, Tool::Graxpert) {
+            path = crate::graxpert::inside_bundle(path);
+        }
+        if tool.matches(&path) {
+            let real = std::fs::canonicalize(&path).map_err(|error| error.to_string())?;
+            let file = register(app).map_err(|error| error.to_string())?;
+            remember(&file, real).map_err(|error| error.to_string())?;
+        }
+        Ok(Some(path))
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn program(dir: &Path, name: &str) -> PathBuf {
+        std::fs::create_dir_all(dir).unwrap();
+        let path = dir.join(name);
+        std::fs::write(&path, b"program").unwrap();
+        std::fs::canonicalize(path).unwrap()
+    }
+
     #[test]
-    fn replacing_an_executable_invalidates_its_content_approval() {
-        let f = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(f.path(), b"previous program").unwrap();
-        let previous = fingerprint(f.path()).unwrap();
-        std::fs::write(f.path(), b"changed program").unwrap();
-        assert_ne!(previous, fingerprint(f.path()).unwrap());
+    fn only_standard_or_natively_chosen_programs_may_start() {
+        let temp = tempfile::tempdir().unwrap();
+        let installed = program(&temp.path().join("bin"), "starnet2");
+        let planted = program(&temp.path().join("downloads"), "starnet2");
+        let standard = [temp.path().join("absent/starnet2"), installed.clone()];
+        let file = temp.path().join("settings/trusted-executables.json");
+        assert!(permitted(&installed, &standard, &read(&file)));
+        assert!(!permitted(&planted, &standard, &read(&file)));
+        remember(&file, planted.clone()).unwrap();
+        assert!(permitted(&planted, &standard, &read(&file)));
+    }
+
+    #[test]
+    fn a_choice_survives_an_update_and_earlier_agreements_remain() {
+        let temp = tempfile::tempdir().unwrap();
+        let earlier = program(&temp.path().join("earlier"), "rc-astro");
+        let other = program(&temp.path().join("other"), "rc-astro");
+        let file = temp.path().join("trusted-executables.json");
+        let previous = Chosen::from([(earlier.clone(), "39efad8a".into())]);
+        std::fs::write(&file, serde_json::to_vec(&previous).unwrap()).unwrap();
+        remember(&file, other.clone()).unwrap();
+        std::fs::write(&earlier, b"updated program").unwrap();
+        assert!(permitted(&earlier, &[], &read(&file)));
+        assert!(permitted(&other, &[], &read(&file)));
+    }
+
+    #[test]
+    fn a_damaged_register_authorises_nothing() {
+        let temp = tempfile::tempdir().unwrap();
+        let path = program(temp.path(), "GraXpert");
+        let file = temp.path().join("trusted-executables.json");
+        std::fs::write(&file, b"{").unwrap();
+        assert!(!permitted(&path, &[], &read(&file)));
     }
 }

@@ -78,7 +78,7 @@ impl Status {
     }
 }
 
-fn locate() -> Option<PathBuf> {
+pub(crate) fn candidates() -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if cfg!(target_os = "macos") {
         candidates.extend(
@@ -108,7 +108,22 @@ fn locate() -> Option<PathBuf> {
             candidates.push(PathBuf::from(home).join(".local/bin/rc-astro"));
         }
     }
-    CLI.locate(candidates)
+    CLI.candidates(candidates)
+}
+
+fn locate() -> Option<PathBuf> {
+    candidates().into_iter().find(|path| CLI.matches(path))
+}
+
+/// Chemin enregistré avant que le choix dans la fenêtre du système ne vaille accord.
+pub(crate) fn unchosen(path: PathBuf) -> Status {
+    Status::unavailable(
+        Some(path),
+        UiMessage::new(
+            "external.rcAstro.chooseAgain",
+            "Choisis à nouveau ce programme pour l’utiliser.",
+        ),
+    )
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, serde::Deserialize, Serialize)]

@@ -611,6 +611,7 @@ mod cache_tests {
             path: Some(engine.path.clone()),
             version: engine.version.clone(),
             noise: true,
+            unchosen: false,
             gradient: true,
         };
         src.rc_noise.lock().unwrap().insert(engine, 60, preview.clone());

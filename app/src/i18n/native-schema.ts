@@ -417,6 +417,7 @@ export const nativeSchema = {
   "external.rcAstro.licenceActive": {},
   "external.rcAstro.licenceInactive": {},
   "external.rcAstro.missing": {},
+  "external.rcAstro.chooseAgain": {},
   "external.rcAstro.pathMissing": {},
   "external.timeout": {"tool": "text"},
   "external.wait": {"tool": "text"},

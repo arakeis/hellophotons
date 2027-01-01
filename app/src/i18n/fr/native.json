@@ -431,6 +431,7 @@
   "external.rcAstro.licenceActive": "Disponible · licence active.",
   "external.rcAstro.licenceInactive": "Licence à activer dans RC Astro.",
   "external.rcAstro.missing": "CLI RC Astro introuvable.",
+  "external.rcAstro.chooseAgain": "Choisis à nouveau ce programme pour l’utiliser.",
   "external.rcAstro.pathMissing": "Exécutable rc-astro introuvable à cet emplacement.",
   "external.timeout": "{tool} · Le logiciel externe n’a pas terminé dans le délai prévu.",
   "external.wait": "{tool} · Le suivi du logiciel externe a été interrompu.",

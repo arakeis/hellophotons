@@ -118,6 +118,7 @@ fn sha_file(path: &Path) -> io::Result<String> {
 #[serde(rename_all = "camelCase")]
 enum Condition {
     Missing,
+    Unchosen,
     Unsupported,
     Incomplete,
     Unverified,
@@ -137,6 +138,21 @@ pub struct Status {
     accepted_at: Option<u64>,
     download_bytes: Option<u64>,
     issue: Option<&'static str>,
+}
+
+impl Status {
+    fn new(condition: Condition, path: Option<PathBuf>) -> Self {
+        Self {
+            condition,
+            path,
+            version: None,
+            sxt: false,
+            terms: None,
+            accepted_at: None,
+            download_bytes: None,
+            issue: None,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -165,7 +181,11 @@ impl Receipt {
     }
 }
 
-fn candidates() -> Vec<PathBuf> {
+pub(crate) fn executable_matches(path: &Path) -> bool {
+    EXE.matches(path)
+}
+
+pub(crate) fn candidates() -> Vec<PathBuf> {
     let mut paths = Vec::new();
     if cfg!(windows) {
         for name in ["ProgramW6432", "ProgramFiles", "LOCALAPPDATA"] {
@@ -373,7 +393,7 @@ fn resolve_terms(path: &Path, root: Option<&Path>) -> Result<String, TermsError>
         .ok_or(TermsError::Missing)
 }
 
-fn save_local(path: &Path, bytes: &[u8]) -> io::Result<()> {
+pub(crate) fn save_local(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = path.parent().expect("fichier de réglages");
     fs::create_dir_all(dir)?;
     let mut file = tempfile::NamedTempFile::new_in(dir)?;
@@ -441,16 +461,7 @@ fn evaluate(
     request: Request,
     job: Option<&Job>,
 ) -> (Status, Option<Installation>) {
-    let mut status = Status {
-        condition: Condition::Missing,
-        path: None,
-        version: None,
-        sxt: false,
-        terms: None,
-        accepted_at: None,
-        download_bytes: None,
-        issue: None,
-    };
+    let mut status = Status::new(Condition::Missing, None);
     let explicit = path.is_some();
     let paths = path.map_or_else(candidates, |path| vec![path]);
     let mut tried = std::collections::HashSet::new();
@@ -555,20 +566,7 @@ fn evaluate(
 }
 
 #[tauri::command]
-pub async fn star_engines(
-    path: Option<PathBuf>,
-    request: Request,
-    app: AppHandle,
-    language: Option<String>,
-) -> Result<Status, String> {
-    let path = match path {
-        Some(path) if EXE.matches(&path) => Some(
-            crate::executable_consent::approve(app.clone(), path, language.as_deref() == Some("en"))
-                .await
-                .map_err(|e| e.to_string())?,
-        ),
-        other => other,
-    };
+pub async fn star_engines(path: Option<PathBuf>, request: Request, app: AppHandle) -> Result<Status, String> {
     let job = if matches!(request, Request::Download) {
         let state = app.state::<AppState>();
         let mut download = state.starnet_download.acquire();
@@ -592,7 +590,15 @@ pub async fn star_engines(
     let status = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
         let _guard = state.starnet_check.acquire();
-        let (mut status, installation) = evaluate(path, state.starnet_root.as_deref(), request, worker_job.as_deref());
+        use crate::executable_consent::{Tool, allowed};
+        let chosen = match path {
+            Some(path) if EXE.matches(&path) => allowed(&handle, Tool::Starnet, &path).map(Some).ok_or(path),
+            other => Ok(other),
+        };
+        let (mut status, installation) = match chosen {
+            Ok(path) => evaluate(path, state.starnet_root.as_deref(), request, worker_job.as_deref()),
+            Err(path) => (Status::new(Condition::Unchosen, Some(path)), None),
+        };
         let mut project = state.project.write_safe();
         status.sxt = state.external_status.read_safe().stars.available;
         if let Some(project) = project.as_mut() {

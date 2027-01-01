@@ -32,12 +32,19 @@ impl Executable {
             && path.is_file()
     }
 
-    pub fn locate(self, known_locations: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+    /// Emplacements examinés par la détection automatique, dans l'ordre.
+    pub fn candidates(self, known_locations: impl IntoIterator<Item = PathBuf>) -> Vec<PathBuf> {
         std::env::var_os("PATH")
             .iter()
             .flat_map(|path| std::env::split_paths(path))
             .map(|dir| dir.join(self.name))
             .chain(known_locations)
+            .collect()
+    }
+
+    pub fn locate(self, known_locations: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
+        self.candidates(known_locations)
+            .into_iter()
             .find(|path| self.matches(path))
     }
 }

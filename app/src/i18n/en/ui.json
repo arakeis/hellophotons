@@ -573,6 +573,7 @@
   "ui.externalTools.checkingLicences": "Checking licences…",
   "ui.externalTools.graxpertSelectionFailed": "Could not select GraXpert.",
   "ui.externalTools.chooseTheGraxpertExecutable": "Choose the GraXpert executable",
+  "ui.externalTools.chooseAgain": "Choose this program again to use it.",
   "ui.externalTools.chooseTheRcAstroExecutable": "Choose the rc-astro executable",
   "ui.externalTools.couldNotCheckExternalToolsYou": "Could not check external tools. You can run the check again.",
   "ui.externalTools.couldNotOpenTheInstallationInstructions": "Could not open the installation instructions.",

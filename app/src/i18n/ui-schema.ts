@@ -623,6 +623,7 @@ export const uiSchema = {
   "ui.externalTools.checkingLicences": {},
   "ui.externalTools.graxpertSelectionFailed": {},
   "ui.externalTools.chooseTheGraxpertExecutable": {},
+  "ui.externalTools.chooseAgain": {},
   "ui.externalTools.chooseTheRcAstroExecutable": {},
   "ui.externalTools.couldNotCheckExternalToolsYou": {},
   "ui.externalTools.couldNotOpenTheInstallationInstructions": {},
