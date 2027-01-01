@@ -21,7 +21,11 @@ impl Guide {
     pub fn new(frame: &Frame, swap: bool) -> Self {
         let (w, h) = (frame.width, frame.height);
         let mut data: Vec<f32> = match frame.format {
-            Format::Mono16 => frame.mono16(swap).unwrap().map(|x| x as f32 / 65535.).collect(),
+            Format::Mono16 | Format::Rggb16 => frame.samples16(swap).map(|x| x as f32 / 65535.).collect(),
+            Format::Rgb16 | Format::Bgr16 => frame
+                .rgb16_pixels(swap)
+                .map(|[r, g, b]| (r as f32 + 2. * g as f32 + b as f32) / (4. * 65535.))
+                .collect(),
             Format::Bgr8 => frame
                 .bytes()
                 .as_chunks::<3>()

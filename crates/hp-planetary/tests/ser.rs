@@ -75,7 +75,7 @@ fn rejected_headers() {
     assert!(matches!(read(bytes[..177].to_vec()), Err(Error::InvalidHeader)));
     bytes[0] = 0;
     assert!(matches!(read(bytes), Err(Error::InvalidHeader)));
-    for (color, bits) in [(0, 12), (8, 16), (100, 8), (10, 8)] {
+    for (color, bits) in [(0, 12), (8, 12), (100, 8), (10, 8)] {
         assert!(matches!(
             read(ser(color, bits, 1, &[], &[])),
             Err(Error::UnsupportedFormat)
@@ -86,6 +86,45 @@ fn rejected_headers() {
     assert!(matches!(read(huge), Err(Error::SizeOverflow)));
     assert!(matches!(read(ser(0, 8, 1, &[0; 3], &[])), Err(Error::NoUsableFrames)));
     assert!(matches!(read(ser(0, 8, 1, &[0; 13], &[])), Err(Error::InvalidHeader)));
+}
+
+#[test]
+fn color16_keeps_frame_boundaries_channel_order_and_endianness() {
+    for (color, values) in [
+        (8, vec![0xf103u16, 0x8105, 0x8105, 0x2307]),
+        (100, [0xf103u16, 0x8105, 0x2307].repeat(4)),
+        (101, [0x2307u16, 0x8105, 0xf103].repeat(4)),
+    ] {
+        let pixels: Vec<_> = values.into_iter().flat_map(u16::to_le_bytes).collect();
+        let mut data = ser(
+            color,
+            16,
+            2,
+            &[vec![0; pixels.len()], pixels.clone()].concat(),
+            &[100, 200],
+        );
+        for flag in [0, 1] {
+            data[22] = flag;
+            let mut r = SerReader::open(Cursor::new(&data)).unwrap();
+            let f = r.frame(1).unwrap();
+            assert_eq!(f.utc_ticks, Some(200));
+            assert_eq!(f.preview(2, flag == 1).rgb, [0xf1, 0x81, 0x23].repeat(4));
+            assert_eq!(f.preview(2, flag == 0).rgb, [3, 5, 7].repeat(4));
+            assert!(f.mono16(false).is_none());
+            assert_eq!(f.bytes(), pixels);
+            assert_eq!(r.frame(0).unwrap().bytes(), vec![0; pixels.len()]);
+        }
+        data[22] = 2;
+        assert!(matches!(
+            SerReader::open(Cursor::new(data)),
+            Err(Error::UnsupportedFormat)
+        ));
+        let partial = ser(color, 16, 1, &pixels[1..], &[]);
+        assert!(matches!(
+            SerReader::open(Cursor::new(partial)),
+            Err(Error::NoUsableFrames)
+        ));
+    }
 }
 
 #[test]

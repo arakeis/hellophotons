@@ -232,7 +232,8 @@ fn locate(image: &Guide, frame: &Frame, swap: bool) -> Result<Disk, Rejection> {
         return Err(Rejection::Clipped);
     }
     let saturated = match frame.format {
-        Format::Mono16 => frame.mono16(swap).unwrap().filter(|&x| x == 65535).count(),
+        Format::Mono16 | Format::Rggb16 => frame.samples16(swap).filter(|&x| x == u16::MAX).count(),
+        Format::Rgb16 | Format::Bgr16 => frame.rgb16_pixels(swap).filter(|p| p.contains(&u16::MAX)).count(),
         Format::Bgr8 => frame
             .bytes()
             .as_chunks::<3>()

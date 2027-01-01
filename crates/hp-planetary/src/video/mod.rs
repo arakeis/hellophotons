@@ -12,6 +12,19 @@ pub enum Format {
     Rggb8,
     Grbg8,
     Bgr8,
+    Rggb16,
+    Rgb16,
+    Bgr16,
+}
+
+impl Format {
+    pub fn is_16bit(self) -> bool {
+        matches!(self, Self::Mono16 | Self::Rggb16 | Self::Rgb16 | Self::Bgr16)
+    }
+
+    pub(crate) fn is_bayer(self) -> bool {
+        matches!(self, Self::Rggb8 | Self::Grbg8 | Self::Rggb16)
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, serde::Deserialize)]
@@ -64,7 +77,7 @@ pub trait VideoReader {
     fn frame(&mut self, index: u32) -> Result<Frame, Error>;
 }
 
-/// Les octets restent dans leur ordre d'origine, y compris pour le mono 16 bits.
+/// Les octets restent dans leur ordre d'origine, y compris pour les canaux 16 bits.
 #[derive(Debug)]
 pub struct Frame {
     pub index: u32,
@@ -82,14 +95,31 @@ impl Frame {
     }
 
     pub fn mono16(&self, swap: bool) -> Option<impl Iterator<Item = u16> + '_> {
-        (self.format == Format::Mono16).then(|| {
-            self.bytes.as_chunks::<2>().0.iter().map(move |&v| {
-                if self.big_endian ^ swap {
-                    u16::from_be_bytes(v)
-                } else {
-                    u16::from_le_bytes(v)
-                }
-            })
-        })
+        (self.format == Format::Mono16).then(|| self.samples16(swap))
+    }
+
+    pub(crate) fn sample16(&self, i: usize, swap: bool) -> u16 {
+        let word = self.bytes.as_chunks::<2>().0[i];
+        if self.big_endian ^ swap {
+            u16::from_be_bytes(word)
+        } else {
+            u16::from_le_bytes(word)
+        }
+    }
+
+    pub(crate) fn samples16(&self, swap: bool) -> impl Iterator<Item = u16> + '_ {
+        (0..self.bytes.len() / 2).map(move |i| self.sample16(i, swap))
+    }
+
+    pub(crate) fn rgb16_at(&self, i: usize, swap: bool) -> [u16; 3] {
+        let mut rgb = std::array::from_fn(|c| self.sample16(3 * i + c, swap));
+        if self.format == Format::Bgr16 {
+            rgb.reverse();
+        }
+        rgb
+    }
+
+    pub(crate) fn rgb16_pixels(&self, swap: bool) -> impl Iterator<Item = [u16; 3]> + '_ {
+        (0..self.width * self.height).map(move |i| self.rgb16_at(i, swap))
     }
 }

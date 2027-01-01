@@ -70,6 +70,36 @@ fn raw_stack_preserves_low_bits_and_color_planes() {
         }
     }
 }
+#[test]
+fn color16_stack_keeps_low_bits_in_all_three_planes() {
+    let mask = disk(0., 0., 0.);
+    let center = 48 * W + 48;
+    let channels = [0xc1ffu16, 0x7101, 0x2013];
+    for color in [8, 100, 101] {
+        for swap in [false, true] {
+            let mut pixels = Vec::new();
+            for (i, &p) in mask.iter().enumerate() {
+                let mut rgb = if p > 50 { channels } else { [17; 3] };
+                if color == 101 {
+                    rgb.reverse();
+                }
+                let mosaic = [(i & 1) + ((i / W) & 1)];
+                let indices: &[usize] = if color == 8 { &mosaic } else { &[0, 1, 2] };
+                for &c in indices {
+                    let v = rgb[c];
+                    pixels.extend(if swap { v.to_be_bytes() } else { v.to_le_bytes() });
+                }
+            }
+            let mut r = capture(vec![pixels], color, 16);
+            let a = analyze(&mut r, swap, &Job::new()).unwrap();
+            let s = stack(&mut r, &a, options(100), &Job::new()).unwrap();
+            for (c, v) in channels.into_iter().enumerate() {
+                assert_eq!(s.image.plane(c)[center], v as f32 / 65535.);
+            }
+        }
+    }
+}
+
 fn options(percent: u8) -> Options {
     Options {
         selection: Selection {
@@ -166,12 +196,19 @@ fn cancellation_stops_work_and_preserves_analysis() {
 #[test]
 fn six_trials_use_the_same_pixels_as_the_full_stack() {
     use hp_planetary::trials::{RATES, compare};
-    for color in [0, 8, 9] {
+    for (color, bits) in [(0, 8), (8, 8), (9, 8), (8, 16)] {
         let frames = (0..83)
             .map(|i| disk((i % 5) as f32 * 0.4, (i % 7) as f32 * 0.3, 25. - i as f32 * 0.15))
+            .map(|frame| {
+                if bits == 16 {
+                    frame.into_iter().flat_map(|x| [x, 17]).collect()
+                } else {
+                    frame
+                }
+            })
             .collect();
-        let mut r = capture(frames, color, 8);
-        let a = analyze(&mut r, false, &Job::new()).unwrap();
+        let mut r = capture(frames, color, bits);
+        let a = analyze(&mut r, bits == 16, &Job::new()).unwrap();
         let trials = compare(&mut r, &a, &Job::new()).unwrap();
         assert_eq!(trials.len(), RATES.len());
         let disk = a.ranked()[0].disk;

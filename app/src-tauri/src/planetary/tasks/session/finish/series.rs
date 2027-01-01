@@ -255,7 +255,7 @@ fn from_ser(
     if d.declared != d.readable {
         return Err("partialFrames".into());
     }
-    if swap && d.format != Format::Mono16 {
+    if swap && !d.format.is_16bit() {
         return Err(INVALID.into());
     }
     corrections(d, swap, &corrections_list)?;

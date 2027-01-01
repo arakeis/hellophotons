@@ -18,7 +18,7 @@ export interface Inspection {
     height: number;
     declared: number;
     readable: number;
-    format: "mono8" | "mono16" | "rggb8" | "grbg8" | "bgr8";
+    format: "mono8" | "mono16" | "rggb8" | "rggb16" | "grbg8" | "bgr8" | "rgb16" | "bgr16";
     endianFlag: number;
     camera: string;
     observer: string;

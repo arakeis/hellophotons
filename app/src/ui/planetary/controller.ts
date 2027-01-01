@@ -19,7 +19,9 @@ function message(error: unknown): string {
 }
 
 function workspace({name, description: d}: Inspection): string {
-  const format = {mono8: "Mono", mono16: "Mono", rggb8: "RGGB", grbg8: "GRBG", bgr8: "BGR"}[d.format];
+  const format = {mono8: "Mono", mono16: "Mono", rggb8: "RGGB", rggb16: "RGGB", grbg8: "GRBG",
+    bgr8: "BGR", rgb16: "RGB", bgr16: "BGR"}[d.format];
+  const wide = d.format.endsWith("16");
   const parts = d.readable < d.declared;
   const row = (key: string, value: string) => `<div><dt>${key}</dt><dd>${value}</dd></div>`;
   return `<div class="pv-grid">
@@ -42,7 +44,7 @@ function workspace({name, description: d}: Inspection): string {
       <p>${t("ui.planetary.filter")} · <span data-filter>${t("ui.planetary.unknown")}</span></p>
       <dl>
         ${row(t("ui.planetary.frames"), display.number(d.readable))}
-        ${row(t("ui.planetary.format"), t("ui.planetary.bits", {format, depth: d.format === "mono16" ? "16" : "8"}))}
+        ${row(t("ui.planetary.format"), t("ui.planetary.bits", {format, depth: wide ? "16" : "8"}))}
         ${row(t("ui.planetary.size"), d.width+" × "+d.height)}
       </dl>
       ${parts ? `<p class="pv-alert">${t("ui.planetary.partial", {readable: display.number(d.readable), declared: display.number(d.declared)})}</p>
@@ -67,7 +69,7 @@ function workspace({name, description: d}: Inspection): string {
           <button type="reset" class="tb">${t("ui.planetary.resetMetadata")}</button>
           <p data-provenance></p>
         </form>
-        ${d.format === "mono16" ? `<p>${t("ui.planetary.order")} · <span data-order></span></p>
+        ${wide ? `<p>${t("ui.planetary.order")} · <span data-order></span></p>
           <label><input type="checkbox" data-swap> ${t("ui.planetary.swap")}</label>` : ""}
       </details>
     </aside>

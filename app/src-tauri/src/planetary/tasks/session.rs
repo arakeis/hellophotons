@@ -95,7 +95,7 @@ impl Tasks {
 }
 
 fn order(d: &Description, swap: bool) -> Option<&'static str> {
-    (d.format == Format::Mono16).then_some(if (d.endian_flag == 1) ^ swap { "big" } else { "little" })
+    d.format.is_16bit().then_some(if (d.endian_flag == 1) ^ swap { "big" } else { "little" })
 }
 
 fn corrections(d: &Description, swap: bool, items: &[Correction]) -> Result<(), String> {

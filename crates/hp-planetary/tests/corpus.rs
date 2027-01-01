@@ -29,6 +29,9 @@ fn short_files_and_ramps() {
                 Format::Mono8 => "gray",
                 Format::Mono16 => "gray16le",
                 Format::Rggb8 => "bayer_rggb8",
+                Format::Rggb16 => "bayer_rggb16le",
+                Format::Rgb16 => "rgb48le",
+                Format::Bgr16 => "bgr48le",
                 Format::Grbg8 => "bayer_grbg8",
                 Format::Bgr8 => "bgr24",
             }
@@ -56,6 +59,21 @@ fn short_files_and_ramps() {
             if let Some(k) = [0, count / 2, count - 1].iter().position(|&index| index == i) {
                 let sample = match format {
                     Format::Mono16 => serde_json::json!(frame.mono16(false).unwrap().nth(center).unwrap()),
+                    Format::Rggb16 | Format::Rgb16 | Format::Bgr16 => {
+                        let channels = if format == Format::Rggb16 { 1 } else { 3 };
+                        let words = frame.bytes().as_chunks::<2>().0;
+                        let start = center * channels;
+                        let values: Vec<_> = words[start..start + channels]
+                            .iter()
+                            .copied()
+                            .map(u16::from_le_bytes)
+                            .collect();
+                        if channels == 1 {
+                            serde_json::json!(values[0])
+                        } else {
+                            serde_json::json!(values)
+                        }
+                    }
                     Format::Bgr8 => serde_json::json!(&frame.bytes()[3 * center..3 * center + 3]),
                     _ => serde_json::json!(frame.bytes()[center]),
                 };

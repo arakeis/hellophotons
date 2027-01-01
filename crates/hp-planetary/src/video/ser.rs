@@ -68,11 +68,14 @@ impl<R: Read + Seek> SerReader<R> {
             (0, 8) => (Format::Mono8, 1),
             (0, 16) if endian_flag <= 1 => (Format::Mono16, 2),
             (8, 8) => (Format::Rggb8, 1),
+            (8, 16) if endian_flag <= 1 => (Format::Rggb16, 2),
             (9, 8) => (Format::Grbg8, 1),
+            (100, 16) if endian_flag <= 1 => (Format::Rgb16, 6),
             (101, 8) => (Format::Bgr8, 3),
+            (101, 16) if endian_flag <= 1 => (Format::Bgr16, 6),
             _ => return Err(Error::UnsupportedFormat),
         };
-        if width == 0 || height == 0 || (matches!(format, Format::Rggb8 | Format::Grbg8) && width.min(height) < 2) {
+        if width == 0 || height == 0 || (format.is_bayer() && width.min(height) < 2) {
             return Err(Error::InvalidHeader);
         }
         let stride = (u64::from(width) * u64::from(height))

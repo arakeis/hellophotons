@@ -45,7 +45,10 @@ pub(crate) fn decode(frame: &Frame, swap: bool, job: &Job) -> Result<Vec<f32>, E
             .flat_map(|p| [p[2], p[1], p[0]])
             .map(|v| v as f32 / 255.)
             .collect()),
-        Format::Rggb8 | Format::Grbg8 => decode_bayer(frame, 0..frame.width, 0..frame.height, job),
+        Format::Rgb16 | Format::Bgr16 => Ok(frame.rgb16_pixels(swap).flatten().map(|v| v as f32 / 65535.).collect()),
+        Format::Rggb8 | Format::Grbg8 | Format::Rggb16 => {
+            decode_bayer(frame, swap, 0..frame.width, 0..frame.height, job)
+        }
     }
 }
 
@@ -53,6 +56,7 @@ pub(crate) fn decode(frame: &Frame, swap: bool, job: &Job) -> Result<Vec<f32>, E
 // si le classement ne demande que les pixels du cadrage de comparaison.
 pub(crate) fn decode_bayer(
     frame: &Frame,
+    swap: bool,
     cols: std::ops::Range<usize>,
     rows: std::ops::Range<usize>,
     job: &Job,
@@ -60,6 +64,8 @@ pub(crate) fn decode_bayer(
     let bytes = frame.bytes();
     let (w, h) = (frame.width, frame.height);
     let phase = usize::from(frame.format == Format::Grbg8);
+    let wide = frame.format == Format::Rggb16;
+    let max = if wide { 65535. } else { 255. };
     let mut out = Vec::with_capacity(cols.len() * rows.len() * 3);
     for y in rows {
         if job.is_cancelled() {
@@ -70,7 +76,14 @@ pub(crate) fn decode_bayer(
         for x in cols.clone() {
             let left = if x == 0 { 1 } else { x - 1 };
             let right = if x == w - 1 { w - 2 } else { x + 1 };
-            let p = |x: usize, y: usize| bytes[y * w + x] as f32;
+            let p = |x: usize, y: usize| {
+                let i = y * w + x;
+                if wide {
+                    frame.sample16(i, swap) as f32
+                } else {
+                    bytes[i] as f32
+                }
+            };
             let v = p(x, y);
             let u = (p(left, y) + p(right, y)) * 0.5;
             let t = (p(x, top) + p(x, bottom)) * 0.5;
@@ -83,7 +96,7 @@ pub(crate) fn decode_bayer(
                     if a == 0 { [v, green, diag] } else { [diag, green, v] }
                 }
             };
-            out.extend(rgb.map(|v| v / 255.));
+            out.extend(rgb.map(|v| v / max));
         }
     }
     Ok(out)

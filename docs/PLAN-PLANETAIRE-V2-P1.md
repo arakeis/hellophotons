@@ -6,10 +6,16 @@ Arnaud a validé le parcours P0.4. Le premier lot P1 raccorde F22, F23 et F24 po
 
 ## Ce que couvre le premier lot
 
-- [Lecteur Rust](../crates/hp-planetary/src/video/ser.rs) indépendant de Tauri. Mono 8 et 16 bits, Bayer RGGB et GRBG 8 bits, BGR 8 bits par canal. Limite de 64 Mio par image brute. Les autres variantes sont refusées. Validation de la table des temps par blocs de 8 Kio, accès direct à une seule image à la fois. Si la dernière image manque ou est incomplète, l’interface demande confirmation avant de lire les images entières.
-- [Aperçus](../crates/hp-planetary/src/inspect.rs) en RVB 8 bits, sans balance automatique, avec interpolation bilinéaire pour le Bayer. Les images du moteur gardent tous leurs octets. En mono 16 bits, le rendu utilise l’octet fort. Le volet de détails permet d’inverser l’interprétation du drapeau sans changer la vidéo. La convention initiale suit les [usages documentés par Siril](https://siril.readthedocs.io/en/stable/file-formats/SER.html#specification-issue-with-endianness).
+- [Lecteur Rust](../crates/hp-planetary/src/video/ser.rs) indépendant de Tauri. Mono et Bayer RGGB 8 ou 16 bits, Bayer GRBG 8 bits, BGR 8 ou 16 bits par canal et RGB 16 bits par canal. Limite de 64 Mio par image brute. Les autres variantes sont refusées. Validation de la table des temps par blocs de 8 Kio, accès direct à une seule image à la fois. Si la dernière image manque ou est incomplète, l’interface demande confirmation avant de lire les images entières.
+- [Aperçus](../crates/hp-planetary/src/inspect.rs) en RVB 8 bits, sans balance automatique, avec interpolation bilinéaire pour le Bayer. Les images du moteur gardent tous leurs octets. En 16 bits, l’aperçu utilise l’octet fort après interpolation éventuelle. Le calcul de la pile conserve les bits de poids faible. Le volet de détails permet d’inverser l’interprétation du drapeau sans changer la vidéo. La convention initiale suit les [usages documentés par Siril](https://siril.readthedocs.io/en/stable/file-formats/SER.html#specification-issue-with-endianness).
 - [Commandes natives](../app/src-tauri/src/planetary.rs) et [contrôleur](../app/src/ui/planetary/controller.ts). Une seule capture active, identifiée par un UUID. Cette première réalisation simplifie les échanges prévus en P0. L’inspection renvoie les métadonnées. Une demande par position renvoie ensemble les huit octets de l’heure et le PNG. Aucun cache de jetons d’aperçu. Le contrôleur ne garde que la dernière position demandée, prioritaire sur les vignettes. Fermeture par identifiant, sans effet sur une nouvelle séance.
 - Horodatage UTC affiché à la milliseconde, ticks conservés sans arrondi, heure UTC d’en-tête séparée. Quand la table est absente, partielle ou incohérente, l’heure par image reste inconnue.
+
+## Extension couleur 16 bits du 1er janvier 2027
+
+Les captures de la ZWO ASI290MC ont permis de vérifier trois variantes supplémentaires. Avec une profondeur de 16 bits, le code SER 8 désigne une mosaïque RGGB (deux octets par pixel), le code 100 un triplet RGB et le code 101 un triplet BGR (six octets par pixel). Seule la mosaïque nécessite un dématriçage. Le choix de l’ordre des octets concerne chaque échantillon, indépendamment de l’ordre des canaux.
+
+Les essais locaux utilisent 48 images consécutives par variante, avec les dates d’origine. Pour chaque extrait, le moteur a effectué le classement, le calcul des six taux et l’empilement local pondéré de 12 images. Les fichiers restent hors Git. Ces vérifications sur Mac sont postérieures à la [qualification P5 sur quatre cibles](PLAN-PLANETAIRE-V2-P5.md).
 
 ## Contrôles du premier lot sur le Mac
 
