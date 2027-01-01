@@ -89,8 +89,19 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
   range.dispatchEvent(new Event("input"));
   await until("rank301",()=>get(".pv-work canvas").dataset.image!==first && !!get(".pv-work canvas").dataset.image);
   click("[data-rate='50']");
+  const direct=get<HTMLButtonElement>("[data-direct]");
+  if(!direct.offsetWidth || direct.disabled || !direct.classList.contains("reco") ||
+     get("[data-compare]").classList.contains("reco"))throw Error("direct stack action");
+  const directLabel=direct.textContent;
+  click("[data-direct]");
+  await until("direct stack",()=>!!get("[data-result]") && !!get(".pv-work canvas").dataset.image);
+  const directResult=get("[data-result] h3").textContent;
+  click("[data-review]");
+  await until("back to selection",()=>!!get("[data-rank]") && !!get(".pv-work canvas").dataset.image);
+  if(get(".pv-rates [aria-pressed=true]").dataset.rate!=="50")throw Error("lost direct rate");
   click("[data-compare]");
   await until("compare",()=>!!get(".pv-chart") && !!get(".pv-work canvas").dataset.image);
+  if(get(".pv-rates [aria-pressed=true]").dataset.rate!=="50")throw Error("changed rate during comparison");
   const chart=dialog.querySelector<SVGSVGElement>(".pv-chart")!;
   const box=chart.getBoundingClientRect();
   if(!box.width || box.height<90 || chart.querySelectorAll("polyline").length!==2 ||
@@ -158,5 +169,5 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
   if(get(".pv-rates [aria-pressed=true]").dataset.rate!==suggested || get("[data-filter]").textContent!=="R"
     || get("[data-reset-exclude]").hidden===manual)throw Error("reopened selection");
   dialog.close();
-  return {passed:true,manifest,crop,suggested,samples,full,chart:box.toJSON()};
+  return {passed:true,directLabel,directResult,manifest,crop,suggested,samples,full,chart:box.toJSON()};
 }

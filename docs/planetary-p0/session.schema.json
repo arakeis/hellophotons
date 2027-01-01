@@ -15,6 +15,7 @@
         "id": {"$ref": "#/$defs/id"},
         "name": {"type": "string", "minLength": 1, "pattern": "^[^/\\\\]+$"},
         "sha256": {"$ref": "#/$defs/hash"},
+        "hashMode": {"const": "sampled-3pct-v1"},
         "bytes": {"$ref": "#/$defs/decimal"},
         "declared": {"type": ["integer", "null"], "minimum": 0},
         "readable": {"$ref": "#/$defs/positive"},

@@ -217,9 +217,10 @@ impl Root {
         let file = File::open(source).map_err(|_| CHANGED)?;
         let tasks = Tasks::new(&file, source).map_err(|_| CHANGED)?;
         let mut reader = SerReader::open(file).map_err(|_| CHANGED)?;
-        if reader.description() != &e.description || tasks.fingerprint(&job.segment(0., 0.2))? != e.sha256 {
+        if reader.description() != &e.description {
             return Err(CHANGED.into());
         }
+        tasks.source_fingerprint(e, job)?;
         let selected = e.options.selection.resolve(&e.analysis).map_err(|_| BAD)?;
         if selected.len() < 2 {
             return Err("invalidSelection".into());
@@ -242,7 +243,7 @@ impl Root {
             let half = stack(&mut reader, &e.analysis, options, part).map_err(|err| err.to_string())?;
             Ok::<_, String>((half, selected[parity].disk))
         };
-        let pair = [build(0, &job.segment(0.2, 0.6))?, build(1, &job.segment(0.6, 1.))?];
+        let pair = [build(0, &job.segment(0., 0.5))?, build(1, &job.segment(0.5, 1.))?];
         tasks.check()?;
         Ok(pair)
     }

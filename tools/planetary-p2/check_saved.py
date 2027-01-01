@@ -19,7 +19,21 @@ def check(report):
     out = doc["result"]
     with (Path("target/diagnostics/planetary-p0") /
           ("" if "jupiter" in source["name"] else "corpus") / source["name"]).open("rb") as stream:
-        assert hashlib.file_digest(stream,"sha256").hexdigest()==source["sha256"]
+        if source.get("hashMode") == "sampled-3pct-v1":
+            size = int(source["bytes"])
+            length = size // 100
+            digest = hashlib.sha256(b"ser-sampled-3pct-v1" + size.to_bytes(8, "little"))
+            for start in [0, size//2 - length//2, size-length]:
+                stream.seek(start)
+                left = length
+                while left:
+                    chunk = stream.read(min(left, 1024*1024))
+                    assert chunk
+                    digest.update(chunk)
+                    left -= len(chunk)
+            assert digest.hexdigest() == source["sha256"]
+        else:
+            assert hashlib.file_digest(stream,"sha256").hexdigest()==source["sha256"]
     for item in (out["raw"],out["coverage"],doc["steps"][-1]["evidence"]):
         with (path.parent/item["name"]).open("rb") as stream:
             assert hashlib.file_digest(stream,"sha256").hexdigest()==item["sha256"]

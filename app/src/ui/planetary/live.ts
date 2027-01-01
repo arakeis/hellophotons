@@ -1,5 +1,5 @@
 import { invoke } from "../../i18n/ipc.ts";
-import { display, displayPercent, t, escapeHtml } from "../../i18n/session.ts";
+import { display, t, escapeHtml } from "../../i18n/session.ts";
 import { correctedTicks, sampleIndices, utc, type CaptureCorrection, type Inspection } from "./model.ts";
 import { Sharpness } from "./trace.ts";
 import "./live.css";
@@ -53,7 +53,7 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
     <div class="pv-read"><strong>${t("ui.planetary.drift")}</strong><span data-best></span></div>
     <div class="pv-quality">${traceMarkup}</div>
     <div class="pv-scale"><span>${frameId(0)}</span><span>${frameId(d.readable-1)}</span></div>
-    <p data-key>${t("ui.planetary.distance")} ${t("ui.planetary.auto")}</p>
+    <p data-key>${t("ui.planetary.distance")} <span data-auto>${t("ui.planetary.auto")}</span></p>
   </section>`;
   parent.append(el);
   const get=<T extends HTMLElement=HTMLElement>(s:string)=>el.querySelector<T>(s)!;
@@ -65,7 +65,7 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
   const trace=new Sharpness(d.readable);
   let stopped=false, skipped=false, paused=false, scanning=false;
   let cancel:(()=>void)|undefined;
-  let heartbeat=0, generation=0, queueTimer=0;
+  let generation=0, queueTimer=0;
   const active=()=>alive() && !stopped && el.isConnected;
   const queue:{index:number;bytes:ArrayBuffer}[]=[];
   const dots:{index:number;distance:number}[]=[];
@@ -73,10 +73,6 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
   const urlPool=new Set<string>();
   function announce(message:string){
     if(heading.textContent!==message)heading.textContent=message;
-  }
-  function beat(){
-    clearTimeout(heartbeat);
-    if(!paused)heartbeat=window.setTimeout(()=>{if(active())heading.textContent=t("ui.planetary.waiting")},5000);
   }
   function show(index:number,raw:string|null,src:string) {
     if(motion.matches && !img.hidden)return;
@@ -125,7 +121,6 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
   stop.onclick=()=>{stopped=true;stop.disabled=true;cancel?.()};
   parent.closest("dialog")!.scrollTop=0;
   stop.focus({preventScroll:true});
-  beat();
   return {
     async inspect() {
       for(const [i,index] of samples.entries()) {
@@ -139,7 +134,6 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
           if(!queueTimer)nextPreview();
           get(".pv-read b").textContent=(i+1)+" / "+samples.length;
           bar.value=(i+1)/samples.length;
-          beat();
         } catch(error) {
           if(error==="sourceChanged")throw error;
           get("[data-key]").textContent=t("ui.planetary.notLocated");
@@ -148,11 +142,18 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
       if(!active())throw "cancelled";
       skip.hidden=true;
       stop.textContent=t("ui.planetary.stop");
-      announce(t("ui.planetary.checking"));
-      get("[data-explain]").textContent=t("ui.planetary.checkHelp");
-      get(".pv-read span").textContent=t("ui.planetary.checking");
-      bar.setAttribute("aria-label",t("ui.planetary.checking"));
-      bar.value=0;get(".pv-read b").textContent=displayPercent(0);
+      clearTimeout(queueTimer);
+      chart.querySelectorAll("[data-dot]").forEach(e=>e.remove());
+      get("[data-auto]")?.remove();
+      get("[data-phase]").textContent=t("ui.planetary.scan");
+      announce(t("ui.planetary.loading"));
+      get("[data-explain]").textContent=t("ui.planetary.measureHelp");
+      get(".pv-trace strong").textContent=t("ui.planetary.estimate");
+      get("[data-key]").textContent=t("ui.planetary.higher");
+      get(".pv-read span").textContent=t("ui.planetary.measured");
+      bar.setAttribute("aria-label",t("ui.planetary.measure"));
+      bar.value=0;
+      get(".pv-read b").textContent="0 / "+display.number(d.readable);
     },
     connect(requestId:string,onCancel:()=>void) {
       cancel=onCancel;
@@ -164,33 +165,16 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
           paused=!paused;
           heading.textContent=paused?t("ui.planetary.paused"):t("ui.planetary.measure");
           pause.textContent=paused?t("ui.planetary.continueScan"):t("ui.planetary.pause");
-          beat();
         }
         pause.disabled=false;
       };
     },
-    update(fraction:number,scan?:Scan) {
+    update(scan?:Scan) {
       if(!active())return;
-      beat();
-      if(!scan){
-        if(!scanning){
-          bar.value=Math.min(1,fraction/.15);
-          get(".pv-read b").textContent=displayPercent(100*bar.value);
-          announce(t("ui.planetary.checking"));
-        }
-        return;
-      }
+      if(!scan)return;
       if(!trace.append(scan.from,scan.scores))return;
       if(!scanning){
         scanning=true;
-        clearTimeout(queueTimer);
-        chart.querySelectorAll("[data-dot]").forEach(e=>e.remove());
-        get("[data-phase]").textContent=t("ui.planetary.scan");
-        get("[data-explain]").textContent=t("ui.planetary.measureHelp");
-        get(".pv-trace strong").textContent=t("ui.planetary.estimate");
-        get("[data-key]").textContent=t("ui.planetary.higher");
-        get(".pv-read span").textContent=t("ui.planetary.measured");
-        bar.setAttribute("aria-label",t("ui.planetary.measure"));
         pause.hidden=false;
       }
       if(!paused)announce(t("ui.planetary.measure"));
@@ -204,7 +188,7 @@ export function liveSort(parent:HTMLElement, info:Inspection, recover:boolean, s
     },
     dispose(){
       stopped=true;
-      clearTimeout(queueTimer);clearTimeout(heartbeat);
+      clearTimeout(queueTimer);
       for(const url of urlPool)URL.revokeObjectURL(url);
       el.remove();
     }

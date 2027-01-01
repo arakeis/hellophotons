@@ -34,14 +34,15 @@ async function check(browser, lang, scale) {
   await page.evaluate(({ lang, rows, images }) => {
     window.__HP_TEST_LANG__ = lang;
     // Le classement et les six mesures sont des données de test pour les commandes.
-    const count = 60, side = 2 * rows[0].half;
+    window.tasks = [];
+    const count = 241, side = 2 * rows[0].half;
     const disk = { x: side/2, y: side/2, previewHalf: side/2 };
     const png = Uint8Array.from(atob(images[0]), ch => ch.charCodeAt(0));
     const frame = new Uint8Array(png.length + 8);
     frame.set(png, 8);
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => 1,
-      async invoke(command, { action, task, track }) {
+      async invoke(command, { action, task, track, progress, sessionId, requestId }) {
         switch (command) {
           case "planetary_inspect": return {
             sessionId: "test", name: "Jupiter.ser", description: {
@@ -59,8 +60,22 @@ async function check(browser, lang, scale) {
           }
           case "planetary_stack_preview": return png.buffer;
           case "planetary_task":
-            if (task.operation === "analyze") return { analysisId: "test", usable: count, rejected: 0 };
-            if (task.operation === "stack") return { stackId: "full", reference: 0, frames: 15, partialPixels: 320 };
+            window.tasks.push(task);
+            if (task.operation === "analyze") {
+              if (window.slowRead) {
+                progress.onmessage({ sessionId, requestId, fraction: 0.05 });
+                await new Promise(resolve => { window.finishRead = resolve; });
+                progress.onmessage({ sessionId, requestId, fraction: 0.16, scan: { from: 0, scores: [1] } });
+                await new Promise(resolve => { window.finishScan = resolve; });
+              }
+              return { analysisId: "test", usable: count, rejected: 0 };
+            }
+            if (task.operation === "stack") {
+              const {percent, exclude} = task.options.selection;
+              const limit = Math.ceil(count * percent / 100);
+              const frames = limit - exclude.filter(i => i < limit).length;
+              return { stackId: "full-" + percent, reference: 0, frames, partialPixels: 320 };
+            }
             if (task.operation === "compare") return {
               samples: [5,10,25,50,75,100].map(rate => ({
                 rate, frames: Math.ceil(count * rate / 100), detail: 120-rate, grain: 1/rate, stackId: String(rate)
@@ -129,7 +144,22 @@ async function check(browser, lang, scale) {
   await focus(".pv-seek input");
   await keyboard.press("ArrowRight");
   await page.waitForSelector('[data-photo][data-frame="1"]');
+  if (scale === 1) await page.evaluate(() => { window.slowRead = true; });
   await page.locator("[data-analyze]").click();
+  if (scale === 1) {
+    await page.waitForFunction(() => typeof window.finishRead === "function");
+    // Les événements internes ne deviennent ni une étape ni une progression visible.
+    assert.equal(await dialog.locator("[data-slow-read]").count(), 0);
+    assert.equal(await dialog.locator(".pv-live h3").innerText(), lang === "fr" ? "Chargement…" : "Loading…");
+    assert.equal(await dialog.locator(".pv-live .pv-read b").innerText(), "0 / 241");
+    assert.equal(await dialog.locator(".pv-live progress").evaluate(el => el.value), 0);
+    await audit("before-first-measure");
+    await page.evaluate(() => window.finishRead());
+    await page.waitForSelector('.pv-live[data-measured="1"]');
+    assert.equal(await dialog.locator(".pv-live h3").innerText(),
+      lang === "fr" ? "Mesure de la netteté" : "Measuring sharpness");
+    await page.evaluate(() => window.finishScan());
+  }
   await page.waitForSelector("[data-rank]");
   await audit("ranking");
   await page.locator("[data-peer]").click();
@@ -140,8 +170,27 @@ async function check(browser, lang, scale) {
   await rank.focus();
   await keyboard.press("ArrowRight");
   assert.equal(await rank.inputValue(), "2");
+  await page.locator('[data-rate="50"]').click();
+  const direct = page.locator("[data-direct]");
+  assert.equal(await dialog.locator(".btn.reco:visible").count(), 1);
+  assert(await direct.evaluate(el => el.classList.contains("reco")));
+  assert.equal(await direct.innerText(), lang === "fr" ? "Empiler 121 images" : "Stack 121 frames");
+  await page.locator("[data-exclude]").click();
+  assert.match(await direct.innerText(), /120/);
+  await page.locator("[data-reset-exclude]").click();
+  await direct.focus();
+  await focus("[data-direct]");
+  await keyboard.press("Enter");
+  await page.waitForSelector("[data-result]");
+  const tasks = await page.evaluate(() => window.tasks);
+  assert.deepEqual(tasks.map(t => t.operation), ["analyze", "stack"]);
+  assert.deepEqual(tasks[1].options.selection, { percent: 50, exclude: [] });
+  assert.match(await dialog.locator("[data-result] h3").innerText(), /121.*241.*50/);
+  await page.locator("[data-review]").click();
   await page.locator("[data-compare]").click();
   await page.waitForSelector(".pv-chart");
+  assert.equal(await page.locator('[data-rate="50"]').getAttribute("aria-pressed"), "true");
+  await page.locator('[data-rate="25"]').click();
   await audit("balance");
   await page.locator("[data-stack]").click();
   await page.waitForSelector(".pf-layer canvas[data-image]");

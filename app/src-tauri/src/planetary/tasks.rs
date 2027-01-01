@@ -1,10 +1,11 @@
 //! Calculs liés à la capture ouverte. Seul un résultat terminé remplace le cache.
+mod ranking;
 pub(super) mod session;
 use super::{Capture, PlanetaryState, encode};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use hp_core::Job;
 use hp_planetary::{
-    quality::{Analysis, analyze, analyze_observed},
+    quality::{Analysis, analyze_observed},
     stack::{Options, Stack, stack},
     trials::{Trial, compare_excluding},
     video::VideoReader,
@@ -34,6 +35,7 @@ struct Running {
 }
 
 struct Live {
+    session_id: String,
     request_id: String,
     progress: Channel<Value>,
     pause: Arc<AtomicBool>,
@@ -137,14 +139,13 @@ enum Output {
     Stack(Stack, bool),
 }
 
-impl Capture {
+impl Live {
     fn scan(
-        &self,
+        self,
         reader: &mut impl VideoReader,
         swap: bool,
         job: &Job,
         measure: &Job,
-        stream: Live,
     ) -> Result<Analysis, hp_planetary::quality::Error> {
         let total = reader.description().readable;
         let mut batch = Vec::with_capacity(256);
@@ -163,18 +164,20 @@ impl Capture {
                     let png = encode(vec![], p.width, p.height, &p.rgb).ok()?;
                     Some(json!({"index":index, "ticks":frame.utc_ticks.map(|t| t.to_string()), "png":STANDARD.encode(png)}))
                 });
-                let _ = stream.progress.send(json!({
-                    "requestId":stream.request_id,"sessionId":self.id,"fraction":job.progress(),
+                let _ = self.progress.send(json!({
+                    "requestId":self.request_id,"sessionId":self.session_id,"fraction":job.progress(),
                     "scan":{"from":index+1-batch.len() as u32,"scores":batch,"frame":frame}
                 }));
                 batch.clear();
             }
-            while stream.pause.load(Ordering::Acquire) && !job.is_cancelled() {
+            while self.pause.load(Ordering::Acquire) && !job.is_cancelled() {
                 std::thread::sleep(Duration::from_millis(30));
             }
         })
     }
+}
 
+impl Capture {
     fn compute(&self, task: Task, job: &Job, stream: Live) -> Result<Output, String> {
         self.tasks.check()?;
         let mut reader = self.reader.lock().map_err(|_| "unreadableFrame")?;
@@ -184,14 +187,8 @@ impl Capture {
                 if d.readable < d.declared && !recover {
                     return Err("partialFrames".into());
                 }
-                let hash = self.tasks.fingerprint(&job.segment(0., 0.15))?;
-                let measure = job.segment(0.15, 1.);
-                let result = if live {
-                    self.scan(&mut *reader, swap, job, &measure, stream)
-                } else {
-                    analyze(&mut *reader, swap, &measure)
-                };
-                result.map(|a| Output::Analysis(a, hash))
+                let (analysis, hash) = self.tasks.rank(&mut reader, swap, job, live.then_some(stream))?;
+                return Ok(Output::Analysis(analysis, hash));
             }
             Task::Save { save } => {
                 let (analysis, stack) = {
@@ -223,8 +220,7 @@ impl Capture {
                     .ok_or("missingAnalysis")?;
                 // Une réécriture peut préserver la taille et la date. Ne pas
                 // mélanger les mesures en cache avec de nouveaux pixels.
-                self.tasks.verify_analysis(&job.segment(0., 0.15))?;
-                let job = &job.segment(0.15, 1.);
+                self.tasks.verify_analysis(job)?;
                 if let Task::Stack { options, pin, .. } = task {
                     stack(&mut *reader, &analysis, options, job).map(|s| Output::Stack(s, pin))
                 } else if let Task::Compare { exclude, .. } = task {
@@ -248,6 +244,7 @@ pub async fn planetary_task(
 ) -> Result<Value, String> {
     let capture = state.capture(&session_id)?;
     let stream = Live {
+        session_id: session_id.clone(),
         request_id: request_id.clone(),
         progress: progress.clone(),
         pause: Arc::default(),

@@ -114,7 +114,7 @@ fn direct_stack_then_reopen_without_ser() {
     {
         let mut cache = tasks.cache.lock().unwrap();
         cache.analysis = Some(("a".into(), Arc::new(a)));
-        cache.sha256 = Some(digest(&data));
+        cache.sha256 = Some(tasks.fingerprint(&Job::new()).unwrap());
         cache.stacks.push_back(("s".into(), Arc::new(s)));
     }
     let capture = Capture {

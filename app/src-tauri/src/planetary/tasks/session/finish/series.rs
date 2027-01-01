@@ -3,7 +3,7 @@ mod animation;
 mod composition;
 use super::*;
 use animation::Movie;
-use hp_planetary::{quality::analyze, series::interval};
+use hp_planetary::series::interval;
 use std::collections::BTreeSet;
 
 const INVALID_SERIES: &str = "invalidSeries";
@@ -259,15 +259,15 @@ fn from_ser(
         return Err(INVALID.into());
     }
     corrections(d, swap, &corrections_list)?;
-    let hash = tasks.fingerprint(&job.segment(0., 0.08))?;
+    let (a, hash) = tasks.rank(&mut reader, swap, &job.segment(0., 0.5), None)?;
     tasks.cache.lock().map_err(|_| CHANGED)?.sha256 = Some(hash);
-    let a = analyze(&mut reader, swap, &job.segment(0.08, 0.5)).map_err(|e| e.to_string())?;
     let stack = stack(&mut reader, &a, options, &job.segment(0.5, 0.9)).map_err(|e| e.to_string())?;
     let proof = snapshot(&tasks, &mut reader, &a, &stack, corrections_list, &job.segment(0.9, 1.))?;
     let evidence = Saved {
         name: proof.name,
         bytes: proof.bytes,
         sha256: proof.sha256,
+        hash_mode: proof.hash_mode,
         description: proof.description,
         corrections: proof.corrections,
         options: proof.options,

@@ -116,7 +116,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       if(!active || !alive() || event.requestId!==requestId || event.sessionId!==sessionId)return;
       if(cancelled && bar.value===0)void cancel();
       bar.value=event.fraction;
-      if(!cancelled)live?.update(event.fraction,event.scan);
+      if(!cancelled)live?.update(event.scan);
     };
     try {
       const value=await invoke<T>("planetary_task",{sessionId,requestId,task:operation,progress});
@@ -309,17 +309,22 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
           <button class="tb" data-score>${t("ui.planetary.byScore")}</button></div></div>
         <div class="pv-quality">${traceMarkup}<input data-rank type="range" min="1" max="${n}" aria-label="${t("ui.planetary.sort")}"></div>
         <div class="pv-scale"><span data-left></span><span data-right></span></div>
-        <p>${t("ui.planetary.explore")}</p>
+        <div class="pv-trace-help">
+          <p>${t("ui.planetary.explore")}</p>
+          <details><summary>${t("ui.planetary.detailsRank")}</summary><p>${t("ui.planetary.rankingHelp")}</p>
+            <p>${t("ui.planetary.technical",{count:num(analysis.rejected)})}</p>
+            ${[...rejected].map(([key,indices])=>`<p>${t(`ui.planetary.${key}`)} · ${num(indices.length)} (${indices.slice(0,10).map(i=>num(i+1)).join(", ")}${indices.length>10?"…":""})</p>`).join("")}</details>
+        </div>
       </section>
       <section class="pv-choices">
-      <div class="pv-manual"><button class="tb" data-exclude></button><button class="tb" data-reset-exclude hidden></button></div>
-      <strong data-selection></strong>${buttons()}<p data-hint></p>
-      <details><summary>${t("ui.planetary.detailsRank")}</summary><p>${t("ui.planetary.rankingHelp")}</p>
-        <p>${t("ui.planetary.technical",{count:num(analysis.rejected)})}</p>
-        ${[...rejected].map(([key,indices])=>`<p>${t(`ui.planetary.${key}`)} · ${num(indices.length)} (${indices.slice(0,10).map(i=>num(i+1)).join(", ")}${indices.length>10?"…":""})</p>`).join("")}</details>
-      <button class="btn reco" data-compare>${t("ui.planetary.compare")}</button>
-      <div data-fallback hidden>${finalOptions()}</div>
-      <button class="tb" data-direct hidden></button>
+        <strong data-selection></strong>
+        <div class="pv-manual"><button class="tb" data-exclude></button><button class="tb" data-reset-exclude hidden></button></div>
+        ${buttons()}<p data-hint></p>
+        <div class="pv-stack-actions">
+          <button class="btn reco" data-direct></button>
+          <button class="btn ghost" data-compare ${n<21?"hidden":""}>${t("ui.planetary.compare")}</button>
+        </div>
+        ${finalOptions()}
       </section>`,true);
     get(".pv-view").insertAdjacentHTML("beforeend",'<span class="pv-tag" hidden></span><time hidden></time>');
     const plot=get(".pv-quality"), input=get<HTMLInputElement>("[data-rank]");
@@ -411,7 +416,6 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     function changed(){
       result=null;pinned=undefined;
       text.textContent="";
-      get("[data-direct]").hidden=get("[data-fallback]").hidden=n>=21;
       refresh();
     }
     get("[data-exclude]").onclick=()=>{
@@ -421,8 +425,6 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     };
     get("[data-reset-exclude]").onclick=()=>{excluded.clear();changed()};
     bindOptions(refresh);
-    get("[data-fallback]").hidden=n>=21;
-    get("[data-direct]").hidden=n>=21;
     get("[data-direct]").onclick=()=>void run(buildStack);
     get("[data-compare]").onclick=()=>void run(async()=>{
       if(!result) {
@@ -435,7 +437,6 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       }
       if(result)compare(result);
       else {
-        get("[data-fallback]").hidden=get("[data-direct]").hidden=false;
         text.textContent=t("ui.planetary.uncertain");
       }
     });

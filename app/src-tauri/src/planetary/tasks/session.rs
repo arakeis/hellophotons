@@ -58,6 +58,8 @@ struct Evidence<A, C> {
     name: String,
     bytes: String,
     sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hash_mode: Option<SourceHash>,
     description: Description,
     corrections: Vec<Correction>,
     analysis: A,
@@ -65,6 +67,12 @@ struct Evidence<A, C> {
     reference: u32,
     contributions: C,
     utc_ticks: Vec<Option<String>>,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+enum SourceHash {
+    #[serde(rename = "sampled-3pct-v1")]
+    Sampled3PctV1,
 }
 
 type Saved = Evidence<Analysis, Vec<Contribution>>;
@@ -82,27 +90,17 @@ impl Tasks {
         Ok(sha256)
     }
 
-    // Le descripteur est partagé avec le lecteur SER. Appeler sous son verrou.
-    pub(super) fn fingerprint(&self, job: &Job) -> Result<String, String> {
-        self.check()?;
-        let mut file = self.file.as_file();
-        file.rewind().map_err(|_| CHANGED)?;
-        let size = self.stamp.ok_or(CHANGED)?.0;
-        let mut read = 0u64;
-        let mut hash = Sha256::new();
-        let mut buf = vec![0; 1024 * 1024];
-        while read < size {
-            job.step(read as f32 / size as f32).map_err(|_| "cancelled")?;
-            let n = file.read(&mut buf).map_err(|_| CHANGED)?;
-            if n == 0 {
-                return Err(CHANGED.into());
-            }
-            hash.update(&buf[..n]);
-            read += n as u64;
+    // Les anciens projets ne possèdent qu'un SHA complet. Leur reprise reste
+    // fondée sur les métadonnées ; établir la nouvelle empreinte sans tout relire.
+    fn source_fingerprint(&self, e: &Saved, job: &Job) -> Result<String, String> {
+        if self.stamp.ok_or(CHANGED)?.0.to_string() != e.bytes {
+            return Err(CHANGED.into());
         }
-        self.check()?;
-        job.step(1.).map_err(|_| "cancelled")?;
-        Ok(format!("{:x}", hash.finalize()))
+        let hash = self.fingerprint(job)?;
+        if e.hash_mode.is_some() && hash != e.sha256 {
+            return Err(CHANGED.into());
+        }
+        Ok(hash)
     }
 }
 
@@ -160,7 +158,7 @@ fn manifest<A: std::borrow::Borrow<Analysis>, C>(e: &Evidence<A, C>, proof: &[u8
     let a = e.analysis.borrow();
     let format = serde_json::to_value(d.format).unwrap();
     let endian = (d.endian_flag <= 1).then_some(d.endian_flag);
-    json!({"kind":"planetarySession","schemaVersion":1,
+    let mut doc = json!({"kind":"planetarySession","schemaVersion":1,
         "source":{"id":"capture","name":e.name,"sha256":e.sha256,"bytes":e.bytes,"declared":d.declared,
             "readable":d.readable,"headerUtcTicks":d.header_utc_ticks,"timeTable":d.time_table},
         "decode":{"format":format!("ser.{}",format.as_str().unwrap()),"width":d.width,"height":d.height,
@@ -178,7 +176,11 @@ fn manifest<A: std::borrow::Borrow<Analysis>, C>(e: &Evidence<A, C>, proof: &[u8
         "result":{"step":"stack","raw":artifact(RAW,raw),"xywh":[0,0,d.width,d.height],
             "planes":if matches!(d.format,Format::Mono8|Format::Mono16){"mono"}else{"rgb"},
             "firstUtcTicks":e.utc_ticks.first(),"lastUtcTicks":e.utc_ticks.last(),"used":e.utc_ticks.len(),"coverage":artifact(MASK,mask)}
-    })
+    });
+    if let Some(mode) = e.hash_mode {
+        doc["source"]["hashMode"] = json!(mode);
+    }
+    doc
 }
 
 fn fits(image: &Image, frames: usize, rate: u8, reference: u32, sha: &str) -> Result<Vec<u8>, String> {
@@ -238,6 +240,7 @@ fn snapshot<'a>(
         corrections: corrections_list,
         bytes: tasks.stamp.ok_or(CHANGED)?.0.to_string(),
         sha256,
+        hash_mode: Some(SourceHash::Sampled3PctV1),
         analysis: a,
         options: s.options.clone(),
         reference: s.reference,
@@ -429,17 +432,15 @@ fn read(path: &Path) -> Result<(Saved, Image, Vec<u8>), String> {
 
 pub(in crate::planetary) fn resume(path: &Path, tasks: &Tasks, d: &Description) -> Result<Value, String> {
     let (e, _, _) = read(path)?;
-    if &e.description != d
-        || tasks.stamp.ok_or(CHANGED)?.0.to_string() != e.bytes
-        || tasks.fingerprint(&Job::new())? != e.sha256
-    {
+    if &e.description != d || tasks.stamp.ok_or(CHANGED)?.0.to_string() != e.bytes {
         return Err(CHANGED.into());
     }
+    let hash = tasks.source_fingerprint(&e, &Job::new())?;
     let id = uuid::Uuid::new_v4().to_string();
     let mut cache = tasks.cache.lock().map_err(|_| CHANGED)?;
     let info = json!({"analysisId":id,"usable":e.analysis.ranked().len(),"rejected":e.analysis.rejected().len(),
         "selection":e.options.selection,"local":e.options.local,"weighted":e.options.weighted,"corrections":e.corrections,"swap":e.analysis.swap()});
-    cache.sha256 = Some(e.sha256);
+    cache.sha256 = Some(hash);
     cache.analysis = Some((id, std::sync::Arc::new(e.analysis)));
     Ok(info)
 }
@@ -462,18 +463,18 @@ pub async fn planetary_session(path: PathBuf) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hp_planetary::{quality::analyze, selection::Selection, stack::stack};
+    use hp_planetary::{selection::Selection, stack::stack};
 
     #[test]
     fn reject_replaced_open_capture() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("test.ser");
-        fs::write(&path, b"original").unwrap();
+        fs::write(&path, b"original".repeat(128)).unwrap();
         let file = File::open(&path).unwrap();
         let tasks = Tasks::new(&file, &path).unwrap();
         let modified = file.metadata().unwrap().modified().unwrap();
-        tasks.cache.lock().unwrap().sha256 = Some(digest(b"original"));
-        fs::write(&path, b"modified").unwrap();
+        tasks.cache.lock().unwrap().sha256 = Some(tasks.fingerprint(&Job::new()).unwrap());
+        fs::write(&path, b"modified".repeat(128)).unwrap();
         File::options()
             .write(true)
             .open(&path)
@@ -482,7 +483,7 @@ mod tests {
             .unwrap();
         assert_eq!(tasks.verify_analysis(&Job::new()).unwrap_err(), CHANGED);
         fs::rename(&path, dir.path().join("old.ser")).unwrap();
-        fs::write(&path, b"replaced").unwrap();
+        fs::write(&path, b"replaced".repeat(128)).unwrap();
         File::options()
             .write(true)
             .open(&path)
@@ -519,7 +520,8 @@ mod tests {
         let file = File::open(&path).unwrap();
         let tasks = Tasks::new(&file, &path).unwrap();
         let mut reader = SerReader::open(file).unwrap();
-        let a = analyze(&mut reader, true, &Job::new()).unwrap();
+        let (a, hash) = tasks.rank(&mut reader, true, &Job::new(), None).unwrap();
+        assert_eq!(hash, tasks.fingerprint(&Job::new()).unwrap());
         let options = Options {
             selection: Selection {
                 percent: 50,
@@ -530,7 +532,7 @@ mod tests {
             weighted: true,
         };
         let s = stack(&mut reader, &a, options, &Job::new()).unwrap();
-        tasks.cache.lock().unwrap().sha256 = Some(digest(&data));
+        tasks.cache.lock().unwrap().sha256 = Some(hash);
         let save = || Save {
             stack_id: "test".into(),
             directory: folder.path().into(),
@@ -574,7 +576,9 @@ mod tests {
             resume(&manifest, &tasks, SerReader::open(f).unwrap().description())
         };
         assert_eq!(relink(&moved).unwrap()["swap"], true);
-        data[204] ^= 1;
+        // Une modification dans un extrait est détectée à la reprise.
+        let other = data.len() / 2;
+        data[other] ^= 1;
         fs::write(&path, data).unwrap();
         assert_eq!(relink(&path).unwrap_err(), CHANGED);
         let dir = manifest.parent().unwrap();
