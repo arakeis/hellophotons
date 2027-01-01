@@ -268,7 +268,11 @@ pub async fn planetary_task(
         });
     }
     let worker = Arc::clone(&capture);
-    let result = tauri::async_runtime::spawn_blocking(move || worker.compute(task, &job, stream)).await;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        let _activity = (!matches!(&task, Task::Save { .. })).then(crate::power::during_stack);
+        worker.compute(task, &job, stream)
+    })
+    .await;
     let mut cache = capture.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
     let job = cache.running.take().ok_or("cancelled")?.job;
     if cache.closed || job.is_cancelled() {

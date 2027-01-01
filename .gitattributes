@@ -1,3 +1,4 @@
 # Fins de ligne Unix partout, y compris sous Windows : le mini-wiki,
 # les tests et les empreintes lisent les fichiers tels quels.
 * text=auto eol=lf
+app/vendor/astap/**/*.zip binary

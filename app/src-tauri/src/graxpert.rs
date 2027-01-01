@@ -360,22 +360,23 @@ pub(crate) fn run_cli(
     let execution = work.execute(
         execution_command(cli, &exchange.input, &exchange.output, operation, cpu),
         job,
-        Duration::from_secs(30 * 60),
+        hp_external::Deadline::image(img),
         |line| {
             core_ml_failed |= core_ml_failure(line);
             progress(line, job);
         },
     );
-    let recovered = if matches!(execution, Err(Error::Exit(_))) && core_ml_failed && !cpu {
+    let recovered = if matches!(execution, Err(Error::Exit(_) | Error::Reported(..))) && core_ml_failed && !cpu {
         job.step(0.11)?;
         if exchange.output.exists() {
             std::fs::remove_file(&exchange.output).map_err(|error| failed(Error::Workspace(error)))?;
         }
+        let retry = job.segment(0.11, 0.9);
         work.execute(
             execution_command(cli, &exchange.input, &exchange.output, operation, true),
-            job,
-            Duration::from_secs(30 * 60),
-            |line| progress(line, job),
+            &retry,
+            hp_external::Deadline::image(img),
+            |line| progress(line, &retry),
         )
         .map_err(failed)?;
         true

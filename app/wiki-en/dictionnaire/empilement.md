@@ -71,6 +71,14 @@ A **defective pixel**, hot or dead, stays at the same sensor position while star
 
 **Drizzle × 2** distributes each sample over a grid twice as fine in both directions. Shifts between exposures are needed to provide new information. Processing takes about four times as much space. The maximum field includes edges with less exposure time than the centre. You can crop them at step 2 of processing.
 
+### Resume a stack and free up space
+
+If you stop stacking, keep the same working folder. HelloPhotons checks the aligned exposures and can reuse them even if you change the rejection thresholds or weighting.
+
+With **Save disk space** enabled, aligned exposures are removed once the result has been checked. When you prepare another stack in the same folder, resume files created in this mode may be removed after 30 days of inactivity.
+
+To reclaim space, go to **Settings → Stacking → Free up space…**. Choose the working folder and check the amount shown. If you confirm, measurements and aligned exposures in this folder will need to be recomputed, including those you chose to keep. Your lights, masters, projects and results stay on disk.
+
 ### Continue processing
 
 The report shows your stacked image. The preview is stretched for the screen; the FITS stays linear. Click the image to enlarge it. One bar per night shows its share of total exposure time. **Exposures set aside** lists the files the engine excluded and why.

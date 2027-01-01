@@ -164,6 +164,7 @@ function sheet(p: StackProject, line: Line, tiles: Tiles, extra: string) {
 }
 
 export interface Extra {
+  summary?: ReturnType<typeof summarize>;
   /** Où écrire le résultat. */
   folder: Line;
   /** Choix de la cible, quand le projet en contient plusieurs. */
@@ -176,8 +177,8 @@ export interface Extra {
   settings?: string;
   discarded?: number;
 }
-export function summaryHtml(p: StackProject, { folder, targets, darkActions = "", open, tiles, subtitle, heading, settings = "", discarded = 0 }: Extra) {
-  const { lights, questions, lines, images } = summarize(p);
+export function summaryHtml(p: StackProject, { summary, folder, targets, darkActions = "", open, tiles, subtitle, heading, settings = "", discarded = 0 }: Extra) {
+  const { lights, questions, lines, images } = summary ?? summarize(p);
   const all = [...lines, folder];
   const get = (id: string) => all.find((l) => l.id === id);
   const [triage, dark, flat] = ["triage", "dark", "flat"].map(get);

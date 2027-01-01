@@ -1,4 +1,13 @@
 {
+  "stack.cache.cancel": "Annuler",
+  "stack.cache.choose": "Choisis le dossier de travail de l’empilement",
+  "stack.cache.clearing": "Suppression des fichiers de travail…",
+  "stack.cache.confirm": "Libérer {size} dans {folder} ? Les mesures et poses alignées seront à recalculer, y compris pour les empilements interrompus. Les brutes, masters, projets et résultats sont conservés.",
+  "stack.cache.done": "{size} libérés dans {folder}.",
+  "stack.cache.empty": "Aucun fichier à libérer dans {folder}.",
+  "stack.cache.measuring": "Mesure des fichiers de travail…",
+  "stack.cache.open": "Libérer de l’espace…",
+  "stack.cache.release": "Libérer",
   "stack.gain.changed": "Les brutes ou les darks ont changé. Vérifie à nouveau les gains.",
   "stack.gain.title": "Associer les darks",
   "stack.gain.auto": "Gain identique par défaut",
@@ -654,7 +663,9 @@
       "other": "{count} fichiers introuvables"
     }
   },
+  "stack.summary.monoResult": "Empilement en monochrome",
   "stack.summary.nightOf": "la nuit du {date}",
+  "stack.summary.noBayer": "Aucun motif de Bayer indiqué. Si la caméra est en couleur, vérifie les en-têtes des brutes avant d’empiler.",
   "stack.summary.noExclusions": "Aucune exclusion proposée.",
   "stack.summary.noImprovementInAverageStarWidth": "étoiles pas plus fines en moyenne",
   "stack.summary.noOrIMUnsure": "Non ou je ne sais pas",

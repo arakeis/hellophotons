@@ -1,0 +1,28 @@
+{
+  "version": "2026.12.12",
+  "upstream": "https://hnsky.org/astap.htm",
+  "license": "MPL-2.0",
+  "source": "https://sourceforge.net/p/astap-program/code/ci/4e4287875307ee7d1d75eb747b0a3b13d4de4b2d/tree/",
+  "targets": {
+    "aarch64-apple-darwin": {
+      "url": "https://downloads.sourceforge.net/project/astap-program/macOS%20installer/astap_command-line_version_macOS_M1.zip",
+      "sha256": "1cd3cc1905e8db1c1616e1e7ec55ff7e5f30bd3c30df62bda071213617d07ae6",
+      "binarySha256": "d725bcf84510aff7d2ecd803bf20823aa15ec11e403fa2a0089d7240d1007d71"
+    },
+    "x86_64-apple-darwin": {
+      "url": "https://downloads.sourceforge.net/project/astap-program/macOS%20installer/astap_command-line_version_macOS_x86_64.zip",
+      "sha256": "b3007cd0cff97e345914535d3be8a393888404007c9fd99177ee16c9fc399afe",
+      "binarySha256": "4be7fead8107c49038eb01cbb789153c0cf87be894147d26b2e6ad68265c0021"
+    },
+    "x86_64-pc-windows-msvc": {
+      "url": "https://downloads.sourceforge.net/project/astap-program/windows_installer/astap_command-line_version_win64.zip",
+      "sha256": "f32931ac4fe0ba34a49aeab5438bec8dc3af791be0ef601f3fa4d6b70bb1c887",
+      "binarySha256": "c8309d63d70ed2e131a84e66d7064b5e0c81e20c953a9cc5cccb004d5ef3a32c"
+    },
+    "x86_64-unknown-linux-gnu": {
+      "url": "https://downloads.sourceforge.net/project/astap-program/linux_installer/astap_command-line_version_Linux_amd64.zip",
+      "sha256": "55d319df0ae60248af8f4e0cbc41fee20b6cb9247ec9f7ed5f07cbc7aa7a5f86",
+      "binarySha256": "16dba1e263a2ba9e45552d96fd924feccfea62d28724b851cc90cae6728d5422"
+    }
+  }
+}

@@ -32,3 +32,14 @@ bool hp_install_quit_guard(NSWindow *window) {
     NSApp.delegate = delegate;
     return true;
 }
+
+// Conserver le jeton pendant le calcul, sans maintenir l'écran allumé.
+void *hp_begin_stack(void) {
+    id token = [NSProcessInfo.processInfo beginActivityWithOptions:NSActivityUserInitiated | NSActivityIdleSystemSleepDisabled
+                                                         reason:@"HelloPhotons stacking"];
+    return (__bridge_retained void *)token;
+}
+
+void hp_end_stack(void *token) {
+    [NSProcessInfo.processInfo endActivity:(__bridge_transfer id)token];
+}

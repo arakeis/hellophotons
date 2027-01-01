@@ -41,6 +41,7 @@ export const uiSchema = {
   "ui.review.resumeFailed": {"detail": "text"},
   "ui.review.previewCrop": {},
   "ui.review.dustResume": {},
+  "ui.starnet.bundledTerms": {},
   "ui.versionNotice.alpha": {},
   "ui.versionNotice.stable": {},
   "ui.versionNotice.available": { version: "text" },

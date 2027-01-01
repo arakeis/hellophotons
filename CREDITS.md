@@ -39,7 +39,7 @@ L’AppImage Linux contient aussi des bibliothèques système, dont GTK 3 et Web
 
 ## Astrométrie
 
-[ASTAP CLI](https://hnsky.org/astap.htm) de Han Kleijn, programme autonome distribué sous [MPL 2.0](https://www.mozilla.org/MPL/2.0/). [Projet et sources](https://sourceforge.net/projects/astap-program/) · [Catalogues d’étoiles ASTAP](https://sourceforge.net/projects/astap-program/files/star_databases/) téléchargés séparément. Les bases D utilisent des données Gaia, crédit ESA et Gaia DPAC.
+[ASTAP CLI 2026.12.12](https://hnsky.org/astap.htm) de Han Kleijn, programme autonome distribué sous [MPL 2.0](https://www.mozilla.org/MPL/2.0/). [Sources publiées pour v2026.12.12](https://sourceforge.net/p/astap-program/code/ci/4e4287875307ee7d1d75eb747b0a3b13d4de4b2d/tree/) · [Archives et empreintes](app/vendor/astap/manifest.json) · [Catalogues d’étoiles ASTAP](https://sourceforge.net/projects/astap-program/files/star_databases/) téléchargés séparément. Les bases D utilisent des données Gaia, crédit ESA et Gaia DPAC.
 
 ## Données astronomiques
 

@@ -152,7 +152,8 @@ export function doubts(role: Role, frames: Frame[], reference: Frame): string[] 
 /** Lots reliables sans question, le plus proche en premier. */
 function sure(p: StackProject, lights: Frame[], role: Role): Frame[][] {
   const light = lights[0];
-  const flat = p.frames.find((f) => choice(p, light).links.flat?.includes(f.hash));
+  const flatIds = new Set(choice(p, light).links.flat);
+  const flat = role === "darkFlat" ? p.frames.find((f) => flatIds.has(f.hash)) : undefined;
   const reference = role === "darkFlat" && flat ? flat : light;
   const heat = (g: Frame[]) => {
     const t = g.flatMap((f) => (f.temp == null ? [] : [f.temp]));
@@ -782,7 +783,8 @@ function absence(p: StackProject, lights: Frame[], role: "dark" | "flat"): { tex
           : st("stack.summary.theLightsExposureTimeIsUnspecified"),
     };
   }
-  const ready = p.frames.filter((f) => proposal(p, lights, "yes").links[role]?.includes(f.hash));
+  const proposed = new Set(proposal(p, lights, "yes").links[role]);
+  const ready = p.frames.filter((f) => proposed.has(f.hash));
   if (ready.length)
     return {
       text:
@@ -962,6 +964,15 @@ export function summarize(p: StackProject): Summary {
       more: [],
     });
   }
+  if (lights.some((f) => f.channels === 1 && !f.bayer)) {
+    lines.push({
+      id: "mono",
+      state: "none",
+      title: st("stack.summary.monoResult"),
+      text: st("stack.summary.noBayer"),
+      more: [],
+    });
+  }
   const timeless = lights.filter((f) => !(f.exposure > 0));
   if (timeless.length) {
     problems.push(st("stack.summary.missingExposureTime"));
@@ -988,7 +999,10 @@ export function summarize(p: StackProject): Summary {
   if (lights.length) lines.push(calibrationLine(p, "dark"), calibrationLine(p, "flat"));
   const associated = batches(lights, groupKey).map((g) => {
     const { links, darkGainOverride } = choice(p, g[0]);
-    const get = (role: Role) => p.frames.filter((f) => links[role]?.includes(f.hash));
+    const get = (role: Role) => {
+      const ids = new Set(links[role]);
+      return p.frames.filter((f) => ids.has(f.hash));
+    };
     return { g, cal: { darkGainOverride, dark: get("dark"), flat: get("flat"), darkFlat: get("darkFlat"), bias: get("bias") } };
   });
   // Chaque alerte se lit sous la calibration qu’elle concerne.

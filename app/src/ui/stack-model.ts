@@ -444,7 +444,10 @@ export function selected(p: StackProject) {
   const ids = new Set(p.scope.hashes);
   return all.filter((f) => ids.has(f.hash));
 }
-export const retained = (p: StackProject) => selected(p).filter((f) => !p.excluded.includes(f.hash));
+export function retained(p: StackProject) {
+  const excluded = new Set(p.excluded);
+  return selected(p).filter((f) => !excluded.has(f.hash));
+}
 export const recipe = (p: StackProject): Recipe =>
   (p.recipes[p.target] ??= { nights: "", settings: defaults(), references: {} });
 export const choice = (p: StackProject, f: Frame): Choice =>
@@ -784,7 +787,8 @@ export function refusal(light: Frame, cal: Linked): Remark | undefined {
   }
 }
 export function candidates(p: StackProject, light: Frame, role: Role) {
-  const flat = p.frames.find((f) => choice(p, light).links.flat?.includes(f.hash));
+  const flatIds = new Set(choice(p, light).links.flat);
+  const flat = role === "darkFlat" ? p.frames.find((f) => flatIds.has(f.hash)) : undefined;
   const reference = role === "darkFlat" ? flat : light;
   if (!reference || (role === "darkFlat" && reference.master)) return [];
   const items = p.frames.filter(
@@ -794,7 +798,8 @@ export function candidates(p: StackProject, light: Frame, role: Role) {
       (!(role === "dark" || role === "darkFlat") || sameLength(f.exposure, reference.exposure)),
   );
   // Un flat saturé ne doit pas disqualifier les autres fichiers du lot.
-  const refs = role === "flat" ? retained(p).filter(x => groupKey(x) === groupKey(light)) : [];
+  const key = groupKey(light);
+  const refs = role === "flat" ? retained(p).filter(x => groupKey(x) === key) : [];
   const groups = role === "flat" ? batches(items, (f) => flatExclusion(f, light)) : [items];
   return groups.flatMap(lots)
     .map((frames) => {

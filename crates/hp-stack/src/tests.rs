@@ -64,6 +64,100 @@ fn recipe(folder: &Path) -> Plan {
     }
 }
 #[test]
+fn bayer_uses_physical_sensor_rows_without_moving_pixels() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mosaic.fits");
+    for h in [20, 21] {
+        for (order, dx, dy) in [
+            ("BOTTOM-UP", 0, 0),
+            ("bottom-up", 1, 0),
+            ("BOTTOM-UP", 1, 1),
+            ("BOTTOM-UP", 0, 1),
+            ("TOP-DOWN", 0, 0),
+            ("", 1, 1),
+        ] {
+            let mut raw = Image::black(24, h, 1).unwrap();
+            for y in 0..h {
+                let row = if order.eq_ignore_ascii_case("BOTTOM-UP") {
+                    h - 1 - y
+                } else {
+                    y
+                };
+                for x in 0..24 {
+                    raw.data_mut()[24 * y + x] = [[0.75, 0.5], [0.5, 0.125]][(row + dy) % 2][(x + dx) % 2];
+                }
+            }
+            let mut bytes = vec![];
+            hp_io::write_fits(
+                &mut bytes,
+                &raw,
+                &[
+                    ("BAYERPAT", "'RGGB'"),
+                    ("ROWORDER", &quoted(order)),
+                    ("XBAYROFF", &dx.to_string()),
+                    ("YBAYROFF", &dy.to_string()),
+                ],
+            )
+            .unwrap();
+            fs::write(&path, bytes).unwrap();
+            let f = inspect(&path, false).unwrap();
+            let stored = f.load().unwrap();
+            assert_eq!(stored, raw);
+            let rgb = develop(stored, &f.bayer).unwrap();
+            for (plane, level) in rgb.data().chunks_exact(24 * h).zip([0.75, 0.5, 0.125]) {
+                assert!(
+                    (plane[10 * 24 + 10] - level).abs() < 1e-6,
+                    "{h} {order} {dx} {dy} {}",
+                    f.bayer
+                );
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "HP_BAYER_V6 : répertoire des neuf mires FITS de Han Kleijn"]
+fn public_bayer_v6_colour_patches() {
+    let mut count = 0;
+    for entry in fs::read_dir(std::env::var_os("HP_BAYER_V6").unwrap()).unwrap() {
+        let path = entry.unwrap().path();
+        if path.extension().is_none_or(|x| x != "fits") {
+            continue;
+        }
+        let f = inspect(&path, false).unwrap();
+        let rgb = develop(f.load().unwrap(), &f.bayer).unwrap();
+        let bottom = f.name().contains("bottom-up");
+        // Pastilles RVB puis B, V, R (ordre inversé), à distance des lettres blanches.
+        for (x, row, expected) in [
+            (23, 70, 0),
+            (67, 70, 1),
+            (106, 70, 2),
+            (20, 104, 2),
+            (60, 106, 1),
+            (101, 110, 0),
+        ] {
+            let y = if bottom { 197 - row } else { row };
+            assert_eq!((rgb.width(), rgb.height(), rgb.channels()), (216, 198, 3));
+            let samples = [0, 1, 2].map(|i| rgb.plane(i)[rgb.width() * y + x]);
+            for (i, &sample) in samples.iter().enumerate() {
+                assert_eq!(sample > 100., i == expected, "{} {samples:?}", f.name());
+            }
+        }
+        count += 1;
+    }
+    assert_eq!(count, 9);
+}
+
+#[test]
+fn free_space_matches_the_temporary_volume_with_both_path_forms() {
+    let dir = tempfile::tempdir().unwrap();
+    let canonical = dir.path().canonicalize().unwrap();
+    assert!(free_space(&canonical).is_some());
+    assert!(free_space(dir.path()).is_some());
+    assert!(free_space(&dir.path().join("missing")).is_none());
+}
+
+#[test]
 fn first_exposure_date_is_independent_of_alignment_reference() {
     let dir = tempfile::tempdir().unwrap();
     let mut plan = recipe(dir.path());
@@ -525,6 +619,104 @@ fn bayer_and_drizzle() {
     p.settings.normalize = Normalize::Local;
     let result = p.run(&no_progress).unwrap();
     assert_eq!(result.preparation.bounds.scale, 2);
+}
+
+#[test]
+fn changing_rejection_reuses_checked_projections_and_manual_cleanup_preserves_outputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = recipe(dir.path());
+    p.economic = false;
+    let first = p.run(&no_progress).unwrap();
+    let root = dir.path().join(".hp-stack");
+    let cache = root.join(&first.preparation.key);
+    let path = cache.join("0.raw");
+    let stamp = path.metadata().unwrap().modified().unwrap();
+    p.settings.low = 4.;
+    p.settings.priority = Priority::Sharp;
+    let second = p.run(&no_progress).unwrap();
+    assert_eq!(first.preparation.key, second.preparation.key);
+    assert_eq!(stamp, path.metadata().unwrap().modified().unwrap());
+    let info = stack_cache(dir.path(), None).unwrap();
+    assert!(info.bytes > path.metadata().unwrap().len());
+    fs::write(cache.join("keep.raw"), b"keep").unwrap();
+    fs::write(cache.join("unknown.fits"), b"keep").unwrap();
+    let lock = fs::File::options().write(true).open(cache.join("calcul.lock")).unwrap();
+    lock.try_lock().unwrap();
+    assert!(stack_cache(dir.path(), Some(&info.token)).is_err());
+    assert!(path.exists());
+    drop(lock);
+    let released = stack_cache(dir.path(), Some(&info.token)).unwrap();
+    assert_eq!(info.bytes, released.released);
+    assert!(!path.exists());
+    assert_eq!(stack_cache(dir.path(), None).unwrap().bytes, 0);
+    assert_eq!(fs::read(cache.join("keep.raw")).unwrap(), b"keep");
+    assert_eq!(fs::read(cache.join("unknown.fits")).unwrap(), b"keep");
+    assert_eq!(load_report(&first.path).unwrap().hash, file_hash(&first.fits).unwrap());
+    assert_eq!(
+        file_hash(&p.groups[0].lights[0].path).unwrap(),
+        p.groups[0].lights[0].hash
+    );
+}
+
+#[test]
+fn old_economic_cache_expires_except_the_current_resume_and_explicit_keep() {
+    use std::time::{Duration, SystemTime};
+    let temp = tempfile::tempdir().unwrap();
+    let mut p = recipe(temp.path());
+    let interrupt = |event: ProgressEvent<'_>| {
+        if matches!(event.stage_code, Stage::Project) && event.n == 1 {
+            Err("stop".into())
+        } else {
+            Ok(())
+        }
+    };
+    let key = p.prepare(&no_progress).unwrap().key;
+    assert!(
+        p.run(&|event| {
+            assert!(
+                stack_cache(temp.path(), None).is_err(),
+                "cache accessible en cours de calcul"
+            );
+            interrupt(event)
+        })
+        .is_err()
+    );
+    let dir = temp.path().join(".hp-stack").join(&key);
+    let raw = dir.join("0.raw");
+    let age = || {
+        for entry in dir.read_dir().unwrap() {
+            fs::File::options()
+                .write(true)
+                .open(entry.unwrap().path())
+                .unwrap()
+                .set_modified(SystemTime::now() - Duration::from_secs(31 * 86400))
+                .unwrap();
+        }
+    };
+    age();
+    assert_eq!(p.prepare(&no_progress).unwrap().key, key);
+    assert!(raw.exists());
+    p.settings.normalize = Normalize::None;
+    assert_ne!(p.prepare(&no_progress).unwrap().key, key);
+    assert!(!raw.exists());
+    p.settings.normalize = Normalize::Global;
+    p.economic = false;
+    p.run(&no_progress).unwrap();
+    age();
+    p.settings.normalize = Normalize::None;
+    p.economic = true;
+    p.prepare(&no_progress).unwrap();
+    assert!(raw.exists());
+}
+
+#[test]
+#[cfg(unix)]
+fn cache_never_follows_a_linked_root() {
+    let temp = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), temp.path().join(".hp-stack")).unwrap();
+    assert!(stack_cache(temp.path(), None).is_err());
+    assert!(outside.path().read_dir().unwrap().next().is_none());
 }
 
 #[test]

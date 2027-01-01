@@ -1,12 +1,7 @@
 //! Séparation externe et recomposition non destructive de l'image étirée.
 use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
-use std::{
-    path::PathBuf,
-    process::Command,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{path::PathBuf, process::Command, sync::Arc, time::Instant};
 
 use hp_core::{Image, Job, ProcessError};
 use hp_external::{Format, Runner, Workspace};
@@ -209,7 +204,7 @@ fn run_starnet(img: &Image, path: &std::path::Path, job: &Job, runner: &Runner) 
     if img.width().min(img.height()) < 512 {
         command.arg("--upsample");
     }
-    work.execute(command, job, Duration::from_secs(30 * 60), |line| {
+    work.execute(command, job, hp_external::Deadline::image(img), |line| {
         if let Some(value) = starnet_progress(line) {
             let _ = job.step(value);
         }

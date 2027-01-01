@@ -106,20 +106,27 @@ export function resolveFilter(raw?: string | null): Resolution {
   return resolveBuiltIn(raw);
 }
 
+// Un seul index des alias embarqués. Les filtres personnels restent résolus par library.index.
+const builtInNames = new Map<string, (typeof filterCatalogue)[number][]>();
+for (const record of filterCatalogue) {
+  const manufacturer = normalizeFilter(record.manufacturer);
+  const names = [title(record), ...record.aliases];
+  for (const alias of record.aliases) {
+    if (!normalizeFilter(alias).startsWith(manufacturer)) names.push(record.manufacturer + " " + alias);
+  }
+  for (const key of new Set(names.map(normalizeFilter))) {
+    const matches = builtInNames.get(key) ?? [];
+    matches.push(record);
+    builtInNames.set(key, matches);
+  }
+}
+
 export function resolveBuiltIn(raw: string): Resolution {
   if (!raw.trim()) return { status: "absent", ids: [], kind: "unknown" };
   const unknown: Resolution = { status: "unknown", ids: [], kind: "unknown" };
   const key = normalizeFilter(raw);
   if (["sho", "hoo"].includes(key)) return { ...unknown, status: "composition" };
-  const matches = filterCatalogue.filter((r) =>
-    [
-      title(r),
-      ...r.aliases,
-      ...r.aliases
-        .filter((a) => !normalizeFilter(a).startsWith(normalizeFilter(r.manufacturer)))
-        .map((a) => r.manufacturer + " " + a),
-    ].some((a) => normalizeFilter(a) === key),
-  );
+  const matches = builtInNames.get(key) ?? [];
   const ids = matches.map((r) => r.id);
   if (ids.length > 1) return { status: "ambiguous", ids, kind: "multiband" };
   if (ids.length === 1) return { status: "unique", ids, kind: matches[0].processingKind as FilterKind };

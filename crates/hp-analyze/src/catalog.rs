@@ -144,7 +144,7 @@ fn normalize(s: &str) -> String {
             'à' | 'â' | 'ä' | 'À' | 'Â' | 'Ä' => out.push('A'),
             'é' | 'è' | 'ê' | 'ë' | 'É' | 'È' | 'Ê' | 'Ë' => out.push('E'),
             'î' | 'ï' | 'Î' | 'Ï' => out.push('I'),
-            'ô' | 'ö' | 'Ô' | 'Ö' => out.push('O'),
+            'ó' | 'Ó' | 'ô' | 'ö' | 'Ô' | 'Ö' => out.push('O'),
             'ù' | 'û' | 'ü' | 'Ù' | 'Û' | 'Ü' => out.push('U'),
             'ç' | 'Ç' => out.push('C'),
             'œ' | 'Œ' => out.push_str("OE"),
@@ -165,19 +165,18 @@ fn designation(t: &str) -> Option<(&'static str, u32)> {
         ("M", "M"),
         ("B", "B"),
     ];
-    let bytes = t.as_bytes();
-    for start in 0..bytes.len() {
-        // Une désignation commence en début de mot.
-        if start > 0 && bytes[start - 1].is_ascii_alphanumeric() {
+    for (start, _) in t.char_indices() {
+        // Une désignation commence en début de mot, même après un séparateur Unicode.
+        if t[..start].ends_with(char::is_alphanumeric) {
             continue;
         }
         let rest = &t[start..];
         for (word, cat) in PREFIXES {
             let Some(after) = rest.strip_prefix(word) else { continue };
-            let after = after.trim_start_matches([' ', '-', '_', '.']);
+            let after = after.trim_start_matches(|c: char| c.is_whitespace() || matches!(c, '-' | '_' | '.'));
             let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
             let next = after[digits.len()..].chars().next();
-            if !digits.is_empty() && !next.is_some_and(|c| c.is_ascii_alphanumeric()) {
+            if !digits.is_empty() && !next.is_some_and(char::is_alphanumeric) {
                 return digits.parse().ok().map(|n| (cat, n));
             }
         }
@@ -429,6 +428,16 @@ mod tests {
         assert_eq!(des("B33").as_deref(), Some("IC 434"));
         assert_eq!(des("NGC 884").as_deref(), Some("NGC 869"));
         assert_eq!(des("Rosette NGC2244").as_deref(), Some("NGC 2237"));
+    }
+
+    #[test]
+    fn designations_unicode() {
+        assert_eq!(des("Orión"), des("Orion"));
+        assert_eq!(des("η Carinae — M\u{a0}51").as_deref(), Some("M 51"));
+        assert_eq!(des("η Carinae"), None);
+        assert!(designation("ηM51").is_none());
+        assert!(designation("M51λ").is_none());
+        assert_eq!(designation("🌌 NGC\u{202f}5194"), Some(("NGC", 5194)));
     }
 
     #[test]

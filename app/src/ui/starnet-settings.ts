@@ -21,6 +21,7 @@ const issueText = {
   saveFailed: "ui.starnet.saveFailed",
   stale: "ui.starnet.stale",
   conflict: "ui.starnet.conflict",
+  bundledTerms: "ui.starnet.bundledTerms",
 } as const;
 
 type Condition = keyof typeof statusText;
@@ -211,14 +212,16 @@ export class StarNetSettings {
     }
     this.part("config-help").textContent = t(condition === "incomplete" ? "ui.starnet.incompleteHelp"
       : condition === "unsupported" ? "ui.starnet.unsupportedHelp" : "ui.starnet.chooseHelp");
-    this.part("recover-help").textContent = t(status?.issue === "conflict" ? "ui.starnet.conflictHelp" : "ui.starnet.recoverHelp");
+    const restore = status?.issue === "conflict" || status?.issue === "bundledTerms";
+    this.part("recover-help").textContent = t(status?.issue === "conflict" ? "ui.starnet.conflictHelp"
+      : status?.issue === "bundledTerms" ? "ui.starnet.bundledTerms" : "ui.starnet.recoverHelp");
     this.part("size").textContent = status?.downloadBytes
       ? t("ui.starnet.downloadSize", { size: Math.round(status.downloadBytes / 1_000_000) }) : "";
     const terms = this.part("text");
     const text = status?.terms?.text ?? "";
     if (terms.textContent !== text) terms.textContent = text;
     this.part("revision").textContent = status?.terms ? t("ui.starnet.revision", { revision: status.terms.revision }) : "";
-    this.part("feedback").textContent = this.failure || (status?.issue && status.issue !== "conflict" ? t(issueText[status.issue]) : "");
+    this.part("feedback").textContent = this.failure || (status?.issue && !restore ? t(issueText[status.issue]) : "");
     for (const pane of ["config", "recover", "licence"] as const) this.part(pane).hidden = this.pane !== pane;
     this.part("consent").hidden = ready;
     this.part("read-back").hidden = !ready;
@@ -226,7 +229,7 @@ export class StarNetSettings {
     this.button("change").hidden = !ready;
     this.button("download").hidden = !status?.downloadBytes || this.pending === "download";
     this.button("choose-licence").hidden = !status?.downloadBytes;
-    this.button("restore-program").hidden = status?.issue !== "conflict";
+    this.button("restore-program").hidden = !restore;
     this.button("cancel").hidden = this.pending !== "download";
     this.part("downloading").hidden = this.pending !== "download";
     this.root.querySelectorAll<HTMLButtonElement>("button").forEach(button => {

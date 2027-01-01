@@ -25,6 +25,22 @@ fn fixture() {
             std::io::stdout().flush().unwrap();
             thread::sleep(Duration::from_secs(20));
         }
+        "progress" | "stuck" => {
+            for i in 1..=12 {
+                print!("step {}\r", if case == "progress" { i } else { 1 });
+                std::io::stdout().flush().unwrap();
+                thread::sleep(Duration::from_millis(70));
+            }
+        }
+        "flood" => {
+            eprintln!("{}", "x".repeat(500_000));
+            println!("done");
+        }
+        "licence" => {
+            eprint!("invalid license user=private@example.net");
+            std::process::exit(7)
+        }
+        "missing-catalog" => std::process::exit(32),
         "fail" => std::process::exit(7),
         "fast-fail" => {
             eprint!("Failed to create MLModel");
@@ -124,4 +140,42 @@ fn cancels_live_program_and_cleans_workspace() {
     assert!(matches!(result, Err(Error::Cancelled)));
     drop(work);
     assert!(!directory.exists());
+}
+
+#[test]
+fn inactivity_depends_on_new_progress_not_log_volume() {
+    let work = Workspace::new().unwrap();
+    let run = |case| {
+        let job = Job::new();
+        work.execute(
+            command(case),
+            &job,
+            hp_external::Deadline::Idle(Duration::from_millis(500)),
+            |line| {
+                if let Some(step) = String::from_utf8_lossy(line).trim().strip_prefix("step ") {
+                    job.step(step.parse::<f32>().unwrap() / 12.).unwrap();
+                }
+            },
+        )
+    };
+    run("progress").unwrap();
+    assert!(matches!(run("stuck"), Err(Error::Idle(_))));
+    let output = work.execute(command("flood"), &Job::new(), WAIT, |_| {}).unwrap();
+    assert_eq!(output.stderr.len(), 65536);
+}
+
+#[test]
+fn failure_advice_is_specific_and_private() {
+    let work = Workspace::new().unwrap();
+    for (case, tool, code) in [
+        ("licence", "RC Astro", "external.licence"),
+        ("missing-catalog", "ASTAP", "external.astap.noCatalog"),
+    ] {
+        let error = work.execute(command(case), &Job::new(), WAIT, |_| {}).err().unwrap();
+        let runner = hp_external::Runner::default();
+        let _ = runner.fail(tool, error);
+        let message = runner.diagnostic_message().unwrap();
+        assert_eq!(message.code, code);
+        assert!(!format!("{message:?} {:?}", runner.diagnostic()).contains("private@"));
+    }
 }

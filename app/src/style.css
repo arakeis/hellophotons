@@ -717,7 +717,8 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 #dark-flat-seconds { box-sizing: border-box; width: 6em; margin: 8px 4px 0 0; padding: 6px 8px; font: inherit; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; }
 #dark-flat-seconds[aria-invalid=true] { border-color: #ffad92; }
 #dark-flat-status { color: #ffad92; }
-#dark-flat-status:empty { display: none; }
+#dark-flat-status:empty, #stack-cache-status:empty { display: none; }
+#stack-cache-status { overflow-wrap: anywhere; }
 
 .engine-row { display: grid; justify-items: start; gap: 6px; font-size: 13px; }
 .engine-row small { color: var(--mute); }

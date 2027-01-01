@@ -196,7 +196,9 @@
 </div>
 <div id="settings-stacking" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-stacking" hidden>      <section><h3><!--i18n:ui.window.stacking-->Empilement</h3>
         <label><input id="economic" type="checkbox" checked> <!--i18n:ui.window.saveDiskSpace-->Mode économique</label>
-        <p><!--i18n:ui.window.afterCheckingTheFitsReportAnd-->Après vérification du FITS, du bilan et des masters, supprimer les poses alignées temporaires de ce calcul.</p>
+        <p><!--i18n:ui.window.afterCheckingTheFitsReportAnd-->Après vérification du FITS, du bilan et des masters, supprimer les poses alignées de ce calcul. Les autres reprises en mode économique expirent après 30 jours sans utilisation.</p>
+        <button class="tb" type="button" id="stack-cache"></button>
+        <p id="stack-cache-status" role="status"></p>
         <label id="dark-flat-label" for="dark-flat-seconds"><!--i18n:ui.window.ignoreDarkFlatTemperatureUpTo-->Ignorer la température des dark-flats jusqu’à</label>
         <input id="dark-flat-seconds" type="number" min="0" max="60" step="any" aria-labelledby="dark-flat-label dark-flat-seconds dark-flat-unit" aria-describedby="dark-flat-help">
         <span id="dark-flat-unit"><!--i18n:ui.window.secondsOfExposure-->secondes de pose</span>
@@ -353,8 +355,8 @@
       <details class="about-credits">
         <summary><!--i18n:ui.window.creditsAndLicences-->Crédits et licences</summary>
         <p><!--i18n:ui.window.deepSkyObjectDataFromOpenngc-->Données des objets du ciel profond par OpenNGC, Mattia Verga, sous CC BY-SA 4.0.</p>
-        <p><a href="https://hnsky.org/astap.htm" data-wiki-external>ASTAP</a> <!--i18n:ui.window.byHanKleijnProvidesPlateSolving-->de Han Kleijn assure la résolution astrométrique.
-          <a href="https://sourceforge.net/projects/astap-program/" data-wiki-external><!--i18n:ui.window.projectAndSourceCode-->Projet et sources</a> ·
+        <p><a href="https://hnsky.org/astap.htm" data-wiki-external>ASTAP CLI 2026.12.12</a> <!--i18n:ui.window.byHanKleijnProvidesPlateSolving-->de Han Kleijn assure la résolution astrométrique.
+          <a href="https://sourceforge.net/p/astap-program/code/ci/4e4287875307ee7d1d75eb747b0a3b13d4de4b2d/tree/" data-wiki-external><!--i18n:ui.window.projectAndSourceCode-->Projet et sources</a> ·
           <a href="https://www.mozilla.org/MPL/2.0/" data-wiki-external><!--i18n:ui.window.mplLicence-->Licence MPL 2.0</a><!--i18n:ui.window.theAstapProjectProvidesTheStar-->.
           Les catalogues d’étoiles sont fournis par le projet ASTAP et téléchargés à la demande.</p>
         <p class="data-credit"><!--i18n:ui.window.calibrationUsesGaiaDr3DataCredit-->L’étalonnage utilise les données de Gaia DR3. Crédit ESA, Gaia DPAC.

@@ -153,6 +153,11 @@ const zones = [st("stack.workflow.centre"), st("stack.workflow.topLeft"), st("st
 const e = (v: unknown) => escapeHtml(String(v ?? ""));
 const fmt = (n: number, d = 2) => (Number.isFinite(n) ? n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: d, ...(d === 20 ? { useGrouping: false } : {}) }) : "—");
 const size = (n: number | null) => (n == null ? st("stack.workflow.unavailable") : n < 1e9 ? fmt(n / 1e6) + st("stack.report.megabytes") : fmt(n / 1e9) + st("stack.report.gigabytes"));
+const stackCache = (folder: string, token: string | null = null) =>
+  invoke<{ bytes: number; token: string; released: number }>("stack_cache", { folder, token });
+const cacheSize = (bytes: number) => bytes < 100_000
+  ? bytes.toLocaleString(locales[sessionLanguage], { style: "unit", unit: "byte", unitDisplay: "short" })
+  : size(bytes);
 const duration = (n: number) =>
   [
     n >= 3600 ? Math.floor(n / 3600) + st("stack.workflow.h") : "",
@@ -389,6 +394,32 @@ export class Stacking {
     const eco = document.querySelector<HTMLInputElement>("#economic")!;
     eco.checked = this.economic;
     eco.onchange = () => localStorage.setItem("hp.stack.economic", eco.checked ? "on" : "off");
+    const clear = document.querySelector<HTMLButtonElement>("#stack-cache")!;
+    const feedback = document.querySelector<HTMLElement>("#stack-cache-status")!;
+    clear.textContent = st("stack.cache.open");
+    clear.onclick = async () => {
+      clear.disabled = true;
+      feedback.textContent = "";
+      try {
+        const folder = await open({ directory: true, title: st("stack.cache.choose"),
+          defaultPath: this.p.folder || localStorage.getItem("hp.stack.folder") || undefined });
+        if (!folder) return;
+        feedback.textContent = st("stack.cache.measuring");
+        const info = await stackCache(folder);
+        feedback.textContent = info.bytes ? "" : st("stack.cache.empty", { folder });
+        if (!info.bytes || !await confirm(st("stack.cache.confirm", { size: cacheSize(info.bytes), folder }), {
+          title: st("stack.cache.open"), okLabel: st("stack.cache.release"), cancelLabel: st("stack.cache.cancel"),
+        })) return;
+        feedback.textContent = st("stack.cache.clearing");
+        const result = await stackCache(folder, info.token);
+        feedback.textContent = st("stack.cache.done", { size: cacheSize(result.released), folder });
+        if (this.p.folder === folder && this.visible) await this.space();
+      } catch (error) {
+        feedback.textContent = errorText(error);
+      } finally {
+        clear.disabled = false;
+      }
+    };
     const short = document.querySelector<HTMLInputElement>("#dark-flat-seconds")!;
     const status = document.querySelector("#dark-flat-status")!;
     limits.darkFlatSeconds = this.shortDarkFlat;
@@ -929,6 +960,7 @@ export class Stacking {
     const active = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.do : undefined;
     const title = document.activeElement?.matches("#stacking h1");
     const top = reset ? 0 : (this.dialog.querySelector(".sk-body, .sk-start")?.scrollTop ?? 0);
+    const summaries = this.step === SUMMARY ? results(p) : undefined;
     const body = [
       () => this.home(),
       () => this.identify(),
@@ -937,7 +969,7 @@ export class Stacking {
       () => this.alignment(),
       () => this.integration(),
       () => reportHtml(this.reportView(), `<div class="sc-editor">${calibrationPath(reportCalibrationProject(p.reports[this.version]), p.reports[this.version], this.tiles, -1, false)}</div>`),
-      () => this.summary(),
+      () => this.summary(summaries!),
       () => objectHtml(objects(p)),
       () => nightsHtml(this.pick!),
       () => filtersHtml(this.pick!),
@@ -974,7 +1006,7 @@ export class Stacking {
       ${this.recalibration ? "" : `<details class="sk-project"><summary>${sh("stack.workflow.project")}</summary><div>
       ${h("new", st("stack.workflow.new"))}${h("load", st("stack.workflow.open"))}${h("save", st("stack.workflow.save"), false, !has && !p.reports.length)}${this.path ? h("saveAs", st("stack.workflow.saveAs")) : ""}${p.reports.length ? h("versions", st("stack.workflow.viewReports")) : ""}${h("wiki", st("stack.workflow.miniWiki"))}</div></details>`}${h("close", st("stack.home.close"))}</header>
       <div class="sk-body"><main>${this.step > SUMMARY ? `<section class="sk-route">${body}</section>` : this.step < 6 ? `<div class="sk-sum sk-step" ${sheet ? "inert" : ""}>${body}</div>${sheet}` : sheet ? `<div inert>${body}</div>${sheet}` : body}</main></div>
-      <footer><div class="sk-line">${this.back()}<span class="grow"></span>${this.next()}</div>
+      <footer><div class="sk-line">${this.back()}<span class="grow"></span>${this.next(summaries)}</div>
       ${status ? `<div role="status" class="${this.note ? "warn" : ""}">${e(status)}</div>${this.noteDetail ? `<details><summary>${sh("stack.calibration.originalReason")}</summary><p>${e(this.noteDetail)}</p></details>` : ""}` : ""}</footer>
       </div>`;
     this.dialog.querySelectorAll<HTMLElement>("[data-comparator]").forEach(bindComparison);
@@ -1147,7 +1179,7 @@ export class Stacking {
       )[this.step] ?? ""
     );
   }
-  private next() {
+  private next(summaries?: ReturnType<typeof results>) {
     const p = this.p,
       keep = retained(p);
     switch (this.step) {
@@ -1200,7 +1232,7 @@ export class Stacking {
           this.insufficient(),
         );
       case SUMMARY: {
-        const all = results(p);
+        const all = summaries ?? results(p);
         const blocking = all.find((s) => s.summary.blocker);
         const images = all.reduce((n, s) => n + s.summary.images, 0);
         const stop = blocking?.summary.blocker || (this.reachable ? "" : st("stack.workflow.workingFolderUnavailable"));
@@ -1322,10 +1354,10 @@ export class Stacking {
         : ""
     }`;
   }
-  private summary() {
-    const p = this.p,
-      { lights, nights, images } = summarize(p);
-    const all = results(p);
+  private summary(all: ReturnType<typeof results>) {
+    const p = this.p;
+    const current = all.find((s) => s.series.target === p.target)?.summary ?? summarize(p);
+    const { lights, nights, images } = current;
     const need = Math.max(...all.map((s) => space(s.series))),
       tight = this.free != null && this.free < need;
     const folder: Line = {
@@ -1355,6 +1387,7 @@ export class Stacking {
     ];
     const groups = this.groups();
     return summaryHtml(p, {
+      summary: current,
       darkActions: groups.map((group,i) => gainActions(p,group,i,groups.length > 1)).join(""),
       folder,
       open: this.openLine,
@@ -3463,6 +3496,14 @@ export class Stacking {
     const path = await join(folder, "Projet.hpstack");
     await this.saveProject(false, path);
     if (this.origin()?.project !== path) throw Error("Lien vers le projet non enregistré.");
+    if (auto && !file.endsWith(".json") && this.p.folder === folder) {
+      // Uniquement dans le dossier neuf créé par autotest_config pour ce scénario.
+      const cache = await stackCache(folder);
+      if (!cache.bytes || !cache.token) throw Error("Mesures du calcul introuvables.");
+      const cleanup = await stackCache(folder, cache.token);
+      if (cleanup.released !== cache.bytes || (await stackCache(folder)).bytes)
+        throw Error("Libération des fichiers de travail incomplète.");
+    }
     const selection = () =>
       JSON.stringify([this.p.scope?.mode, this.p.scope?.hashes, this.p.inferredDarks, this.p.target, this.p.excluded]);
     const before = selection();

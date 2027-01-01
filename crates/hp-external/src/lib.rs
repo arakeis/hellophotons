@@ -1,18 +1,42 @@
 //! Détection et exécution des programmes externes, avec échanges d'images temporaires.
+mod process_tree;
+mod workspace;
 use std::{
     fs::File,
-    io::{self, Read, Seek, SeekFrom},
+    io::{self, Read},
     path::{Path, PathBuf},
-    process::{Child, Command, ExitStatus, Stdio},
+    process::{Command, ExitStatus, Stdio},
     sync::Mutex,
     thread,
     time::{Duration, Instant},
 };
+pub use workspace::initialize;
 
 use hp_core::{Image, Job, ProcessError, UiMessage};
 
 const POLL: Duration = Duration::from_millis(40);
-const LOG_BYTES: u64 = 64 * 1024;
+const LOG_BYTES: usize = 64 * 1024;
+
+/// Les sondes et le solveur restent bornés. Un traitement peut durer tant qu’il progresse.
+#[derive(Clone, Copy)]
+pub enum Deadline {
+    Total(Duration),
+    Idle(Duration),
+}
+
+impl From<Duration> for Deadline {
+    fn from(limit: Duration) -> Self {
+        Self::Total(limit)
+    }
+}
+
+impl Deadline {
+    pub fn image(image: &Image) -> Self {
+        // Marge pour un modèle CPU silencieux, sans prétendre prédire sa durée.
+        let mp = (image.plane_len() as u64).div_ceil(1_000_000);
+        Self::Idle(Duration::from_secs((mp * 120).clamp(1800, 7200)))
+    }
+}
 
 #[derive(Clone, Copy)]
 pub struct Executable {
@@ -57,6 +81,10 @@ pub enum Error {
     Launch(io::Error),
     #[error("arrêt du programme ({0})")]
     Exit(ExitStatus),
+    #[error("arrêt du programme ({0}) · {1}")]
+    Reported(ExitStatus, &'static str),
+    #[error("absence de progression pendant {0:?}")]
+    Idle(Duration),
     #[error("délai de calcul dépassé après {0:?}")]
     Timeout(Duration),
     #[error("suivi du programme interrompu : {0}")]
@@ -72,7 +100,8 @@ impl Error {
         match self {
             Self::Workspace(_) => "external.workspace",
             Self::Launch(_) => "external.launch",
-            Self::Exit(_) => "external.exit",
+            Self::Exit(_) | Self::Reported(..) => "external.exit",
+            Self::Idle(_) => "external.idle",
             Self::Timeout(_) => "external.timeout",
             Self::Wait(_) => "external.wait",
             Self::Cancelled => "operation.cancelled",
@@ -84,7 +113,8 @@ impl Error {
         match self {
             Self::Workspace(_) => "Impossible de préparer les fichiers temporaires.",
             Self::Launch(_) => "Impossible de lancer le logiciel externe.",
-            Self::Exit(_) => "Le logiciel externe s’est arrêté avant la fin.",
+            Self::Exit(_) | Self::Reported(..) => "Le logiciel externe s’est arrêté avant la fin.",
+            Self::Idle(_) => "Aucune progression détectée. Vérifie le moteur choisi et les ressources disponibles.",
             Self::Timeout(_) => "Le logiciel externe n’a pas terminé dans le délai prévu.",
             Self::Wait(_) => "Le suivi du logiciel externe a été interrompu.",
             Self::Cancelled => "Calcul annulé.",
@@ -130,7 +160,8 @@ impl Runner {
         // Le détail local reste limité à la phase d'échec et au code système.
         // La sortie des licences peut contenir des identifiants de compte.
         let legacy = format!("{tool} · {error}");
-        let message = UiMessage::new(error.code(), format!("{tool} · {}", error.message()))
+        let (code, reason) = diagnostic(tool, &error).unwrap_or_else(|| (error.code(), error.message()));
+        let message = UiMessage::new(code, format!("{tool} · {reason}"))
             .arg("tool", tool)
             .detail(error);
         self.record_diagnostic(legacy, message.clone());
@@ -138,7 +169,99 @@ impl Runner {
     }
 }
 
-pub struct Workspace(tempfile::TempDir);
+// N’exposer que des causes reconnues. Les sorties de licence, chemins et identifiants
+// ne sont jamais incorporés aux messages, même quand le programme échoue.
+fn diagnostic(tool: &str, error: &Error) -> Option<(&'static str, &'static str)> {
+    let (status, cause) = match error {
+        Error::Exit(s) => (s, None),
+        Error::Reported(s, cause) => (s, Some(*cause)),
+        _ => return None,
+    };
+    Some(match (tool, status.code(), cause) {
+        ("ASTAP", Some(1), _) => (
+            "external.astap.noSolution",
+            "Champ non reconnu. Vérifie le pointage et le champ de la photo.",
+        ),
+        ("ASTAP", Some(2), _) => (
+            "external.astap.fewStars",
+            "Trop peu d’étoiles détectées. Essaie une pose plus nette ou plus longue.",
+        ),
+        ("ASTAP", Some(16), _) => (
+            "external.astap.input",
+            "Lecture de la photo impossible. Vérifie le fichier FITS.",
+        ),
+        ("ASTAP", Some(32), _) => (
+            "external.astap.noCatalog",
+            "Catalogue d’étoiles absent. Télécharge le catalogue adapté au champ.",
+        ),
+        ("ASTAP", Some(33), _) => (
+            "external.astap.catalog",
+            "Catalogue d’étoiles illisible. Vérifie son accès ou télécharge-le à nouveau.",
+        ),
+        ("ASTAP", Some(34), _) => (
+            "external.astap.write",
+            "Écriture impossible. Vérifie les droits et l’espace libre.",
+        ),
+        (_, _, Some("memory")) => (
+            "external.memory",
+            "Mémoire insuffisante. Ferme les applications inutilisées ou réduis la taille de l’image.",
+        ),
+        (_, _, Some("space")) => (
+            "external.space",
+            "Espace temporaire insuffisant. Libère de l’espace sur le disque système.",
+        ),
+        (_, _, Some("model")) => (
+            "external.model",
+            "Modèle introuvable. Vérifie les modèles installés dans le logiciel.",
+        ),
+        (_, _, Some("permission")) => (
+            "external.permission",
+            "Accès refusé. Vérifie les autorisations du logiciel et du dossier temporaire.",
+        ),
+        (_, _, Some("licence")) => (
+            "external.licence",
+            "Licence inactive. Vérifie l’activation dans le logiciel.",
+        ),
+        _ => return None,
+    })
+}
+
+fn failure(status: ExitStatus, output: &Output) -> Error {
+    for log in [&output.stderr, &output.stdout] {
+        let text = String::from_utf8_lossy(log).to_ascii_lowercase();
+        for (cause, patterns) in [
+            (
+                "memory",
+                &["out of memory", "cannot allocate memory", "memoryerror", "bad_alloc"][..],
+            ),
+            (
+                "space",
+                &["no space left on device", "disk full", "not enough space on the disk"],
+            ),
+            (
+                "model",
+                &[
+                    "model file missing",
+                    "model not found",
+                    "model file not found",
+                    "no model found",
+                ],
+            ),
+            ("permission", &["permission denied", "access is denied"]),
+            (
+                "licence",
+                &["license expired", "invalid license", "license not activated"],
+            ),
+        ] {
+            if patterns.iter().any(|s| text.contains(s)) {
+                return Error::Reported(status, cause);
+            }
+        }
+    }
+    Error::Exit(status)
+}
+
+pub struct Workspace(workspace::Directory);
 
 #[derive(Clone, Copy)]
 pub enum Format {
@@ -159,11 +282,7 @@ impl Format {
 
 impl Workspace {
     pub fn new() -> Result<Self, Error> {
-        tempfile::Builder::new()
-            .prefix("hellophotons-external-")
-            .tempdir()
-            .map(Self)
-            .map_err(Error::Workspace)
+        workspace::Directory::new().map(Self).map_err(Error::Workspace)
     }
 
     pub fn directory(&self) -> &Path {
@@ -194,77 +313,106 @@ impl Workspace {
         &self,
         mut command: Command,
         job: &Job,
-        timeout: Duration,
+        timeout: impl Into<Deadline>,
         mut on_line: impl FnMut(&[u8]),
     ) -> Result<Output, Error> {
         if job.is_cancelled() {
             return Err(Error::Cancelled);
         }
-        let stdout = self.directory().join("stdout.log");
-        let stderr = self.directory().join("stderr.log");
+        let timeout = timeout.into();
         command
             .stdin(Stdio::null())
-            .stdout(File::create(&stdout).map_err(Error::Workspace)?)
-            .stderr(File::create(&stderr).map_err(Error::Workspace)?);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
-
-        let mut log = File::open(&stdout).map_err(Error::Workspace)?;
-        let mut errors = File::open(&stderr).map_err(Error::Workspace)?;
-        let mut child = command.spawn().map_err(Error::Launch)?;
-        let started = Instant::now();
-        let mut pending = Vec::new();
-        let mut pending_errors = Vec::new();
-        loop {
-            if job.is_cancelled() {
-                stop(&mut child);
-                return Err(Error::Cancelled);
-            }
-            if let Err(error) = read_progress(&mut log, &mut pending, &mut on_line)
-                .and_then(|_| read_progress(&mut errors, &mut pending_errors, &mut on_line))
-            {
-                stop(&mut child);
-                return Err(Error::Wait(error));
-            }
-            match child.try_wait() {
-                Ok(Some(status)) => {
-                    // Un arrêt rapide peut écrire son diagnostic entre la
-                    // lecture précédente et try_wait. Livrer aussi sa dernière
-                    // ligne, même sans retour à la ligne, avant de rendre l’erreur.
-                    read_progress(&mut log, &mut pending, &mut on_line).map_err(Error::Wait)?;
-                    read_progress(&mut errors, &mut pending_errors, &mut on_line).map_err(Error::Wait)?;
-                    for remaining in [&pending, &pending_errors] {
-                        if !remaining.is_empty() {
-                            on_line(remaining);
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        let mut tree = process_tree::Tree::spawn(&mut command).map_err(Error::Launch)?;
+        let (tx, rx) = std::sync::mpsc::sync_channel(8);
+        // Une sortie très bavarde ne peut remplir ni le disque ni la mémoire.
+        for (stream, mut reader) in [
+            (0, Box::new(tree.child.stdout.take().unwrap()) as Box<dyn Read + Send>),
+            (1, Box::new(tree.child.stderr.take().unwrap()) as Box<dyn Read + Send>),
+        ] {
+            let tx = tx.clone();
+            thread::Builder::new()
+                .name("hp-external-log".into())
+                .spawn(move || {
+                    let mut buf = [0; 8192];
+                    loop {
+                        match reader.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                if tx.send(Ok((stream, buf[..n].to_vec()))).is_err() {
+                                    break;
+                                }
+                            }
+                            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+                            Err(e) => {
+                                let _ = tx.send(Err(e));
+                                break;
+                            }
                         }
                     }
-                    return if status.success() {
-                        Ok(Output {
-                            stdout: tail(&stdout)?,
-                            stderr: tail(&stderr)?,
-                        })
-                    } else {
-                        Err(Error::Exit(status))
-                    };
-                }
-                Ok(None) if started.elapsed() < timeout => thread::sleep(POLL),
-                Ok(None) => {
-                    stop(&mut child);
-                    return Err(Error::Timeout(timeout));
-                }
-                Err(error) => {
-                    stop(&mut child);
-                    return Err(Error::Wait(error));
+                })
+                .map_err(Error::Wait)?;
+        }
+        drop(tx);
+        let mut logs = [Log::default(), Log::default()];
+        let mut last = Instant::now();
+        let mut progress = job.progress();
+        let mut closed = false;
+        let status = loop {
+            if job.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            if let Some(status) = tree.child.try_wait().map_err(Error::Wait)? {
+                break status;
+            }
+            if closed {
+                thread::sleep(POLL)
+            } else {
+                match rx.recv_timeout(POLL) {
+                    Ok(chunk) => {
+                        let (i, bytes) = chunk.map_err(Error::Wait)?;
+                        logs[i].push(&bytes, &mut on_line);
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => closed = true,
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
                 }
             }
+            if matches!(timeout, Deadline::Idle(_)) && job.progress() > progress {
+                progress = job.progress();
+                last = Instant::now();
+            }
+            match timeout {
+                Deadline::Total(limit) if last.elapsed() >= limit => return Err(Error::Timeout(limit)),
+                Deadline::Idle(limit) if last.elapsed() >= limit => return Err(Error::Idle(limit)),
+                _ => {}
+            }
+        };
+        // Fermer aussi les descendants qui détiendraient les tubes après la fin du lanceur.
+        drop(tree);
+        let drained = Instant::now();
+        while let Some(left) = Duration::from_secs(2).checked_sub(drained.elapsed()) {
+            let Ok(chunk) = rx.recv_timeout(left) else { break };
+            let (i, bytes) = chunk.map_err(Error::Wait)?;
+            logs[i].push(&bytes, &mut on_line);
+        }
+        for log in &logs {
+            if !log.pending.is_empty() {
+                on_line(&log.pending)
+            }
+        }
+        if job.is_cancelled() {
+            return Err(Error::Cancelled);
+        }
+        let [stdout, stderr] = logs;
+        let output = Output {
+            stdout: stdout.tail,
+            stderr: stderr.tail,
+        };
+        if status.success() {
+            Ok(output)
+        } else {
+            Err(failure(status, &output))
         }
     }
 }
@@ -274,48 +422,31 @@ pub struct Output {
     pub stderr: Vec<u8>,
 }
 
-fn tail(path: &Path) -> Result<Vec<u8>, Error> {
-    let mut file = File::open(path).map_err(Error::Workspace)?;
-    let start = file
-        .metadata()
-        .map_err(Error::Workspace)?
-        .len()
-        .saturating_sub(LOG_BYTES);
-    file.seek(SeekFrom::Start(start)).map_err(Error::Workspace)?;
-    let mut bytes = Vec::new();
-    file.take(LOG_BYTES).read_to_end(&mut bytes).map_err(Error::Workspace)?;
-    Ok(bytes)
+#[derive(Default)]
+struct Log {
+    tail: Vec<u8>,
+    pending: Vec<u8>,
 }
 
-fn read_progress(file: &mut File, pending: &mut Vec<u8>, mut on_line: impl FnMut(&[u8])) -> io::Result<()> {
-    file.take(LOG_BYTES).read_to_end(pending)?;
-    let mut consumed = 0;
-    for line in pending.split_inclusive(|&byte| byte == b'\n') {
-        if !line.ends_with(b"\n") {
-            break;
-        }
-        on_line(line);
-        consumed += line.len();
-    }
-    pending.drain(..consumed);
-    if pending.len() >= LOG_BYTES as usize {
-        pending.clear();
-    }
-    Ok(())
-}
-
-fn stop(child: &mut Child) {
-    #[cfg(unix)]
-    {
-        if let Ok(pid) = i32::try_from(child.id()) {
-            // Le processus appartient à son propre groupe, créé ci-dessus.
-            unsafe {
-                libc::kill(-pid, libc::SIGKILL);
+impl Log {
+    fn push(&mut self, bytes: &[u8], on_line: &mut impl FnMut(&[u8])) {
+        self.tail.extend_from_slice(bytes);
+        self.tail.drain(..self.tail.len().saturating_sub(LOG_BYTES));
+        // Des barres de progression réécrivent leur ligne avec un retour chariot seul.
+        for part in bytes.split_inclusive(|&b| matches!(b, b'\r' | b'\n')) {
+            if self.pending.ends_with(b"\r") && part != b"\n" {
+                on_line(&self.pending);
+                self.pending.clear();
+            }
+            self.pending.extend_from_slice(part);
+            if part.ends_with(b"\n") {
+                on_line(&self.pending);
+                self.pending.clear();
+            } else if self.pending.len() >= LOG_BYTES {
+                self.pending.clear();
             }
         }
     }
-    let _ = child.kill();
-    let _ = child.wait();
 }
 
 pub struct Exchange {

@@ -26,7 +26,7 @@ pub fn search(format: Format, file: &ImageFile, diffuse: bool) -> ReadResult<Fou
     }
     let image = &file.image;
     let (width, height, channels) = (image.width(), image.height(), image.channels());
-    let pattern = hp_analyze::bayer_pattern(channels, &file.header, &file.properties)?;
+    let pattern = hp_analyze::bayer_pattern(channels, height, &file.header, &file.properties)?;
     let source = Source::new(image.data(), width, height, pattern)
         .ok_or("Image mono, RVB ou Bayer d'au moins 180 pixels de côté attendue.")?;
     // Chaque photosite est contrôlé à part, sans masquer un canal vide.

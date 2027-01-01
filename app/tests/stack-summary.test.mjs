@@ -48,6 +48,30 @@ function project(...sets) {
 const line = (p, name) => summarize(p).lines.find((l) => l.id === name);
 const links = (p) => choice(p, retained(p)[0]).links;
 
+test("sans Bayer, le résultat monochrome est annoncé avant le calcul sans inventer de motif", () => {
+  const mono = project(many(8, { camera: "ASI2600MC Pro", bayer: "" }));
+  assert.match(line(mono, "mono").text, /Bayer/);
+  assert.equal(summarize(mono).blocker, "");
+  assert.equal(line(project(many(8, { channels: 3, bayer: "" })), "mono"), undefined);
+  assert.equal(line(project(many(8)), "mono"), undefined);
+});
+
+test("les propositions de flats d’une autre nuit ne relisent pas l’inventaire par fichier", () => {
+  const otherNight = { night: "2026-09-12", date: "2026-09-12T22:00:00" };
+  const measure = (count) => {
+    const p = project(many(count), dark(20), flat(15, otherNight), darkFlat(15, otherNight));
+    const frames = p.frames;
+    // Compter les accès à la collection, sans seuil de temps dépendant du poste.
+    let reads = 0;
+    Object.defineProperty(p, "frames", { get() { reads++; return frames; } });
+    const result = summarize(p);
+    assert.ok(result.lines.some((l) => l.id === "flat"));
+    assert.ok(result.questions.length);
+    return reads;
+  };
+  assert.equal(measure(32), measure(1000));
+});
+
 test("une nuit complète part sans question, calibrations reliées", () => {
   const p = project(many(8), dark(20), flat(15), darkFlat(15));
   const s = summarize(p);

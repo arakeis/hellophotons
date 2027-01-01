@@ -83,14 +83,23 @@ pub fn file_hash(path: &Path) -> Result<String> {
     std::io::copy(&mut f, &mut h)?;
     Ok(format!("{:x}", h.finalize()))
 }
-pub fn free_space(path: &Path) -> Option<u64> {
+fn volume<'a>(path: &Path, disks: &'a sysinfo::Disks) -> Option<&'a sysinfo::Disk> {
     let path = path.canonicalize().ok()?;
-    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
     disks
         .iter()
-        .filter(|d| path.starts_with(d.mount_point()))
+        .filter(|disk| {
+            let mount = disk.mount_point();
+            // Windows ajoute le préfixe de chemin étendu en canonisant le dossier.
+            #[cfg(windows)]
+            let mount = mount.canonicalize().unwrap_or_else(|_| mount.to_path_buf());
+            path.starts_with(mount)
+        })
         .max_by_key(|d| d.mount_point().as_os_str().len())
-        .map(|d| d.available_space())
+}
+
+pub fn free_space(path: &Path) -> Option<u64> {
+    let disks = sysinfo::Disks::new_with_refreshed_list().ok()?;
+    volume(path, &disks).map(|d| d.available_space())
 }
 /// Publie un nouveau fichier sans remplacer une acquisition ou un résultat.
 /// Certains volumes exFAT refusent les liens physiques et le renommage exclusif.

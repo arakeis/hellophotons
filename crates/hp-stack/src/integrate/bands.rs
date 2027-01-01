@@ -19,19 +19,8 @@ pub(super) fn compute_pixels(poses: usize) -> usize {
 }
 
 fn medium(path: &Path) -> Option<DiskKind> {
-    let path = path.canonicalize().ok()?;
     let disks = Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing().with_kind()).ok()?;
-    disks
-        .iter()
-        .filter(|d| {
-            let mount = d.mount_point();
-            // Sous Windows, canonicalize ajoute le préfixe de chemin étendu.
-            #[cfg(windows)]
-            let mount = mount.canonicalize().unwrap_or_else(|_| mount.to_path_buf());
-            path.starts_with(mount)
-        })
-        .max_by_key(|d| d.mount_point().as_os_str().len())
-        .map(|d| d.kind())
+    crate::volume(path, &disks).map(|d| d.kind())
 }
 
 pub(super) fn available() -> Option<u64> {

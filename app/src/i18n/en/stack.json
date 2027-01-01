@@ -1,4 +1,13 @@
 {
+  "stack.cache.cancel": "Cancel",
+  "stack.cache.choose": "Choose the stacking work folder",
+  "stack.cache.clearing": "Removing work files…",
+  "stack.cache.confirm": "Free up {size} in {folder}? Measurements and aligned frames will need to be recalculated, including for interrupted stacks. Source frames, masters, projects and results will be kept.",
+  "stack.cache.done": "Freed {size} in {folder}.",
+  "stack.cache.empty": "No files to remove in {folder}.",
+  "stack.cache.measuring": "Measuring work files…",
+  "stack.cache.open": "Free up space…",
+  "stack.cache.release": "Free up space",
   "stack.gain.changed": "The lights or darks have changed. Check the gains again.",
   "stack.gain.title": "Match darks",
   "stack.gain.auto": "Matching gain by default",
@@ -653,7 +662,9 @@
       "other": "{count} missing files"
     }
   },
+  "stack.summary.monoResult": "Monochrome stack",
   "stack.summary.nightOf": "the night of {date}",
+  "stack.summary.noBayer": "No Bayer pattern specified. If you used a colour camera, check the light frame headers before stacking.",
   "stack.summary.noExclusions": "No exclusions suggested.",
   "stack.summary.noImprovementInAverageStarWidth": "no improvement in average star width",
   "stack.summary.noOrIMUnsure": "No or I’m unsure",

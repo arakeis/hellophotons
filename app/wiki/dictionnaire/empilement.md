@@ -71,6 +71,14 @@ Un **pixel défectueux** (chaud ou mort) reste à la même place sur le capteur,
 
 Le **drizzle × 2** répartit chaque échantillon sur une grille deux fois plus fine dans les deux directions. Il faut des décalages entre les poses pour apporter de nouvelles informations. Le calcul demande environ quatre fois plus d’espace. Le champ maximal inclut des bords moins exposés que le centre. Tu pourras les recadrer à l’étape 2 du traitement.
 
+### Reprendre un calcul et libérer de l’espace
+
+Si tu interromps l’empilement, garde le même dossier de travail. HelloPhotons vérifie les poses déjà alignées et peut les réutiliser même si tu changes les seuils de rejet ou la pondération.
+
+En **mode économique**, les poses alignées sont supprimées après vérification du résultat. Quand tu prépares un autre empilement dans le même dossier, les reprises de ce mode peuvent être supprimées après 30 jours d’inactivité.
+
+Pour faire de la place, va dans **Réglages → Empilement → Libérer de l’espace…**. Choisis le dossier de travail et vérifie le volume annoncé. Si tu confirmes, il faudra recalculer les mesures et les poses alignées de ce dossier, même celles que tu avais conservées. Tes brutes, masters, projets et résultats restent sur le disque.
+
 ### Continuer le traitement
 
 Le bilan affiche ton image empilée. L’aperçu est éclairci pour l’écran. Le FITS reste linéaire. Clique sur l’image pour l’agrandir. Une barre par nuit montre sa part du temps de pose total. **Poses à l’écart** indique les fichiers que le moteur a écartés et pourquoi.

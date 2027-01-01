@@ -1,6 +1,8 @@
 use crate::{Channel, ProgressData};
 use crate::{ProgressEvent, Stage};
 mod bands;
+mod cache;
+pub use cache::{CacheInfo, stack_cache};
 mod projections;
 use super::*;
 use crate::{
@@ -265,27 +267,44 @@ impl Plan {
     }
     /// `show` reçoit des vues du calcul en cours, sans effet sur lui.
     pub fn prepare_with(&self, progress: &Progress, show: Option<&Show>) -> Result<Preparation> {
-        Ok(self.compute(progress, &mut self.live(show))?.info)
+        let (prepared, _access) = self.compute(progress, &mut self.live(show))?;
+        Ok(prepared.info)
     }
     fn live<'a>(&self, show: Option<&'a Show<'a>>) -> Option<Live<'a>> {
         Some(Live::new(show?, self.frames().next()?))
     }
-    fn compute(&self, progress: &Progress, live: &mut Option<Live>) -> Result<Prepared> {
+    fn compute(&self, progress: &Progress, live: &mut Option<Live>) -> Result<(Prepared, fs::File)> {
         self.validate()?;
         let root = self.folder.join("Masters HelloPhotons");
         let mut pool = Pool::new();
         let mut corrections = vec![];
         let mut catalogs = vec![];
         let count = self.frames().count();
-        let key = signature(&("hp-stack.9", &self.groups, &self.reference, &self.settings))?;
-        let cache = self.folder.join(".hp-stack").join("mesures");
-        fs::create_dir_all(&cache)?;
+        // Seuls ces trois réglages changent les pixels projetés. Le rejet et les
+        // poids sont appliqués à la lecture. Garder les anciennes reprises accessibles.
+        let projection = Settings {
+            normalize: self.settings.normalize,
+            drizzle: self.settings.drizzle,
+            cosmetic: self.settings.cosmetic,
+            ..Settings::default()
+        };
+        let root_cache = self.folder.join(".hp-stack");
+        let mut key = signature(&("hp-stack.9", &self.groups, &self.reference, &projection))?;
+        if !root_cache.join(&key).join("0.raw").exists() {
+            let previous = signature(&("hp-stack.9", &self.groups, &self.reference, &self.settings))?;
+            if root_cache.join(&previous).join("0.raw").exists() {
+                key = previous;
+            }
+        }
+        let access = cache::access(&self.folder, self.economic.then_some(key.as_str()))?;
+        let cache = cache::directory(&root_cache.join("mesures"))?;
         for group in &self.groups {
             let correction = group.calibration.build(&group.lights[0], &root, &mut pool, progress)?;
             let batch = signature(&group.calibration)?;
             for f in &group.lights {
                 progress(ProgressEvent::frame(Stage::Measure, catalogs.len(), count, f))?;
-                let id = signature(&("v1", &batch, f))?;
+                let version = if f.bayer.is_empty() { "v1" } else { "v2-roworder" };
+                let id = signature(&(version, &batch, f))?;
                 let path = cache.join(format!("{id}.json"));
                 let c = if let Some(c) = fs::read(&path)
                     .ok()
@@ -499,11 +518,14 @@ impl Plan {
         ))?;
         let corrections = kept.iter().map(|&i| corrections[i].clone()).collect();
         let plan = self.without(&info.asides);
-        Ok(Prepared {
-            info,
-            corrections,
-            plan,
-        })
+        Ok((
+            Prepared {
+                info,
+                corrections,
+                plan,
+            },
+            access,
+        ))
     }
     fn without(&self, asides: &[Aside]) -> Self {
         let mut plan = self.clone();
@@ -1344,10 +1366,10 @@ impl Plan {
     pub fn run_with(&self, progress: &Progress, show: Option<&Show>) -> Result<Report> {
         let start = std::time::Instant::now();
         let mut live = self.live(show);
-        let prepared = self.compute(progress, &mut live)?;
+        // Garder le même verrou depuis la mesure jusqu’à la fin de la sauvegarde de reprise.
+        let (prepared, _access) = self.compute(progress, &mut live)?;
         let b = prepared.info.bounds;
-        let cache = self.folder.join(".hp-stack").join(&prepared.info.key);
-        fs::create_dir_all(&cache)?;
+        let cache = cache::directory(&self.folder.join(".hp-stack").join(&prepared.info.key))?;
         let lock = fs::OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -1359,6 +1381,7 @@ impl Plan {
                 "Cet empilement est déjà en cours.",
             )
         })?;
+        cache::retention(&cache, self.economic)?;
         let count = prepared.info.frames.len();
         let bytes = b.width * b.height * b.channels * 4;
         let paths: Vec<_> = (0..count).map(|i| cache.join(format!("{i}.raw"))).collect();

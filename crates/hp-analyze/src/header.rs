@@ -95,6 +95,7 @@ impl HeaderInfo {
 /// `Ok(None)` pour une image sans mosaïque, `Err` si les indications ne s'accordent pas.
 pub fn bayer_pattern(
     channels: usize,
+    height: usize,
     header: &[(String, String)],
     properties: &[(String, String)],
 ) -> Result<Option<[u8; 4]>, &'static str> {
@@ -131,6 +132,11 @@ pub fn bayer_pattern(
                     .ok_or("Décalage de Bayer invalide.")?;
                 phase |= if offset.rem_euclid(2.0) == 1.0 { bit } else { 0 };
             }
+            // Le premier échantillon stocké correspond à la ligne h - 1 en BOTTOM-UP.
+            // La mosaïque change de phase pour une hauteur paire. Ne pas retourner les pixels.
+            if text(header, "ROWORDER") == "BOTTOM-UP" && height.is_multiple_of(2) {
+                phase ^= 2;
+            }
             Some(std::array::from_fn(|i| pattern[i ^ phase]))
         }
     };
@@ -163,7 +169,7 @@ mod tests {
 
     #[test]
     fn motif_de_bayer_au_premier_pixel() {
-        let read = |keys: &[(&str, &str)], cfa: &[(&str, &str)]| bayer_pattern(1, &kv(keys), &kv(cfa));
+        let read = |keys: &[(&str, &str)], cfa: &[(&str, &str)]| bayer_pattern(1, 200, &kv(keys), &kv(cfa));
         let cfa = |p| [("ColorFilterArray:pattern", p)];
         assert_eq!(read(&[], &[]), Ok(None));
         assert_eq!(read(&[("BAYERPAT", "'RGGB    '")], &[]), Ok(Some(*b"RGGB")));
@@ -182,7 +188,7 @@ mod tests {
         assert!(read(&[("BAYERPAT", "RGGB")], &cfa("BGGR")).is_err());
         assert!(read(&[("BAYERPAT", "XTRANS")], &[]).is_err());
         assert!(read(&[("BAYERPAT", "RGGB"), ("XBAYROFF", "0.5")], &[]).is_err());
-        assert_eq!(bayer_pattern(3, &kv(&[("BAYERPAT", "RGGB")]), &[]), Ok(None));
+        assert_eq!(bayer_pattern(3, 200, &kv(&[("BAYERPAT", "RGGB")]), &[]), Ok(None));
     }
 
     #[test]

@@ -163,6 +163,11 @@ fn decorate_asides(value: &mut Value, preparation: &stack::Preparation) -> stack
 }
 
 fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -> stack::Result<Value> {
+    let _activity = matches!(
+        &request,
+        Request::Scan { .. } | Request::Prepare { .. } | Request::Run { .. } | Request::Calibration { .. }
+    )
+    .then(crate::power::during_stack);
     let folder = match &request {
         Request::Prepare { plan } | Request::Run { plan } => Some(plan.folder.clone()),
         Request::Calibration { folder, .. } => Some(folder.clone()),
@@ -325,6 +330,19 @@ pub fn stack_cancel(state: State<'_, StackState>) {
     if let Some(cancel) = state.0.acquire().as_ref() {
         cancel.store(true, Ordering::Relaxed)
     }
+}
+
+#[tauri::command]
+pub async fn stack_cache(
+    folder: PathBuf,
+    token: Option<String>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<stack::CacheInfo, tauri::ipc::InvokeError> {
+    let result = tauri::async_runtime::spawn_blocking(move || stack::stack_cache(&folder, token.as_deref()))
+        .await
+        .map_err(UiMessage::unknown)
+        .and_then(|result| result.map_err(stack_error));
+    native_messages.reply(result)
 }
 
 #[tauri::command]

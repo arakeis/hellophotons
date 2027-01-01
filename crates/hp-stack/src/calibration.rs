@@ -354,6 +354,12 @@ fn master(
     } else {
         signature(&("master-v1", f.kind, &f.filter, &sources, &correction))?
     };
+    // Une ancienne calibration peut porter l'ancien motif sans tenir compte de ROWORDER.
+    let key = if f.bayer.is_empty() {
+        key
+    } else {
+        signature(&("master-cfa", key, &f.bayer))?
+    };
     // Un même master peut servir à deux échelles (brutes et flats).
     let entry_key = format!("{key}-{}-{:?}", target.bits, calibration_white(target));
     if let Some(m) = pool.get(&entry_key) {

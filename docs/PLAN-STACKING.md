@@ -442,6 +442,12 @@ L’image intégrée reste au premier plan. Le bilan montre d’abord les change
 
 **Réglage global.** Le mode économique reste activé par défaut. Son état et sa commande figurent uniquement dans les paramètres de l’application. L’inventaire et le sélecteur du disque de travail indiquent la destination, sa capacité libre et les estimations de volume. Le parcours d’empilement ne présente ni badge ni option de mode économique.
 
+**Reprises et entretien du dossier de travail.** Changer les seuils de rejet, la combinaison ou les poids permet de réutiliser les projections vérifiées. La normalisation, le drizzle et la correction cosmétique changent les pixels projetés et donnent une autre clé. Au démarrage d’une préparation en mode économique, les autres projections de ce mode peuvent être supprimées après 30 jours d’inactivité. La reprise courante, les calculs actifs, les catalogues de mesures partagés, les anciennes reprises sans indication du mode et les projections volontairement conservées sont exclus de ce nettoyage.
+
+Dans Réglages → Empilement → Libérer de l’espace, choisir un dossier de travail. Le volume annoncé comprend les mesures et les projections reconnues, y compris les reprises interrompues et celles gardées hors mode économique. Après confirmation, un changement de la liste des fichiers annule l’opération. Les acquisitions, masters, projets et résultats restent sur le disque. Les fichiers inconnus, les liens et les verrous restent en place.
+
+**Couleurs.** Pour un FITS de hauteur paire écrit de bas en haut, la première ligne stockée change la phase verticale de la matrice de Bayer. Le calcul tient aussi compte des décalages du capteur et conserve les pixels dans leur ordre d’origine. Lorsque la phase enregistrée dans un ancien projet diffère, relancer l’inventaire. Si une brute monocanal ne donne aucun motif exploitable, le récapitulatif annonce le monochrome. Un motif inconnu bloque le calcul. Les [mires Bayer v6](https://free-astro.org/download/Bayer_test_pattern_v6.tar.gz) permettent de contrôler les couleurs avec le test Rust `public_bayer_v6_colour_patches` en désignant leur répertoire par `HP_BAYER_V6`.
+
 Pendant le calcul, proposer la progression par opération, le temps restant estimé, l’espace disponible sur le volume choisi, l’annulation et un journal détaillé.
 
 En mode économique, conserver les masters, le FITS linéaire final et le rapport avec les mesures et extraits nécessaires au bilan. Préparer ces extraits avant nettoyage pour que le bilan reste consultable après réouverture.

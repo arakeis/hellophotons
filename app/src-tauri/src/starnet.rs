@@ -59,19 +59,23 @@ const LINUX: Archive = Archive {
 pub(crate) struct Installation {
     pub path: PathBuf,
     model: &'static str,
-    archive: &'static Archive,
+    version: String,
+    build: String,
+    archive: Option<&'static Archive>,
     binary_sha: String,
 }
 
 impl Installation {
     pub fn version(&self) -> String {
-        format!("{VERSION} ({BUILD})")
+        format!("{} ({})", self.version, self.build)
     }
 
     pub fn key(&self) -> String {
         format!(
-            "{}:{VERSION}:{BUILD}:{}:{TERMS_SHA}",
+            "{}:{}:{}:{}:{TERMS_SHA}",
             self.path.display(),
+            self.version,
+            self.build,
             self.binary_sha
         )
     }
@@ -90,10 +94,15 @@ impl Installation {
         found(bin) || found(&bin.join("lib")) || install_library(bin).is_some_and(|lib| found(&lib))
     }
 
+    fn terms(&self, root: Option<&Path>) -> Result<String, TermsError> {
+        // La copie locale et le téléchargement sont propres au paquet identifié.
+        resolve_terms(&self.path, self.archive.and(root))
+    }
+
     pub fn still_valid(&self, root: Option<&Path>) -> bool {
         self.models_present()
             && sha_file(&self.path).is_ok_and(|sha| sha == self.binary_sha)
-            && resolve_terms(&self.path, root).is_ok()
+            && self.terms(root).is_ok()
     }
 }
 
@@ -215,11 +224,26 @@ pub(crate) fn candidates() -> Vec<PathBuf> {
     paths
 }
 
-fn model_and_archive(info: &serde_json::Value) -> Option<(&'static str, &'static Archive)> {
+struct CompatibleCli<'a> {
+    version: &'a str,
+    build: &'a str,
+    model: &'static str,
+    archive: Option<&'static Archive>,
+}
+
+fn compatible_cli(info: &serde_json::Value) -> Option<CompatibleCli<'_>> {
+    let version = info["version"].as_str()?;
+    let build = info["build"].as_str()?;
     if info["schema"] != "starnetastro.cli.machine-info.v1"
         || info["product"] != "starnet2"
-        || info["version"] != VERSION
-        || info["build"] != BUILD
+        || version.len() > 20
+        || !(1..=12).contains(&build.len())
+        || !build.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let parsed = semver::Version::parse(version).ok()?;
+    if parsed.major != 2 || parsed < semver::Version::new(2, 6, 2) || !parsed.pre.is_empty() || !parsed.build.is_empty()
     {
         return None;
     }
@@ -253,13 +277,19 @@ fn model_and_archive(info: &serde_json::Value) -> Option<(&'static str, &'static
         .as_array()?
         .iter()
         .find(|model| model["default"] == true)?;
-    match (std::env::consts::OS, model["default_weights"].as_str()?) {
-        ("macos", "StarNet2_weights.mlpackage") => Some(("StarNet2_weights.mlpackage", &MAC_ARM)),
-        ("macos", "StarNet2_weights.onnx") => Some(("StarNet2_weights.onnx", &MAC_X64)),
-        ("windows", "StarNet2_weights.onnx") => Some(("StarNet2_weights.onnx", &WINDOWS)),
-        ("linux", "StarNet2_weights.onnx") => Some(("StarNet2_weights.onnx", &LINUX)),
-        _ => None,
-    }
+    let (model, archive) = match (std::env::consts::OS, model["default_weights"].as_str()?) {
+        ("macos", "StarNet2_weights.mlpackage") => ("StarNet2_weights.mlpackage", &MAC_ARM),
+        ("macos", "StarNet2_weights.onnx") => ("StarNet2_weights.onnx", &MAC_X64),
+        ("windows", "StarNet2_weights.onnx") => ("StarNet2_weights.onnx", &WINDOWS),
+        ("linux", "StarNet2_weights.onnx") => ("StarNet2_weights.onnx", &LINUX),
+        _ => return None,
+    };
+    Some(CompatibleCli {
+        version,
+        build,
+        model,
+        archive: (version == VERSION && build == BUILD).then_some(archive),
+    })
 }
 
 type DetectionError = (Condition, Option<String>);
@@ -286,7 +316,7 @@ fn probe(path: &Path) -> Result<Installation, DetectionError> {
         .as_ref()
         .ok()
         .and_then(|output| serde_json::from_slice(&output.stdout).ok());
-    let (model, archive) = match info.as_ref().and_then(model_and_archive) {
+    let cli = match info.as_ref().and_then(compatible_cli) {
         Some(found) => found,
         None => {
             let version = info
@@ -313,12 +343,14 @@ fn probe(path: &Path) -> Result<Installation, DetectionError> {
             return Err((condition, version));
         }
     };
-    let failure = || (Condition::Incomplete, Some(VERSION.to_owned()));
+    let failure = || (Condition::Incomplete, Some(cli.version.to_owned()));
     let binary_sha = sha_file(&path).map_err(|_| failure())?;
     let installation = Installation {
         path,
-        model,
-        archive,
+        model: cli.model,
+        version: cli.version.into(),
+        build: cli.build.into(),
+        archive: cli.archive,
         binary_sha,
     };
     if installation.models_present() {
@@ -486,20 +518,21 @@ fn evaluate(
     status.path = Some(installation.path.clone());
     status.version = Some(installation.version());
     status.condition = Condition::Unverified;
-    let mut terms = resolve_terms(&installation.path, root);
+    let mut terms = installation.terms(root);
     if terms == Err(TermsError::Missing) {
-        status.download_bytes = Some(installation.archive.bytes);
+        let Some(archive) = installation.archive else {
+            status.issue = Some("bundledTerms");
+            return (status, None);
+        };
+        status.download_bytes = Some(archive.bytes);
         let (text, failure) = match request {
             Request::Import { ref file } => (verified_file(file), "invalidFile"),
-            Request::Download => (
-                job.and_then(|job| download_terms(installation.archive, job)),
-                "downloadFailed",
-            ),
+            Request::Download => (job.and_then(|job| download_terms(archive, job)), "downloadFailed"),
             _ => (None, ""),
         };
         if let Some(text) = text {
             if root.is_some_and(|root| save_local(&cache_path(root), text.as_bytes()).is_ok()) {
-                terms = resolve_terms(&installation.path, root);
+                terms = installation.terms(root);
             } else {
                 status.issue = Some("saveFailed");
             }
@@ -535,8 +568,8 @@ fn evaluate(
                 product: "starnet2".into(),
                 checksum: TERMS_SHA.into(),
                 revision: REVISION.into(),
-                version: VERSION.into(),
-                build: BUILD.into(),
+                version: installation.version.clone(),
+                build: installation.build.clone(),
                 accepted_at: at,
             };
             if root.is_some_and(|root| {
@@ -635,7 +668,7 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn current_cli_requires_exact_build_and_float_fits_exchange() {
+    fn cli_requires_supported_capabilities_and_only_recovers_terms_for_the_pinned_build() {
         let mut info = json!({
             "schema": "starnetastro.cli.machine-info.v1",
             "product": "starnet2", "version": VERSION, "build": BUILD,
@@ -650,13 +683,25 @@ mod tests {
             } }
         });
         if cfg!(any(windows, target_os = "macos", target_os = "linux")) {
-            assert!(model_and_archive(&info).is_some());
+            assert!(compatible_cli(&info).unwrap().archive.is_some());
+            info["build"] = json!("0243");
+            assert!(compatible_cli(&info).unwrap().archive.is_none());
+            info["version"] = json!("2.7.0");
+            assert!(compatible_cli(&info).unwrap().archive.is_none());
         }
-        info["build"] = json!("0243");
-        assert!(model_and_archive(&info).is_none());
+        for version in ["2.6.1", "3.0.0", "2.7.0-rc.1", "2.7.0+build", "bogus"] {
+            info["version"] = json!(version);
+            assert!(compatible_cli(&info).is_none());
+        }
+        info["version"] = json!(VERSION);
+        info["build"] = json!("??");
+        assert!(compatible_cli(&info).is_none());
         info["build"] = json!(BUILD);
         info["io"]["images"]["outputs"][0]["sample_types"] = json!(["uint16"]);
-        assert!(model_and_archive(&info).is_none());
+        assert!(compatible_cli(&info).is_none());
+        info["io"]["images"]["outputs"][0]["sample_types"] = json!(["float32"]);
+        info["options"].as_array_mut().unwrap().pop();
+        assert!(compatible_cli(&info).is_none());
     }
 
     #[test]

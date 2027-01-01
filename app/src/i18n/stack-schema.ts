@@ -1,6 +1,15 @@
 import type { Schema } from "./messages.ts";
 
 export const stackSchema = {
+  "stack.cache.cancel": {},
+  "stack.cache.choose": {},
+  "stack.cache.clearing": {},
+  "stack.cache.confirm": {"size": "text", "folder": "text"},
+  "stack.cache.done": {"size": "text", "folder": "text"},
+  "stack.cache.empty": {"folder": "text"},
+  "stack.cache.measuring": {},
+  "stack.cache.open": {},
+  "stack.cache.release": {},
   "stack.resume.otherMastersPending": {},
   "stack.resume.declareFlatFilter": {"filter":"text"},
   "stack.resume.entry": {},
@@ -85,6 +94,8 @@ export const stackSchema = {
   "stack.gain.active": {},
   "stack.gain.unlinked": {},
   "stack.gain.different": {},
+  "stack.summary.monoResult": {},
+  "stack.summary.noBayer": {},
   "stack.workflow.originalHeaderWriteRequiresConfirmation": {},
   "stack.calibration.aMasterFlatIsAlreadyCorrectedRemove": {},
   "stack.calibration.asSetInYourPreferences": {},

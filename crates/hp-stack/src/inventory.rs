@@ -182,7 +182,10 @@ impl Frame {
         ) {
             return Err(UiMessage::new(
                 "error.stack.inventory.sensorMetadata",
-                format!("{} · Métadonnées du capteur incohérentes.", self.name()),
+                format!(
+                    "{} · Métadonnées du capteur incohérentes. Relance l’inventaire.",
+                    self.name()
+                ),
             )
             .arg("frame", self.name())
             .into());
@@ -274,15 +277,24 @@ fn describe(path: PathBuf, file: &hp_io::ImageFile) -> Frame {
                 .to_string()
         })
         .unwrap_or_else(|| date.chars().take(10).collect());
-    let mut bayer = first(&["BAYERPAT", "COLORTYP"]).to_ascii_uppercase().replace(' ', "");
-    if file.image.channels() == 3 || matches!(bayer.as_str(), "MONO" | "NONE" | "RGB") {
-        bayer.clear();
-    }
-    if matches!(bayer.as_str(), "RGGB" | "BGGR" | "GBRG" | "GRBG") {
-        let dx = (num("XBAYROFF").unwrap_or(0.) as i32 & 1) as usize;
-        let dy = (num("YBAYROFF").unwrap_or(0.) as i32 & 1) as usize;
-        bayer = (0..4).map(|i| bayer.as_bytes()[i ^ (2 * dy + dx)] as char).collect();
-    }
+    let bayer = match hp_analyze::bayer_pattern(
+        file.image.channels(),
+        file.image.height(),
+        &file.header,
+        &file.properties,
+    ) {
+        Ok(Some(pattern)) => String::from_utf8_lossy(&pattern).into_owned(),
+        Ok(None) => String::new(),
+        // Conserver les motifs non pris en charge pour les signaler dans le récapitulatif.
+        Err(_) => {
+            let value = first(&["BAYERPAT", "COLORTYP"]).to_ascii_uppercase().replace(' ', "");
+            match value.as_str() {
+                "" => "ColorFilterArray:pattern".into(),
+                "RGGB" | "BGGR" | "GBRG" | "GRBG" => format!("{value} (CFA / XBAYROFF / YBAYROFF)"),
+                _ => value,
+            }
+        }
+    };
     let object = first(&["OBJECT", "OBJNAME"]);
     Frame {
         path,

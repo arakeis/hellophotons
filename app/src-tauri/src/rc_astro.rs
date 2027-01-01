@@ -397,7 +397,7 @@ fn run_tool(
         }
     }
     command.args(["--depth", "32F", "--output"]).arg(&exchange.output);
-    work.execute(command, job, Duration::from_secs(30 * 60), |line| {
+    work.execute(command, job, hp_external::Deadline::image(img), |line| {
         if let Ok(value) = serde_json::from_slice::<serde_json::Value>(line)
             && value["event"] == "progress"
             && let Some(percent) = value["done"].as_f64()

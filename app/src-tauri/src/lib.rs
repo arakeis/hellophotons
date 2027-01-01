@@ -25,6 +25,7 @@ mod noise_apply;
 mod noise_preview;
 mod optics;
 mod planetary;
+mod power;
 mod project;
 mod project_files;
 mod quality;
@@ -2048,13 +2049,11 @@ fn fit_startup_window(window: &WebviewWindow) -> tauri::Result<()> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let mut context = tauri::generate_context!();
-    // L’autotest doit pouvoir recevoir les réponses IPC même si la session est verrouillée.
-    if std::env::var_os("HP_AUTOTEST").is_some() {
-        for window in &mut context.config_mut().app.windows {
-            window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
-            if std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions") {
-                window.profile_identifier = Some(*uuid::Uuid::new_v4().as_bytes());
-            }
+    // Les lots de plusieurs nuits et les demandes d’arrêt passent par la vue, même masquée.
+    for window in &mut context.config_mut().app.windows {
+        window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+        if std::env::var_os("HP_AUTOTEST").is_some() && std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions") {
+            window.profile_identifier = Some(*uuid::Uuid::new_v4().as_bytes());
         }
     }
     // Le contrat P5 peut exercer les deux langues sans écrire la préférence utilisateur.
@@ -2138,6 +2137,7 @@ pub fn run() {
             stacking::stack_task_ipc,
             stacking::stack_cancel,
             stacking::stack_space,
+            stacking::stack_cache,
             stacking::stack_folder,
             stacking::stack_recent,
             stacking::stack_tile,
