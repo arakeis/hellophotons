@@ -197,6 +197,9 @@
 <div id="settings-stacking" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-stacking" hidden>      <section><h3><!--i18n:ui.window.stacking-->Empilement</h3>
         <label><input id="economic" type="checkbox" checked> <!--i18n:ui.window.saveDiskSpace-->Mode économique</label>
         <p><!--i18n:ui.window.afterCheckingTheFitsReportAnd-->Après vérification du FITS, du bilan et des masters, supprimer les poses alignées de ce calcul. Les autres reprises en mode économique expirent après 30 jours sans utilisation.</p>
+        <label><input id="planetary-multizone" type="checkbox" aria-describedby="planetary-multizone-help"> <!--i18n:settings.multizone.enable-->Autoriser les essais multizones (expérimental)</label>
+        <p id="planetary-multizone-help"><!--i18n:settings.multizone.help-->Désactivé par défaut. Ajoute une comparaison global / multizone dans les options avancées du parcours planétaire. Le résultat enregistré reste global.</p>
+        <p id="planetary-multizone-status" role="status" aria-live="polite"></p>
         <button class="tb" type="button" id="stack-cache"></button>
         <p id="stack-cache-status" role="status"></p>
         <label id="dark-flat-label" for="dark-flat-seconds"><!--i18n:ui.window.ignoreDarkFlatTemperatureUpTo-->Ignorer la température des dark-flats jusqu’à</label>

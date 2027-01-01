@@ -1,4 +1,5 @@
 //! Calculs liés à la capture ouverte. Seul un résultat terminé remplace le cache.
+mod experimental;
 mod ranking;
 pub(super) mod session;
 use super::{Capture, PlanetaryState, encode};
@@ -122,6 +123,13 @@ pub enum Task {
         #[serde(default)]
         exclude: Vec<u32>,
     },
+    /// Explicit, read-only experiment. Never replaces the pinned native Stack.
+    ExperimentalCompare {
+        analysis_id: String,
+        percent: u8,
+        #[serde(default)]
+        exclude: Vec<u32>,
+    },
     Save {
         save: Save,
     },
@@ -137,6 +145,7 @@ enum Output {
     Saved(session::Pending),
     Trials(Vec<Trial>),
     Stack(Stack, bool),
+    Experimental(Value),
 }
 
 impl Live {
@@ -207,7 +216,9 @@ impl Capture {
                     .prepare(&self.tasks, &mut reader, &analysis, &stack, job)
                     .map(Output::Saved);
             }
-            Task::Stack { ref analysis_id, .. } | Task::Compare { ref analysis_id, .. } => {
+            Task::Stack { ref analysis_id, .. }
+            | Task::Compare { ref analysis_id, .. }
+            | Task::ExperimentalCompare { ref analysis_id, .. } => {
                 let analysis = self
                     .tasks
                     .cache
@@ -225,6 +236,9 @@ impl Capture {
                     stack(&mut *reader, &analysis, options, job).map(|s| Output::Stack(s, pin))
                 } else if let Task::Compare { exclude, .. } = task {
                     compare_excluding(&mut *reader, &analysis, &exclude, job).map(Output::Trials)
+                } else if let Task::ExperimentalCompare { percent, exclude, .. } = task {
+                    return experimental::compare(&mut *reader, &analysis, percent, &exclude, job)
+                        .map(Output::Experimental);
                 } else {
                     unreachable!()
                 }
@@ -282,6 +296,7 @@ pub async fn planetary_task(
     let id = Uuid::new_v4().to_string();
     let mut report = match result.map_err(|_| "unreadableFrame")?? {
         Output::Saved(s) => s.publish()?,
+        Output::Experimental(report) => report,
         Output::Analysis(a, hash) => {
             cache.sha256 = Some(hash);
             let report =

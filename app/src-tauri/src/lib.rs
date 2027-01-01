@@ -2052,7 +2052,14 @@ pub fn run() {
     // Les lots de plusieurs nuits et les demandes d’arrêt passent par la vue, même masquée.
     for window in &mut context.config_mut().app.windows {
         window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
-        if std::env::var_os("HP_AUTOTEST").is_some() && std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions") {
+        // A fresh profile lets the balance contract check an opt-in preference
+        // without changing the user's settings or relying on their saved values.
+        if std::env::var_os("HP_AUTOTEST").is_some()
+            && matches!(
+                std::env::var("HP_UI_CONTRACT").as_deref(),
+                Ok("versions" | "planetary-balance")
+            )
+        {
             window.profile_identifier = Some(*uuid::Uuid::new_v4().as_bytes());
         }
     }

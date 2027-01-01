@@ -2,6 +2,7 @@ import { SaveRequests, confirmChanges, dismissPlanetary, guardClose, whenIdle } 
 import { ProjectRecovery, type RecoveryCopy, workState } from "./ui/project-recovery.ts";
 import { installVersionNotice } from "./ui/version-notice-view.ts";
 import { signedUpdate } from "./ui/signed-update.ts";
+import { multizoneSetting } from "./ui/planetary/experimental-setting";
 import { settingsTabs } from "./ui/settings-tabs";
 import { applicationLanguageEnabled, display, displayPercent, errorText, languageSelection, native, nativeText, sessionLanguage, t } from "./i18n/session.ts";
 import { invoke } from "./i18n/ipc.ts";
@@ -948,6 +949,7 @@ function renderCompareLabels() {
 
 const externalDialog = $<HTMLDialogElement>("external-tools");
 const settingsNavigation = settingsTabs(externalDialog);
+multizoneSetting(externalDialog);
 const externalTools = new ExternalTools(externalDialog, status => {
   panel.noise.rc = status.noise;
   const hadPreview = clearNxtPreview();

@@ -126,6 +126,29 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
   if(get(".pv-rates [aria-pressed=true]").dataset.rate!==suggested)throw Error("suggestion");
   await until("pick",()=>canvas.style.visibility!=="hidden");
   const trial=canvas.dataset.image;
+  // Experimental opt-in is tested through the visible setting and real IPC.
+  // The balance contract gets a fresh native WebKit profile (see lib.rs).
+  const preference=document.querySelector<HTMLInputElement>("#planetary-multizone")!;
+  if(preference.checked || get("[data-multizone]"))throw Error("multizone enabled by default");
+  preference.checked=true;preference.dispatchEvent(new Event("change"));
+  click("[data-sort]");click("[data-compare]");
+  await until("experimental option",()=>!!get("[data-multizone]") && !get(".pv-work").inert);
+  click(".pv-extra summary");click("[data-multizone]");
+  await until("multizone pixels",()=>!!get(".pv-zones rect") && !get(".pv-work").inert);
+  const zones=[...dialog.querySelectorAll<SVGRectElement>(".pv-zones rect")];
+  const zone=zones[Math.floor(zones.length/2)];
+  zone.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter",bubbles:true}));
+  if(zone.getAttribute("aria-pressed")!=="true" || zone!==get(".pv-zones").lastElementChild ||
+    !get(".pv-zone-label").textContent || dialog.querySelectorAll(".pv-zones rect[aria-pressed=true]").length!==1)
+    throw Error("multizone region selection");
+  const right=get<HTMLCanvasElement>(".pv-pair figure:nth-child(2) canvas");
+  if(right.width!==Number(get(".pv-zones").getAttribute("viewBox")!.split(" ")[2]))throw Error("multizone dimensions");
+  const experimental={zones:zones.length,sizes:[...new Set(zones.map(z=>Number(z.getAttribute("width"))))],
+    selected:zone.getAttribute("aria-label"),width:right.width};
+  preference.checked=false;preference.dispatchEvent(new Event("change"));
+  click("[data-sort]");click("[data-compare]");
+  await until("global comparison",()=>!!get(".pv-chart") && !get(".pv-work").inert);
+  if(get("[data-multizone]"))throw Error("multizone disabled setting ignored");
   if(path.includes("mars")){
     click("[data-align]");
     click("[data-priority]");
@@ -169,5 +192,5 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
   if(get(".pv-rates [aria-pressed=true]").dataset.rate!==suggested || get("[data-filter]").textContent!=="R"
     || get("[data-reset-exclude]").hidden===manual)throw Error("reopened selection");
   dialog.close();
-  return {passed:true,directLabel,directResult,manifest,crop,suggested,samples,full,chart:box.toJSON()};
+  return {passed:true,directLabel,directResult,manifest,crop,suggested,samples,full,experimental,chart:box.toJSON()};
 }

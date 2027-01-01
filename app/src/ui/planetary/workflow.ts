@@ -1,3 +1,5 @@
+import { multizoneEnabled } from "./experimental-setting.ts";
+import { renderExperimental, type ExperimentalComparison } from "./experimental-comparison.ts";
 import { Channel } from "@tauri-apps/api/core";
 import { invoke } from "../../i18n/ipc.ts";
 import { display, displayPercent as pct, t } from "../../i18n/session.ts";
@@ -461,7 +463,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       root.innerHTML=markup;
     }else show(`${markup}<details class="pv-extra"><summary>${t("ui.planetary.advanced")}</summary>
         <div class="pv-seek"><button class="tb" data-local>${t("ui.planetary.alignment")}</button>
-          <button class="tb" data-weight>${t("ui.planetary.weighting")}</button>${zoom()}</div>
+          <button class="tb" data-weight>${t("ui.planetary.weighting")}</button>${multizoneEnabled()?`<button class="tb" data-multizone>${t("settings.multizone.compare")}</button>`:""}${zoom()}</div>
         <p></p><div class="pv-pair" hidden>${[0,1].map(()=>`<figure><figcaption></figcaption>${viewer(false)}</figure>`).join("")}</div>
       </details>`);
     const chart=get<SVGSVGElement>(".pv-chart");
@@ -519,6 +521,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     const pair=get(".pv-pair");
     const adjust=zoomView(extra);
     const advanced=(weighted:boolean)=>void run(async()=>{
+      pair.querySelectorAll(".pv-zones,.pv-zone-label,.pv-zone-sizes").forEach(e=>e.remove());
       const left=await stack(25,weighted);
       const right=await stack(25,true,weighted);
       pair.hidden=false;
@@ -532,6 +535,21 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     });
     get("[data-local]").onclick=()=>advanced(false);
     get("[data-weight]").onclick=()=>advanced(true);
+    const multizone=get<HTMLButtonElement>("[data-multizone]");
+    if(multizone) multizone.onclick=()=>{
+      if(!multizoneEnabled())return;
+      void run(async()=>{
+        const selectedRate=rate;
+        const result=await task<ExperimentalComparison>({operation:"experimentalCompare",analysisId:analysis.analysisId,
+          percent:selectedRate,exclude:[...excluded]},t("settings.multizone.working"));
+        if(!alive())return;
+        pair.querySelectorAll(".pv-zones,.pv-zone-label,.pv-zone-sizes").forEach(e=>e.remove());
+        pair.hidden=false;
+        extra.querySelector("p")!.textContent=t("settings.multizone.note",{rate:pct(selectedRate)});
+        await renderExperimental(pair,result,alive);
+        adjust();
+      });
+    };
     watch(()=>drawChart(chart,data,rate));
     select();
     return ()=>observer?.disconnect();

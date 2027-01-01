@@ -8,6 +8,95 @@ use hp_planetary::{
 use std::io::Cursor;
 const W: usize = 96;
 
+#[cfg(feature = "experimental-local-quality")]
+#[test]
+fn automatic_geometry_preserves_the_global_witness_and_full_exposure() {
+    use hp_planetary::experimental_local_quality::{Settings, run};
+    let mut r = reader((0..12).map(|i| disk(i as f32 * 0.06, 0., 18. + i as f32)).collect());
+    let a = analyze(&mut r, false, &Job::new()).unwrap();
+    let output = run(
+        &mut r,
+        &a,
+        Settings {
+            percent: 100,
+            step: 32,
+            radius: 20,
+            extra: None,
+            automatic: true,
+            parity: None,
+        },
+        &Job::new(),
+    )
+    .unwrap();
+    assert!(!output.report.zones.is_empty());
+    assert!(output.report.automatic.is_some());
+    let original = stack(&mut r, &a, options(100), &Job::new()).unwrap();
+    assert_eq!(original.image.data(), output.images[0].data());
+    for (a, b) in output.images[0].data().iter().zip(output.images[2].data()) {
+        assert!((a - b).abs() < 1e-6 || a.is_nan() && b.is_nan());
+    }
+    for (a, b) in output.images[1].data().iter().zip(output.images[3].data()) {
+        assert!((a - b).abs() < 1e-6 || a.is_nan() && b.is_nan());
+    }
+    assert!(output.report.local_selected.iter().all(|v| v.len() == 12));
+}
+
+#[cfg(feature = "experimental-local-quality")]
+#[test]
+fn experimental_selection_at_100_percent_matches_alignment_only_without_changing_source() {
+    use hp_planetary::experimental_local_quality::{Settings, run};
+    let frames: Vec<_> = (0..12).map(|i| disk(i as f32 * 0.06, 0., 10. + i as f32)).collect();
+    let mut r = reader(frames);
+    let a = analyze(&mut r, false, &Job::new()).unwrap();
+    for parity in [None, Some(0), Some(1)] {
+        let output = run(
+            &mut r,
+            &a,
+            Settings {
+                percent: 100,
+                step: 16,
+                radius: 12,
+                extra: Some((32, 24)),
+                automatic: false,
+                parity,
+            },
+            &Job::new(),
+        )
+        .unwrap();
+        for (lhs, rhs) in [(0, 2), (1, 3)] {
+            for (i, (a, b)) in output.images[lhs]
+                .data()
+                .iter()
+                .zip(output.images[rhs].data())
+                .enumerate()
+            {
+                assert_eq!(a.to_bits(), b.to_bits(), "pixel {i}, modes {lhs}/{rhs}");
+            }
+        }
+        if let Some(p) = parity {
+            assert!(output.report.indices.iter().all(|i| i % 2 == p));
+            assert!(output.report.reference_indices.iter().all(|i| i % 2 == p));
+        }
+    }
+    let output = run(
+        &mut r,
+        &a,
+        Settings {
+            percent: 25,
+            step: 16,
+            radius: 12,
+            extra: None,
+            automatic: false,
+            parity: None,
+        },
+        &Job::new(),
+    )
+    .unwrap();
+    assert!(output.report.local_selected.iter().all(|v| v.len() == 3));
+    let original = stack(&mut r, &a, options(25), &Job::new()).unwrap();
+    assert_eq!(original.image.data(), output.images[0].data());
+}
+
 fn disk(dx: f32, dy: f32, detail: f32) -> Vec<u8> {
     (0..W * W)
         .map(|i| {
@@ -353,4 +442,57 @@ fn live_measurements_keep_source_order_gaps_and_identical_ranking() {
         serde_json::to_value(live).unwrap(),
         serde_json::to_value(baseline).unwrap()
     );
+}
+
+#[cfg(feature = "experimental-local-quality")]
+#[test]
+fn automatic_experiment_respects_exclusions_and_does_not_promote_global_frames() {
+    use hp_planetary::experimental_local_quality::{Settings, run_excluding};
+    let mut r = reader((0..20).map(|i| disk(i as f32 * 0.06, 0., 18. + i as f32)).collect());
+    let a = analyze(&mut r, false, &Job::new()).unwrap();
+    let exclude = [a.ranked()[0].index, a.ranked()[12].index];
+    let mut op = options(25);
+    op.selection.exclude = exclude.to_vec();
+    let original = stack(&mut r, &a, op, &Job::new()).unwrap();
+    let settings = Settings {
+        percent: 25,
+        step: 32,
+        radius: 20,
+        extra: None,
+        automatic: true,
+        parity: None,
+    };
+    let output = run_excluding(&mut r, &a, settings, &exclude, &Job::new()).unwrap();
+    assert_eq!(output.report.selected_per_node, 4);
+    assert_eq!(output.report.reference, original.reference);
+    let mut selected = output.report.global_selected.clone();
+    selected.sort_unstable();
+    assert_eq!(
+        selected,
+        original.contributions.iter().map(|c| c.index).collect::<Vec<_>>()
+    );
+    assert!(output.report.indices.iter().all(|i| !exclude.contains(i)));
+    assert!(output.report.reference_indices.iter().all(|i| !exclude.contains(i)));
+    assert!(
+        output
+            .report
+            .local_selected
+            .iter()
+            .all(|v| v.len() == 4 && v.iter().all(|i| !exclude.contains(i)))
+    );
+    for (x, y) in original.image.data().iter().zip(output.images[0].data()) {
+        assert_eq!(x.to_bits(), y.to_bits());
+    }
+    let job = Job::new();
+    job.cancel();
+    assert!(matches!(
+        run_excluding(&mut r, &a, settings, &exclude, &job),
+        Err(Error::Cancelled)
+    ));
+    for invalid in [vec![exclude[0], exclude[0]], vec![u32::MAX]] {
+        assert!(matches!(
+            run_excluding(&mut r, &a, settings, &invalid, &Job::new()),
+            Err(Error::Selection)
+        ));
+    }
 }

@@ -14,3 +14,10 @@ serde.workspace = true
 [dev-dependencies]
 serde_json.workspace = true
 sha2 = "0.10"
+
+[features]
+experimental-local-quality = []
+
+[[example]]
+name = "local_quality_ser"
+required-features = ["experimental-local-quality"]
