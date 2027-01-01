@@ -243,6 +243,15 @@
   "stack.home.biasOne": "bias",
   "stack.home.cKey": "Touche C",
   "stack.home.calibrationLibrary": "Bibliothèque de calibrations · {contents}",
+  "stack.home.unavailableFolders": {
+    "countBy": "count",
+    "forms": {
+      "one": "{count} dossier inaccessible sur {total}",
+      "other": "{count} dossiers inaccessibles sur {total}"
+    }
+  },
+  "stack.home.unavailable": "Inaccessible",
+  "stack.home.reconnectLibrary": "Vérifie la connexion au disque ou au serveur et l’accès au dossier.",
   "stack.home.change": "Changer…",
   "stack.home.chooseAFolder": "Choisir un dossier…",
   "stack.home.chooseAFolderForYourNightHellophotons": "Donne le dossier de ta nuit. HelloPhotons reconnaît les brutes et les calibrations, puis te propose la suite.",
@@ -307,7 +316,7 @@
     }
   },
   "stack.home.yesterday": "hier",
-  "stack.home.yourDarksFlatsAndBiasesAreAvailable": "Tes darks, flats et bias servent à chaque nouvel empilement. Les fichiers restent à leur place.",
+  "stack.home.yourDarksFlatsAndBiasesAreAvailable": "À chaque import, HelloPhotons cherche les darks, flats et bias compatibles dans les dossiers accessibles. Les fichiers restent à leur place.",
   "stack.import.areTheseImagesDarks": "Ces {count} images sont-elles des darks ?",
   "stack.import.beforeSortingToProduce": "{exposures} avant tri · {images} à produire",
   "stack.import.camera": "Caméra",

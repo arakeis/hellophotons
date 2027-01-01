@@ -354,10 +354,17 @@ pub async fn stack_space(folder: PathBuf) -> Option<u64> {
 }
 
 #[tauri::command]
-pub async fn stack_folder(folder: PathBuf) -> bool {
-    tauri::async_runtime::spawn_blocking(move || folder.is_dir())
-        .await
-        .unwrap_or(false)
+pub async fn stack_folder(folder: PathBuf, readable: Option<bool>) -> bool {
+    tauri::async_runtime::spawn_blocking(move || {
+        // La bibliothèque exige de pouvoir lister le dossier, sans parcourir le NAS.
+        if readable == Some(true) {
+            folder.read_dir().is_ok()
+        } else {
+            folder.is_dir()
+        }
+    })
+    .await
+    .unwrap_or(false)
 }
 
 /// Résumé d'un projet récent. `None` : fichier absent, débranché ou illisible.

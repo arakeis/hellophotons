@@ -243,6 +243,15 @@
   "stack.home.biasOne": "bias",
   "stack.home.cKey": "C key",
   "stack.home.calibrationLibrary": "Calibration library · {contents}",
+  "stack.home.unavailableFolders": {
+    "countBy": "count",
+    "forms": {
+      "one": "{count} of {total} folders unavailable",
+      "other": "{count} of {total} folders unavailable"
+    }
+  },
+  "stack.home.unavailable": "Unavailable",
+  "stack.home.reconnectLibrary": "Check the drive or server connection and your access to the folder.",
   "stack.home.change": "Change…",
   "stack.home.chooseAFolder": "Choose a folder…",
   "stack.home.chooseAFolderForYourNightHellophotons": "Choose a folder for your night. HelloPhotons identifies your lights and calibrations and suggests the next step.",
@@ -307,7 +316,7 @@
     }
   },
   "stack.home.yesterday": "Yesterday",
-  "stack.home.yourDarksFlatsAndBiasesAreAvailable": "Your darks, flats and biases are available for each new stack. Your files stay where they are.",
+  "stack.home.yourDarksFlatsAndBiasesAreAvailable": "On each import, HelloPhotons looks for compatible darks, flats and biases in accessible folders. Your files stay where they are.",
   "stack.import.areTheseImagesDarks": "Are these {count} images darks?",
   "stack.import.beforeSortingToProduce": "{exposures} before sorting · {images} to produce",
   "stack.import.camera": "Camera",

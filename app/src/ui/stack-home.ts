@@ -150,25 +150,42 @@ export interface Places {
   free: string;
   reachable: boolean;
   library: string[];
+  unavailable: ReadonlySet<string>;
   /** Calibrations déjà lues dans la bibliothèque. */
   known: number;
   open: boolean;
 }
 const button = (id: string, text: string, extra = "") =>
   `<button type="button" class="link" data-do="${id}" ${extra}>${e(text)}</button>`;
+
+export function libraryWarning(library: string[], unavailable: ReadonlySet<string>) {
+  const count = library.filter(path => unavailable.has(path)).length;
+  if (!count) return "";
+  const contents = library.length === 1 ? st("stack.home.unavailable")
+    : st("stack.home.unavailableFolders", { count, total: library.length });
+  return st("stack.home.calibrationLibrary", { contents });
+}
+
+export function libraryPath(path: string, unavailable: ReadonlySet<string>) {
+  return `<span class="sk-library-path grow" title="${e(path)}">${e(path)}</span>${unavailable.has(path) ? `<strong class="warn">${sh("stack.home.unavailable")}</strong>` : ""}`;
+}
+
 export function placesHtml(p: Places) {
   const n = p.library.length;
+  const warning = libraryWarning(p.library, p.unavailable);
+  const library = warning || st("stack.home.calibrationLibrary", { contents: n ? stackCount("stack.count.folder", n) : st("stack.home.emptyLibrary") });
   const folder = !p.folder
     ? st("stack.home.resultsChooseAFolderLater")
     : p.reachable
       ? st("stack.home.resultsInFolder", { folder: e(p.folder.split(/[\\/]/).filter(Boolean).slice(-2).join("/")) })
       : st("stack.home.unreachableFolder", { folder: e(fileName(p.folder)) });
   return `<div>${icons.out}<span title="${e(p.folder)}">${folder}</span>${p.folder && p.reachable && p.free ? `<small>${sh("stack.home.free", { space: p.free })}</small>` : ""}${p.folder ? button("folder", st("stack.home.change")) : ""}</div>
-    <div>${icons.library}<span>${sh("stack.home.calibrationLibrary", { contents: n ? stackCount("stack.count.folder", n) : st("stack.home.emptyLibrary") })}</span>${scienceButton("calibration")}${n ? button("line:library", p.open ? st("stack.home.close") : st("stack.home.manage"), `aria-expanded="${p.open}"`) : button("library", st("stack.home.add"))}</div>
+    <div>${icons.library}<span role="status" class="sk-library-label${warning ? " warn" : ""}">${e(library)}</span>${scienceButton("calibration")}${n ? button("line:library", p.open ? st("stack.home.close") : st("stack.home.manage"), `aria-expanded="${p.open}"`) : button("library", st("stack.home.add"))}</div>
     ${
       p.open && n
         ? `<section><p>${sh("stack.home.yourDarksFlatsAndBiasesAreAvailable")}</p>
-      ${p.library.map((path, i) => `<div><span title="${e(path)}">${e(path)}</span>${button("forget:" + i, st("stack.home.remove"), `aria-label="${sh("stack.home.removeFolderAccessible", { path: path })}"`)}</div>`).join("")}
+      ${p.library.map((path, i) => `<div>${libraryPath(path, p.unavailable)}${button("forget:" + i, st("stack.home.remove"), `aria-label="${sh("stack.home.removeFolderAccessible", { path: path })}"`)}</div>`).join("")}
+      ${warning ? `<div><span class="sk-library-label">${sh("stack.home.reconnectLibrary")}</span>${button("checkLibrary", st("stack.workflow.checkAgain"))}</div>` : ""}
       <div>${button("library", st("stack.home.addAFolder"))}${p.known ? button("step:1", st("stack.home.review", { calibrations: stackCount("stack.count.calibration", p.known) })) : ""}</div></section>`
         : ""
     }`;

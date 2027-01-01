@@ -111,6 +111,8 @@ import {
   dropLabel,
   dropped,
   homeHtml,
+  libraryPath,
+  libraryWarning,
   placesHtml,
   readingHtml,
   recentHtml,
@@ -269,6 +271,8 @@ export class Stacking {
   private filterForm = new FilterForm();
   private path: string | null = null;
   private library = paths("hp.stack.library");
+  private unavailable = new Set<string>();
+  private libraryCheck = 0;
   private recent = paths("hp.stack.recent");
   private free: number | null = null;
   private reachable = true;
@@ -532,7 +536,10 @@ export class Stacking {
     this.render();
     if (opening && this.first) this.focusStart();
     if (this.first) void this.refreshHome();
-    else if (this.p.folder) void this.space();
+    else {
+      if (this.step === 0) void this.checkLibrary();
+      if (this.p.folder) void this.space();
+    }
   }
   async startFromWelcome(kind: "files" | "folders") {
     const items = await chooseInputs(kind);
@@ -574,6 +581,7 @@ export class Stacking {
     const fill = () => this.fillHome();
     fill();
     await Promise.allSettled([
+      this.checkLibrary(),
       this.recall()
         .then(() => this.space())
         .then(fill),
@@ -605,12 +613,14 @@ export class Stacking {
     return recentHtml(recents(this.recent, this.cards));
   }
   private placesPart() {
+    const accessible = this.library.filter(dir => !this.unavailable.has(dir));
     return placesHtml({
       folder: this.p.folder || this.lost,
       free: this.free == null ? "" : size(this.free),
       reachable: !!this.p.folder && this.reachable,
       library: this.library,
-      known: this.p.frames.filter((f) => f.library).length,
+      unavailable: this.unavailable,
+      known: this.p.frames.filter(f => f.library && !f.missing && accessible.some(dir => within(f.path, dir))).length,
       open: this.openLine === "library",
     });
   }
@@ -855,6 +865,7 @@ export class Stacking {
     this.render(true);
     this.focusStart();
     if (this.first) void this.refreshHome();
+    else if (this.step === 0) void this.checkLibrary();
   }
   /** Au clavier, reprendre au début du nouvel écran. */
   private focusStart() {
@@ -869,8 +880,28 @@ export class Stacking {
     if (approved.some(c => !c.darkGainOverride)) this.note = st("stack.gain.changed");
   }
   private setLibrary(folders: string[]) {
+    this.libraryCheck++;
     this.library = unique(folders);
+    this.unavailable = new Set(this.library.filter(path => this.unavailable.has(path)));
     if (!this.testing) localStorage.setItem("hp.stack.library", JSON.stringify(this.library));
+  }
+  /** Ne lire aucune image ici. Chaque volume peut répondre à son rythme. */
+  private async checkLibrary() {
+    const check = ++this.libraryCheck;
+    await Promise.all(this.library.map(async (folder, i) => {
+      const readable = await invoke<boolean>("stack_folder", { folder, readable: true }).catch(() => false);
+      if (check !== this.libraryCheck || this.unavailable.has(folder) === !readable) return;
+      if (readable) this.unavailable.delete(folder);
+      else this.unavailable.add(folder);
+      if (this.first) this.fillHome();
+      else if (this.step === 0) {
+        // Garder les détails ouverts et le focus sur le bouton de la ligne.
+        const status = this.dialog.querySelector("[data-library-warning]");
+        if (status) status.textContent = libraryWarning(this.library, this.unavailable);
+        const row = this.dialog.querySelector(`[data-library-path="${i}"]`);
+        if (row) row.innerHTML = libraryPath(folder, this.unavailable);
+      }
+    }));
   }
   private async masters() {
     const dir = await join(this.p.folder, "Masters HelloPhotons");
@@ -890,6 +921,9 @@ export class Stacking {
       paths: inputs,
       library: this.library,
     });
+    // L’inventaire est plus récent qu’une réponse tardive de l’accueil.
+    this.libraryCheck++;
+    this.unavailable = new Set(this.library.filter(path => issues.some(issue => issue.path === path)));
     const p = this.p,
       own = () => p.frames.filter((f) => !f.library),
       // Un fichier absent puis retrouvé compte comme une trouvaille.
@@ -936,6 +970,7 @@ export class Stacking {
       p.issues = [];
       this.invalidate();
       this.render();
+      void this.checkLibrary();
     } else await this.scan([]);
     this.openLine = this.library.length ? "library" : "";
     this.showLibrary();
@@ -1345,14 +1380,14 @@ export class Stacking {
     )}
     <div class="sk-lots">${piles}</div>
     <div class="sk-line sk-center">${h("begin", st("stack.workflow.changeSelection"))}${h("identify", st("stack.workflow.viewSets"))}</div>
-    <details><summary>${sh("stack.workflow.sourcesLibraryAndWorkingFolder")}</summary>
+    <details><summary>${sh("stack.workflow.sourcesLibraryAndWorkingFolder")} <span class="warn" role="status" data-library-warning>${e(libraryWarning(this.library, this.unavailable))}</span></summary>
     <div class="sk-line">${h("folders", st("stack.workflow.addFolders"))}${h("files", st("stack.workflow.addFitsFiles"))}${p.paths.length ? h("scan", st("stack.summary.refreshInventory")) : ""}${h("report", st("stack.workflow.openAReport"))}</div>
     ${this.originPart()}
     ${this.destination()}
     <details><summary>${sh("stack.workflow.sourcesProjectAndLibrary", { projects: p.paths.length, library: this.library.length })}</summary>
       ${p.paths.map((x) => `<p>${e(x)}</p>`).join("")}
       <h3>${sh("stack.workflow.permanentCalibrationLibrary")}</h3><p>${sh("stack.workflow.filesStayWhereTheyAreRefreshThe")}</p>
-      ${this.library.map((x, i) => `<div class="sk-line"><span class="grow">${e(x)}</span>${h("forget:" + i, st("stack.workflow.removeFolder"))}</div>`).join("")}
+      ${this.library.map((x, i) => `<div class="sk-line"><div class="grow sk-line" data-library-path="${i}">${libraryPath(x, this.unavailable)}</div>${h("forget:" + i, st("stack.workflow.removeFolder"))}</div>`).join("")}
       ${h("library", st("stack.workflow.addACalibrationFolder"))}</details>
     </details>
     ${this.issuesPart()}
@@ -1399,6 +1434,7 @@ export class Stacking {
     const groups = this.groups();
     return summaryHtml(p, {
       summary: current,
+      libraryWarning: libraryWarning(this.library, this.unavailable),
       darkActions: groups.map((group,i) => gainActions(p,group,i,groups.length > 1)).join(""),
       folder,
       open: this.openLine,
@@ -2699,6 +2735,16 @@ export class Stacking {
         this.setLibrary([...this.library, ...items]);
         return this.readLibrary();
       }
+      case "checkLibrary": {
+        this.openLine = "library";
+        const button = this.dialog.querySelector<HTMLButtonElement>('[data-do="checkLibrary"]');
+        if (button) button.textContent = st("stack.home.reading");
+        await this.checkLibrary();
+        if (button?.isConnected) button.textContent = st("stack.workflow.checkAgain");
+        if (this.first && this.openLine === "library" && document.activeElement === document.body)
+          this.refocus(this.unavailable.size ? "checkLibrary" : "line:library");
+        return;
+      }
       case "scan":
         return this.scan([]);
       case "forget":
@@ -2903,6 +2949,7 @@ export class Stacking {
         this.gainStage = "offer";
         this.gainPending = "";
         this.openLine = this.openLine === arg ? "" : arg;
+        if (this.openLine === "library") void this.checkLibrary();
         if (this.first) return this.showLibrary();
         this.render();
         // Un clic ne donne pas toujours le focus au bouton : le placer ici.

@@ -171,6 +171,7 @@ export interface Extra {
   /** Choix de la cible, quand le projet en contient plusieurs. */
   targets: string;
   darkActions?: string;
+  libraryWarning?: string;
   open: string;
   tiles: Tiles;
   subtitle: string;
@@ -178,7 +179,7 @@ export interface Extra {
   settings?: string;
   discarded?: number;
 }
-export function summaryHtml(p: StackProject, { summary, folder, targets, darkActions = "", open, tiles, subtitle, heading, settings = "", discarded = 0 }: Extra) {
+export function summaryHtml(p: StackProject, { summary, folder, targets, darkActions = "", libraryWarning, open, tiles, subtitle, heading, settings = "", discarded = 0 }: Extra) {
   const { lights, questions, lines, images } = summary ?? summarize(p);
   const all = [...lines, folder];
   const get = (id: string) => all.find((l) => l.id === id);
@@ -229,6 +230,8 @@ export function summaryHtml(p: StackProject, { summary, folder, targets, darkAct
     ? `<div class="sk-pile big res" style="--c:${8 * Math.min(images, 3)}" aria-hidden="true"><i class="floor"></i>${Array.from({ length: Math.min(images, 3) }, (_, j) => `<i class="im" style="--n:${j}"><i ${tile(tiles, last.hash)}></i></i>`).join("")}</div>`
     : missing("none");
   const opened = [details, ...all].find((l) => l.id === open);
+  const library = libraryWarning && (open === "settings" || (open === "dark" && !black(p).length) || (open === "flat" && !linked(p, "flat").length))
+    ? `<p class="warn">${e(libraryWarning)}</p>` : "";
   const extra =
     open === "settings"
       ? settings +
@@ -243,7 +246,7 @@ export function summaryHtml(p: StackProject, { summary, folder, targets, darkAct
   const others = questions.filter((q) => q !== about);
   // Une question ou un choix à lire prend un peu de hauteur à la pile.
   const tight = targets || before.length || others.length || focus || (about && !about.value);
-  return `${opened ? sheet(p, opened, tiles, extra) : ""}<div class="sk-sum${tight ? " tight" : ""}" ${opened ? "inert" : ""}>
+  return `${opened ? sheet(p, opened, tiles, library + extra) : ""}<div class="sk-sum${tight ? " tight" : ""}" ${opened ? "inert" : ""}>
     <div class="head"><h1>${heading ? e(heading) : lights.length > 1 ? e(lights[0].object || st("stack.home.unknownTarget")) : st("stack.pile.tooFewExposuresToStack")}</h1><p>${e(subtitle)}</p>${targets}</div>
     ${before.length || others.length || focus ? `<div class="rows">${before.map(rowHtml).join("")}${others.map(askHtml).join("")}${focus ? rowHtml(focus) : ""}</div>` : ""}
     <div class="sk-eq">

@@ -32,6 +32,14 @@ const count = (text, pattern) => text.match(pattern)?.length ?? 0;
 const part = (text, name) => text.split(`class="sk-part ${name}"`)[1].split("</section>")[0];
 const cards = (text, name) => count(part(text, name), /data-tile=/g);
 
+test("l’alerte de bibliothèque explique une calibration absente sans masquer le lot compatible", () => {
+  const p = project(many(9), dark(50, { library: true }));
+  const libraryWarning = "Bibliothèque de calibrations · 1 dossier inaccessible sur 2";
+  for (const open of ["settings", "flat"]) assert.match(html(p, { open, libraryWarning }), /1 dossier inaccessible/);
+  assert.doesNotMatch(html(p, { open: "dark", libraryWarning }), /1 dossier inaccessible/);
+  assert.match(html(project(many(9)), { open: "dark", libraryWarning }), /1 dossier inaccessible/);
+});
+
 test("l’équation montre les poses, les darks, les flats et le résultat", () => {
   const p = project(many(9), dark(12), flat(15), darkFlat(15));
   const page = html(p);

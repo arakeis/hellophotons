@@ -73,12 +73,30 @@ test("l’accueil garde une seule action principale", () => {
   assert.equal(dropLabel(["/a", "/b"]), "Lâche pour importer 2 éléments");
 });
 test("le dossier et la bibliothèque disent leur état", () => {
-  const p = { folder: "", free: "", reachable: true, library: [], known: 0, open: false };
+  const p = { folder: "", free: "", reachable: true, library: [], unavailable: new Set(), known: 0, open: false };
   assert.match(placesHtml(p), /à choisir plus tard.*vide.*Ajouter…/s);
   const full = { ...p, folder: "/Volumes/SD/Astro/Empilements", free: "130 Go", library: ["/d", "/f"], known: 30, open: true };
   assert.match(placesHtml(full), /Astro\/Empilements<.*130 Go libres.*2 dossiers.*forget:1.*Vérifier 30 calibrations/s);
   assert.doesNotMatch(placesHtml({ ...full, free: "" }), /libres/);
   assert.match(placesHtml({ ...full, reachable: false }), /inaccessible/);
+});
+test("la bibliothèque distingue un disque débranché d’un NAS accessible sans perdre les chemins", () => {
+  const drive = "/Volumes/<USB>/Masters", nas = "/Volumes/astronomie/Dark";
+  const p = { folder: "", free: "", reachable: true, library: [drive, nas], unavailable: new Set([drive]), known: 50, open: false };
+  const closed = placesHtml(p);
+  assert.match(closed, /Bibliothèque de calibrations · 1 dossier inaccessible sur 2/);
+  assert.doesNotMatch(closed, /Masters|checkLibrary/);
+  const opened = placesHtml({ ...p, open: true });
+  assert.match(opened, /Masters<\/span><strong class="warn">Inaccessible<\/strong>.*forget:0/);
+  assert.match(opened, /Dark<\/span><button.*forget:1/);
+  assert.doesNotMatch(opened, /<USB>/);
+  assert.match(opened, /checkLibrary.*Vérifier à nouveau.*Vérifier 50 calibrations/s);
+  assert.match(placesHtml({ ...p, library: [drive] }), /Bibliothèque de calibrations · Inaccessible/);
+  assert.match(placesHtml({ ...p, unavailable: new Set(p.library) }), /2 dossiers inaccessibles sur 2/);
+  const reconnected = placesHtml({ ...p, open: true, unavailable: new Set() });
+  assert.match(reconnected, /Bibliothèque de calibrations · 2 dossiers/);
+  assert.doesNotMatch(reconnected, /inaccessible|checkLibrary/i);
+  assert.doesNotMatch(placesHtml({ ...p, library: [nas] }), /inaccessible/i);
 });
 test("un dossier sans image compatible dit quels fichiers n’ont pas été lus", () => {
   assert.equal(unreadHtml([]), "");

@@ -10,7 +10,7 @@ const { checkCatalog } = await import("../src/i18n/messages.ts");
 const { candidates, darkFlatLimit, emptyProject, flatExclusion, issueKind, targetKey } = await import("../src/ui/stack-model.ts");
 const { summarize } = await import("../src/ui/stack-summary.ts");
 const { issueGroups } = await import("../src/ui/stack-route.ts");
-const { homeHtml, tally } = await import("../src/ui/stack-home.ts");
+const { homeHtml, libraryWarning, tally } = await import("../src/ui/stack-home.ts");
 const { Progress, caption, progressEvent } = await import("../src/ui/stack-live.ts");
 delete globalThis.__HP_TEST_LANG__;
 
@@ -25,6 +25,7 @@ test("les catalogues d’empilement valident les mêmes paramètres et variantes
 
 test("démarrage anglais, date de nuit civile et valeurs du moteur indépendantes de la langue", () => {
   assert.equal(sessionLanguage, "en");
+  assert.equal(libraryWarning(["/old", "/nas"], new Set(["/old"])), "Calibration library · 1 of 2 folders unavailable");
   assert.match(homeHtml({ note: "<img>", extra: "", recent: "", places: "" }), /Stack your images/);
   assert.match(homeHtml({ note: "<img>", extra: "", recent: "", places: "" }), /&lt;img&gt;|&#60;img&#62;/);
   assert.equal(nightDate("2026-09-01"), "1 September 2026");
