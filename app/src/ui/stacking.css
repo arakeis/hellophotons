@@ -1639,3 +1639,66 @@
   #stacking .sk-gain { padding: 14px; max-height: 95vh; }
   #stacking .gain-actions button { width: 100%; }
 }
+
+/* Maquette 63 validée : les fichiers parcourus, le fichier courant et la suite. */
+#stacking .sk-scan {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg);
+}
+#stacking .scan-top > span { text-align: right; }
+#stacking .scan-scroll { overflow: auto; min-height: 0; }
+#stacking .scan-main { width: min(1060px, 100%); margin: auto; padding: 32px var(--pad) 24px; }
+#stacking .scan-caption { color: var(--mute); font-size: .88em; margin: 0 0 12px; }
+#stacking .sk-scan .title { font: 600 clamp(1.7rem, 3vw, 2.6rem)/1.12 Outfit, Inter, system-ui; }
+#stacking .scan-explain { color: #c8d0e0; margin: 12px 0 0; max-width: 46em; }
+#stacking .scan-visual { display: grid; grid-template-columns: 1fr 1.15fr 1fr; gap: 16px; margin: 20px 0 28px; text-align: center; }
+#stacking .scan-visual .stage { height: clamp(170px, 27vh, 260px); }
+#stacking .scan-visual h2 { font: 600 1.2em/1.35 Outfit, Inter, system-ui; margin: 0; }
+#stacking .scan-visual p { color: var(--mute); font-size: .83em; margin: 6px auto 0; overflow-wrap: anywhere; max-width: 23em; }
+#stacking .scan-visual .sk-pile { --s: clamp(80px, 14vw, 170px); }
+#stacking .scan-done .sk-pile > i:last-child { box-shadow: 0 0 0 1px #fff5; }
+#stacking .scan-remaining .sk-pile > i { background: var(--panel); border-color: #46536a; opacity: .65; }
+#stacking .scan-tick { display: inline-grid; place-items: center; width: 1.2em; height: 1.2em; border: 1px solid var(--ok); color: var(--ok); border-radius: 50%; font: .75em Inter, system-ui; margin-right: .4em; vertical-align: .1em; }
+#stacking .scan-file { width: clamp(84px, 14vw, 156px); height: clamp(105px, 16vw, 170px); border: 1px solid var(--run); border-radius: 5px; background: var(--panel); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 12px; }
+#stacking .scan-format { font: 600 1.15em Outfit, Inter, system-ui; }
+#stacking .scan-file svg { width: 34px; height: 42px; color: var(--mute); }
+#stacking .scan-current h2 { color: #ffd084; }
+#stacking .scan-current .scan-filename { color: var(--ink); }
+#stacking .scan-progress-head { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+#stacking .scan-count { font-size: 1.15em; }
+#stacking .scan-percent { font-size: .9em; color: var(--mute); }
+#stacking .sk-scan progress { appearance: none; width: 100%; height: 8px; border: 0; border-radius: 8px; overflow: hidden; background: var(--line); display: block; }
+#stacking .sk-scan progress::-webkit-progress-bar { background: var(--line); }
+#stacking .sk-scan progress::-webkit-progress-value { background: var(--reco); border-radius: 8px; }
+#stacking .sk-scan progress::-moz-progress-bar { background: var(--reco); border-radius: 8px; }
+#stacking .scan-timing { display: flex; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; font-size: .85em; color: var(--mute); margin-top: 10px; }
+#stacking .scan-quiet { color: #ffd084; margin: 14px 0 0; }
+#stacking .scan-next { padding-top: 20px; margin-top: 20px; border-top: 1px solid var(--line); }
+#stacking .scan-next p { color: var(--mute); margin: 4px 0 0; font-size: .9em; }
+#stacking .scan-details { margin-top: 16px; font-size: .9em; }
+#stacking .scan-details summary { color: #8fc9ff; cursor: pointer; min-height: 40px; padding: 9px 0; }
+#stacking .scan-details p { color: var(--mute); }
+#stacking .scan-details pre { height: auto; max-height: 180px; }
+#stacking .scan-footer { justify-content: space-between; flex-wrap: nowrap; }
+#stacking .scan-footer > span { color: var(--mute); font-size: .85em; }
+#stacking .scan-footer button { flex: none; }
+@media (max-width: 600px) {
+  #stacking .scan-main { padding-top: 24px; }
+  #stacking .scan-visual { gap: 6px; }
+  #stacking .scan-visual .stage { height: 140px; }
+  #stacking .scan-visual h2 { font-size: 1em; }
+  #stacking .scan-visual p { font-size: .75em; }
+  #stacking .scan-visual .sk-pile { --s: 76px; }
+  #stacking .scan-file { width: 80px; height: 100px; }
+  #stacking .scan-count { font-size: 1em; }
+}
+@media (max-height: 700px) {
+  #stacking .scan-main { padding-top: 20px; padding-bottom: 16px; }
+  #stacking .scan-visual { margin-top: 12px; margin-bottom: 16px; }
+  #stacking .scan-visual .stage { height: 110px; }
+  #stacking .scan-visual .sk-pile { --s: clamp(76px, 12vw, 110px); }
+  #stacking .scan-file { width: 84px; height: 100px; gap: 8px; }
+}

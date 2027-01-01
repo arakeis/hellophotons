@@ -5645,7 +5645,8 @@ void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balanc
   }
   if (cfg.filters && cfg.file) {
     try {
-      const report=cfg.filters==="edit-color" ? await autotestColorFilter(cfg.file, cfg.folder)
+      const report=cfg.filters==="scan-progress" ? JSON.stringify(await stack.smokeScan(cfg.file, cfg.folder))
+        :cfg.filters==="edit-color" ? await autotestColorFilter(cfg.file, cfg.folder)
         :cfg.filters==="sky-only" ? await autotestUnknownFilter(cfg.file, cfg.folder)
         :cfg.filters==="optical" ? await autotestOpticalSetup(cfg.file)
         :cfg.filters.startsWith("project-")

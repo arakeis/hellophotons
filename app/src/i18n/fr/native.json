@@ -560,7 +560,7 @@
   "stack.stage.debayer": "Debayering",
   "stack.stage.folders": "Dossiers",
   "stack.stage.integrate": "Intégration",
-  "stack.stage.inventory": "Inventaire",
+  "stack.stage.inventory": "Identification et analyse des images",
   "stack.stage.masterSources": "Sources du master",
   "stack.stage.masters": "Masters",
   "stack.stage.measure": "Mesures",

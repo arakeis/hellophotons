@@ -1800,3 +1800,47 @@ fn master_flat_requires_explicit_filter_when_source_card_is_absent() {
     light.filter_choice = Some(choice("R"));
     assert!(!flat.same_filter(&light));
 }
+
+#[test]
+fn scan_preview_is_real_bounded_and_keeps_inventory_and_sources_unchanged() {
+    let dir = tempfile::tempdir().unwrap();
+    let plan = recipe(dir.path());
+    let before: Vec<_> = plan.groups[0]
+        .lights
+        .iter()
+        .map(|f| file_hash(&f.path).unwrap())
+        .collect();
+    let seen = std::sync::Mutex::new(vec![]);
+    let preview = |frame: &Frame, image: &str| {
+        seen.lock().unwrap().push((frame.hash.clone(), image.to_owned()));
+    };
+    for _ in 0..2 {
+        seen.lock().unwrap().clear();
+        let with = scan_with_preview(&[dir.path().to_owned()], &[], &no_progress, &preview).unwrap();
+        let without = scan(&[dir.path().to_owned()], &[], &no_progress).unwrap();
+        assert_eq!(
+            serde_json::to_value(&with).unwrap(),
+            serde_json::to_value(&without).unwrap()
+        );
+        let views = seen.lock().unwrap();
+        assert_eq!(views.len(), 1);
+        let (hash, image) = &views[0];
+        let frame = with.frames.iter().find(|f| &f.hash == hash).unwrap();
+        assert_eq!(frame.kind, Kind::Light);
+        assert!(image.starts_with("data:image/jpeg;base64,"));
+        assert_eq!(*image, live::tile(frame).unwrap());
+    }
+    let after: Vec<_> = plan.groups[0]
+        .lights
+        .iter()
+        .map(|f| file_hash(&f.path).unwrap())
+        .collect();
+    assert_eq!(before, after);
+    let broken = dir.path().join("broken.fits");
+    fs::write(&broken, b"SIMPLE").unwrap();
+    seen.lock().unwrap().clear();
+    let inv = scan_with_preview(&[broken], &[], &no_progress, &preview).unwrap();
+    assert!(inv.frames.is_empty());
+    assert_eq!(inv.issues.len(), 1);
+    assert!(seen.lock().unwrap().is_empty());
+}

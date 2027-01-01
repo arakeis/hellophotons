@@ -81,6 +81,12 @@ const pile = (cards: string[], cls = "", top = cards.length) =>
   `<div class="sk-pile ${cls}" style="--c:${top}" aria-hidden="true"><i class="floor"></i>${cards.join("")}</div>`;
 const missing = (state: Line["state"]) => `<div class="sk-pile" aria-hidden="true"><i class="miss ${state}"></i></div>`;
 
+/** Fichiers parcourus ou restants : cartes neutres, aperçu réel sur le dessus. */
+export function filePile(count: number, image?: string) {
+  const cards = sampled(Math.max(0, Math.floor(count)), 16);
+  return pile(cards.map((_, i) => `<i style="--n:${i};${i === cards.length - 1 && picture(image) ? `background-image:url(${image})` : ""}"></i>`));
+}
+
 function poses(p: StackProject, tiles: Tiles) {
   const keep = retained(p),
     soft = blurred(p);

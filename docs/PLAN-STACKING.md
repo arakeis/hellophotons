@@ -219,6 +219,22 @@ Depuis l’accueil, ouvrir une image déjà intégrée ou empiler des acquisitio
 
 ### Première lecture de l’inventaire
 
+**Identification et analyse · 1er janvier 2027.** Maquette 63 validée par Arnaud,
+avec suppression de l’anneau ouvert devant le fichier courant. Premier import,
+actualisation et lecture de la bibliothèque utilisent le même écran : fichiers
+parcourus à gauche, fichier en cours d’analyse au centre, fichiers restants à
+droite. Les piles reprennent le composant du récapitulatif. L’aperçu vient du
+cache créé pendant la vraie lecture, sans relire les pixels sur le réseau.
+Le compteur inclut les fichiers écartés ou illisibles : « parcourus » ne signifie
+pas « retenus pour l’empilement ». Le fichier courant reste parmi les restants.
+
+La recherche dans les dossiers est nommée séparément, sans pourcentage inventé.
+Le moteur pilote seul la progression ; une horloge actualise la durée et signale
+une absence de nouvelles après vingt secondes. La durée restante est une
+estimation pour cette opération. Le détail et le focus restent en place lors des
+mises à jour. L’interruption conserve sa confirmation existante et reste visible
+pendant le défilement. [Implémentation et contrôles](IMPLEMENTATION-ANALYSE-IMAGES.md).
+
 **Maquette 13 validée le 21 décembre 2026.** La validation porte sur l’interface d’importation et d’inventaire. La formule de qualité reste à évaluer au bloc 3.
 
 - **Brutes par nuit.** Conserver la présence des poses en bleu. Au-dessus, aligner une barre verte sur chaque brute, d’autant plus haute que sa qualité estimée est bonne. Les pauses restent vides. Si la qualité est encore inconnue, conserver la présence sans lui attribuer de note. Donner accès à l’heure, aux mesures et à la référence de comparaison au clic, y compris au clavier.

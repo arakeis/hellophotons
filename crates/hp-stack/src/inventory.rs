@@ -535,7 +535,19 @@ fn visit(
     Ok(())
 }
 pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Result<Inventory> {
+    scan_with_preview(paths, library, progress, &|_, _| {})
+}
+
+/// Aperçu déjà calculé pendant la lecture : aucune relecture du fichier source.
+/// La première image reconnue est remplacée au plus une fois, par une brute.
+pub fn scan_with_preview(
+    paths: &[PathBuf],
+    library: &[PathBuf],
+    progress: &Progress,
+    show: &(dyn Fn(&Frame, &str) + Sync),
+) -> Result<Inventory> {
     let mut output = Inventory::default();
+    let mut preview_kind = None;
     let mut seen = HashSet::new();
     let mut files = vec![];
     for (input, lib) in [(paths, false), (library, true)] {
@@ -604,7 +616,16 @@ pub fn scan(paths: &[PathBuf], library: &[PathBuf], progress: &Progress) -> Resu
         }
         match cache::inspect(path, *lib) {
             Ok(f) if *lib && matches!(f.kind, Kind::Light | Kind::Result | Kind::Unknown) => continue,
-            Ok(f) if hashes.insert(f.hash.clone()) => output.frames.push(f),
+            Ok(f) if hashes.insert(f.hash.clone()) => {
+                if f.kind != Kind::Result
+                    && (preview_kind.is_none() || (preview_kind != Some(Kind::Light) && f.kind == Kind::Light))
+                    && let Some(image) = cache::tile(&f)
+                {
+                    show(&f, &image);
+                    preview_kind = Some(f.kind);
+                }
+                output.frames.push(f);
+            }
             Ok(_) => output.issues.push(Problem::new(
                 path.clone(),
                 UiMessage::new("stack.inventory.duplicate", "Doublon identique"),

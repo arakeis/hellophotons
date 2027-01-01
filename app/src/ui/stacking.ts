@@ -107,6 +107,7 @@ import {
 import { bindComparison, divider } from "./comparison";
 import { calibratedPile, framePile, part, day, tile, picture, sampled, summaryHtml, wanted, type Tiles } from "./stack-pile";
 import { Live, liveHtml, Progress, progressEvent, stages, type Message, type View } from "./stack-live";
+import { ScanScreen, type ScanPreview } from "./stack-scan";
 import {
   dropLabel,
   dropped,
@@ -114,11 +115,9 @@ import {
   libraryPath,
   libraryWarning,
   placesHtml,
-  readingHtml,
   recentHtml,
   recents,
   remembered,
-  tally,
   unreadHtml,
   within,
   type Card,
@@ -721,7 +720,7 @@ export class Stacking {
     this.locked = true;
     this.cancelled = false;
     this.running = op;
-    const channel = new Channel<Message | { view: View }>();
+    const channel = new Channel<Message | { view: View } | { scanPreview: ScanPreview }>();
     const start = performance.now();
     const overlay = document.createElement("section");
     overlay.className = "sk-wait";
@@ -732,7 +731,14 @@ export class Stacking {
       plan &&
       new Progress(poses.map((f) => fileName(f.path)), start, { rejecting: plan.settings.reject !== "none", partial: op === "prepare", hashes: poses.map((f) => f.hash) });
     this.shown = sampled(poses.length).map((i) => poses[i]);
-    if (plan) {
+    const scanning = op === "scan";
+    const scanScreen = scanning ? new ScanScreen(overlay, {
+      caption: this.caption(),
+      libraryOnly: "paths" in args && !(args.paths as string[]).length,
+      hasLibrary: "library" in args && !!(args.library as string[]).length,
+    }, start, duration) : undefined;
+    if (scanning) overlay.classList.add("sk-full");
+    else if (plan) {
       overlay.classList.add("sk-full");
       overlay.innerHTML = liveHtml({
         hashes: poses.map((f) => f.hash),
@@ -744,21 +750,8 @@ export class Stacking {
     } else
       overlay.innerHTML = `<article><small>${e(this.caption())}</small><h2 role="status">${sh("stack.workflow.operationInProgress")}</h2><progress></progress><p></p><small></small><details><summary>${sh("stack.progress.processingLog")}</summary><pre></pre></details>${cancellable(op) ? h("stop", st("stack.home.stop")) : ""}</article>`;
     const active = document.activeElement instanceof HTMLElement ? document.activeElement.dataset.do : undefined;
-    // À l’accueil, la lecture prend la place de la zone de dépôt, à côté de l’image.
-    const drop = op === "scan" && this.first ? this.dialog.querySelector(".sk-drop") : null;
-    const content = drop
-      ? [...this.dialog.querySelectorAll<HTMLElement>("header, .sk-start > :not(.sk-drop)")]
-      : [this.dialog.querySelector<HTMLElement>(".sk-layout")!];
-    // Sans dossier d’images, seule la bibliothèque est lue.
-    const expected = "paths" in args && !(args.paths as string[]).length ? "dark" : "light";
-    if (drop) {
-      // Ne pas laisser les erreurs du dossier précédent derrière le nouvel inventaire.
-      for (const old of this.dialog.querySelectorAll<HTMLElement>(".sk-start > .warn, .sk-start > details")) old.hidden = true;
-      overlay.className = "sk-drop";
-      overlay.innerHTML = readingHtml(expected);
-      drop.replaceWith(overlay);
-      overlay.querySelector("h2")!.focus();
-    } else this.dialog.append(overlay);
+    const content = [this.dialog.querySelector<HTMLElement>(".sk-layout")!];
+    this.dialog.append(overlay);
     for (const el of content) el.inert = true;
     if (plan) void this.loadTiles();
     const channels = poses[0]?.bayer ? 3 : (poses[0]?.channels ?? 1);
@@ -767,6 +760,14 @@ export class Stacking {
     let last = "",
       since = start;
     channel.onmessage = (event) => {
+      if ("scanPreview" in event) {
+        scanScreen?.show(event.scanPreview);
+        return;
+      }
+      if (scanScreen) {
+        if (!("view" in event)) scanScreen.receive(event, performance.now());
+        return;
+      }
       if (live) {
         if ("view" in event) live.show(event.view);
         else live.receive(event, performance.now(), Date.now());
@@ -775,7 +776,7 @@ export class Stacking {
       }
       if ("view" in event) return;
       const { n, total, free } = event;
-      const { code, name: phase, text, detail, counts } = progressEvent(event);
+      const { code, name: phase, text, detail } = progressEvent(event);
       const stage = code ?? event.stage;
       const now = performance.now();
       if (last !== stage) {
@@ -788,15 +789,6 @@ export class Stacking {
         bar.value = n;
       } else bar.removeAttribute("value");
       const left = () => duration(Math.round(((now - since) * (total - n)) / n / 1000));
-      if (drop) {
-        if (counts) overlay.querySelector(".sk-count")!.innerHTML = tally(counts, expected);
-        if (total) {
-          const label = overlay.querySelector("progress + small")!;
-          label.textContent = st("stack.workflow.readFiles", { count: n, total });
-          if (n < total && text) label.append(document.createElement("br"), text);
-        }
-        return;
-      }
       const name = stages[stage]?.name ?? phase;
       overlay.querySelector("h2")!.textContent = name + (total ? ` · ${stackNumber(n)} / ${stackNumber(total)}` : "");
       overlay.querySelector("p")!.textContent = text;
@@ -819,14 +811,11 @@ export class Stacking {
           this.note = st("stack.workflow.theMastersFolderCouldNotBeRemembered");
         });
       screen?.close();
+      scanScreen?.close();
       this.shown = [];
       this.locked = false;
       for (const el of content) el.inert = false;
-      if (drop) {
-        overlay.replaceWith(drop);
-        for (const old of this.dialog.querySelectorAll<HTMLElement>(".sk-start > .warn, .sk-start > details")) old.hidden = false;
-      }
-      else overlay.remove();
+      overlay.remove();
       if (active) this.refocus(active);
     }
   }
@@ -3429,6 +3418,28 @@ export class Stacking {
     if (!c || !sameFilterChoice(c, this.p.filterChoices?.[this.p.frames[0].hash])) throw Error("Fiche absente de la pile");
     this.dialog.close();
     return c;
+  }
+
+  /** HP_UI_FILTERS=scan-progress : vraie lecture, premier import puis actualisation. */
+  async smokeScan(file: string, folder: string) {
+    const { observeScan } = await import("./stack-scan-autotest");
+    this.testing = true;
+    this.library = [];
+    this.recent = [];
+    this.p = emptyProject();
+    this.show();
+    const read = () => this.task<{ frames: Frame[]; issues: Issue[] }>("scan", { paths: [file], library: [] });
+    const first = await observeScan(this.dialog, read, true);
+    if (!first.result.frames.length) throw Error("Aucune acquisition réelle reconnue.");
+    this.p.frames = first.result.frames;
+    this.p.paths = [file];
+    this.p.target = targetKey(first.result.frames[0]);
+    this.navigate(1);
+    const refresh = await observeScan(this.dialog, read, true);
+    if (JSON.stringify(first.result) !== JSON.stringify(refresh.result)) throw Error("L’aperçu change l’inventaire.");
+    const empty = await observeScan(this.dialog, () => this.task("scan", { paths: [folder], library: [] }), false);
+    const library = await observeScan(this.dialog, () => this.task("scan", { paths: [], library: [file] }), false, true);
+    return { passed: true, first: first.checks, refresh: refresh.checks, empty: empty.checks, library: library.checks, files: first.result.frames.map(f => ({ path: f.path, hash: f.hash })), unchangedInventory: true };
   }
 
   /** HP_UI_FILTERS=stack-calibration : calculs natifs, sources de test intactes. */

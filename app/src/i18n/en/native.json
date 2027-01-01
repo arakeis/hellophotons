@@ -558,7 +558,7 @@
   "stack.stage.debayer": "Debayering",
   "stack.stage.folders": "Folders",
   "stack.stage.integrate": "Integration",
-  "stack.stage.inventory": "Inventory",
+  "stack.stage.inventory": "Identifying and analysing images",
   "stack.stage.masterSources": "Master source frames",
   "stack.stage.masters": "Masters",
   "stack.stage.measure": "Measurements",

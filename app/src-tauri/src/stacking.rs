@@ -198,7 +198,12 @@ fn execute(request: Request, channel: Channel<Value>, cancel: Arc<AtomicBool>) -
         let _ = channel.send(json!({ "view": view }));
     };
     let value = match request {
-        Request::Scan { paths, library } => serde_json::to_value(stack::scan(&paths, &library, &progress)?)?,
+        Request::Scan { paths, library } => {
+            let preview = |frame: &Frame, image: &str| {
+                let _ = channel.send(json!({ "scanPreview": { "image": image, "fileName": frame.name() } }));
+            };
+            serde_json::to_value(stack::scan_with_preview(&paths, &library, &progress, &preview)?)?
+        }
         Request::Trail { frame } => serde_json::to_value(stack::trail_preview(&frame)?)?,
         Request::Thumbnail { frame } => Value::String(stack::thumbnail(&frame)?),
         Request::Changes { frames } => serde_json::to_value(headers::preview(&frames)?)?,
