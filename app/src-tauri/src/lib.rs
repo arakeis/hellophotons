@@ -566,6 +566,23 @@ fn confirm_identification(identity: Identity, state: State<'_, AppState>) -> Res
     Ok(state.record(project))
 }
 
+#[tauri::command]
+fn change_color_filter(
+    choice: hp_analyze::filter::FilterChoice,
+    state: State<'_, AppState>,
+) -> Result<ProjectView, UiMessage> {
+    let running = state.running.acquire();
+    if running.is_some() {
+        return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
+    }
+    let mut guard = state.project.write_safe();
+    let project = guard
+        .as_mut()
+        .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?;
+    project.change_color_filter(choice)?;
+    Ok(state.record(project))
+}
+
 /// Cherche un objet dans le catalogue intégré (quand l'utilisateur corrige le nom).
 #[tauri::command]
 fn lookup_object(text: String) -> Option<serde_json::Value> {
@@ -1998,7 +2015,10 @@ fn finish_autotest(report: String, passed: Option<bool>, app: tauri::AppHandle) 
     let path = std::env::var("HP_AUTOTEST").map_err(|e| e.to_string())?;
     std::fs::write(&path, report).map_err(|e| e.to_string())?;
     if passed != Some(false)
-        && matches!(std::env::var("HP_UI_CONTRACT").as_deref(), Ok("versions" | "sliders"))
+        && matches!(
+            std::env::var("HP_UI_CONTRACT").as_deref(),
+            Ok("versions" | "sliders" | "color-filter")
+        )
         && std::env::var_os("HP_AUTOTEST_HOLD").is_some()
     {
         return Ok(());
@@ -2166,6 +2186,7 @@ pub fn run() {
             save_image_ipc,
             export_image_ipc,
             confirm_identification_ipc,
+            change_color_filter,
             lookup_object,
             default_params_ipc,
             recorded_step_settings_ipc,

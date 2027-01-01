@@ -15,7 +15,7 @@ import { installRecipeViewer } from "./ui/recipe-viewer";
 import { installLanguageSetting } from "./ui/language-setting";
 import { Planetary } from "./ui/planetary/controller";
 import { Stacking } from "./ui/stacking";
-import { filterCatalogue, isPersonal, changeFilter, sameFilterChoice, loadFilters, library, matchFilters } from "./ui/filter-model";
+import { filterCatalogue, isPersonal, changeFilter, sameFilterChoice, loadFilters, library, matchFilters, type FilterChoice } from "./ui/filter-model";
 import type { Origin } from "./ui/stack-model";
 import { installNaming, suggestedStem } from "./ui/project-name";
 import { listen } from "@tauri-apps/api/event";
@@ -2402,6 +2402,30 @@ async function runStep(step: number, params: unknown, reduceGreen = false, green
   }
 }
 
+async function changeColorFilter(choice: FilterChoice) {
+  if (busy || current !== 4 || panel.historical) return;
+  if (automaticPreview) await stopAutomatic();
+  else clearAutomaticSchedule();
+  if (busy || current !== 4) return;
+  const neutralize = panel.color.params?.neutralize ?? true;
+  busy = true;
+  colorRequest++;
+  try {
+    const updated = await invoke<ProjectView>("change_color_filter", {choice});
+    if (updated.revision === project?.revision) return;
+    setProject(updated);
+    await showStep(4, false, true);
+    if (panel.color.params) {
+      panel.color.params.neutralize = neutralize;
+      panel.color.dirty = panel.color.pending = true;
+      panel.color.onChange();
+    }
+    panel.querySelector<HTMLButtonElement>("[data-color-filter-edit]")?.focus({preventScroll: true});
+  } catch (error) {
+    panel.error = errorText(error);
+  } finally { busy = false; }
+}
+
 async function confirmIdentity(identity: Identity) {
   if (busy) return;
   if (project?.identity && !sameFilterChoice(project.identity.filterChoice ?? undefined, identity.filterChoice ?? undefined)
@@ -2734,11 +2758,16 @@ panel.addEventListener("panel", (e) => {
   else if (ev.type === "cancel") void panel.cancelCalculation(() => invoke<boolean>("cancel_step"));
   else if (ev.type === "discard" && !busy) {
     setCompare(false, false);
-    void showStep(current, false, true);
+    const appliedColorIndex = current === 4 && project?.colorFilterChanged
+      ? project.history.map((e, i) => e.step === 4 && e.action === "applied" ? i + 1 : 0).filter(Boolean).at(-1)
+      : undefined;
+    if (appliedColorIndex !== undefined) void restoreHistory(appliedColorIndex, false, 4);
+    else void showStep(current, false, true);
   }
   else if (ev.type === "select") void requestStep(ev.step);
   else if (ev.type === "open") void openFile();
   else if (ev.type === "confirm") void confirmIdentity(ev.identity);
+  else if (ev.type === "color-filter") void changeColorFilter(ev.choice);
   else if (ev.type === "export") void exportImage(ev.options);
   else if (ev.type === "crop") void syncCrop();
   else if (ev.type === "boost") scheduleBoostPreview();
@@ -5234,6 +5263,132 @@ async function autotestFilterProject(file: string, folder: string, mode: string)
 }
 
 /** HP_UI_FILTERS : formulaire réel, choix persisté et garde des couleurs. */
+async function autotestColorFilter(file: string, folder: string): Promise<string> {
+  const checks: string[] = [];
+  const ensure = (ok: unknown, label: string) => { if (!ok) throw Error(label); checks.push(label); };
+  const {project: opened} = await invoke<Opened>("open_image", {path: file});
+  if (!opened.proposed) throw Error("Identification absente");
+  let view = await invoke<ProjectView>("confirm_identification", {identity: opened.proposed});
+  const crop = await invoke<Record<string, unknown>>("default_params", {step: 2});
+  crop.frame = {x: 8, y: 6, width: opened.width - 16, height: opened.height - 12};
+  view = await invoke<ProjectView>("run_step", {step: 2, params: crop, onProgress: new Channel<number>()});
+  view = await invoke<ProjectView>("skip_step", {step: 12});
+  view = (await invoke<{project: ProjectView}>("correct_optics", {apply: true, native: true, onProgress: new Channel<number>()})).project;
+  view = await invoke<ProjectView>("run_step", {step: 3, params: await invoke("default_params", {step: 3}), onProgress: new Channel<number>()});
+  setProject(view); viewer.setImage(view.width, view.height);
+  await showStep(4, false);
+  await wait(() => !panel.color.pending, "Mesure initiale");
+  const prefix = JSON.stringify(view.history), count = view.history.length;
+  const sample = async () => new Uint8Array(await invoke<ArrayBuffer>("render_view", {after: true, raw: true, x: 0, y: 0, w: view.width, h: view.height, outW: 256, outH: 192}));
+  const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const before = await sample();
+  const open = () => {
+    panel.querySelector<HTMLButtonElement>("[data-color-filter-edit]")!.click();
+    return document.querySelector<HTMLDialogElement>(".color-filter-dialog[open]")!;
+  };
+  const manual = (dialog: HTMLDialogElement, name: string) => {
+    document.querySelector<HTMLButtonElement>('.filter-picker:not(.color-filter-dialog) [data-picker="manual"]')!.click();
+    const input = dialog.querySelector<HTMLInputElement>("[data-filter-name]")!;
+    input.value = name; input.dispatchEvent(new Event("input"));
+    return input;
+  };
+  let dialog = open();
+  const escape = manual(dialog, "ZWO Duo-Band");
+  ensure(dialog.querySelector('[data-close][aria-label]')?.textContent === "×", "Croix accessible dans la saisie manuelle");
+  escape.dispatchEvent(new KeyboardEvent("keydown", {key: "Escape", bubbles: true, cancelable: true}));
+  ensure(!dialog.open, "Échap annule la saisie manuelle et revient aux couleurs");
+  ensure(JSON.stringify(project!.history) === prefix && same(before, await sample()), "Annulation : historique et image intacts");
+  const choose = async (name: string, id?: string) => {
+    const d = open();
+    if (id) {
+      const picker = document.querySelector<HTMLDialogElement>(".filter-picker:not(.color-filter-dialog)[open]")!;
+      picker.querySelector<HTMLButtonElement>('[data-tab="all"]')!.click();
+      picker.querySelector<HTMLButtonElement>(`[data-id="${id}"]`)!.click();
+      picker.querySelector<HTMLButtonElement>('[data-picker="use"]')!.click();
+    } else {
+      manual(d, name);
+      d.querySelector<HTMLButtonElement>("[data-filter-save]")!.click();
+    }
+    await wait(() => !busy && project?.identity?.filterChoice?.name === name && !panel.color.pending, "Choix du filtre " + name);
+  };
+  await choose("ZWO Duo-Band", "zwo-duo-band");
+  ensure(current === 4 && panel.color.params?.filter === "dual-band" && panel.color.narrowband, "Choix direct, réglages bi-bande actualisés sans quitter Couleurs");
+  ensure(JSON.stringify(project!.history.slice(0, count)) === prefix && same(before, await sample()), "Recadrage, correction optique et gradient conservés après le choix");
+  ensure(project!.width === view.width && project!.height === view.height && project!.analysis?.header.filter === opened.analysis?.header.filter, "Cadre et en-tête source conservés");
+  const path = await join(folder, "Filtre-direct.hellophotons");
+  await invoke("save_project", {path, step: 4, workspace: workspace()});
+  const [reopened] = await invoke<[ProjectView]>("open_project", {path});
+  setProject(reopened); await showStep(4, false);
+  await wait(() => !panel.color.pending, "Réouverture avant application");
+  ensure(panel.color.params?.filter === "dual-band" && same(before, await sample()) && JSON.stringify(project!.history.slice(0, count)) === prefix, "Projet rouvert avant application : filtre, pixels et traitements conservés");
+  setProject(await invoke<ProjectView>("restore_history", {previous: true}));
+  ensure(JSON.stringify(project!.history) === prefix && same(before, await sample()), "Annuler le choix rétablit le filtre précédent sans perdre les traitements");
+  setProject(await invoke<ProjectView>("restore_history", {}));
+  await showStep(4, false); await wait(() => !panel.color.pending, "Rétablissement");
+  ensure(project!.identity?.filterChoice?.name === "ZWO Duo-Band", "Rétablir retrouve le filtre choisi");
+  const button = () => panel.querySelector<HTMLButtonElement>("hp-action-button button")!;
+  ensure(!button().disabled, "Équilibrage disponible avec le nouveau filtre");
+  button().click();
+  await wait(() => !busy && project!.history.some(e => e.step === 4 && e.action === "applied"), "Équilibrage bi-bande");
+  const balanced = await sample();
+  await choose("ZWO UV/IR Cut");
+  ensure(panel.color.params?.filter === "uv-ir" && !panel.color.narrowband && project!.identity?.imageType === "osc", "Retour large bande : type et réglages actualisés");
+  ensure(same(balanced, await sample()) && JSON.stringify(project!.history.slice(0, count)) === prefix, "Modification après équilibrage : dernier résultat et traitements antérieurs intacts");
+  ensure(panel.hasUnappliedDraft && !button().disabled, "Nouvel équilibrage proposé sur la source conservée");
+  await invoke("save_project", {path: await join(folder, "Filtre-apres-couleurs.hellophotons"), step: 4, workspace: workspace()});
+  panel.querySelector<HTMLButtonElement>('[data-secondary][data-a="discard"]')!.click();
+  await wait(() => !busy && !project!.colorFilterChanged && project!.identity?.filterChoice?.name === "ZWO Duo-Band", "Annulation après équilibrage");
+  ensure(!panel.hasUnappliedDraft && same(balanced, await sample()), "Annuler les modifications retrouve le filtre et le résultat appliqués");
+  await showStep(4, false, true);
+  await wait(() => !panel.color.pending, "Dernier affichage");
+  dialog = open();
+  const picker = document.querySelector<HTMLDialogElement>(".filter-picker:not(.color-filter-dialog)[open]")!;
+  ensure(picker && picker.scrollWidth <= picker.clientWidth + 1, "Bouton direct vers le sélecteur commun, sans débordement");
+  return JSON.stringify({passed: true, language: sessionLanguage, checks, path});
+}
+
+async function autotestUnknownFilter(file: string, folder: string): Promise<string> {
+  const checks: string[] = [];
+  const ensure = (value: unknown, label: string) => { if (!value) throw Error(label); checks.push(label); };
+  const {project: opened} = await invoke<Opened>("open_image", {path: file});
+  if (!opened.proposed) throw Error("Identification absente");
+  opened.proposed.imageType = "osc";
+  opened.proposed.filterChoice = {raw: opened.analysis?.header.filter ?? "", name: "", kind: "unknown", confirmed: false};
+  setProject(await invoke<ProjectView>("confirm_identification", {identity: opened.proposed}));
+  viewer.setImage(opened.width, opened.height);
+  await showStep(4, false);
+  await wait(() => !panel.color.pending, "Mesure du fond");
+  const button = () => panel.querySelector<HTMLButtonElement>("hp-action-button button")!;
+  const sky = () => panel.querySelector<HTMLInputElement>("[data-color-sky]")!;
+  ensure(panel.color.unresolved && panel.color.view?.canApply && panel.querySelector<HTMLButtonElement>('[data-color-method="gaia"]')?.disabled,
+    "Filtre inconnu conservé, neutralisation disponible, Gaia indisponible");
+  ensure(!button().disabled && button().textContent?.includes(t("steps.colorForm.neutraliseTheSkyBackground")),
+    "Action disponible et nommée selon le traitement réel");
+  ensure(!panel.querySelector(".filter-warning"), "Aucune demande bloquante de filtre");
+  sky().click();
+  await wait(() => !panel.color.pending, "Neutralisation désactivée");
+  ensure(button().disabled, "Aucun équilibrage inventé sans neutralisation");
+  sky().click();
+  await wait(() => !panel.color.pending, "Neutralisation réactivée");
+  ensure(!button().disabled, "Neutralisation de nouveau disponible");
+  button().focus();
+  ensure(document.activeElement === button(), "Action accessible au clavier");
+  button().click();
+  await wait(() => !busy && project?.history.some(e => e.step === 4 && e.action === "applied") === true, "Application");
+  const entry = [...(project?.history ?? [])].reverse().find(e => e.step === 4);
+  ensure(entry && native.history(entry).text.toLowerCase().includes(sessionLanguage === "fr" ? "fond du ciel" : "sky background"),
+    "Historique de la neutralisation");
+  const path = await join(folder, "Fond-sans-filtre.hellophotons");
+  await invoke("save_project", {path, step: 4, workspace: workspace()});
+  const [reopened] = await invoke<[ProjectView]>("open_project", {path});
+  setProject(reopened);
+  await showStep(4, false);
+  await wait(() => !panel.color.pending, "Réouverture");
+  ensure(panel.color.unresolved && panel.color.view?.canApply && panel.color.view.gains.every(v => v === 1),
+    "Projet rouvert, filtre inconnu et gains inchangés conservés");
+  return JSON.stringify({passed: true, language: sessionLanguage, checks, path});
+}
+
 async function autotestFilters(file: string, folder: string): Promise<string> {
   const checks: string[] = [];
   const ensure = (value: unknown, label: string) => { if (!value) throw Error(label); checks.push(label); };
@@ -5262,8 +5417,8 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   await wait(() => !!project?.identity && !busy, "Poursuite sans précision impossible");
   const ambiguous = await invoke<{filter:string}>("default_params", {step:4});
   ensure(!project!.identity!.filterChoice?.confirmed && ambiguous.filter === "multiband" &&
-    !(await invoke<{canApply:boolean}>("color_view", {params:ambiguous})).canApply,
-    "Poursuite sans choix possible, sans équilibrage automatique ni attribution Hα/OIII");
+    (await invoke<{gains:number[]}>("color_view", {params:ambiguous})).gains.every(v => v === 1),
+    "Poursuite sans choix possible, sans gains inventés ni attribution Hα/OIII");
   await showStep(1, false);
   button("[data-filter-edit]");
   document.querySelector<HTMLButtonElement>('.filter-picker [data-picker="manual"]')!.click();
@@ -5299,11 +5454,11 @@ async function autotestFilters(file: string, folder: string): Promise<string> {
   ensure(project!.identity!.filterChoice!.kind==="multiband", "SII/OIII ne devient pas Hα/OIII");
   const unknown=await invoke<{filter:string}>("default_params",{step:4});
   ensure(unknown.filter==="multiband", "Catégorie multibande conservée côté moteur");
-  const blocked=await invoke<{canApply:boolean}>("color_view",{params:unknown});
-  ensure(!blocked.canApply, "Équilibrage automatique non applicable sans méthode adaptée");
+  const unresolved=await invoke<{gains:number[];stars:unknown[]}>("color_view",{params:unknown});
+  ensure(unresolved.gains.every(v => v === 1) && !unresolved.stars.length, "Sans méthode adaptée, aucun blanc stellaire inventé");
   await showStep(4, false);
   await wait(() => !panel.color.pending, "Mesure couleur non terminée");
-  ensure(panel.color.unresolved && !panel.colorUsesGaia && panel.color.view?.canApply === false,
+  ensure(panel.color.unresolved && !panel.colorUsesGaia && panel.color.view?.gains.every(v => v === 1),
     "Aucune calibration automatique proposée dans le panneau Couleurs");
   await showStep(1, false);
   button("[data-filter-edit]");
@@ -5489,7 +5644,9 @@ void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balanc
   }
   if (cfg.filters && cfg.file) {
     try {
-      const report=cfg.filters==="optical" ? await autotestOpticalSetup(cfg.file)
+      const report=cfg.filters==="edit-color" ? await autotestColorFilter(cfg.file, cfg.folder)
+        :cfg.filters==="sky-only" ? await autotestUnknownFilter(cfg.file, cfg.folder)
+        :cfg.filters==="optical" ? await autotestOpticalSetup(cfg.file)
         :cfg.filters.startsWith("project-")
         ?await autotestFilterProject(cfg.file,cfg.folder,cfg.filters)
         :cfg.filters.startsWith("library-")

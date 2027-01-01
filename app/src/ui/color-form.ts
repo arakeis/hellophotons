@@ -6,6 +6,8 @@ import type { FilterChoice } from "./filter-model.ts";
 import type { Advice, HeaderInfo, ProjectView } from "../types";
 import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import { ImageOverlay, type Painter } from "./image-overlay";
+import { FilterForm } from "./filter-form.ts";
+import { closeButton } from "./planetary/dialog.ts";
 
 const filters = [
   ["unknown", t("steps.filter.kind.unknown")],
@@ -93,9 +95,10 @@ export class ColorForm {
   profileStorage?: Storage;
   private suggested: ResponseProfile | null = null;
   private dialog?: HTMLDialogElement;
+  private filterEditable = true;
   onChange = () => {};
   onMethod = (_method: "gaia" | "integrated") => {};
-  onIdentify = () => {};
+  onFilter = (_choice: FilterChoice) => {};
 
   load(params: ColorParams | null, measure: boolean, capture: HeaderInfo | null, useSaved: boolean, choice?: FilterChoice | null) {
     this.dialog?.close();
@@ -145,7 +148,7 @@ export class ColorForm {
     if (!view) return "";
     return `
       <div class="color-method">
-        <b>${view.gaiaProfile ? t("steps.colorForm.gaiaCalibrationWithSpectralProfile") : view.gaiaSolar ? t("steps.colorForm.gaiaSolarWhite") : view.gaiaColors?.length ? t("steps.colorForm.gaiaColourCalibration") : this.narrowband ? t("steps.colorForm.channelBalancing") : t("steps.colorForm.colourBalancing")}</b>
+        <b>${this.unresolved ? t("steps.colorForm.neutraliseTheSkyBackground") : view.gaiaProfile ? t("steps.colorForm.gaiaCalibrationWithSpectralProfile") : view.gaiaSolar ? t("steps.colorForm.gaiaSolarWhite") : view.gaiaColors?.length ? t("steps.colorForm.gaiaColourCalibration") : this.narrowband ? t("steps.colorForm.channelBalancing") : t("steps.colorForm.colourBalancing")}</b>
         ${view?.sky && view.sky[1] > 0 ? `<small>${escapeHtml(t("steps.colorForm.measuredBackground", { ratios: String(ratios(view.sky)) }))}</small>` : ""}
         ${view?.canApply ? `<small>${escapeHtml(t("steps.colorForm.gains", { red: String(decimal(view.gains[0])), blue: String(decimal(view.gains[2])) }))}</small>` : ""}
         ${view?.gaiaColors?.length ? gaiaChart(view.gaiaColors, view.gains, view.gaiaSolar) : ""}
@@ -160,23 +163,27 @@ export class ColorForm {
   }
 
   private filterName(p: ColorParams) {
+    if (this.choice?.confirmed) return this.choice.name || filters.find(([id]) => id === p.filter)?.[1] || "—";
     return this.choice?.name || this.capture?.filter || filters.find(([id]) => id === p.filter)?.[1] || "—";
   }
 
-  primaryHtml(running: boolean, project: ProjectView | null, gaia: boolean): string {
+  primaryHtml(running: boolean, project: ProjectView | null, gaia: boolean, filterEditable = true): string {
+    this.filterEditable = filterEditable;
     const p = this.params;
     if (!p || !project) return "";
     const d = setupDecision(project, p.filter, gaia ? p.responseProfile : null);
     const proposed = d.title === "solar" ? this.suggested : null;
-    const status = gaia || d.primary === "filter" || d.primary === "balance"
+    const skyOnly = !gaia && this.unresolved;
+    const status = skyOnly ? t("steps.colorForm.neutraliseTheSkyBackground") : gaia || d.primary === "filter" || d.primary === "balance"
       ? setupText(d.title) : t(this.narrowband ? "steps.colorForm.channelBalancing" : "steps.colorForm.colourBalancing");
-    return `<button class="setup-summary" data-optical-setup type="button" aria-haspopup="dialog" ${running ? "disabled" : ""}>
+    return `<button class="btn ghost" data-color-filter-edit type="button" aria-haspopup="dialog" ${running || !filterEditable ? "disabled" : ""}>${t("steps.filter.editHere")}</button>
+    <button class="setup-summary" data-optical-setup type="button" aria-haspopup="dialog" ${running ? "disabled" : ""}>
       <strong>${setupText("title")} · ${escapeHtml(this.filterName(p))}</strong>
       <span>${status}</span>
       ${gaia && p.responseProfile ? `<small>${escapeHtml(p.responseProfile.name)}</small>` : ""}
       ${proposed ? `<small>${setupText("remembered")} · ${escapeHtml(proposed.name)}</small>` : ""}
     </button>
-    ${d.primary === "filter" || d.primary === "balance" || (gaia && (d.tone === "warn" || d.tone === "stop"))
+    ${skyOnly ? "" : d.primary === "filter" || d.primary === "balance" || (gaia && (d.tone === "warn" || d.tone === "stop"))
       ? `<p class="filter-warning">${setupText(d.reason)}</p>` : ""}
     <label class="color-neutral"><input data-color-sky type="checkbox" ${p.neutralize ? "checked" : ""} ${running ? "disabled" : ""}> ${t("steps.colorForm.neutraliseTheSkyBackground")}</label>`;
   }
@@ -202,10 +209,12 @@ export class ColorForm {
     const camera = root.querySelector("[data-color-camera]");
     if (camera) camera.textContent = p.camera ?? t("steps.colorForm.unspecified");
     const setup = root.querySelector<HTMLButtonElement>("[data-optical-setup]");
+    const editFilter = () => this.openFilter(root, project!);
+    if (project) root.querySelector<HTMLButtonElement>("[data-color-filter-edit]")?.addEventListener("click", editFilter);
     if (setup && project) setup.onclick = () => {
       this.dialog = opticalDialog(project, p, this.filterName(p), this.suggested, ({action, profile, removed}) => {
         if (p !== this.params) return;
-        if (action === "filter") return this.onIdentify();
+        if (action === "filter") { if (this.filterEditable) editFilter(); return; }
         if (removed || profile) {
           this.saveProfile(profile);
           this.suggested = null;
@@ -217,7 +226,7 @@ export class ColorForm {
         this.dirty = true;
         this.onMethod(action === "balance" ? "integrated" : "gaia");
         root.querySelector<HTMLElement>("[data-optical-setup]")?.focus({preventScroll: true});
-      });
+      }, this.filterEditable);
     };
     const change = () => {
       this.expanded = true;
@@ -236,6 +245,42 @@ export class ColorForm {
       change();
       root.querySelector<HTMLElement>("[data-color-filter]")?.focus();
     });
+  }
+
+  private openFilter(root: HTMLElement, project: ProjectView) {
+    const params = this.params;
+    const form = new FilterForm();
+    form.load(`color:${project.revision}`, this.capture?.filter, this.choice, t("steps.filter.scopeColours"));
+    const dialog = document.createElement("dialog");
+    dialog.className = "filter-picker color-filter-dialog";
+    dialog.setAttribute("aria-labelledby", "color-filter-title");
+    dialog.innerHTML = `<div class="fp-row"><h2 id="color-filter-title">${t("steps.filter.editHere")}</h2>${closeButton()}</div><div data-color-filter-form></div>`;
+    const body = dialog.querySelector<HTMLElement>("[data-color-filter-form]")!;
+    const render = () => { body.innerHTML = form.html(); form.bind(body); };
+    form.onChange = () => {
+      if (!form.pending && dialog.open) dialog.close();
+      else render();
+    };
+    form.onSave = choice => {
+      if (params !== this.params) return;
+      dialog.close();
+      this.onFilter(choice);
+    };
+    dialog.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => dialog.close();
+    dialog.onclose = () => {
+      dialog.remove();
+      root.querySelector<HTMLButtonElement>("[data-color-filter-edit]")?.focus({preventScroll: true});
+    };
+    this.dialog?.close();
+    this.dialog = dialog;
+    render();
+    document.body.append(dialog);
+    dialog.showModal();
+    body.querySelector<HTMLButtonElement>("[data-filter-edit]")?.click();
+    const picker = document.querySelector<HTMLDialogElement>(".filter-picker:not(.color-filter-dialog)[open]");
+    picker?.addEventListener("close", () => {
+      if (!form.pending && dialog.open) dialog.close();
+    }, {once: true});
   }
 }
 

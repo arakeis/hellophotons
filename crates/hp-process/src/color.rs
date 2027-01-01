@@ -203,22 +203,25 @@ pub fn analyze(img: &Image, params: &ColorParams, job: &Job) -> Result<ColorAnal
         )));
     }
     if params.filter.unresolved() {
+        // Sans bandes identifiées, seul le fond mesuré peut être neutralisé.
+        // Ne pas supposer un blanc stellaire ni une composition à bande étroite.
+        let sky = sky_levels(img, job)?;
         return Ok(ColorAnalysis {
             stars: Vec::new(),
             gaia_colors: Vec::new(),
             gaia_profile: None,
             gaia_solar: None,
             fwhm: None,
-            sky: None,
+            sky,
             gains: [1.0; 3],
             narrowband: false,
-            can_apply: false,
+            can_apply: params.neutralize && sky.is_some(),
             advice: Advice::localized(
                 Level::Recommended,
-                UiMessage::new("advice.colour.filter.title", "Filtre à préciser"),
+                UiMessage::new("advice.colour.filter.title", "Neutraliser le fond du ciel"),
                 UiMessage::new(
                     "advice.colour.filter.sentence",
-                    "Précise le filtre dans l’identification ou choisis une catégorie dans les options avancées.",
+                    "Tu peux neutraliser le fond du ciel sans renseigner le filtre. Les gains de couleur restent inchangés.",
                 ),
             ),
         });
@@ -326,7 +329,7 @@ pub fn analyze(img: &Image, params: &ColorParams, job: &Job) -> Result<ColorAnal
 }
 
 pub fn apply(img: &Image, settings: &ColorParams, report: &ColorAnalysis, job: &Job) -> Result<Image, ProcessError> {
-    if settings.filter.unresolved() || !report.can_apply {
+    if !report.can_apply {
         return Err(ProcessError::Failed(hp_core::UiMessage::new(
             "error.colour.referencesInsufficient",
             "Aucune référence fiable pour équilibrer cette image.",
@@ -410,7 +413,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn unknown_and_non_haoiii_filters_require_an_explicit_choice() {
+    fn unresolved_filters_allow_only_measured_sky_neutralization() {
         for name in [
             None,
             Some("Unknown"),
@@ -423,11 +426,26 @@ mod tests {
                 ..ColorParams::default()
             };
             assert!(settings.filter.unresolved());
-            let img = Image::from_planes(2, 2, 3, vec![0.1; 12]).unwrap();
-            let report = analyze(&img, &settings, &Job::new()).unwrap();
-            assert!(!report.can_apply);
+            let img = field();
+            let (balanced, report) = run(&img, &settings, &Job::new()).unwrap();
+            assert!(report.can_apply);
             assert!(report.stars.is_empty());
-            assert!(apply(&img, &settings, &report, &Job::new()).is_err());
+            assert_eq!(report.gains, [1.0; 3]);
+            assert!(!report.narrowband);
+            assert_eq!(report.label(), "Fond du ciel neutralisé");
+            let sky = report.sky.unwrap();
+            for c in 0..3 {
+                for (&before, &after) in img.plane(c).iter().zip(balanced.plane(c)) {
+                    assert!((after - (before - sky[c] + sky[1])).abs() < 1e-6);
+                }
+            }
+            let disabled = ColorParams {
+                neutralize: false,
+                ..settings.clone()
+            };
+            assert!(run(&img, &disabled, &Job::new()).is_err());
+            let empty = Image::black(32, 32, 3).unwrap();
+            assert!(run(&empty, &settings, &Job::new()).is_err());
         }
         assert_eq!(Filter::from_header(Some("Sans filtre"), false), Filter::Broadband);
         assert_eq!(Filter::from_header(Some("ZWO Duo-Band"), false), Filter::DualBand);

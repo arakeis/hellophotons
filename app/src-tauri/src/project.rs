@@ -470,6 +470,7 @@ pub struct ProjectView {
     pub stretched: bool,
     pub can_restart_stretch: bool,
     pub last_color: bool,
+    pub color_filter_changed: bool,
     pub last_boost: bool,
     pub has_star_layers: bool,
     pub sky: Option<SkyView>,
@@ -626,6 +627,54 @@ impl Project {
             duration_ms: 0,
         });
         self.identity = Some(identity);
+    }
+
+    /// Corrige uniquement l'identification du filtre sur l'image de l'étape 4.
+    /// Les images, le cadre et les traitements déjà enregistrés restent intacts.
+    pub fn change_color_filter(&mut self, mut choice: hp_analyze::filter::FilterChoice) -> Result<(), UiMessage> {
+        self.can_run(4)?;
+        if !choice.valid_snapshot() || choice.name.chars().count() > 66 || choice.name.chars().any(char::is_control) {
+            return Err(UiMessage::new(
+                "error.filter.name",
+                "Utilise au plus 66 caractères, sans caractère de contrôle.",
+            ));
+        }
+        let mut identity = self
+            .identity
+            .clone()
+            .ok_or(UiMessage::new("error.step.order", "Valide d’abord l’identification."))?;
+        choice.raw = identity
+            .filter_choice
+            .as_ref()
+            .map(|c| c.raw.clone())
+            .or_else(|| self.analysis.as_ref().and_then(|a| a.header.filter.clone()))
+            .unwrap_or_default();
+        choice.confirmed = true;
+        if identity.filter_choice.as_ref() == Some(&choice) {
+            return Ok(());
+        }
+        identity.image_type = Self::proposed_type(identity.image_type, &choice);
+        let name = choice.name.clone();
+        identity.filter_choice = Some(choice);
+        self.confirm(identity);
+        let entry = self.recipe.last_mut().expect("identification du filtre");
+        entry.params["filterOnly"] = serde_json::json!(true);
+        entry.label = if name.is_empty() {
+            "Filtre précisé pour ce projet".into()
+        } else {
+            format!("Filtre précisé : {name}")
+        };
+        self.color = None;
+        Ok(())
+    }
+
+    pub fn color_filter_changed(&self) -> bool {
+        self.recipe
+            .entries()
+            .iter()
+            .rev()
+            .find(|e| e.step == 4 || e.process == "identify")
+            .is_some_and(|e| e.process == "identify" && e.params["filterOnly"] == true)
     }
 
     /// Le conseil d'une étape sur l'image courante.
@@ -846,6 +895,7 @@ impl Project {
             stretched: self.ctx.stretched,
             can_restart_stretch: self.before_stretch.is_some(),
             last_color: self.color.is_some(),
+            color_filter_changed: self.color_filter_changed(),
             last_boost: self.last_image_step() == Some(9),
             has_star_layers: self.star_layers.is_some(),
             sky: self.wcs.map(|wcs| SkyView {
@@ -1128,6 +1178,21 @@ impl Project {
     /// `linked` (étirement) : force le choix « même courbe pour toutes les couleurs » ou non,
     /// et recalcule les réglages automatiques.
     pub fn default_params(&self, step: u8, linked: Option<bool>, registry: &Registry) -> Result<Params, UiMessage> {
+        if step == 4 && self.color_filter_changed() {
+            let mut params = self.suggested_params(step, linked, registry)?;
+            if let Some(neutralize) = self
+                .recipe
+                .entries()
+                .iter()
+                .rev()
+                .find(|e| e.step == 4 && e.action == Action::Applied)
+                .and_then(|e| e.params.get("neutralize"))
+                .filter(|v| v.is_boolean())
+            {
+                params["neutralize"] = neutralize.clone();
+            }
+            return Ok(params);
+        }
         let p = registry
             .for_step(step)
             .ok_or(UiMessage::new("error.step.unavailable", "étape pas encore disponible"))?;
@@ -1778,6 +1843,82 @@ mod tests {
 
     fn state(v: &ProjectView, n: u8) -> &'static str {
         v.steps[n as usize - 1].state
+    }
+
+    #[test]
+    fn color_filter_preserves_processed_pixels_and_color_source() {
+        use hp_analyze::filter::{FilterChoice, FilterKind};
+        let mut p = Project::open("filtre.fits".into(), genfits::generate(128, 96));
+        p.analysis = Some(hp_analyze::analyze(
+            p.current.image(),
+            &[("FILTER".into(), "LP".into())],
+            &[],
+        ));
+        p.confirm(Identity::proposed(p.analysis.as_ref().unwrap()));
+        for (step, process) in [(2, "crop"), (11, "optics.integrated.v7"), (3, "gradient.integre")] {
+            p.apply(
+                step,
+                process,
+                "Traitement conservé",
+                Params::Null,
+                Shown::new(genfits::generate(120, 88), false),
+                1,
+            );
+        }
+        p.apply(
+            4,
+            "color.balance",
+            "Couleurs",
+            serde_json::json!({"filter":"broadband","neutralize":false}),
+            Shown::new(genfits::generate(120, 88), false),
+            1,
+        );
+        let current = p.current.clone();
+        let source = p.source(4);
+        let recipe = p.recipe.clone();
+        let header = p.header.clone();
+        let choice = FilterChoice {
+            raw: "faux nom source".into(),
+            name: "ZWO Duo-Band".into(),
+            kind: FilterKind::DualBand,
+            confirmed: true,
+            record: None,
+            snapshot: None,
+        };
+        p.change_color_filter(choice.clone()).unwrap();
+        assert!(Arc::ptr_eq(&p.current, &current));
+        assert!(Arc::ptr_eq(&p.source(4), &source));
+        assert_eq!(&p.recipe.entries()[..recipe.entries().len()], recipe.entries());
+        assert_eq!(p.header, header);
+        assert!(p.can_adjust(4));
+        assert!(p.color_filter_changed());
+        assert_eq!(p.identity.as_ref().unwrap().filter_choice.as_ref().unwrap().raw, "LP");
+        assert_eq!(p.identity.as_ref().unwrap().image_type, ImageType::BiBand);
+        assert_eq!(
+            p.default_params(4, None, &Registry::new()).unwrap()["filter"],
+            "dual-band"
+        );
+        assert!(p.boost_bands() == Bands::Dual);
+        assert_eq!(
+            p.default_params(4, None, &Registry::new()).unwrap()["neutralize"],
+            false
+        );
+        let before_invalid = p.recipe.clone();
+        let mut invalid = choice.clone();
+        invalid.name = "Nom\ninterdit".into();
+        assert!(p.change_color_filter(invalid).is_err());
+        assert_eq!(p.recipe, before_invalid);
+        p.apply(
+            6,
+            "noise.integre",
+            "Bruit",
+            Params::Null,
+            Shown::new(genfits::generate(120, 88), false),
+            1,
+        );
+        let late = p.recipe.clone();
+        assert!(p.change_color_filter(choice).is_err());
+        assert_eq!(p.recipe, late);
     }
 
     #[test]

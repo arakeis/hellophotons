@@ -451,6 +451,9 @@
   "external.workspace": "{tool} · Impossible de préparer les fichiers temporaires.",
   "history.applied": "{step} · étape appliquée",
   "history.colour": "Couleurs équilibrées",
+  "history.colourSky": "Fond du ciel neutralisé",
+  "history.filterChanged": "Filtre précisé : {name}",
+  "history.filterSpecified": "Filtre précisé pour ce projet",
   "history.colourGaia": "Couleurs étalonnées (Gaia DR3)",
   "history.crop": "Image recadrée",
   "history.cropSize": "Image recadrée : {width} × {height} px",
@@ -600,7 +603,7 @@
   "step.9.action": "Sublimer l'objet",
   "step.9.lead": "Renforce le contraste et les couleurs de l'objet.",
   "step.9.name": "Sublimer l'objet",
-  "advice.colour.filter.title": "Filtre à préciser",
-  "advice.colour.filter.sentence": "Précise le filtre dans l’identification ou choisis une catégorie dans les options avancées.",
+  "advice.colour.filter.title": "Neutraliser le fond du ciel",
+  "advice.colour.filter.sentence": "Tu peux neutraliser le fond du ciel sans renseigner le filtre. Les gains de couleur restent inchangés.",
   "error.filter.name": "Utilise au plus 66 caractères, sans caractère de contrôle."
 }

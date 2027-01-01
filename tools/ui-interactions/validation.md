@@ -68,3 +68,68 @@ Les profils, copies, rapports et bundle sont dans `target/diagnostics/interactio
 L’application installée et les profils utilisateur sont préservés. Aucun moteur
 BXT externe n’a été lancé : ces contrôles portent sur ses formulaires, pas sur
 ses pixels ni sa licence. Aucune fusion, installation, publication ou poussée.
+
+## Filtre facultatif aux couleurs
+
+Le 1er janvier 2027, vérification de la neutralisation sans filtre sur une copie de
+`~/Downloads/M8_460x10s_77min.fits`, avec des profils isolés. L’application installée
+et la session utilisateur n’ont pas été modifiées.
+
+- Compilation TypeScript/Vite et native réussie ; quatre tests `color::tests` et
+  352 tests UI réussis.
+- `HP_UI_FILTERS=sky-only` avec `HP_AUTOTEST`, `HP_FILE` et `HP_P5_LANGUAGE=fr` puis
+  `en` : huit assertions par langue dans la vraie WebView Tauri.
+- Filtre inconnu conservé, Gaia indisponible, action « Neutraliser le fond du
+  ciel » disponible ; aucune injonction de renseigner le filtre dans le panneau.
+- Désactivation de la neutralisation : action indisponible, aucun gain inventé.
+  Réactivation : action disponible et accessible au focus clavier.
+- Application par le bouton, historique nommé selon le traitement, projet écrit
+  dans le dossier de contrôle puis rouvert avec filtre inconnu et gains à 1.
+- Empreinte SHA-256 du FITS source inchangée. Les tests moteur contrôlent aussi
+  chaque pixel corrigé par le seul décalage du fond, l’absence de ciel mesurable
+  et la conservation des traitements pour les filtres connus.
+
+Rapports locaux : `target/diagnostics/filter-optional-20270101/fr.json`, `en.json`
+et `source.json`. Pas de gestes souris/clavier physiques ni de contrôle visuel
+manuel sur cette passe. Aucune nouvelle fenêtre intégrée. Le choix direct du
+modèle de filtre à cette étape reste une proposition.
+
+## Modifier le filtre depuis Couleurs
+
+Intégré le 1er janvier 2027, sur demande d’Arnaud : le bouton « Renseigner ou
+modifier le filtre » ouvre directement le sélecteur commun. Le catalogue et la
+saisie pour ce seul projet sont disponibles. La valeur lue dans le fichier reste
+visible et inchangée.
+
+Le choix ajoute une identification du filtre dans la chronologie existante. Il
+ne reconstruit pas le projet et ne remplace ni les pixels courants ni la source
+conservée des couleurs. Les réglages sont actualisés, le profil spectral du
+montage précédent n’est pas repris et le choix de neutralisation est conservé.
+Après un équilibrage, le nouveau choix attend son application ; « Annuler les
+modifications » retrouve le filtre et le résultat appliqués. Une étape suivie de
+traitements ultérieurs conserve le parcours habituel de reprise en variante.
+
+Vérifications :
+
+- Deux tests Rust `color_filter` : identité des références d’image courante et
+  source, préfixe de recette intact, cadre/en-tête conservés, nouveau type et
+  catégorie, paramètres proposés, refus des noms invalides et d’une modification
+  après les traitements suivants. Enregistrement, réouverture, annulation et
+  rétablissement du filtre sans changement de pixels.
+- Compilation TypeScript/Vite, compilation native et 352 tests UI réussis.
+- `HP_UI_FILTERS=edit-color`, `HP_UI_CONTRACT=color-filter`, avec `HP_AUTOTEST`,
+  `HP_FILE` et `HP_P5_LANGUAGE=fr` puis `en` : 15 contrôles par langue sur une
+  copie du FITS M8. Vrais recadrage, correction optique native et retrait du
+  gradient avant le choix du filtre ; aucun moteur externe lancé.
+- Annulation de saisie par Échap, sélection de ZWO Duo-Band dans le catalogue,
+  mesures actualisées sans retour à l’étape 1, image et historique précédents
+  inchangés. Projet rouvert avant application, annulation/rétablissement du choix,
+  équilibrage réel, changement pour un UV/IR cut puis annulation des modifications.
+- Contrôle visuel dans un bundle macOS de test distinct, avec profil isolé : M8
+  visible, étapes précédentes conservées, sélecteur direct, fermeture par Échap
+  et retour à l’étape Couleurs avec le filtre et le résultat appliqués.
+- Empreinte SHA-256 du FITS source inchangée. Application installée inchangée.
+
+Rapports et journaux : `target/diagnostics/filter-edit-20270101/final/`.
+Les projets de la dernière passe sont dans le dossier local
+`/private/tmp/hp-filter-edit-visual/native-a0e09291/` indiqué par les rapports.

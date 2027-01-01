@@ -1,4 +1,6 @@
 {
+  "steps.filter.editHere": "Renseigner ou modifier le filtre",
+  "steps.filter.scopeColours": "Ce choix actualise les réglages de couleur. Le recadrage, les corrections et le gradient déjà appliqués sont conservés.",
   "steps.actionButton.inProgress": "En cours…",
   "steps.boostForm.addAPoint": "Ajouter un point",
   "steps.boostForm.blues": "Bleus",

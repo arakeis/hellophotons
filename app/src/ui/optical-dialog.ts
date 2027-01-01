@@ -35,6 +35,7 @@ export function opticalDialog(
   filterName: string,
   suggested: ResponseProfile | null,
   commit: (choice: Selection) => void,
+  canEditFilter = true,
 ) {
   const dialog = document.createElement("dialog");
   dialog.className = "optical-dialog";
@@ -61,7 +62,7 @@ export function opticalDialog(
     </figure>
     <section class="opt-fields">
       <div><small>${t("steps.colorForm.filter")}</small>
-        <button data-edit type="button">${escapeHtml(filterName)} · ${text("edit")}</button></div>
+        <button data-edit type="button" ${canEditFilter ? "" : "disabled"}>${escapeHtml(filterName)} · ${text("edit")}</button></div>
       <div ${canImport ? "" : "hidden"}><small>${text("profile")}</small>
         <input data-color-profile-file type="file" accept=".csv,text/csv" hidden>
         <button type="button" data-color-profile-import></button>
@@ -138,12 +139,14 @@ export function opticalDialog(
     action = problem ? "change" : d.primary;
     alternative = problem ? "useSolar" : d.alt;
     accept.textContent = text(action);
+    accept.disabled = !canEditFilter && action === "filter";
     other.hidden = !alternative;
     other.textContent = alternative ? text(alternative) : "";
   }
 
   function busy(value: boolean) {
-    accept.disabled = other.disabled = upload.disabled = remove.disabled = value;
+    accept.disabled = value || !canEditFilter && action === "filter";
+    other.disabled = upload.disabled = remove.disabled = value;
     el<HTMLFieldSetElement>("fieldset").disabled = value;
   }
 

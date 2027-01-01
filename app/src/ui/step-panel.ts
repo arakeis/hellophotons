@@ -34,6 +34,7 @@ import { rich } from "../wiki/terms";
 import { stepArticles } from "../wiki/content";
 import { adviceText, stepName } from "./step-text.ts";
 import { wikiHtml, wikiTerm } from "./wiki-text.ts";
+import type { FilterChoice } from "./filter-model.ts";
 
 /** Ce que le panneau demande à l'application. */
 export type PanelEvent =
@@ -47,6 +48,7 @@ export type PanelEvent =
   | { type: "select"; step: number }
   | { type: "open" }
   | { type: "confirm"; identity: Identity }
+  | { type: "color-filter"; choice: FilterChoice }
   | { type: "export"; options: ExportOptions }
   | { type: "reveal"; path: string }
   | { type: "preview" }
@@ -258,7 +260,7 @@ export class StepPanel extends HTMLElement {
     };
     this.noise.onLocate = () => this.emit({ type: "noise-locate" });
     this.noise.onGentler = warning => this.emit({ type: "noise-gentler", warning });
-    this.color.onIdentify = () => this.emit({type: "select", step: 1});
+    this.color.onFilter = choice => this.emit({type: "color-filter", choice});
     this.color.onMethod = method => {
       this.#colorChoice = method;
       this.#colorVariants = {};
@@ -336,6 +338,7 @@ export class StepPanel extends HTMLElement {
       || (s.number === 1 && this.#identify.hasUnconfirmedObject)
       || (s.number === 3 && !this.graxpertGradient && this.gradient.polygonDraft.length > 0)
       || (s.number === 9 && !!this.boost.params?.paletteReset && this.boost.dirty)
+      || (s.number === 4 && s.state === "done" && !!this.#project.colorFilterChanged)
       || (s.number === 12 && !!this.dust.view?.changed);
   }
 
@@ -592,6 +595,10 @@ export class StepPanel extends HTMLElement {
         if(step.number===9) {this.boost.load(d.boost);this.boost.dirty=d.boostDirty;}
         if(step.number===8){this.starEngine=d.starEngine;this.starDirty=d.starDirty;}
       }
+    }
+    if (step.number === 4 && project?.colorFilterChanged) {
+      this.#colorChoice = "integrated";
+      this.color.dirty = true;
     }
     if (step.number === 4 && this.colorUsesGaia && (step.state === "todo" || this.color.dirty)) {
       this.color.pending = false;
@@ -941,8 +948,8 @@ export class StepPanel extends HTMLElement {
       : s.number === 3 && (this.graxpertGradient || !s.adjustable && applied && last?.params?.engine === "graxpert") ? "GraXpert"
       : s.number === 4 && (this.colorUsesGaia || !s.adjustable && applied && appliedColor(this.#project?.history ?? [])?.includes("gaia")) ? "Gaia DR3"
       : s.number === 6 ? this.noise.engineName : s.number === 8 ? this.starEngineName : "HelloPhotons";
-    // Sans filtre identifié, l’équilibrage reste bloqué. L’utilisateur peut
-    // poursuivre sans choisir arbitrairement un filtre pour son image.
+    // Sans fond mesurable ou sans neutralisation, permettre de passer
+    // sans choisir arbitrairement un filtre pour l’image.
     const unresolvedColor = s.number === 4 && !this.colorUsesGaia && this.color.unresolved
       && this.color.view?.canApply === false;
     const status = stepStatus({
@@ -1470,7 +1477,7 @@ export class StepPanel extends HTMLElement {
     if (this.isCrop(s)) return this.#crop.primaryHtml(this.#running);
     if (s.number === 3) return this.graxpertGradient && this.gradient.params
       ? this.graxpertOptions(true) : this.gradient.primaryHtml(this.#running);
-    if (s.number === 4) return this.color.primaryHtml(this.#running, this.#project, this.colorUsesGaia);
+    if (s.number === 4) return this.color.primaryHtml(this.#running, this.#project, this.colorUsesGaia, !this.#historical);
     if (s.number === 5 && this.sharpParams) {
       const disabled = this.#running ? "disabled" : "";
       const bxt = this.bxtSettings;
@@ -1581,6 +1588,7 @@ export class StepPanel extends HTMLElement {
 
   private actionLabel(s: StepView): string {
     if (s.number === 4) return this.colorUsesGaia ? t("steps.stepPanel.calibrateColours")
+      : this.color.unresolved ? t("steps.colorForm.neutraliseTheSkyBackground")
       : this.color.narrowband ? t("steps.stepPanel.balanceChannels") : t("steps.stepPanel.balanceColours");
     if (s.number === 12) return t("dust.step.action", { count: this.dust.count });
     const sky = this.gradient.view?.analysis;

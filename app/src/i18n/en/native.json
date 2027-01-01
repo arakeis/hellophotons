@@ -450,6 +450,9 @@
   "external.workspace": "{tool} · Could not prepare temporary files.",
   "history.applied": "{step} · step applied",
   "history.colour": "Colours balanced",
+  "history.colourSky": "Sky background neutralised",
+  "history.filterChanged": "Filter specified: {name}",
+  "history.filterSpecified": "Filter specified for this project",
   "history.colourGaia": "Colours calibrated (Gaia DR3)",
   "history.crop": "Image cropped",
   "history.cropSize": "Image cropped to {width} × {height} px",
@@ -598,7 +601,7 @@
   "step.9.action": "Enhance the target",
   "step.9.lead": "Strengthen the contrast and colours of the object.",
   "step.9.name": "Enhance the target",
-  "advice.colour.filter.title": "Specify the filter",
-  "advice.colour.filter.sentence": "Specify the filter during identification or choose a category in the advanced options.",
+  "advice.colour.filter.title": "Neutralise the sky background",
+  "advice.colour.filter.sentence": "You can neutralise the sky background without specifying the filter. Colour gains remain unchanged.",
   "error.filter.name": "Use no more than 66 characters, without control characters."
 }

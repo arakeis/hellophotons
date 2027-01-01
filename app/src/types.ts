@@ -102,6 +102,7 @@ export interface ProjectView {
   stretched: boolean;
   canRestartStretch: boolean;
   lastColor: boolean;
+  colorFilterChanged?: boolean;
   lastBoost: boolean;
   noiseReplaysLater: boolean;
   hasStarLayers: boolean;

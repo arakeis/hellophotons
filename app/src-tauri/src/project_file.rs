@@ -1396,6 +1396,54 @@ mod tests {
     }
 
     #[test]
+    fn color_filter_reopens_and_undoes_without_losing_corrections() {
+        use hp_analyze::filter::{FilterChoice, FilterKind};
+        let mut p = Project::open("filtre.fits".into(), genfits::generate(128, 96));
+        p.confirm(Identity::proposed(&hp_analyze::analyze(p.current.image(), &[], &[])));
+        for (step, process) in [(2, "crop"), (11, "optics.integrated.v7"), (3, "gradient.integre")] {
+            p.apply(
+                step,
+                process,
+                "Traitement conservé",
+                hp_core::Params::Null,
+                Shown::new(genfits::generate(120, 88), false),
+                1,
+            );
+        }
+        let pixels = p.current.image().clone();
+        let original = p.clone();
+        let mut timeline = Timeline::default();
+        timeline.record(&p);
+        p.change_color_filter(FilterChoice {
+            raw: "".into(),
+            name: "ZWO Duo-Band".into(),
+            kind: FilterKind::DualBand,
+            confirmed: true,
+            record: None,
+            snapshot: None,
+        })
+        .unwrap();
+        timeline.record(&p);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("filtre.hellophotons");
+        save(&path, &timeline.past, &[], 4, None).unwrap();
+        let (mut timeline, step, _) = load(&path).unwrap();
+        assert_eq!(step, 4);
+        let reopened = timeline.past.last().unwrap();
+        assert_eq!(reopened.current.image(), &pixels);
+        assert_eq!(reopened.recipe, p.recipe);
+        assert_eq!(reopened.identity, p.identity);
+        assert!(reopened.color_filter_changed());
+        let undone = timeline.undo().unwrap();
+        assert_eq!(undone.current.image(), &pixels);
+        assert_eq!(undone.identity, original.identity);
+        assert_eq!(undone.recipe, original.recipe);
+        let redone = timeline.restore(None).unwrap();
+        assert_eq!(redone.current.image(), &pixels);
+        assert_eq!(redone.identity, p.identity);
+    }
+
+    #[test]
     fn browsing_reopened_steps_preserves_the_active_recipe_and_redo() {
         let image = |w, v| hp_core::Image::from_planes(w, 2, 1, vec![v; w * 2]).unwrap();
         let mut p = Project::open("test.fits".into(), image(8, 0.1));

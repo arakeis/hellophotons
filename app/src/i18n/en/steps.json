@@ -1,4 +1,6 @@
 {
+  "steps.filter.editHere": "Specify or change the filter",
+  "steps.filter.scopeColours": "This choice updates the colour settings. The crop, corrections and gradient removal already applied are preserved.",
   "steps.actionButton.inProgress": "In progress…",
   "steps.boostForm.addAPoint": "Add a point",
   "steps.boostForm.blues": "Blues",

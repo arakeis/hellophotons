@@ -134,6 +134,10 @@ export function nativeTranslator(language: Language) {
   }
 
   function historySettings(process: string, params: Record<string, unknown>): string | undefined {
+    if (process === "identify" && params.filterOnly === true && record(params.filterChoice) && typeof params.filterChoice.name === "string") {
+      return params.filterChoice.name ? t("history.filterChanged", {name: params.filterChoice.name}) : t("history.filterSpecified");
+    }
+    if (process === "color.balance" && params.method === "sky") return t("history.colourSky");
     const frame = params.frame;
     if (process === "crop" && record(frame) && typeof frame.width === "number" && typeof frame.height === "number") {
       const vertical = params.rotate === 90 || params.rotate === 270;

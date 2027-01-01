@@ -1,6 +1,8 @@
 import type { Schema } from "./messages.ts";
 
 export const stepsSchema = {
+  "steps.filter.editHere": {},
+  "steps.filter.scopeColours": {},
   "steps.actionButton.inProgress": {},
   "steps.boostForm.addAPoint": {},
   "steps.boostForm.blues": {},
