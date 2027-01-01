@@ -1,4 +1,6 @@
 //! Lecture des captures planétaires et rendu indépendant des aperçus.
+#[cfg(feature = "experimental-local-quality")]
+pub mod experimental_local_quality;
 pub mod finish;
 mod global;
 mod inspect;

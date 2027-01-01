@@ -78,6 +78,7 @@ GEMINI.md
 .codex/
 
 # --- Python ---
+/experiments/local-quality/
 __pycache__/
 *.pyc
 .venv/

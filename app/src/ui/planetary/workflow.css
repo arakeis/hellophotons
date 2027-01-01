@@ -57,3 +57,10 @@
 .pv-manual .tb { min-height:30px; font-size:12px; }
 .pv-work [data-options] label, .pv-work [data-result] label { display:block; margin-top:6px; font-size:13px; }
 .pv-work [data-result] input { display:block; width:100%; }
+
+/* Real experimental windows share the canvas fit and zoom transform. */
+.pv-zones { position:absolute; inset:0; width:100%; height:100%; transform:var(--pv-transform); pointer-events:none; }
+.pv-zones rect { fill:transparent; stroke-width:1; pointer-events:all; cursor:pointer; }
+.pv-zones rect[aria-pressed="true"], .pv-zones rect:focus { stroke:#ffd280; stroke-width:2.5; outline:none; }
+.pv-zone-sizes,.pv-zone-label { grid-column:1/-1; margin:0; }
+.pv-zone-sizes { display:flex; flex-wrap:wrap; gap:12px; font-size:12px; }

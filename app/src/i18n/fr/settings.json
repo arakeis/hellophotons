@@ -3,5 +3,14 @@
   "settings.language.system": "Suivre la langue du système",
   "settings.language.systemHint": "Français si ton système est en français, anglais sinon.",
   "settings.language.nextLaunch": "La langue changera au prochain démarrage de {app}.",
-  "settings.language.saveError": "Impossible d’enregistrer la langue. Le choix précédent est conservé."
+  "settings.language.saveError": "Impossible d’enregistrer la langue. Le choix précédent est conservé.",
+  "settings.multizone.enable": "Autoriser les essais multizones (expérimental)",
+  "settings.multizone.help": "Désactivé par défaut. Ajoute une comparaison global / multizone dans les options avancées du parcours planétaire. Le résultat enregistré reste global.",
+  "settings.multizone.saveError": "Impossible d’enregistrer ce réglage. Le choix précédent est conservé.",
+  "settings.multizone.compare": "Essayer le multizone automatique",
+  "settings.multizone.working": "Calcul des piles globale et multizone",
+  "settings.multizone.local": "Multizone automatique · expérimental",
+  "settings.multizone.note": "Comparaison à {rate}, sans accentuation. Les couleurs distinguent les tailles ; clique une zone pour la sélectionner. Cet essai ne remplace pas le résultat à enregistrer.",
+  "settings.multizone.zone": "Zone {index} · {size} × {size} px",
+  "settings.multizone.qualification": "Le multizone restera expérimental jusqu’à un gain de détail reproductible supérieur à 5 %, sans hausse du résidu entre demi-piles, confirmé sur cinq captures indépendantes."
 }
