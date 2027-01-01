@@ -16,7 +16,7 @@
 
 Ouvrir un TIFF ou un FITS dans **Traitement planétaire**. Indiquer l’origine de la pile et son état de traitement. En cas de doute, garder **État inconnu**. Le rendu commence sans correction. Les commandes de comparaison entre deux groupes sont réservées aux séances dont on peut retrouver les images individuelles.
 
-L’[import](../app/src-tauri/src/planetary/tasks/session/finish/import.rs) accepte les piles mono et RVB jusqu’à 2 097 152 pixels et 50 Mio. Les entiers 8 et 16 bits sont rapportés au maximum du format. Les flottants doivent déjà être entre 0 et 1. Les pixels manquants doivent coïncider dans les trois plans.
+L’[import](../app/src-tauri/src/planetary/tasks/session/finish/import.rs) accepte les piles mono et RVB jusqu’à 2 121 856 pixels et 50 Mio. Les entiers 8 et 16 bits sont rapportés au maximum du format. Les flottants doivent déjà être entre 0 et 1. Les pixels manquants doivent coïncider dans les trois plans.
 
 - FITS primaire 8, 16, −32 ou −64, converti en Float32. Le lecteur accepte le décalage usuel des entiers 16 bits non signés. Les mosaïques Bayer signalées et les changements d’échelle non pris en charge sont refusés.
 - TIFF mono ou RVB 8, 16 ou Float32, une seule page sans transparence, orientation normale. Le lecteur planétaire conserve les valeurs manquantes flottantes et refuse les données hors plage. La lecture ciel profond conserve son comportement antérieur.

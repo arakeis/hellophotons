@@ -145,7 +145,9 @@ fn decode_xisf(bytes: &[u8], planetary: bool) -> Result<ImageFile, XisfError> {
     let (w, h, c) = desc.geometry.ok_or_else(|| invalid("attribut geometry manquant"))?;
     let sample = desc.sample.ok_or_else(|| invalid("attribut sampleFormat manquant"))?;
     if planetary
-        && (w.checked_mul(h).is_none_or(|n| n == 0 || n > 2_097_152)
+        && (w
+            .checked_mul(h)
+            .is_none_or(|n| n == 0 || n > hp_core::MAX_PLANETARY_PIXELS)
             || !matches!(c, 1 | 3)
             || sample != Sample::F32
             || !desc.planar

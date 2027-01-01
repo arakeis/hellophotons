@@ -67,7 +67,9 @@ fn read_from<R: Read + Seek>(r: R, planetary: bool) -> Result<ImageFile, TiffErr
     let planar = dec.find_tag_unsigned::<u16>(Tag::PlanarConfiguration)? == Some(2);
 
     if planetary
-        && (w.checked_mul(h).is_none_or(|n| n == 0 || n > 2_097_152)
+        && (w
+            .checked_mul(h)
+            .is_none_or(|n| n == 0 || n > hp_core::MAX_PLANETARY_PIXELS)
             || dec.more_images()
             || stored != keep
             || !matches!(dec.find_tag_unsigned::<u16>(Tag::Orientation)?, None | Some(1))

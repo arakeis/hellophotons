@@ -41,7 +41,7 @@ async function check(browser, lang, scale) {
     frame.set(png, 8);
     window.__TAURI_INTERNALS__ = {
       transformCallback: () => 1,
-      async invoke(command, { action, task }) {
+      async invoke(command, { action, task, track }) {
         switch (command) {
           case "planetary_inspect": return {
             sessionId: "test", name: "Jupiter.ser", description: {
@@ -50,7 +50,13 @@ async function check(browser, lang, scale) {
             }
           };
           case "planetary_close": return;
-          case "planetary_frame": return frame.buffer;
+          case "planetary_frame": {
+            if (!track) return frame.buffer;
+            const crop = new Uint8Array(png.length + 16);
+            crop.set(png, 16);
+            await new Promise(resolve => setTimeout(resolve, 120));
+            return crop.buffer;
+          }
           case "planetary_stack_preview": return png.buffer;
           case "planetary_task":
             if (task.operation === "analyze") return { analysisId: "test", usable: count, rejected: 0 };
@@ -112,6 +118,8 @@ async function check(browser, lang, scale) {
     window.inspector = new ui.Planetary();
     await inspector.show("Jupiter.ser");
   });
+  await audit("tracking");
+  await page.locator("[data-inspect]").click();
   await page.waitForSelector("[data-photo][data-frame]");
   await audit("inspection");
   await focus(".pv-seek input");
@@ -120,6 +128,10 @@ async function check(browser, lang, scale) {
   await page.locator("[data-analyze]").click();
   await page.waitForSelector("[data-rank]");
   await audit("ranking");
+  await page.locator("[data-peer]").click();
+  await page.waitForSelector('.pv-sorted canvas[data-image="1"]');
+  await page.locator("[data-peer]").click();
+  await page.waitForSelector('.pv-sorted canvas[data-image="0"]');
   const rank = page.locator("[data-rank]");
   await rank.focus();
   await keyboard.press("ArrowRight");

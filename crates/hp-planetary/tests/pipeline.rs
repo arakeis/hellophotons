@@ -34,6 +34,33 @@ fn capture(frames: Vec<Vec<u8>>, color: u32, bits: u32) -> SerReader<Cursor<Vec<
 }
 
 #[test]
+fn full_sensor_rggb16_can_be_ranked_and_reopened_with_a_bounded_area() {
+    let sensor = |height: u32| {
+        let mut data = b"LUCAM-RECORDER".to_vec();
+        for n in [0u32, 8, 0, 1936, height, 16, 1] {
+            data.extend(n.to_le_bytes());
+        }
+        data.resize(178 + 1936 * height as usize * 2, 0);
+        for (i, p) in disk(0., 0., 0.).into_iter().enumerate() {
+            let offset = 178 + 2 * ((500 + i / W) * 1936 + 920 + i % W);
+            data[offset..offset + 2].copy_from_slice(&(u16::from(p) * 257).to_le_bytes());
+        }
+        SerReader::open(Cursor::new(data)).unwrap()
+    };
+    let analysis = analyze(&mut sensor(1096), false, &Job::new()).unwrap();
+    assert_eq!(analysis.ranked().len(), 1);
+    let mut saved = serde_json::to_value(&analysis).unwrap();
+    type Analysis = hp_planetary::quality::Analysis;
+    assert!(serde_json::from_value::<Analysis>(saved.clone()).is_ok());
+    saved["height"] = 1097.into();
+    assert!(serde_json::from_value::<Analysis>(saved).is_err());
+    assert_eq!(
+        analyze(&mut sensor(1097), false, &Job::new()).unwrap_err(),
+        Error::Budget
+    );
+}
+
+#[test]
 fn raw_stack_preserves_low_bits_and_color_planes() {
     let mask = disk(0., 0., 0.);
     let center = 48 * W + 48;
@@ -291,4 +318,39 @@ fn exclusions_apply_after_each_cut_and_checkpoint_indices_are_checked() {
     assert_eq!(full.contributions.len(), trials[2].frames);
     value["ranked"][1]["index"] = value["ranked"][0]["index"].clone();
     assert!(serde_json::from_value::<Analysis>(value).is_err());
+}
+
+#[test]
+fn live_measurements_keep_source_order_gaps_and_identical_ranking() {
+    use hp_planetary::quality::{analyze_observed, inspect_disk};
+    let mut r = capture(vec![disk(0., 0., 15.), vec![0; W * W], disk(2., 2., 24.)], 8, 8);
+    let baseline = analyze(&mut r, false, &Job::new()).unwrap();
+    let mut events = vec![];
+    let live = analyze_observed(&mut r, false, &Job::new(), |index, entry| {
+        assert_eq!(events.len(), index as usize);
+        events.push(entry.map(|(frame, m)| {
+            assert_eq!(index, m.index);
+            let d = inspect_disk(frame, false).unwrap();
+            assert_eq!((d.x, d.y), (m.disk.x, m.disk.y));
+            let small = frame.disk_preview(&d, false);
+            assert!(small.width <= 256);
+            let center = 3 * (small.width / 2 * (small.width + 1)) as usize;
+            let source = 3 * (d.y.round() as usize * W + d.x.round() as usize);
+            assert_eq!(
+                small.rgb[center..center + 3],
+                frame.preview(W as u32, false).rgb[source..source + 3]
+            );
+            m.score
+        }));
+    })
+    .unwrap();
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[1], None);
+    for m in live.ranked() {
+        assert_eq!(events[m.index as usize], Some(m.score));
+    }
+    assert_eq!(
+        serde_json::to_value(live).unwrap(),
+        serde_json::to_value(baseline).unwrap()
+    );
 }

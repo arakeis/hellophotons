@@ -1,7 +1,7 @@
 use super::*;
 
 const UNSUPPORTED: &str = "unsupportedStack";
-const LIMIT: usize = 2_097_152;
+const LIMIT: usize = hp_core::MAX_PLANETARY_PIXELS;
 #[derive(Serialize, Deserialize, PartialEq, Debug, Clone, Copy)]
 #[serde(rename_all = "camelCase")]
 pub enum Stage {

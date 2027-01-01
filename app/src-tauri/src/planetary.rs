@@ -72,7 +72,7 @@ pub async fn planetary_inspect(
 }
 
 impl Capture {
-    fn render(&self, index: u32, side: u32, recover: bool, swap: bool) -> Result<Vec<u8>, String> {
+    fn render(&self, index: u32, side: u32, recover: bool, swap: bool, track: bool) -> Result<Vec<u8>, String> {
         let mut reader = self.reader.lock().map_err(|_| "unreadableFrame")?;
         self.tasks.check()?;
         let info = reader.description();
@@ -80,15 +80,22 @@ impl Capture {
             return Err("partialFrames".into());
         }
         let frame = reader.frame(index).map_err(|e| e.to_string())?;
-        let preview = frame.preview(side, swap);
+        let mut prefix = frame.utc_ticks.unwrap_or_default().to_le_bytes().to_vec();
+        let disk = track
+            .then(|| hp_planetary::quality::inspect_disk(&frame, swap))
+            .flatten();
+        if track {
+            for coord in disk.map(|d| [d.x, d.y]).unwrap_or([f32::NAN; 2]) {
+                prefix.extend(coord.to_le_bytes());
+            }
+        }
+        let preview = match disk {
+            Some(disk) => frame.disk_preview(&disk, swap),
+            None => frame.preview(side, swap),
+        };
         self.tasks.check()?;
         // Une seule réponse binaire associe l'instant exact à ses pixels.
-        encode(
-            frame.utc_ticks.unwrap_or_default().to_le_bytes().to_vec(),
-            preview.width,
-            preview.height,
-            &preview.rgb,
-        )
+        encode(prefix, preview.width, preview.height, &preview.rgb)
     }
 }
 
@@ -110,6 +117,7 @@ pub async fn planetary_frame(
     side: u32,
     recover: bool,
     swap: bool,
+    track: Option<bool>,
     state: State<'_, PlanetaryState>,
 ) -> Result<Response, String> {
     let capture = state
@@ -120,9 +128,11 @@ pub async fn planetary_frame(
         .filter(|s| s.id == session_id)
         .cloned()
         .ok_or("missingSource")?;
-    let data = tauri::async_runtime::spawn_blocking(move || capture.render(index, side, recover, swap))
-        .await
-        .map_err(|_| "unreadableFrame")??;
+    let data = tauri::async_runtime::spawn_blocking(move || {
+        capture.render(index, side, recover, swap, track.unwrap_or(false))
+    })
+    .await
+    .map_err(|_| "unreadableFrame")??;
     Ok(Response::new(data))
 }
 

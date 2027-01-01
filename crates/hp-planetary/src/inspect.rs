@@ -20,20 +20,52 @@ impl Frame {
             let y = sample(row, self.height, height);
             for col in 0..width {
                 let x = sample(col, self.width, width);
-                let i = y * self.width + x;
-                let pixel = match self.format {
-                    Format::Mono8 => [self.bytes[i]; 3],
-                    Format::Mono16 => [(self.sample16(i, swap) >> 8) as u8; 3],
-                    Format::Bgr8 => [self.bytes[3 * i + 2], self.bytes[3 * i + 1], self.bytes[3 * i]],
-                    Format::Rgb16 | Format::Bgr16 => self.rgb16_at(i, swap).map(|v| (v >> 8) as u8),
-                    Format::Rggb8 | Format::Grbg8 | Format::Rggb16 => self.bayer(x, y, swap),
-                };
+                let pixel = self.rgb_at(x, y, swap);
                 rgb.extend_from_slice(&pixel);
             }
         }
         Preview {
             width: width as u32,
             height: height as u32,
+            rgb,
+        }
+    }
+
+    fn rgb_at(&self, x: usize, y: usize, swap: bool) -> [u8; 3] {
+        let i = y * self.width + x;
+        match self.format {
+            Format::Mono8 => [self.bytes[i]; 3],
+            Format::Mono16 => [(self.sample16(i, swap) >> 8) as u8; 3],
+            Format::Bgr8 => [self.bytes[3 * i + 2], self.bytes[3 * i + 1], self.bytes[3 * i]],
+            Format::Rgb16 | Format::Bgr16 => self.rgb16_at(i, swap).map(|v| (v >> 8) as u8),
+            Format::Rggb8 | Format::Grbg8 | Format::Rggb16 => self.bayer(x, y, swap),
+        }
+    }
+
+    /// Recadrage borné, sans dématricer tout le capteur ni changer la phase Bayer.
+    pub fn disk_preview(&self, disk: &crate::quality::Disk, swap: bool) -> Preview {
+        let span = 2 * disk.preview_half.clamp(1, 512);
+        let side = span.min(256);
+        let coord = |center: f32, i: usize| {
+            (center.round() as i64).saturating_add(((2 * i + 1) * span / (2 * side)) as i64 - (span / 2) as i64)
+                as usize
+        };
+        let mut rgb = Vec::with_capacity(side * side * 3);
+        for row in 0..side {
+            let y = coord(disk.y, row);
+            for col in 0..side {
+                let x = coord(disk.x, col);
+                let pixel = if x < self.width && y < self.height {
+                    self.rgb_at(x, y, swap)
+                } else {
+                    [0; 3]
+                };
+                rgb.extend_from_slice(&pixel);
+            }
+        }
+        Preview {
+            width: side as u32,
+            height: side as u32,
             rgb,
         }
     }

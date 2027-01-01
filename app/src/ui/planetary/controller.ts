@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../i18n/ipc.ts";
 import { t, display, displayPercent, escapeHtml } from "../../i18n/session.ts";
-import { type Resume, type Inspection, type CaptureCorrection, captureCorrections, correctedTicks, offsetSeconds, sampleIndices, utc } from "./model.ts";
+import { type Resume, type Inspection, type CaptureCorrection, captureCorrections, correctedTicks, offsetSeconds, utc } from "./model.ts";
 import "./inspection.css";
 import { importedStack } from "./finish-import.ts";
 import { openFinish, type FinishFiles } from "./finish.ts";
@@ -34,8 +34,7 @@ function workspace({name, description: d}: Inspection): string {
           <input type="range" min="0" max="${d.readable-1}" value="0" aria-label="${t("ui.planetary.position")}">
           <button type="button" data-next aria-label="${t("ui.planetary.next")}">›</button>
         </div>
-        <div class="pv-strip">${sampleIndices(d.readable).map(i => `
-          <button type="button" data-index="${i}"><img alt="" hidden>${display.number(i+1)}</button>`).join("")}</div>
+
       </div>
     </figure>
     <aside>
@@ -268,27 +267,24 @@ export class Planetary {
     const previous = get<HTMLButtonElement>("[data-prev]");
     const next = get<HTMLButtonElement>("[data-next]");
     const swap = this.content.querySelector<HTMLInputElement>("[data-swap]");
-    const samples = [...this.content.querySelectorAll<HTMLButtonElement>("[data-index]")];
     let pending = false;
     let desired = 0;
     let version = 0;
-    let thumbs = [...samples];
     const current = () => this.session === info && this.dialog.open;
 
-    // Un seul appel en vol. La dernière position demandée passe avant les miniatures.
+    // Un seul appel en vol. Garder uniquement la dernière position demandée.
     const pump = async () => {
       if (pending) return;
       pending = true;
       try {
-        while (current() && (desired >= 0 || thumbs.length)) {
-          const thumb = desired < 0 ? thumbs.shift() : undefined;
-          const index = thumb ? Number(thumb.dataset.index) : desired;
+        while (current() && desired >= 0) {
+          const index = desired;
           const request = version;
           const reverse = !!swap?.checked;
           desired = -1;
-          const stale = () => !current() || reverse !== !!swap?.checked || (!thumb && request !== version);
+          const stale = () => !current() || reverse !== !!swap?.checked || request !== version;
           try {
-            const bytes = await invoke<ArrayBuffer>("planetary_frame", {sessionId:info.sessionId, index, side:thumb ? 144 : 1280, recover, swap:reverse});
+            const bytes = await invoke<ArrayBuffer>("planetary_frame", {sessionId:info.sessionId, index, side:1280, recover, swap:reverse});
             if (stale()) continue;
             const ticks = new DataView(bytes).getBigUint64(0,true);
             const url = URL.createObjectURL(new Blob([new Uint8Array(bytes,8)],{type:"image/png"}));
@@ -297,21 +293,17 @@ export class Planetary {
             try { await test.decode(); }
             catch (error) { URL.revokeObjectURL(url); throw error; }
             if (stale()) { URL.revokeObjectURL(url); continue; }
-            const img = thumb ? thumb.querySelector("img")! : photo;
-            if (this.urls.delete(img.src)) URL.revokeObjectURL(img.src);
+            if (this.urls.delete(photo.src)) URL.revokeObjectURL(photo.src);
             this.urls.add(url);
-            img.src = url;
-            img.hidden = false;
-            if (!thumb) {
-              this.status.textContent = "";
-              const label = t("ui.planetary.frame", {index:display.number(index+1),total:display.number(d.readable)});
-              photo.alt = label;
-              photo.dataset.frame = String(index);
-              get("[data-number]").textContent = label;
-              photo.dataset.ticks = ticks.toString();
-              this.renderTime();
-              for (const button of samples) button.setAttribute("aria-pressed", String(Number(button.dataset.index)===index));
-            }
+            photo.src = url;
+            photo.hidden = false;
+            this.status.textContent = "";
+            const label = t("ui.planetary.frame", {index:display.number(index+1),total:display.number(d.readable)});
+            photo.alt = label;
+            photo.dataset.frame = String(index);
+            get("[data-number]").textContent = label;
+            photo.dataset.ticks = ticks.toString();
+            this.renderTime();
           } catch (error) {
             if (!stale()) this.status.textContent = error==="sourceChanged" ? t("ui.planetary.changed") : message(error);
           }
@@ -330,15 +322,15 @@ export class Planetary {
     slider.oninput = () => seek(slider.valueAsNumber);
     previous.onclick = () => seek(slider.valueAsNumber-1);
     next.onclick = () => seek(slider.valueAsNumber+1);
-    for (const button of samples) button.onclick = () => seek(Number(button.dataset.index));
     if (swap) {
       const order = () => {get("[data-order]").textContent = (d.endianFlag === 1) !== swap.checked ? t("ui.planetary.big") : t("ui.planetary.little");};
       order();
-      swap.onchange = () => { order(); thumbs = [...samples]; seek(slider.valueAsNumber); };
+      swap.onchange = () => { order(); seek(slider.valueAsNumber); };
     }
-    this.disposeWorkflow = planetaryWorkflow(this.content,info,recover,()=>this.corrections,chooseDirectory,files);
-    seek(0);
-    slider.focus();
-    if(info.resumed)this.content.querySelector<HTMLButtonElement>("[data-analyze]")!.click();
+    this.disposeWorkflow = planetaryWorkflow(this.content,info,recover,()=>this.corrections,()=>{
+      if (!photo.dataset.frame) seek(slider.valueAsNumber);
+      slider.focus();
+      slider.scrollIntoView({block:"center"});
+    },chooseDirectory,files);
   }
 }
