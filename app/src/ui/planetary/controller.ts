@@ -90,13 +90,9 @@ export class Planetary {
     this.dialog.className = "external-dialog pv-dialog";
     this.dialog.setAttribute("aria-labelledby","pv-title");
     this.dialog.innerHTML = `<header><h2 id="pv-title">${t("ui.planetary.title")}</h2>
-      <button type="button" class="tb" data-close>${t("common.close")}</button></header>`;
+      <button type="button" class="tb" data-close aria-label="${t("common.close")}">×</button></header>`;
     this.status.setAttribute("role", "status");
-    const choose = document.createElement("button");
-    choose.className = "tb";
-    choose.textContent = t("ui.planetary.openSession");
-    choose.onclick = () => void this.show();
-    this.dialog.append(this.status, this.content, choose);
+    this.dialog.append(this.status, this.content);
     this.dialog.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => this.dialog.close();
     this.dialog.onclose = () => this.clear();
     document.body.append(this.dialog);
