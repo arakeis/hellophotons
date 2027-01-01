@@ -1,0 +1,6 @@
+[
+  {"version":"1", "details":[0, 0, 0, 0],               "denoise":0,    "contrast":0},
+  {"version":"1", "details":[1.98, 3.96, 2.2275, 0.528], "denoise":0.65, "contrast":0.198},
+  {"version":"2", "details":[4, 12, 6, 0.85],            "denoise":0.52, "contrast":0.28},
+  {"version":"2", "details":[6, 25, 11, 1.15],           "denoise":0.45, "contrast":0.4}
+]

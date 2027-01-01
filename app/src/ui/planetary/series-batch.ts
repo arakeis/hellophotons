@@ -1,6 +1,6 @@
 import { display, displayPercent, escapeHtml, t } from "../../i18n/session.ts";
 import { rates } from "./balance.ts";
-import { applyProfile, neutral, preset } from "./finish-model.ts";
+import { applyProfile, neutral, preset, profile } from "./finish-model.ts";
 import { offsetTicks } from "./model.ts";
 
 export function nameOf(path:string){return path.split(/[\\/]/).pop()!}
@@ -94,13 +94,12 @@ export function batchForm(parent:HTMLElement,paths:string[],submit:(action:objec
       inputs.push({path:paths[i],object:field("object"),filter:field("filter"),setup:field("setup"),
         options:percent?options(+percent):null,corrections,suggestRgb:checked("rgb")});
     }
-    let profile=null;
+    let selectedProfile=null;
     if(list.value){
-      const {details,denoise,contrast}=list.value.startsWith("@")
-        ?applyProfile(neutral(),profiles.get(list.value.slice(1))):preset(neutral(),+list.value);
-      profile={details,denoise,contrast};
+      selectedProfile=profile(list.value.startsWith("@")
+        ?applyProfile(neutral(),profiles.get(list.value.slice(1))):preset(neutral(),+list.value));
     }
-    submit({kind:"batch",inputs,options:options(+(value(common,"percent")||25)),profile});
+    submit({kind:"batch",inputs,options:options(+(value(common,"percent")||25)),profile:selectedProfile});
   };
   common.querySelector("input")!.focus();
 }

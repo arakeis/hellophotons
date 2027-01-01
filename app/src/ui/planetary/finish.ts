@@ -289,7 +289,10 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
       if(channel)next.alignment[channel as "red"|"blue"][axis as "dx"|"dy"]=n;
       else if(gain!==undefined)next.gains[+gain]=n;
       else if(scale==="contrast"||scale==="denoise"||scale==="saturation")next[scale]=n;
-      else next.details[Number(scale)]=n;
+      else {
+        next.version="2";
+        next.details[Number(scale)]=n;
+      }
       update(next,80);
     };
     if(input.type==="range")input.oninput=change;

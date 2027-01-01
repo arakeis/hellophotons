@@ -56,8 +56,10 @@ fn roundtrip(root: &Root, recipe: Recipe, dir: &Path, name: &str) {
     let fits = hp_io::read_sensor_fits(&fs::read(path).unwrap()).unwrap();
     equal(&fits.image, &result);
     let Origin::Video(e) = &root.origin else { panic!() };
+    let revision = serde_json::to_value(stored.version).unwrap();
     for (key, value) in [
         ("HPFINISH", "T"),
+        ("HPFREV", revision.as_str().unwrap()),
         ("HPSHA256", &e.sha256),
         ("HPRAW", &digest(&root.raw().unwrap())),
         ("BITPIX", "-32"),
@@ -138,7 +140,8 @@ fn direct_stack_then_reopen_without_ser() {
     fs::write(&path, &data).unwrap();
     assert!(matches!(root.halves(&path,&Job::new()),Err(e) if e==CHANGED));
     fs::remove_file(path).unwrap();
-    let recipe = Recipe::V1 {
+    let recipe = Recipe {
+        version: engine::Version::V1,
         alignment: Default::default(),
         gains: [1.1, 1., 1.2],
         details: [0.5, 1., 0.4, 0.],
@@ -147,6 +150,12 @@ fn direct_stack_then_reopen_without_ser() {
         saturation: 1.2,
     };
     roundtrip(&root, recipe, dir.path(), "offline");
+    let strong = Recipe {
+        version: engine::Version::V2,
+        details: [6., 25., 11., 1.15],
+        ..recipe
+    };
+    roundtrip(&root, strong, dir.path(), "strong");
 }
 
 // Recadrage de consultation uniquement, après le calcul sur l'image entière.
@@ -172,6 +181,11 @@ fn planetary_p3_review() {
     let out = diag.join("planetary-p3");
     fs::create_dir_all(&out).unwrap();
     let working = tempfile::tempdir_in(&out).unwrap();
+    let presets: [Profile; 4] = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../src/ui/planetary/finish-presets.json"
+    )))
+    .unwrap();
     let mut cases = Vec::new();
     for (key, name, author, source, gains) in [
         (
@@ -214,19 +228,21 @@ fn planetary_p3_review() {
         let mut chosen = Recipe::default();
         for align in [false, true] {
             for color in [false, true] {
-                for (i, strength) in [0., 0.55, 1., 1.65].into_iter().enumerate() {
-                    let recipe = Recipe::V1 {
+                for (i, preset) in presets.into_iter().enumerate() {
+                    let mut recipe = Recipe {
+                        version: engine::Version::V1,
                         alignment: if align {
                             alignment.unwrap_or_default()
                         } else {
                             Default::default()
                         },
                         gains: if color { gains } else { [1.; 3] },
-                        details: [1.2 * strength, 2.4 * strength, 1.35 * strength, 0.32 * strength],
-                        denoise: if i == 0 { 0. } else { 0.65 },
-                        contrast: 0.12 * strength,
+                        details: [0.; 4],
+                        denoise: 0.,
+                        contrast: 0.,
                         saturation: if color { 1.15 } else { 1. },
                     };
+                    preset.apply_to(&mut recipe);
                     if align && color && i == 2 {
                         chosen = recipe
                     }

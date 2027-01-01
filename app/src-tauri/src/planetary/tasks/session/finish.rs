@@ -275,9 +275,13 @@ impl Root {
             serde_json::to_vec(&recipe)
         }
         .map_err(|_| FAILED)?;
+        let revision = match recipe.version {
+            engine::Version::V1 => "1",
+            engine::Version::V2 => "2",
+        };
         keys.extend([
             ("HPFINISH".into(), "T".into()),
-            ("HPFREV".into(), "1".into()),
+            ("HPFREV".into(), revision.into()),
             ("HPRAW".into(), format!("'{}'", digest(&self.raw()?))),
             ("HPRECIPE".into(), format!("'{}'", digest(&settings))),
         ]);

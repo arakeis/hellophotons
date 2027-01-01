@@ -37,23 +37,32 @@ pub struct Alignment {
     pub blue: Offset,
 }
 
-/// Chaque variante fige aussi l'ordre et les révisions des opérations.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "version", deny_unknown_fields)]
-pub enum Recipe {
+/// Version enregistrée avec les coefficients pour reproduire les anciennes finitions.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub enum Version {
+    #[default]
     #[serde(rename = "1")]
-    V1 {
-        alignment: Alignment,
-        gains: [f32; 3],
-        details: [f32; 4],
-        denoise: f32,
-        contrast: f32,
-        saturation: f32,
-    },
+    V1,
+    #[serde(rename = "2")]
+    V2,
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Recipe {
+    pub version: Version,
+    pub alignment: Alignment,
+    pub gains: [f32; 3],
+    pub details: [f32; 4],
+    pub denoise: f32,
+    pub contrast: f32,
+    pub saturation: f32,
+}
+
 impl Default for Recipe {
     fn default() -> Self {
-        Self::V1 {
+        Self {
+            version: Version::V1,
             alignment: Alignment::default(),
             gains: [1.; 3],
             details: [0.; 4],
@@ -66,7 +75,8 @@ impl Default for Recipe {
 
 impl Recipe {
     pub fn validate(&self, channels: usize) -> Result<(), Error> {
-        let Self::V1 {
+        let Self {
+            version,
             alignment,
             gains,
             details,
@@ -74,11 +84,15 @@ impl Recipe {
             contrast,
             saturation,
         } = *self;
+        let maxima = match version {
+            Version::V1 => [8.; 4],
+            Version::V2 => [8., 32., 16., 8.],
+        };
         if [alignment.red, alignment.blue]
             .iter()
             .any(|a| !(-8.0..=8.).contains(&a.dx) || !(-8.0..=8.).contains(&a.dy))
             || gains.iter().any(|g| !(0.25..=3.).contains(g))
-            || details.iter().any(|g| !(0.0..=8.).contains(g))
+            || details.iter().zip(maxima).any(|(g, max)| !(0.0..=max).contains(g))
             || !(0.0..=1.).contains(&denoise)
             || !(-0.5..=1.).contains(&contrast)
             || !(0.0..=2.).contains(&saturation)
@@ -162,7 +176,8 @@ pub fn render_with_psf(raw: &Image, recipe: &Recipe, psf: Option<(&Kernel, u8)>,
         progress(job, 1.)?;
         return Ok(raw.clone());
     }
-    let Recipe::V1 {
+    let Recipe {
+        version,
         alignment,
         gains,
         details,
@@ -252,9 +267,14 @@ pub fn render_with_psf(raw: &Image, recipe: &Recipe, psf: Option<(&Kernel, u8)>,
         }
         // Protéger le ciel et les transitions fortes du limbe. Un même gain
         // pour les trois canaux évite de colorer les contours renforcés.
+        let detail = delta[i] * y / (y + 0.025);
         let edge = delta[i].abs();
-        let change =
-            delta[i] * y / (y + 0.025) / (1. + (edge / 0.15).powi(2)) + contrast * y * (1. - y) * (2. * y - 1.);
+        let enhanced = match version {
+            Version::V1 => detail / (1. + (edge / 0.15).powi(2)),
+            // Le renfort tend vers un plafond au lieu de diminuer sur les forts contrastes.
+            Version::V2 => detail / (1. + (edge / 0.21).powi(2)).sqrt(),
+        };
+        let change = enhanced + contrast * y * (1. - y) * (2. * y - 1.);
         let peak = (0..c).map(|k| out.plane(k)[i]).fold(0., f32::max);
         let room = if change > 0. { (1. - peak) * y / peak } else { y };
         let scale = 1. + limit(change, room) / y;

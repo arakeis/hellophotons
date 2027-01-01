@@ -83,11 +83,13 @@ fn cancelling_after_first_capture_keeps_a_reopenable_project() {
     let mut first = input(&path, "Mars");
     first.filter = "R".into();
     first.profile = Some(Profile {
-        details: [0.5; 4],
+        version: engine::Version::V2,
+        details: [0.5, 25., 11., 1.],
         denoise: 0.,
         contrast: 0.,
     });
     let common = Profile {
+        version: engine::Version::V1,
         details: [1.; 4],
         denoise: 0.1,
         contrast: 0.2,
@@ -107,8 +109,9 @@ fn cancelling_after_first_capture_keeps_a_reopenable_project() {
     let folder = index.parent().unwrap();
     assert!(!project_path(folder, 1).exists());
     let (_, recipe, _) = Root::decode(&fs::read(project_path(folder, 0)).unwrap()).unwrap();
-    let Recipe::V1 { details, .. } = recipe;
-    assert_eq!(details, [0.5; 4]);
+    let Recipe { details, .. } = recipe;
+    assert_eq!(recipe.version, engine::Version::V2);
+    assert_eq!(details, [0.5, 25., 11., 1.]);
     let previous = fs::read(index).unwrap();
     doc.cancelled = false;
     let err = checkpoint(index, &mut doc, |file, bytes| {
@@ -265,6 +268,7 @@ fn planetary_p4_review() {
         let paths = slices(&base.join("planetary-p0").join(filename), scratch.path());
         let inputs = paths.iter().rev().map(|p| input(p, object)).collect();
         let profile = Profile {
+            version: engine::Version::V1,
             details: [1.2, 2.4, 1.35, 0.32],
             denoise: 0.65,
             contrast: 0.12,

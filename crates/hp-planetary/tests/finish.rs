@@ -1,5 +1,5 @@
 use hp_core::{Image, Job};
-use hp_planetary::finish::{Alignment, Error, Offset, Recipe, render, suggest};
+use hp_planetary::finish::{Alignment, Error, Offset, Recipe, Version, render, suggest};
 
 fn pattern(x: f32, y: f32) -> f32 {
     0.02 + 0.6 / (1. + (((x - 42.).hypot(y - 50.) - 26.) / 1.6).exp())
@@ -7,7 +7,8 @@ fn pattern(x: f32, y: f32) -> f32 {
 }
 
 fn settings(alignment: Alignment) -> Recipe {
-    Recipe::V1 {
+    Recipe {
+        version: Version::V1,
         alignment,
         gains: [1.; 3],
         details: [0.; 4],
@@ -51,7 +52,8 @@ fn masked_pixels_stay_missing_without_darkening_neighbours() {
     raw.plane_mut(0)[3000] = f32::NAN;
     for r in [
         Recipe::default(),
-        Recipe::V1 {
+        Recipe {
+            version: Version::V1,
             alignment: Alignment::default(),
             gains: [1.; 3],
             details: [6.; 4],
@@ -86,7 +88,8 @@ fn sharpening_contrast_noise_and_headroom() {
             .collect(),
     )
     .unwrap();
-    let r = Recipe::V1 {
+    let r = Recipe {
+        version: Version::V1,
         alignment: Alignment::default(),
         gains: [1.; 3],
         details: [1., 1., 0., 0.],
@@ -99,7 +102,8 @@ fn sharpening_contrast_noise_and_headroom() {
     for (i, v) in raw.plane_mut(0).iter_mut().enumerate() {
         *v = 0.5 + 0.001 * (i % 2) as f32;
     }
-    let smooth = Recipe::V1 {
+    let smooth = Recipe {
+        version: Version::V1,
         alignment: Alignment::default(),
         gains: [1.; 3],
         details: [0.; 4],
@@ -109,7 +113,8 @@ fn sharpening_contrast_noise_and_headroom() {
     };
     let out = render(&raw, &smooth, &Job::new()).unwrap();
     assert!(out.data()[51] - out.data()[50] < 0.0002);
-    let extreme = Recipe::V1 {
+    let extreme = Recipe {
+        version: Version::V1,
         alignment: Alignment::default(),
         gains: [3., 1., 0.25],
         details: [8.; 4],
@@ -131,7 +136,7 @@ fn sharpening_contrast_noise_and_headroom() {
     let job = Job::new();
     job.cancel();
     assert_eq!(render(&raw, &r, &job), Err(Error::Cancelled));
-    assert!(serde_json::from_str::<Recipe>(&serde_json::to_string(&r).unwrap().replace("\"1\"", "\"2\"")).is_err());
+    assert!(serde_json::from_str::<Recipe>(&serde_json::to_string(&r).unwrap().replace("\"1\"", "\"3\"")).is_err());
 }
 
 #[test]
@@ -224,4 +229,48 @@ fn limb_rings_shadow_and_moon_survive_moderate_restoration() {
     println!("Plage après deux passes {min:.5} – {max:.5}");
     assert!(min > 0.01 && max < 0.7);
     assert!((at(&out, 61) - 0.02).abs() < 0.0001);
+}
+
+#[test]
+fn stronger_detail_does_not_weaken_high_contrast_edges() {
+    let mut raw = Image::from_planes(64, 64, 1, vec![0.4; 4096]).unwrap();
+    let center = 32 * 64 + 32;
+    raw.plane_mut(0)[center] = 0.55;
+    let at = |version, gain| {
+        let recipe = Recipe {
+            version,
+            details: [0., gain, 0., 0.],
+            ..Recipe::default()
+        };
+        render(&raw, &recipe, &Job::new()).unwrap().plane(0)[center]
+    };
+    let mut last = at(Version::V2, 0.);
+    for gain in [4., 8., 12., 25., 32.] {
+        let y = at(Version::V2, gain);
+        assert!(y > last && y < 1., "gain {gain} : {y} après {last}");
+        last = y;
+    }
+    let old:Recipe=serde_json::from_str(r#"{"version":"1","alignment":{"red":{"dx":0,"dy":0},"blue":{"dx":0,"dy":0}},"gains":[1,1,1],"details":[0,8,0,0],"denoise":0,"contrast":0,"saturation":1}"#).unwrap();
+    let band = (0.55_f32 - 0.4) * (0.375_f32.powi(2) - (0.375_f32.powi(2) + 2. * 0.25 * 0.0625).powi(2));
+    let delta = band * 8.;
+    let expected = 0.55 + delta * 0.55 / 0.575 / (1. + (delta / 0.15).powi(2));
+    assert!((render(&raw, &old, &Job::new()).unwrap().plane(0)[center] - expected).abs() < 1e-6);
+    let strong = Recipe {
+        details: [8., 32., 16., 8.],
+        ..old
+    };
+    assert_eq!(strong.validate(1), Err(Error::Invalid));
+    let v2 = Recipe {
+        version: Version::V2,
+        ..strong
+    };
+    assert!(v2.validate(1).is_ok());
+    assert_eq!(
+        Recipe {
+            details: [0., 32.01, 0., 0.],
+            ..v2
+        }
+        .validate(1),
+        Err(Error::Invalid)
+    );
 }

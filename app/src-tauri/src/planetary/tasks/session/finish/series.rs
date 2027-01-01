@@ -64,9 +64,20 @@ pub struct Input {
 #[derive(Deserialize, Clone, Copy)]
 #[serde(deny_unknown_fields)]
 pub struct Profile {
+    #[serde(default)]
+    version: engine::Version,
     details: [f32; 4],
     denoise: f32,
     contrast: f32,
+}
+
+impl Profile {
+    pub(super) fn apply_to(self, recipe: &mut Recipe) {
+        recipe.version = self.version;
+        recipe.details = self.details;
+        recipe.denoise = self.denoise;
+        recipe.contrast = self.contrast;
+    }
 }
 
 #[derive(Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord, Clone)]
@@ -325,30 +336,16 @@ fn prepare(
     // Comme dans P3, la mesure est propre à chaque pile. Un projet
     // déjà réglé conserve sa recette, y compris si elle est neutre.
     if input.suggest_rgb && ext != "hellophotons" && root.image.channels() == 3 {
-        let Recipe::V1 {
-            alignment,
-            gains,
-            saturation,
-            ..
-        } = &mut recipe;
         if let Some(a) = engine::suggest(&root.image, &job.segment(0.85, 0.98)).map_err(|e| e.to_string())? {
-            *alignment = a;
+            recipe.alignment = a;
         }
         if let Some(g) = engine::suggest_gains(&root.image) {
-            *gains = g;
-            *saturation = 1.15;
+            recipe.gains = g;
+            recipe.saturation = 1.15;
         }
     }
     if let Some(p) = input.profile.or(profile) {
-        let Recipe::V1 {
-            details,
-            denoise,
-            contrast,
-            ..
-        } = &mut recipe;
-        *details = p.details;
-        *denoise = p.denoise;
-        *contrast = p.contrast;
+        p.apply_to(&mut recipe);
     }
     let bytes = root.project(recipe, passes)?;
     let row = root.row(id, input.object, input.setup, input.filter, digest(&bytes))?;

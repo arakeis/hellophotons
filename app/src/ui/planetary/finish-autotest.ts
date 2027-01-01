@@ -173,6 +173,8 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   try {
     click("[data-level='3']");
     await until("strong",ready);
+    if(inputs[1].valueAsNumber!==25 || inputs[2].valueAsNumber!==11 || canvas().toDataURL()===soft)
+      throw Error("strong detail scales");
     click("[data-apply]");
     await until("profile",ready);
     if(canvas().toDataURL()!==expected)throw Error("profile mismatch");

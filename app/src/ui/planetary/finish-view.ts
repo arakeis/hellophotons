@@ -1,6 +1,6 @@
 import { display, t } from "../../i18n/session.ts";
 import { zoomView } from "./curves.ts";
-import type { Recipe } from "./finish-model.ts";
+import { detailMax, type Recipe } from "./finish-model.ts";
 
 export interface Disk { x:number; y:number; previewHalf:number }
 export interface Frame { preview:string; disk?:Disk }
@@ -41,7 +41,7 @@ export function markup(rgb:boolean) {
       <div class="pf-tools">${[t("ui.pfinish.none"),t("ui.pfinish.gentle"),t("ui.pfinish.medium"),t("ui.pfinish.strong")].map((s,i)=>`<button class="tb" data-level="${i}">${s}</button>`).join("")}</div>
       <p data-tip></p>
       <details data-layers><summary>${t("ui.pfinish.layers")}</summary><p>${t("ui.pfinish.help")}</p>
-      ${[t("ui.pfinish.fine"),t("ui.pfinish.small"),t("ui.pfinish.mid"),t("ui.pfinish.large")].map((name,i)=>scale(String(i),name,8)).join("")}
+      ${[t("ui.pfinish.fine"),t("ui.pfinish.small"),t("ui.pfinish.mid"),t("ui.pfinish.large")].map((name,i)=>scale(String(i),name,detailMax[i])).join("")}
       ${scale("denoise",t("ui.pfinish.noise"),1)}${scale("contrast",t("ui.pfinish.contrast"),1,-0.5)}
       <details data-profiles><summary>${t("ui.pfinish.profile")}</summary><p>${t("ui.pfinish.profileHint")}</p>
         <div class="pf-tools"><input maxlength="50" data-name aria-label="${t("ui.pfinish.profile")}"><button class="tb" data-store>${t("ui.pfinish.store")}</button></div>

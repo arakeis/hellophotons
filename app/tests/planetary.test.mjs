@@ -141,13 +141,28 @@ test("P3 · les quatre échelles respectent la couleur et le recalage de la pris
   assert.deepEqual(r.details,[0,0,0,0]);
 });
 
+test("P3 · la finition douce reprend l’ancien niveau fort et les niveaux suivants renforcent les détails", () => {
+  const previous = {...neutral(), details:[1.98,3.96,2.2275,0.528], denoise:0.65, contrast:0.198};
+  const [soft,medium,strong] = [1,2,3].map(i=>preset(neutral(),i));
+  assert.deepEqual(soft, previous);
+  assert.equal(strength(previous), 1);
+  for(const [a,b] of [[soft,medium],[medium,strong]]){
+    assert.ok(b.details.every((value,i)=>value>a.details[i]));
+    assert.ok(b.details[2] - a.details[2] > b.details[0] - a.details[0]);
+    assert.equal(b.version,"2");
+    assert.ok(b.denoise < a.denoise && b.contrast > a.contrast);
+  }
+  const old = {version:"1",details:[1.2,2.4,1.35,0.32],denoise:0.65,contrast:0.12};
+  assert.deepEqual(profile(applyProfile(neutral(),old)), old);
+});
+
 test("P3 · un profil ne peut importer les décalages, gains ou valeurs invalides", () => {
   const stored = profile(preset(neutral(),2));
   const result = applyProfile(neutral(),{...stored,gains:[1.5,1.8,1],alignment:null});
   assert.deepEqual(result,preset(neutral(),2));
   result.details[0] = 7;
-  assert.equal(stored.details[0],1.2);
-  for (const patch of [{details:[1,2]}, {version:"2"}, {details:[0,-1,2,0]}, {contrast:NaN}, {denoise:1.1}])
+  assert.equal(stored.details[0],preset(neutral(),2).details[0]);
+  for (const patch of [{details:[1,2]}, {version:"3"}, {version:"1"}, {details:[0,33,0,0]}, {details:[0,0,17,0]}, {details:[0,-1,2,0]}, {contrast:NaN}, {denoise:1.1}])
     assert.throws(()=>applyProfile(neutral(),{...stored,...patch}));
 });
 
