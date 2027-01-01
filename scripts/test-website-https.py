@@ -3,6 +3,7 @@
 
 import http.client
 from pathlib import Path
+import re
 import socket
 import ssl
 import subprocess
@@ -23,7 +24,8 @@ def verify(root):
     subprocess.run([sys.executable, Path(__file__).with_name("stage-website.py"), root / "site.zip"], check=True)
     with ZipFile(root / "site.zip") as archive:
         archive.extractall(web)
-    package = "/downloads/alpha-0-3-5/HelloPhotons-0.3.5-alpha-20261230-macos-x64.dmg"
+    page = (web / "index.html").read_text(encoding="utf-8")
+    package, = re.findall(r'<a\b[^>]*\bid="intel"[^>]*\bhref="(/downloads/[^"]+\.dmg)"', page)
     sample = web / package[1:]
     sample.parent.mkdir()
     sample.write_bytes(b"test dmg")

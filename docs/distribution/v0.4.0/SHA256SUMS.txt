@@ -1,0 +1,8 @@
+181c1280ae84eb156278e3f6baebacb1f29cfae3a7158a767f26e157a9c3b3a6  HelloPhotons-0.4.0-alpha-20270101-linux-x64.AppImage
+f941e29d849a9da15d2faab0a74a20c0154282b27757d194de4b13e2bc5e18c2  HelloPhotons-0.4.0-alpha-20270101-linux-x64.deb
+75bbeab8727069bb8b68ef1d55f45a2bda9608243b1257c0fb403b5cc5d6a289  HelloPhotons-0.4.0-alpha-20270101-macos-arm64.dmg
+d2993e397368e3bc73dc44802ec88870d36fa2a99bbac090329610dbbc69d00a  HelloPhotons-0.4.0-alpha-20270101-macos-x64.dmg
+d2838427b82a8b40a43bc24a164f53513fb1aa166b5c09a2d6c6089493c6039b  HelloPhotons-0.4.0-alpha-20270101-source.tar.gz
+a4dfe13dac352bea2ef7576e4a8a6ffb723775d3eea4b088bca39e98b5c80458  HelloPhotons-0.4.0-alpha-20270101-windows-x64-setup.exe
+b993a132d2e2cfaba97d3c5c1c24b95b045c7a3a5352c71c9d0ca07a0c4589f8  linux-x86_64-appimage-inventory.json
+f4f26a0a1f5efb269572489df4c0911c6d500ec96b89311b9415bd836d807b16  linux-x86_64-appimage-notices.tar.gz

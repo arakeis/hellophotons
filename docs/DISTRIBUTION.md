@@ -1,5 +1,13 @@
 # Construire les installeurs
 
+## Alpha 0.4.0 du 1er janvier 2027
+
+Les [cinq installateurs](https://www.hellophotons.org/#alpha) proviennent du [workflow GitHub 53194929472](https://github.com/arakeis/hellophotons/actions/runs/53194929472). Les deux DMG (macOS 13 ou ultérieur), l’EXE Windows x64, le DEB et l’AppImage Linux x64 ont passé les tests d’installation et de réouverture de projet sur les quatre plateformes. Les applications Mac ne sont pas notarisées et l’EXE Windows est non signé. [Notes de version](ROADMAP.md#040)
+
+Le tag signé `v0.4.0+build.2` pointe sur [4554f11](https://github.com/arakeis/hellophotons/commit/4554f116b2d209623825fb9ace461b2888457125). Il reprend le code applicatif de `8ed12e7`, avec les correctifs d’empilement postérieurs au premier tag `v0.4.0`. La première génération n’a pas été diffusée sur le site. [CI](https://github.com/arakeis/hellophotons/actions/runs/53194929342)
+
+Le [lot GitHub 18424945977](https://github.com/arakeis/hellophotons/actions/runs/53194929472/artifacts/18424945977) a pour SHA-256 `47e6e2d99cb2dd1b1ca2d906d017cbe8e7a19480e79356d9476295be9c68c43e`. Le dossier `/downloads/alpha-0-4-0/` regroupe les cinq installateurs, les sources, l’inventaire et les notices de l’AppImage ainsi que la [liste des huit empreintes](distribution/v0.4.0/SHA256SUMS.txt). Le [fichier d’annonce](https://www.hellophotons.org/app-versions.json) couvre les quatre cibles alpha. L’installation reste manuelle.
+
 ## Alpha 0.3.5 du 30 décembre 2026
 
 La version 0.3.5 propose cinq installeurs et une archive des sources. Le dossier `/downloads/alpha-0-3-5/` contient aussi les empreintes SHA-256, l’inventaire et les notices de l’AppImage. [Téléchargements](https://www.hellophotons.org/#alpha) · [Notes de version](ROADMAP.md#035)
