@@ -4776,7 +4776,7 @@ async function autotestVersionNotice(file: string, expected: string): Promise<st
 }
 
 /** HP_UI_CONTRACT=sliders · M_51.fits, contrôles du panneau et vraies mesures de bruit. */
-async function autotestSliders(file: string): Promise<string> {
+async function autotestSliders(file: string, stop?: number): Promise<string> {
   const {project: opened} = await invoke<Opened>("open_image", {path:file});
   if (!opened.proposed) throw Error("Identification absente.");
   const source = await invoke<ProjectView>("confirm_identification", {identity:opened.proposed});
@@ -4810,6 +4810,49 @@ async function autotestSliders(file: string): Promise<string> {
     }
   };
 
+  const regressions: string[] = [];
+  await showStep(3);
+  await wait(() => !panel.gradient.pending, "Mesure du gradient absente.");
+  const gradient = range("gradient-strength");
+  gradient.focus({preventScroll:true});
+  move(gradient, 72);
+  gradient.dispatchEvent(new Event("change", {bubbles:true}));
+  if (range("gradient-strength") !== gradient || document.activeElement !== gradient)
+    regressions.push("gradient : le changement remplace le curseur et perd le focus");
+  await wait(() => !panel.gradient.pending, "Nouvelle mesure du gradient absente.");
+  if (range("gradient-strength") !== gradient)
+    regressions.push("gradient : la mesure asynchrone remplace le curseur");
+
+  await measure("gradient-strength", [70, 69, 68, 67], async value => {
+    const slider = range("gradient-strength");
+    slider.dispatchEvent(new Event("change", {bubbles:true}));
+    await wait(() => !panel.gradient.pending, "Mesure du gradient inachevée.");
+    if (panel.gradient.params?.intensity !== value) throw Error("Intensité du gradient non enregistrée.");
+  });
+  const gradientOptions = panel.querySelector<HTMLDetailsElement>(".gradient-options")!;
+  gradientOptions.open = true;
+  await nextFrame();
+  const fineness = panel.querySelector<HTMLSelectElement>("#gradient-fineness")!;
+  fineness.focus({preventScroll:true});
+  fineness.value = "fine";
+  fineness.dispatchEvent(new Event("change", {bubbles:true}));
+  await wait(() => !panel.gradient.pending, "Mesure du modèle fin inachevée.");
+  if (document.activeElement?.id !== "gradient-fineness" || !panel.querySelector<HTMLDetailsElement>(".gradient-options")?.open)
+    throw Error(JSON.stringify({message:"Détail ou focus du gradient perdu.", focus:document.activeElement?.id,
+      open:panel.querySelector<HTMLDetailsElement>(".gradient-options")?.open, expanded:panel.gradient.expanded}));
+
+  for (const value of ["manual", "automatic"]) {
+    const mode = panel.querySelector<HTMLSelectElement>("#gradient-mode")!;
+    mode.focus({preventScroll:true});
+    mode.value = value;
+    mode.dispatchEvent(new Event("change", {bubbles:true}));
+    await wait(() => !panel.gradient.pending, "Mesure du mode du gradient inachevée.");
+    if (String(document.activeElement?.id) !== "gradient-mode" || !panel.querySelector<HTMLDetailsElement>(".gradient-options")?.open)
+      throw Error(JSON.stringify({message:"Focus du mode perdu.", focus:document.activeElement?.id, value}));
+  }
+
+  if (stop === 3) return JSON.stringify({passed:!regressions.length, language:sessionLanguage, paused:3, shifts, regressions});
+
   await showStep(6);
   await wait(() => !!panel.noise.preparation, "Mesure du bruit absente.");
   const state = () => panel.querySelector<HTMLElement>(".noise-warning")?.dataset.state;
@@ -4838,6 +4881,38 @@ async function autotestSliders(file: string): Promise<string> {
     panel.nativeOptics = false;
     panel.opticsWarning = true;
     panel.refreshAnalysis();
+    const options = panel.querySelector<HTMLDetailsElement>(".optics-options")!;
+    options.open = true;
+    const protect = panel.querySelector<HTMLInputElement>('[data-optics-param="protectBorders"]')!;
+    protect.focus({preventScroll:true});
+    protect.click();
+    if (!options.isConnected || !panel.querySelector<HTMLDetailsElement>(".optics-options")?.open)
+      regressions.push(`BXT ${number} : la case remplace et ferme les options`);
+    if (number === 5) {
+      const details = panel.querySelector<HTMLDetailsElement>(".optics-options")!;
+      details.open = true;
+      panel.querySelector<HTMLInputElement>('[data-optics-param="automaticPsf"]')!.click();
+      const psf = range("bxt-psf");
+      psf.focus({preventScroll:true});
+      const diameter = panel.opticsOptions.psfDiameter;
+      for (const value of ["", "2", "2.7"]) {
+        psf.value = value;
+        psf.dispatchEvent(new Event("input", {bubbles:true}));
+        if (!psf.isConnected || document.activeElement !== psf) {
+          regressions.push("BXT 5 : la saisie FWHM remplace le champ et perd le focus");
+          break;
+        }
+      }
+      await restoreOpticsPreview();
+      if (panel.opticsOptions.psfDiameter !== 2.7 || psf.value !== "2.7" || document.activeElement !== psf || !psf.isConnected)
+        regressions.push("BXT 5 : FWHM décimal perdu après le retour asynchrone");
+      psf.value = "";
+      psf.dispatchEvent(new Event("input", {bubbles:true}));
+      if (panel.opticsOptions.psfDiameter !== 2.7 || diameter <= 0)
+        throw Error("Une saisie vide ne doit pas remplacer la PSF valide.");
+      psf.dispatchEvent(new Event("change", {bubbles:true}));
+      if (psf.value !== "2.7") throw Error("La validation ne restaure pas la PSF valide.");
+    }
     const settle = async () => { await restoreOpticsPreview(); };
     if (number === 5) await measure("bxt-details", [60, 75], settle);
     panel.opticsWarning = true;
@@ -4845,8 +4920,11 @@ async function autotestSliders(file: string): Promise<string> {
     await measure("bxt-overlap", [30, 45], settle);
     if (panel.querySelector(".processing-warning") || !panel.querySelector(".optics-options[open]"))
       throw Error("Options ou alerte incorrectes à l’étape " + number);
+    if (stop === number) return JSON.stringify({passed:!regressions.length, language:sessionLanguage, paused:number, shifts, regressions});
   }
-  return JSON.stringify({passed:true, language:sessionLanguage, shifts});
+  if (regressions.length) throw Error(regressions.join(" ; "));
+  return JSON.stringify({passed:true, language:sessionLanguage, shifts, gradient:panel.gradient.params?.intensity,
+    checked:["gradient input/change + async", "gradient options + focus", "BXT 5/11 checkbox + options", "FWHM empty/decimal + async", "range position + focus", "noise warning"]});
 }
 
 /** HP_UI_CONTRACT=ghs sur un FITS linéaire en couleurs liées, sans écriture de projet. */
@@ -5332,7 +5410,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balance:boolean;planetary_live:boolean;planetary_stack:boolean;planetary:boolean;versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balance:boolean;planetary_live:boolean;planetary_stack:boolean;planetary:boolean;versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;sliders_stop?:number;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   // Seul le lancement explicite avec HP_AUTOTEST autorise ce traitement réel.
   if (cfg) {
     $("auto").hidden = false;
@@ -5405,7 +5483,7 @@ void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balanc
     return;
   }
   if ((cfg.ghs || cfg.sliders) && cfg.file) {
-    try { await invoke("finish_autotest", {report:cfg.sliders ? await autotestSliders(cfg.file) : await autotestGhs(cfg.file),passed:true}); }
+    try { await invoke("finish_autotest", {report:cfg.sliders ? await autotestSliders(cfg.file, cfg.sliders_stop) : await autotestGhs(cfg.file),passed:true}); }
     catch (error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error),stack:error instanceof Error?error.stack:null}),passed:false}); }
     return;
   }

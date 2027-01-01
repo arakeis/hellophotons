@@ -1898,6 +1898,7 @@ struct AutotestConfig {
     association: bool,
     ghs: bool,
     sliders: bool,
+    sliders_stop: Option<u8>,
     planetary: bool,
     planetary_stack: bool,
     planetary_live: bool,
@@ -1959,6 +1960,7 @@ fn autotest_config() -> Option<AutotestConfig> {
         planetary_stack: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary-p2"),
         planetary: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("planetary"),
         sliders: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("sliders"),
+        sliders_stop: std::env::var("HP_UI_SLIDERS_STOP").ok().and_then(|v| v.parse().ok()),
         file: std::env::var("HP_FILE").ok(),
         contract,
         walkthrough,
@@ -1996,7 +1998,7 @@ fn finish_autotest(report: String, passed: Option<bool>, app: tauri::AppHandle) 
     let path = std::env::var("HP_AUTOTEST").map_err(|e| e.to_string())?;
     std::fs::write(&path, report).map_err(|e| e.to_string())?;
     if passed != Some(false)
-        && std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions")
+        && matches!(std::env::var("HP_UI_CONTRACT").as_deref(), Ok("versions" | "sliders"))
         && std::env::var_os("HP_AUTOTEST_HOLD").is_some()
     {
         return Ok(());
