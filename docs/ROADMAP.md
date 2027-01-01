@@ -72,6 +72,13 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 
 ## Notes de version
 
+### 0.4.0
+
+- Ouvrez une vidéo planétaire SER, triez les images par netteté, empilez les meilleures et affinez les détails sur quatre échelles.
+- Empilez les images XISF de PixInsight. Les poses déjà calibrées peuvent être empilées directement.
+- Suivez l’analyse des brutes et des calibrations. HelloPhotons écarte les darks incompatibles avant de lire leurs pixels et réutilise les mesures des fichiers inchangés après redémarrage.
+- Sur Mac, l’empilement sur un partage SMB est plus fiable. Les dossiers de calibration inaccessibles sont signalés.
+
 ### 0.3.5
 
 - HelloPhotons signale les nouvelles versions. Ouvrez À propos pour les consulter ou choisissez « Plus tard ».
@@ -102,6 +109,13 @@ Règles de travail : vrais termes expliqués (principe UX n° 9, 17/12/2026) ; c
 - Projets autonomes avec restauration des réglages, historique et sauvegarde de secours. Mini-wiki accessible depuis l’application.
 
 ## Release notes
+
+### 0.4.0
+
+- Open a planetary SER video, rank frames by sharpness, stack the best ones and fine-tune details at four scales.
+- Stack PixInsight XISF images. You can stack previously calibrated frames directly.
+- Follow the analysis of light and calibration frames. HelloPhotons skips incompatible darks before reading their pixels and reuses measurements for unchanged files across sessions.
+- Stacking on SMB shares is more reliable on Mac. HelloPhotons flags unavailable calibration folders.
 
 ### 0.3.5
 

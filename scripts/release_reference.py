@@ -82,19 +82,29 @@ def download(run_id, tag, commit, dest):
     print(f"{run['html_url']} · {commit} · artefact {artifact['id']} · {artifact['digest']}")
 
 
+def version_for_tag(tag, mode):
+    # Une nouvelle génération avant diffusion garde la même référence publique.
+    suffix = r"(?:\+build\.[1-9][0-9]*)?" if mode == "alpha" else ""
+    match = re.fullmatch(r"v([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)" + suffix, tag)
+    if not match:
+        raise ValueError(f"Tag de version invalide pour le mode {mode} : {tag}")
+    return match[1]
+
+
 def collect(tag, run_id, mode, output):
-    if not re.fullmatch(r"v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?", tag) or output.exists():
+    version = version_for_tag(tag, mode)
+    if output.exists():
         raise ValueError("Indiquez un tag de version et un dossier de destination inexistant.")
     commit = subprocess.check_output(["git", "rev-parse", f"refs/tags/{tag}^{{commit}}"], cwd=ROOT, text=True).strip()
     day = subprocess.check_output(["git", "show", "-s", "--format=%cs", commit], cwd=ROOT, text=True).strip().replace("-", "")
-    reference = ROOT / "docs/distribution" / tag / SUMS
+    reference = ROOT / "docs/distribution" / f"v{version}" / SUMS
     with TemporaryDirectory(dir=output.parent) as tmp:
         path = Path(tmp) / "build.zip"
         download(run_id, tag, commit, path)
         files = Path(tmp) / "files"
         with ZipFile(path) as archive:
             names = archive.namelist()
-            if len(names) != len(set(names)) or set(names) != expected_files(tag[1:], mode, day) | {SUMS}:
+            if len(names) != len(set(names)) or set(names) != expected_files(version, mode, day) | {SUMS}:
                 raise ValueError("Le contenu de la distribution diffère des noms attendus pour ce tag et ce mode.")
             archive.extractall(files)
         data = (files / SUMS).read_bytes()

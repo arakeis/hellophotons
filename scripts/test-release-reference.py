@@ -21,8 +21,9 @@ class Reference(unittest.TestCase):
         self.sums = "".join(f"{hashlib.sha256(data).hexdigest()}  {name}\n"
                             for name, data in self.data.items()).encode()
 
-    def collect(self, extra=None):
+    def collect(self, extra=None, tag="v1.2.3"):
         def fixture(_run, _tag, _commit, dest):
+            self.assertEqual(_tag, tag)
             with ZipFile(dest, "x") as archive:
                 archive.writestr(ref.SUMS, self.sums)
                 for name, data in self.data.items():
@@ -31,7 +32,21 @@ class Reference(unittest.TestCase):
                     archive.writestr(extra, b"extra")
         with patch.object(ref, "ROOT", self.root), patch.object(ref, "download", fixture), \
                 patch.object(ref.subprocess, "check_output", side_effect=["test", "2026-12-31"]):
-            ref.collect("v1.2.3", 1, "alpha", self.output)
+            ref.collect(tag, 1, "alpha", self.output)
+
+    def test_alpha_rebuild_uses_the_same_immutable_reference(self):
+        self.collect(tag="v1.2.3+build.2")
+        self.assertEqual((self.root / "docs/distribution/v1.2.3" / ref.SUMS).read_bytes(), self.sums)
+        self.output = self.root / "other"
+        self.sums = b"".join(reversed(self.sums.splitlines(keepends=True)))
+        with self.assertRaisesRegex(ValueError, "existe déjà"):
+            self.collect(tag="v1.2.3+build.3")
+        for invalid in ("v1.2.3+build.0", "v1.2.3+build.x", "v1.2.3+build.2/foo"):
+            with self.assertRaises(ValueError):
+                ref.version_for_tag(invalid, "alpha")
+        self.assertEqual(ref.version_for_tag("v1.2.3", "signed"), "1.2.3")
+        with self.assertRaises(ValueError):
+            ref.version_for_tag("v1.2.3+build.2", "signed")
 
     def test_exact_package_and_immutable_reference(self):
         self.collect()

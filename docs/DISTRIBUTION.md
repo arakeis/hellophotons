@@ -43,6 +43,7 @@ L’archive des sources inclut le code de l’application, les modèles, les lic
 Les scripts préparent des fichiers locaux. La décision de publier, de signer un commit ou de lancer une CI reste distincte.
 
 1. Pour une alpha, utiliser le run du tag. Pour une bêta publique, lancer manuellement **Installeurs HelloPhotons** sur le tag exact avec `signed` activé. Le lot signé est requis pour la bêta. Après réussite, relever le numéro du run et vérifier le commit du tag. La date utilisée pour les noms des alphas est celle du commit.
+   Si une alpha **encore inédite** doit être reconstruite après une correction, conserver le tag initial et signer un nouveau tag de la forme `vX.Y.Z+build.2` sur la révision corrigée. Fournir ce tag complet à l’import. Le suffixe identifie le build GitHub uniquement. La version de l’application, les noms de fichiers et la référence immuable `docs/distribution/vX.Y.Z/` restent communs à toutes les générations. Après diffusion, changer de version.
 2. Depuis la racine, avec Python 3.9+, Node 22+ et GitHub CLI en lecture, récupérer **uniquement** l’artefact `HelloPhotons-distribution` dans un dossier neuf. Utiliser les variables du tag, du numéro de run et du mode (`alpha` ou `signed`) de cette diffusion.
 
    ```sh

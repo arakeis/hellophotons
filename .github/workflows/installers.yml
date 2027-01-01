@@ -45,12 +45,20 @@ jobs:
       - name: Vérifier la version marquée
         if: github.ref_type == 'tag'
         shell: bash
+        env:
+          HP_SIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.signed }}
         run: |
-          version="$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
-          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
-            echo "Le tag $GITHUB_REF_NAME ne correspond pas à la version $version de HelloPhotons." >&2
-            exit 1
-          fi
+          if [[ "$RUNNER_OS" == Windows ]]; then py=python; else py=python3; fi
+          "$py" - <<'PY'
+          import json, os
+          from pathlib import Path
+          from scripts.release_reference import version_for_tag
+          tag = os.environ["GITHUB_REF_NAME"]
+          mode = "signed" if os.environ["HP_SIGNED"] == "true" else "alpha"
+          version = json.loads(Path("app/src-tauri/tauri.conf.json").read_text(encoding="utf-8"))["version"]
+          if version_for_tag(tag, mode) != version:
+              raise SystemExit(f"Le tag {tag} ne correspond pas à la version {version} de HelloPhotons.")
+          PY
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Dépendances Linux
