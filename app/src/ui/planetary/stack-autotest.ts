@@ -120,8 +120,10 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
     click("[data-priority]");
   }
   click("[data-stack]");
-  await until("full field",()=>canvas.dataset.image!==trial);
+  await until("full field",()=>!!get("[data-result]") && !!get(".pv-work canvas").dataset.image);
+  const stackId=get(".pv-work canvas").dataset.image;
   const full=get("[data-label]").textContent;
+  click("[data-review]");
   if(path.includes("saturn")){
     click(".pv-extra summary");
     for(const action of ["[data-local]","[data-weight]"]) {
@@ -132,9 +134,12 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
     }
     click(".pv-extra summary");
   }
+  click("[data-stack]");
+  await until("pinned",()=>get(".pv-work canvas")?.dataset.image===stackId);
   click("[data-save]");
   await until("save",()=>!!get("[data-saved]")?.dataset.manifest);
   const manifest=get("[data-saved]").dataset.manifest!;
+  click("[data-review]");
   click("[data-sort]");
   if(get<HTMLInputElement>("[data-rank]").value!==testRank || get(".pv-rates [aria-pressed=true]").dataset.rate!==suggested)throw Error("lost selection");
   click("[data-compare]");

@@ -60,6 +60,7 @@ async function check(browser, lang, scale) {
           case "planetary_stack_preview": return png.buffer;
           case "planetary_task":
             if (task.operation === "analyze") return { analysisId: "test", usable: count, rejected: 0 };
+            if (task.operation === "stack") return { stackId: "full", reference: 0, frames: 15, partialPixels: 320 };
             if (task.operation === "compare") return {
               samples: [5,10,25,50,75,100].map(rate => ({
                 rate, frames: Math.ceil(count * rate / 100), detail: 120-rate, grain: 1/rate, stackId: String(rate)
@@ -99,6 +100,9 @@ async function check(browser, lang, scale) {
   let tab = "Tab";
   const dialog = page.locator("dialog[open]");
   async function audit(step) {
+    const close = dialog.locator("header [data-close]");
+    assert.equal(await close.textContent(), "×", step);
+    assert.equal(await close.getAttribute("aria-label"), lang === "fr" ? "Fermer" : "Close", step);
     const issues = await dialog.evaluate(async el => {
       const result = await axe.run(el);
       return result.violations.map(v => [v.id, v.nodes.map(n => n.target)]);
@@ -139,11 +143,31 @@ async function check(browser, lang, scale) {
   await page.locator("[data-compare]").click();
   await page.waitForSelector(".pv-chart");
   await audit("balance");
+  await page.locator("[data-stack]").click();
+  await page.waitForSelector(".pf-layer canvas[data-image]");
+  await audit("stack");
+  assert.equal(await dialog.locator(".btn.reco:visible").count(), 1);
+  await page.locator("[data-review]").click();
+  await page.locator('[data-rate="50"]').click();
+  await page.locator("[data-cancel-trial]").click();
+  await page.waitForSelector("[data-finish]");
   await keyboard.press("Escape");
   await page.evaluate(() => inspector.show("Jupiter.hellophotons"));
   await page.waitForSelector('.pf-dialog[data-ready="true"]');
   await audit("finishing");
-  await page.locator('[data-mode="split"]').click();
+  await page.locator("[data-layers] > summary").click();
+  await page.locator("[data-summary]").click();
+  await page.waitForSelector("[data-summary-panel]");
+  await audit("summary");
+  assert.equal(await dialog.locator(".btn.reco:visible").count(), 1);
+  await page.locator("[data-formats]").click();
+  await page.locator("input[value=tiff]").click();
+  await page.locator("input[value=png]").click();
+  assert.match(await page.locator("[data-filename]").textContent(), /-social\.png$/);
+  await audit("formats");
+  await page.locator("[data-return]").click();
+  await page.locator("[data-edit]").click();
+  await page.waitForSelector("[data-editor]");
   const cut = page.locator(".pf-cut");
   await cut.focus();
   await keyboard.press("End");

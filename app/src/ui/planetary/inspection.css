@@ -1,5 +1,6 @@
 .pv-dialog.external-dialog { width: min(1050px, calc(100vw - 32px)); padding: 0; overflow: auto; }
 .pv-dialog header { position: sticky; top: 0; z-index: 1; background: var(--panel); padding: 10px 16px; border-bottom: 1px solid var(--line); }
+.pv-dialog header [data-close] { flex:none; min-width:36px; min-height:36px; justify-content:center; }
 .pv-dialog > .tb { margin: 10px 16px; }
 .pv-dialog [role=status] { color: var(--run); margin: 10px 16px; }
 .pv-dialog [role=status]:empty, .pv-dialog [hidden] { display: none; }

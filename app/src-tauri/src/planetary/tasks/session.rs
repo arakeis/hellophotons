@@ -26,6 +26,17 @@ fn write_error(error: std::io::Error, fallback: &'static str) -> &'static str {
         _ => fallback,
     }
 }
+// Sur certains partages SMB macOS, F_FULLFSYNC est indisponible mais fsync
+// est pris en charge. Ne jamais masquer une erreur d’écriture ou de quota.
+fn sync_file(file: &File) -> std::io::Result<()> {
+    let result = file.sync_all();
+    #[cfg(target_os = "macos")]
+    if matches!(&result, Err(e) if e.kind() == std::io::ErrorKind::Unsupported) {
+        return rustix::fs::fsync(file).map_err(Into::into);
+    }
+    result
+}
+
 const CHANGED: &str = "sourceChanged";
 const RAW: &str = "stack.fits";
 const MAX_MASK_BYTES: usize = hp_core::MAX_PLANETARY_PIXELS * size_of::<u32>();
@@ -267,7 +278,7 @@ impl Save {
             job.step(0.78 + 0.05 * i as f32).map_err(|_| "cancelled")?;
             let mut f = File::create_new(tmp.path().join(name)).map_err(|e| write_error(e, WRITE))?;
             f.write_all(&data)
-                .and_then(|_| f.sync_all())
+                .and_then(|_| sync_file(&f))
                 .map_err(|e| write_error(e, WRITE))?;
         }
         // Réouvrir avant publication pour contrôler les pièces réellement écrites.

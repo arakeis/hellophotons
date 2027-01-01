@@ -187,7 +187,7 @@ impl Root {
             Origin::External(_) => Err("missingCapture".into()),
         }
     }
-    fn disk(&self) -> Result<Disk, String> {
+    pub(super) fn disk(&self) -> Result<Disk, String> {
         let e = self.video()?;
         e.analysis
             .ranked()

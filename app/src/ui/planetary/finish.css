@@ -3,9 +3,6 @@
 .pf-dialog [data-info] { color:var(--mute); font-size:13px; overflow-wrap:anywhere; flex:1; text-align:right }
 .pf-dialog .pv-progress { z-index:2; overflow-wrap:anywhere; padding:6px 12px }
 .pf-dialog .pv-progress span { margin:0 }
-.pf-grid { grid-template-columns:minmax(0,1.8fr) minmax(330px,1fr) }
-.pf-grid figure { display:flex; flex-direction:column; position:sticky; top:54px; align-self:start; width:100%; min-width:0 }
-.pf-grid .pv-view { flex:auto; min-height:0; height:clamp(280px,54vh,600px); user-select:none; -webkit-user-select:none }
 .pf-grid canvas { display:block }
 .pf-layer { position:absolute; inset:0; clip-path:inset(0 calc(100% - var(--cut)) 0 0) }
 .pf-grid .pv-view span { position:absolute; top:12px; background:#0d121dd9; color:#e8ecf4; border:1px solid #313949; padding:4px 9px; border-radius:6px; font-size:12px; pointer-events:none }
@@ -15,13 +12,9 @@
 .pf-cut:before { content:""; position:absolute; left:50%; height:100%; border-left:1px solid #fff9 }
 .pf-cut b { display:block; position:absolute; top:84%; width:36px; line-height:34px; text-align:center; font-size:18px; border-radius:50%; color:#fff; background:#101826ec; border:1px solid #b1cce3 }
 .pf-cut:focus-visible b { outline:3px solid var(--reco) }
-.pf-tools,.pf-rgb,.pf-dialog footer { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
-.pf-grid figure .pf-tools { padding:9px 13px }
-.pf-dialog [data-zoom] { margin-left:auto }
+.pf-tools,.pf-rgb { display:flex; align-items:center; gap:6px; flex-wrap:wrap }
 .pf-dialog .tb { min-height:32px; justify-content:center }
 .pf-dialog [aria-pressed=true] { color:#8fc9ff; background:#162b43; border-color:#8fc9ff }
-.pf-grid aside { display:flex; flex-direction:column; min-width:0; gap:11px; padding:17px }
-.pf-grid aside h3 { font-size:19px }
 .pf-dialog p { margin:0; color:var(--mute); font-size:13px; line-height:1.45 }
 .pf-grid aside section { border-top:1px solid var(--line); padding-top:10px; display:grid; gap:7px }
 .pf-grid aside label { display:flex; align-items:center; gap:7px; color:var(--ink); font-size:13px }
@@ -37,26 +30,9 @@
 .pf-grid .pf-rgb label { flex-direction:column; gap:4px }
 .pf-grid .pf-rgb input { width:100%; box-sizing:border-box; font-size:13px }
 .pf-grid .pf-rgb label+label { margin-top:6px }
-.pf-grid [data-check],.pf-grid [data-back] { margin-top:auto; justify-content:center }
-.pf-dialog footer { padding:12px 15px; gap:14px; justify-content:space-between }
-.pf-dialog footer p { flex:1; min-width:210px }
-@media (max-width:760px) {
-  .pf-grid { grid-template-columns:minmax(0,1fr) }
-  .pf-grid figure { position:static }
-  .pf-grid .pv-view { height:min(42vh,72vw); min-height:200px }
-  .pf-grid aside { border:0; padding:12px }
-  .pf-dialog header { flex-wrap:wrap }
-  .pf-dialog [data-info] { order:3; flex-basis:100%; text-align:left }
-}
-
-.pf-dialog[data-dirty] h2::after { content:" *"; color:var(--run) }
-.pf-working { font-size:12px; color:var(--run); visibility:hidden; overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap; flex:1 }
-.pf-main[aria-busy=true] .pf-working { visibility:visible }
-.pf-dialog footer .btn { width:auto; min-height:36px }
-.pf-dialog footer .pf-tools { justify-content:flex-end }
-.pf-dialog footer .tb { min-height:36px }
+.pf-working { font-size:12px; color:var(--run); display:none; overflow:hidden; min-width:0; text-overflow:ellipsis; white-space:nowrap; flex:1 }
+.pf-main[aria-busy=true] .pf-working { display:block }
 .pv-dialog:not(.pf-dialog):has(~ .pf-dialog[open]) { visibility:hidden }
-.pv-work [data-result] .btn.reco { color:#06101f }
 .pf-source { display:grid; gap:14px; padding:24px; max-width:620px; margin:auto; overflow-wrap:anywhere }
 .pf-source label,.pf-grid [data-psf] label:has(input:not([type=checkbox])) { display:grid; gap:5px }
 .pf-source h3,.pf-source p { margin:0 }
@@ -65,4 +41,61 @@
 .pf-psf form,.pf-grid [data-measured] { display:grid; gap:9px; margin-top:10px }
 .pf-grid [data-measured] { border-left:2px solid var(--reco); padding-left:8px }
 .pf-grid [data-active] { color:var(--reco) }
-.pf-dialog footer .pf-tools { flex:2; min-width:min(100%,520px) }
+.pv-grid.pf-grid {
+  grid-template-columns:minmax(0,1.52fr) minmax(390px,1fr);
+  height:clamp(390px,calc((100vh - 106px) / var(--reading-scale,1)),640px);
+}
+.pf-grid figure,.pf-grid aside,.pf-grid .pf-content {
+  display:flex; flex-direction:column; min-width:0; min-height:0;
+}
+.pf-grid .pv-view { min-height:0; user-select:none; -webkit-user-select:none }
+.pf-grid figcaption { min-height:52px; gap:6px; padding:8px 12px }
+.pf-grid figcaption strong { margin-right:auto; font-size:12px }
+.pf-grid figcaption .tb { min-height:34px; padding:0 9px; font-size:13px }
+.pf-grid figcaption [aria-pressed=true] { color:#8fc9ff; background:#162b43; border-color:#8fc9ff }
+.pv-grid.pf-grid aside:not([data-groups]) { padding:0; gap:0 }
+.pf-grid .pf-content,.pf-grid aside[data-groups] { padding:20px; gap:13px; overflow:auto; flex:1 }
+.pf-grid aside h3 { margin:0; font-size:20px; line-height:1.25; letter-spacing:-.02em }
+.pf-grid aside h3:focus { outline:none }
+.pf-grid aside p { font-size:14px; line-height:1.45; color:#bcc8db; margin:0 }
+.pf-grid [data-editor] p,.pf-grid .pf-actions p { font-size:13px }
+.pf-grid aside p:empty,.pf-grid aside strong:empty { display:none }
+.pf-grid aside [data-project-path],.pf-grid aside [data-export-path] { font-size:12px; user-select:text; -webkit-user-select:text }
+.pf-grid .pf-actions { padding:13px 20px 16px; border-top:1px solid var(--line); display:flex; flex-direction:column; gap:8px }
+.pf-grid .pf-actions .tb,.pf-grid .pf-actions .btn { justify-content:center }
+.pf-grid .pf-link { align-self:start; justify-self:start; text-align:left; color:#8fc9ff; font:inherit; font-size:13px; padding:0; min-height:30px; cursor:pointer; border:none; background:none }
+.pf-grid .pf-link:hover { text-decoration:underline }
+.pf-grid .pf-ok,.pf-grid .pf-line { display:flex; align-items:center; gap:7px; font-size:14px; font-weight:600 }
+.pf-grid aside .pf-ok,.pf-grid .pf-line svg { color:var(--ok) }
+.pf-grid aside .pf-note { color:var(--run); font-size:14px }
+.pf-grid aside input[type=range] { width:100%; margin:0 }
+.pf-grid aside .pf-tools button { font-size:13px; white-space:normal }
+.pf-grid aside summary { min-height:30px }
+.pv-dialog .pf-grid [hidden] { display:none }
+.pf-dialog .pv-progress { position:static }
+@media (max-width:900px) {
+  .pv-grid.pf-grid { grid-template-columns:minmax(0,1.3fr) minmax(330px,1fr) }
+  .pf-grid .pf-content,.pf-grid .pf-actions { padding:12px; gap:9px }
+  .pf-grid figcaption { padding:6px 8px }
+}
+@media (max-width:720px) {
+  .pv-grid.pf-grid { grid-template-columns:minmax(0,1fr); height:auto }
+  .pv-grid.pf-grid figure .pv-view { flex:auto; height:min(42vh,72vw); min-height:195px }
+  .pf-grid aside { border-left:0 }
+  .pf-grid .pf-content { overflow:visible }
+  .pf-dialog header { flex-wrap:wrap }
+  .pf-dialog [data-info] { order:3; flex-basis:100%; text-align:left }
+}
+@media (max-width:720px) and (min-height:540px) {
+  .pf-grid .pf-actions { position:sticky; bottom:0; background:var(--panel) }
+}
+@media (max-height:539px) {
+  .pv-dialog:has(.pf-grid) header { position:static }
+  .pv-grid.pf-grid { height:auto }
+  .pv-grid.pf-grid figure .pv-view { min-height:200px }
+  .pf-grid .pf-content { overflow:visible }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .pf-content h3,.pf-content .pf-ok { animation:pf-arrive .24s ease-out }
+  @keyframes pf-arrive { from { opacity:.5; transform:translateY(3px) } }
+}

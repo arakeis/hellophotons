@@ -1,3 +1,4 @@
+import { closeButton } from "./dialog.ts";
 import { Channel } from "@tauri-apps/api/core";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../i18n/ipc.ts";
@@ -47,7 +48,7 @@ export async function openSeries(paths?:string[],files:SeriesFiles={}) {
   dialog.setAttribute("aria-labelledby","ps-title");
   dialog.innerHTML=`<header><h2 id="ps-title">${t("ui.series.title")}</h2>
       <small data-date></small><select data-group hidden aria-label="${t("ui.series.group")}"></select>
-      <button class="tb" data-close>${t("common.close")}</button></header>
+      ${closeButton()}</header>
     <div class="pv-progress"><span id="ps-status" role="status"></span><progress aria-labelledby="ps-status" max="1" hidden></progress>
       <button class="tb" data-stop hidden>${t("ui.planetary.stop")}</button></div>
     <div class="ps-main"></div>`;

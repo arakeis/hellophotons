@@ -14,6 +14,30 @@ fn equal(a: &Image, b: &Image) {
     assert!(a.data().iter().zip(b.data()).all(|(x, y)| x.to_bits() == y.to_bits()));
 }
 
+#[test]
+fn exclusive_copy_verifies_the_last_block_and_never_replaces_a_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Mars.fits");
+    let mut bytes = vec![42; 1024 * 1024 + 17];
+    *bytes.last_mut().unwrap() = 99;
+    publish_exclusive(&path, &bytes).unwrap();
+    let error = publish_exclusive(&path, b"other").unwrap_err();
+    assert_eq!(export_error(error), "finishExists");
+    assert_eq!(fs::read(path).unwrap(), bytes);
+}
+
+#[cfg(unix)]
+#[test]
+fn exclusive_copy_refuses_symlinks() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("original");
+    let link = dir.path().join("Mars.fits");
+    fs::write(&target, b"keep").unwrap();
+    std::os::unix::fs::symlink(&target, &link).unwrap();
+    assert!(publish_exclusive(&link, b"other").is_err());
+    assert_eq!(fs::read(target).unwrap(), b"keep");
+}
+
 fn roundtrip(root: &Root, recipe: Recipe, dir: &Path, name: &str) {
     let path = dir.join(format!("{name}.hellophotons"));
     let bytes = root.project(recipe, 0).unwrap();

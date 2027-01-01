@@ -7,6 +7,26 @@ export interface Frame { preview:string; disk?:Disk }
 export interface Half extends Frame { count:number }
 export const number=(n:number)=>display.number(n,{maximumFractionDigits:2});
 
+export const tick='<svg aria-hidden="true" width="18" height="18"><use href="#i-ok"/></svg>';
+
+export function photoPair(caption:string) {
+  return `<figure>
+    <div class="pv-view">
+      <canvas role="img"></canvas><div class="pf-layer"><canvas role="img"></canvas></div>
+      <span data-left></span><span data-right></span>
+      <div class="pf-cut" role="slider" aria-label="${t("ui.pfinish.cut")}" aria-valuemin="0" aria-valuemax="100" tabindex="0"><b>↔</b></div>
+    </div>
+    <figcaption>
+      <strong data-label>${caption}</strong>
+      <span class="pf-working">${t("ui.pfinish.processing")}</span>
+      <button class="tb" data-mode="before" hidden>A</button>
+      <button class="tb" data-mode="split" title="${t("ui.pfinish.slide")}">${t("ui.pfinish.split")}</button>
+      <button class="tb" data-mode="after" hidden>B</button>
+      <button class="tb" data-zoom aria-pressed="false">${t("ui.planetary.zoom")}</button>
+    </figcaption>
+  </figure>`;
+}
+
 export function markup(rgb:boolean) {
   const scale=(name:string,label:string,max:number,min=0)=>`<label class="pf-scale">${label}
     <input type="range" min="${min}" max="${max}" step="0.01" data-scale="${name}"><output></output></label>`;
@@ -14,23 +34,10 @@ export function markup(rgb:boolean) {
   const offset=(name:string,label:string)=>`<div>${["dx","dy"].map(axis=>`<label>${label} ${axis==="dx"?"X":"Y"}
     <input type="number" min="-8" max="8" step="0.01" data-channel="${name}" data-axis="${axis}"></label>`).join("")}</div>`;
   return `<div class="pv-grid pf-grid">
-    <figure><div class="pf-tools">
-      <button class="tb" data-mode="before"></button>
-      <button class="tb" data-mode="split">${t("ui.pfinish.compare")}</button>
-      <button class="tb" data-mode="after"></button>
-      <span class="pf-working">${t("ui.pfinish.processing")}</span>
-      <button class="tb" data-zoom aria-pressed="false">${t("ui.planetary.zoom")}</button>
-    </div>
-    <div class="pv-view">
-      <canvas role="img"></canvas><div class="pf-layer"><canvas role="img"></canvas></div>
-      <span data-left></span><span data-right></span>
-      <div class="pf-cut" role="slider" aria-label="${t("ui.pfinish.cut")}" aria-valuemin="0" aria-valuemax="100" tabindex="0"><b>↔</b></div>
-    </div>
-    <figcaption>${t("ui.pfinish.slide")}</figcaption>
-    </figure>
-    <aside data-editor>
+    ${photoPair(t("ui.pfinish.finished"))}
+    <aside data-editor><div class="pf-content">
       <p data-provenance hidden></p>
-      <h3>${t("ui.pfinish.details")}</h3>
+      <h3 tabindex="-1">${t("ui.pfinish.details")}</h3>
       <div class="pf-tools">${[t("ui.pfinish.none"),t("ui.pfinish.gentle"),t("ui.pfinish.medium"),t("ui.pfinish.strong")].map((s,i)=>`<button class="tb" data-level="${i}">${s}</button>`).join("")}</div>
       <p data-tip></p>
       <details data-layers><summary>${t("ui.pfinish.layers")}</summary><p>${t("ui.pfinish.help")}</p>
@@ -72,20 +79,58 @@ export function markup(rgb:boolean) {
         </details>
       </section>
       <section ${rgb?"":"hidden"}><label><input type="checkbox" data-raw> <span data-compare-label>${t("ui.pfinish.compareRaw")}</span></label><p data-baseline></p></section>
-      <button class="btn reco" data-check>${t("ui.pfinish.check")}</button>
+      <div class="pf-tools">
+        <button class="tb" data-check>${t("ui.pfinish.check")}</button>
+        <button class="tb" data-reset>${t("ui.pfinish.reset")}</button>
+      </div>
+    </div>
+    <div class="pf-actions">
+      <p data-edits></p>
+      <button class="btn reco" data-summary>${t("ui.pfinish.showSummary")}</button>
+      <p>${t("ui.pfinish.editable")}</p>
+    </div>
     </aside>
-    <aside data-groups hidden><h3>${t("ui.pfinish.checkTitle")}</h3>
+    <aside data-summary-panel hidden>
+      <div class="pf-content">
+        <strong class="pf-ok">${tick} ${t("ui.pfinish.done")}</strong>
+        <h3 tabindex="-1" data-origin></h3>
+        <section>
+          <strong class="pf-line">${tick} <span data-treatment></span></strong>
+          <p data-colours></p>
+          <button class="pf-link" data-edit>${t("ui.pfinish.edit")}</button>
+        </section>
+        <section aria-live="polite">
+          <strong data-project></strong><p data-project-hint></p><p data-project-path></p>
+          <strong class="pf-ok" data-exported></strong><p data-export-path></p>
+        </section>
+      </div>
+      <div class="pf-actions">
+        <button class="btn reco" data-write="save">${t("ui.pfinish.save")}</button>
+        <button class="tb" data-formats>${t("ui.pfinish.export")}</button>
+        <button class="pf-link" data-trials hidden>${t("ui.pfinish.trials")}</button>
+      </div>
+    </aside>
+    <aside data-formats-panel hidden>
+      <div class="pf-content">
+        <h3 tabindex="-1">${t("ui.pfinish.format")}</h3>
+        <p data-file-hint></p>
+        <label><input type="radio" name="format" value="export" checked>${t("ui.pfinish.fitsChoice")}</label>
+        <label><input type="radio" name="format" value="tiff">${t("ui.pfinish.tiffChoice")}</label>
+        <label><input type="radio" name="format" value="png">${t("ui.pfinish.social")}</label>
+        <p data-format-hint></p>
+        <section aria-live="polite"><strong data-filename></strong><p data-size></p></section>
+        <button class="pf-link" data-write="raw">${t("ui.pfinish.exportRaw")}</button>
+      </div>
+      <div class="pf-actions">
+        <button class="btn reco" data-output data-write="export">${t("ui.pfinish.export")}</button>
+        <button class="tb" data-return>${t("ui.pfinish.backSummary")}</button>
+      </div>
+    </aside>
+    <aside data-groups hidden><h3 tabindex="-1">${t("ui.pfinish.checkTitle")}</h3>
       <p>${t("ui.pfinish.checkHint")}</p><p>${t("ui.pfinish.checkLook")}</p><p>${t("ui.pfinish.checkLimit")}</p>
       <button class="btn reco" data-back>${t("ui.pfinish.return")}</button>
     </aside>
-  </div>
-  <footer><p>${t("ui.pfinish.saveHint")} ${t("ui.pfinish.tiffHint")}</p><div class="pf-tools">
-    <button class="tb" data-reset>${t("ui.pfinish.reset")}</button>
-    <button class="tb" data-write="raw">${t("ui.pfinish.exportRaw")}</button>
-    <button class="tb" data-write="export">${t("ui.pfinish.export")}</button>
-    <button class="tb" data-write="tiff">${t("ui.pfinish.tiff")}</button>
-    <button class="btn reco" data-write="save">${t("ui.pfinish.save")}</button>
-  </div></footer>`;
+  </div>`;
 }
 
 export function viewer(parent:HTMLElement,radius?:number) {
@@ -95,7 +140,8 @@ export function viewer(parent:HTMLElement,radius?:number) {
   const stage=get(".pv-view"), cut=get(".pf-cut");
   const resize=new ResizeObserver(zoomView(figure));
   resize.observe(stage);
-  let mode="split", split=50, previous={mode,split}, checking=false;
+  let mode="split", split=50, previous={mode,split}, context:"edit"|"groups"|"summary"="edit";
+  const toggle=get("[data-mode=split]");
   function show(next=mode,value=split) {
     mode=next;
     split=Math.min(100,Math.max(0,value));
@@ -103,13 +149,16 @@ export function viewer(parent:HTMLElement,radius?:number) {
     cut.setAttribute("aria-valuenow",String(Math.round(split)));
     cut.hidden=mode!=="split";
     get("[data-left]").hidden=mode==="after";
-    get("[data-right]").hidden=mode==="before";
+    get("[data-right]").hidden=mode==="before" || (mode==="after" && context!=="groups");
     for(const b of figure.querySelectorAll<HTMLElement>("[data-mode]")){
       b.setAttribute("aria-pressed",String(mode===b.dataset.mode));
-      if(b.dataset.mode!=="split")b.textContent=b.dataset.mode==="before"?(checking?"A":t("ui.pfinish.before")):(checking?"B":t("ui.pfinish.after"));
+      if(b!==toggle)b.hidden=context!=="groups";
     }
   }
-  for(const b of figure.querySelectorAll<HTMLElement>("[data-mode]"))b.onclick=()=>show(b.dataset.mode);
+  for(const b of figure.querySelectorAll<HTMLElement>("[data-mode]"))b.onclick=()=>show(b===toggle && mode==="split" && context!=="groups"?"after":b.dataset.mode);
+  figure.onkeydown=e=>{
+    if(e.key.toLowerCase()==="c" && !e.metaKey && !e.ctrlKey && !e.altKey)toggle.click();
+  };
   function drag(e:PointerEvent) {
     const rect=stage.getBoundingClientRect();
     show("split",100*(e.clientX-rect.left)/rect.width);
@@ -136,12 +185,14 @@ export function viewer(parent:HTMLElement,radius?:number) {
   return {
     close:()=>resize.disconnect(),
     compare:()=>show("split"),
-    async pair(a:Frame,b:Frame,labels:[string,string],groups:boolean) {
+    show,
+    async pair(a:Frame,b:Frame,labels:[string,string],next:typeof context) {
       const [first,second]=await Promise.all([decode(a),decode(b)]);
-      if(groups!==checking){
-        checking=groups;
-        if(groups){previous={mode,split};show("split",50)}
-        else show(previous.mode,previous.split);
+      if(next!==context){
+        if(context==="edit")previous={mode,split};
+        context=next;
+        if(next==="edit")show(previous.mode,previous.split);
+        else show(next==="groups"?"split":"after",50);
       }
       first(left,labels[0]);second(right,labels[1]);
       get("[data-left]").textContent=labels[0];get("[data-right]").textContent=labels[1];

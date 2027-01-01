@@ -1724,6 +1724,7 @@ dependencies = [
  "quick-xml",
  "rayon",
  "reqwest",
+ "rustix",
  "same-file",
  "semver",
  "serde",

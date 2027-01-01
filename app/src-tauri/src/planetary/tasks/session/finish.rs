@@ -1,6 +1,7 @@
 //! Racine planétaire indépendante de la capture et de l'historique ciel profond.
 mod import;
 mod series;
+mod social;
 use super::super::{PlanetaryState, preview};
 use super::*;
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -432,7 +433,7 @@ pub async fn planetary_finish_open(
         let mut report = match &root.origin {
             Origin::Video(e) => {
                 json!({"name":e.name,"count":e.contributions.len(),"percent":e.options.selection.percent,
-                "disk":e.analysis.ranked().iter().find(|m|m.index==e.reference).map(|m|m.disk)})
+                "disk":root.disk().ok()})
             }
             Origin::External(e) => e.info(),
         };
@@ -454,28 +455,78 @@ pub async fn planetary_finish_open(
     result.map_err(|_| BAD)?
 }
 
+fn export_error(error: std::io::Error) -> &'static str {
+    match error.kind() {
+        std::io::ErrorKind::AlreadyExists => "finishExists",
+        std::io::ErrorKind::PermissionDenied => "finishDenied",
+        _ => write_error(error, FAILED),
+    }
+}
+
+// Le partage refuse le renommage exclusif et les liens physiques. Réserver
+// le nom sans écraser, puis relire la copie des octets déjà validés.
+fn publish_exclusive(path: &Path, verified: &[u8]) -> std::io::Result<()> {
+    use same_file::Handle;
+    use std::io::Error;
+    let mut file = File::create_new(path)?;
+    let result = (|| {
+        file.write_all(verified)?;
+        sync_file(&file)?;
+        file.rewind()?;
+        let mut buf = vec![0; 1024 * 1024];
+        for chunk in verified.chunks(buf.len()) {
+            file.read_exact(&mut buf[..chunk.len()])?;
+            if buf[..chunk.len()] != *chunk {
+                return Err(Error::other("export verification failed"));
+            }
+        }
+        if file.metadata()?.len() != verified.len() as u64 {
+            return Err(Error::other("export length mismatch"));
+        }
+        Ok(())
+    })();
+    // N’effacer que notre propre fichier si le nom a été réattribué entre-temps.
+    let original = Handle::from_file(file)?;
+    if original != Handle::from_path(path)? {
+        return Err(Error::other("export destination changed"));
+    }
+    if result.is_err() {
+        let _ = fs::remove_file(path);
+    }
+    result
+}
+
 fn publish(path: &Path, extension: &str, bytes: Vec<u8>) -> Result<Value, String> {
     if path.extension().and_then(|s| s.to_str()) != Some(extension) {
         return Err(FAILED.into());
     }
-    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(FAILED)?).map_err(|e| write_error(e, FAILED))?;
+    let mut tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or(FAILED)?).map_err(export_error)?;
     tmp.write_all(&bytes)
-        .and_then(|_| tmp.as_file().sync_all())
+        .and_then(|_| sync_file(tmp.as_file()))
         .map_err(|e| write_error(e, FAILED))?;
     let saved = part(tmp.path(), 419 << 20)?;
     if saved != bytes {
         return Err(FAILED.into());
     }
     drop(bytes);
-    if extension == "hellophotons" {
+    let mut report = json!({"path":path});
+    if extension == "png" {
+        let (width, height) = social::verify(&saved)?;
+        report = json!({"path":path,"width":width,"height":height,"bytes":saved.len()});
+    } else if extension == "hellophotons" {
         Root::decode(&saved)?;
     } else if extension == "tif" || extension == "tiff" {
         hp_io::read_planetary_tiff(&saved).map_err(|_| FAILED)?;
     } else {
         hp_io::read_sensor_fits(&saved).map_err(|_| FAILED)?;
     }
-    tmp.persist_noclobber(path).map_err(|e| write_error(e.error, FAILED))?;
-    Ok(json!({"path":path}))
+    if let Err(e) = tmp.persist_noclobber(path) {
+        match e.error.kind() {
+            std::io::ErrorKind::Unsupported => publish_exclusive(path, &saved).map_err(export_error)?,
+            _ => return Err(export_error(e.error).into()),
+        }
+    }
+    Ok(report)
 }
 
 #[tauri::command]
@@ -526,10 +577,14 @@ pub async fn planetary_finish(
             FinishAction::Raw { path } => publish(&path, "fits", root.raw()?),
             FinishAction::Export { recipe, path, passes } => {
                 let ext = path.extension().and_then(|v| v.to_str()).ok_or(FAILED)?;
-                if !matches!(ext, "fits" | "tif" | "tiff") {
-                    return Err(FAILED.into());
-                }
-                let bytes = root.export(recipe, passes, ext != "fits", &job)?;
+                let bytes = match ext {
+                    "png" => {
+                        let image = root.render(&root.image, &recipe, passes, &job.segment(0., 0.9))?;
+                        social::encode(&image, root.disk().ok(), &job)?
+                    }
+                    "fits" | "tif" | "tiff" => root.export(recipe, passes, ext != "fits", &job)?,
+                    _ => return Err(FAILED.into()),
+                };
                 job.step(1.).map_err(|_| "cancelled")?;
                 publish(&path, ext, bytes)
             }

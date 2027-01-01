@@ -23,7 +23,13 @@ Par défaut, les deux côtés partagent les mêmes réglages de couleur. Coche *
 
 **Vérifier un détail** répartit les images retenues par ordre de netteté, une sur deux. Compare A et B au même endroit. Une forme qui persiste est un indice utile. Un défaut de l’instrument peut persister lui aussi.
 
-Le projet conserve la pile et la recette. Tu peux reprendre la finition sans le film. Pour reformer les deux groupes, il faut la vidéo d’origine. L’export FITS conserve le champ complet même quand la vue est agrandie.
+Pour reformer les deux groupes, il faut la vidéo d’origine.
+
+## Comment terminer et partager la photo ?
+
+Choisis **Voir la synthèse** pour voir la photo traitée. **Modifier la finition** te ramène à tes réglages. Pour les retrouver plus tard sans rouvrir le film, choisis **Enregistrer le projet**.
+
+**Exporter la photo traitée** crée une image séparée. Le FITS 32 bits et le TIFF 16 bits gardent tout le champ. Pour les réseaux sociaux, le PNG reprend le cadre de la synthèse autour de la planète, sans le zoom ni la séparation. Si tu as ouvert une pile externe, il garde le champ entier. L’application réduit les dimensions seulement si nécessaire pour rester sous 2 Mo.
 
 ## Reprendre une pile externe
 

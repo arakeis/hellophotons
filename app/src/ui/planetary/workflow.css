@@ -56,6 +56,4 @@
 .pv-manual { display:flex; flex-wrap:wrap; gap:5px; }
 .pv-manual .tb { min-height:30px; font-size:12px; }
 .pv-work [data-options] label, .pv-work [data-result] label { display:block; margin-top:6px; font-size:13px; }
-.pv-work [data-result] { padding:0 14px 14px; display:grid; gap:7px; overflow-wrap:anywhere; }
 .pv-work [data-result] input { display:block; width:100%; }
-.pv-work [data-result] button { justify-content:center; color:var(--ink); }

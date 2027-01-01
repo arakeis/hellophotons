@@ -1,3 +1,4 @@
+import { closeButton } from "./dialog.ts";
 import { Channel } from "@tauri-apps/api/core";
 import { ask, open, save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../i18n/ipc.ts";
@@ -15,9 +16,10 @@ interface Root {
   width:number; height:number; disk?:Disk; raw:string; recipe:Recipe;
   alignment:Alignment|null; gains:Recipe["gains"]|null;
 }
-type Write = "tiff"|"save"|"raw"|"export";
+type Write = "png"|"tiff"|"save"|"raw"|"export";
 export interface FinishFiles {
   video?:string;
+  review?:(host:HTMLElement,back:()=>void,replace:(start:()=>void)=>Promise<void>)=>()=>void;
   psf?:string;
   destination?:(kind:Write)=>Promise<string|null>;
 }
@@ -29,6 +31,8 @@ function failure(error:unknown) {
       return t(`ui.pfinish.${error}` as const);
     case "sourceChanged":return t("ui.planetary.wrongSource");
     case "storageFull": return t("ui.planetary.storageFull");
+    case "finishExists":return t("ui.pfinish.exists");
+    case "finishDenied":return t("ui.pfinish.denied");
     case "finishWrite":return t("ui.pfinish.write");
     case "invalidFinishProject":case "invalidSession":return t("ui.pfinish.bad");
     case "missingReason":return t("ui.planetary.missingReason");
@@ -71,7 +75,7 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
   dialog.className="external-dialog pv-dialog pf-dialog";
   dialog.setAttribute("aria-labelledby","pf-title");
   dialog.innerHTML=`<header><h2 id="pf-title">${t("ui.pfinish.title")}</h2><span data-info></span>
-    <button class="tb" data-close>${t("common.close")}</button></header>
+    ${closeButton()}</header>
     <div class="pv-progress"><span id="pf-status" role="status"></span><progress aria-labelledby="pf-status" max="1" hidden></progress>
       <button class="tb" data-stop hidden>${t("ui.planetary.stop")}</button></div><div class="pf-main"></div>`;
   const get=<T extends HTMLElement=HTMLElement>(s:string)=>dialog.querySelector<T>(s)!;
@@ -105,6 +109,7 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
     dispose();
     try {if(root)await request({action:{kind:"close"}})}
     finally {dialog.close();dialog.remove()}
+    return true;
   }
   close.onclick=()=>void leave();
   dialog.oncancel=e=>{e.preventDefault();if(!stop.hidden)stop.click();else void leave()};
@@ -113,7 +118,10 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
     locked=true;close.disabled=body.inert=true;notify(label);
     try {await work();if(status.textContent===label)notify("")}
     catch(error){notify(failure(error))}
-    finally {close.disabled=body.inert=locked=false}
+    finally {
+      close.disabled=body.inert=locked=false;
+      if(!get("[data-groups]")?.hidden)get("[data-groups] h3")?.focus({preventScroll:true});
+    }
   }
   await run(t("ui.planetary.loading"),async()=>{
     root=await request<Root>({source},true);
@@ -125,7 +133,16 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
   const info=root;
   const view=viewer(body,info.disk?.previewHalf);
   dispose=view.close;
-  const editor=get("[data-editor]"),groups=get("[data-groups]"),footer=get("footer");
+  const editor=get("[data-editor]"),groups=get("[data-groups]");
+  const summary=get("[data-summary-panel]"),formats=get("[data-formats-panel]");
+  const nextButton=get<HTMLButtonElement>("[data-summary]");
+  function navigate(page:HTMLElement){
+    for(const pane of [editor,groups,summary,formats])pane.hidden=pane!==page;
+    get("#pf-title").textContent=page===editor||page===groups?t("ui.pfinish.title"):t("ui.pfinish.summary");
+    dialog.scrollTop=0;
+    page.querySelector("h3")!.focus({preventScroll:true});
+  }
+  get("[data-origin]").textContent=info.external?info.name:t("ui.pfinish.count",{count:number(info.count),rate:displayPercent(info.percent)});
   const box=(s:string)=>get<HTMLInputElement>(s);
   const align=box("[data-align]"),tint=box("[data-tint]"),raw=box("[data-raw]");
   const levels=[t("ui.pfinish.base"),t("ui.pfinish.gentle"),t("ui.pfinish.medium"),t("ui.pfinish.strong")];
@@ -140,7 +157,27 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
   }
   let psf=info.psf, passes=info.passes;
   const fingerprint=(r:Recipe)=>JSON.stringify([r,passes,passes?psf:null]);
-  let saved=fingerprint(recipe);
+  const initial=fingerprint(recipe);
+  let project=source.kind==="project"?{key:initial,path:source.path}:undefined;
+  let exported:{key:string;path:string;details:string}|undefined;
+  function showFiles(){
+    const key=fingerprint(recipe);
+    const saved=project?.key===key, written=exported?.key===key;
+    dirty=key!==(project?.key??initial);
+    dialog.toggleAttribute("data-dirty",dirty);
+    for(const item of [get("[data-edits]"),get("[data-project]")]){
+      item.className=saved?"pf-ok":"pf-note";
+      item.textContent=saved?t("ui.pfinish.projectSaved"):item.hasAttribute("data-edits")?t("ui.pfinish.unsaved"):t("ui.pfinish.noProject");
+    }
+    get("[data-project-hint]").textContent=saved?t("ui.pfinish.kept"):t("ui.pfinish.keep");
+    get("[data-project-path]").textContent=saved?project!.path:"";
+    get("[data-exported]").textContent=written?t("ui.pfinish.exported")+exported!.details:"";
+    get("[data-export-path]").textContent=written?exported!.path:"";
+    const saveButton=get("[data-write=save]");
+    saveButton.textContent=saved?t("ui.pfinish.saveAs"):t("ui.pfinish.save");
+    saveButton.className=saved?"tb":"btn reco";
+    get("[data-formats]").className=saved?"btn reco":"tb";
+  }
   const length=(offset:Alignment["red"])=>number(Math.hypot(offset.dx,offset.dy));
   get("[data-offset]").textContent=offsets?t("ui.pfinish.offset",{red:length(offsets.red),blue:length(offsets.blue)}):t("ui.pfinish.uncertain");
   get("[data-color]").textContent=info.gains?t("ui.pfinish.tintHint"):t("ui.pfinish.noTint");
@@ -156,7 +193,7 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
     psfForm.hidden=info.external.stage!=="raw";
     get("[data-psf-off]").hidden=!psfForm.hidden;
   }
-  const showGroups=(on:boolean)=>{editor.hidden=footer.hidden=on;groups.hidden=!on};
+
   let lastBase="",baseImage="",applied="",output="";
   let revision=0,rendering=false;
   async function preview(next:Recipe,iterations=0) {
@@ -178,17 +215,17 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
     get("[data-active]").textContent=passes?" · ×"+passes:"";
     box("[data-passes]").value=String(passes);
     get("[data-passes]+output").textContent=String(passes);
-    dirty=fingerprint(recipe)!==saved;
-    dialog.toggleAttribute("data-dirty",dirty);
+    showFiles();
   }
   function writable(ready:boolean){
+    nextButton.disabled=!ready;
     check.disabled=!ready||info.count<2;
     get<HTMLButtonElement>("[data-import-psf]").disabled=rendering || !!active;
-    for(const b of footer.querySelectorAll<HTMLButtonElement>("[data-write]"))b.disabled=!ready;
+    for(const b of body.querySelectorAll<HTMLButtonElement>("[data-write]"))b.disabled=!ready;
     close.disabled=rendering;
     dialog.dataset.ready=String(ready);
   }
-  async function render(){
+  async function render(toSummary=false){
     if(rendering || !dialog.open)return;
     rendering=true;writable(false);
     body.setAttribute("aria-busy","true");
@@ -217,11 +254,17 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
         const level=strength(next);
         const label=passes && level===0?"PSF ×"+passes:
           (levels[level]??t("ui.pfinish.manual"))+(passes?" · PSF ×"+passes:"");
-        await view.pair({preview:baseImage,disk:info.disk},{preview:output,disk:info.disk},
-          [raw.checked?(info.external?t("ui.pfinish.input"):t("ui.pfinish.raw")):levels[0],label],false);
+        const before=info.external?t("ui.pfinish.input"):t("ui.pfinish.stack");
+        await view.pair({preview:toSummary?info.raw:baseImage,disk:info.disk},{preview:output,disk:info.disk},
+          toSummary?[before,t("ui.pfinish.finished")]:[raw.checked?before:levels[0],label],toSummary?"summary":"edit");
+        get("[data-treatment]").textContent=t("ui.pfinish.applied",{level:label});
+        get("[data-colours]").textContent=[shifted(next.alignment)?t("ui.pfinish.aligned"):"",
+          tinted(next)?t("ui.pfinish.tinted"):""].filter(Boolean).join(" ");
         if(id===revision)break;
       }
-      showGroups(false);notify("");ok=true;
+      if(toSummary)navigate(summary);
+      else if(editor.hidden)navigate(editor);
+      notify("");ok=true;
     } catch(error){notify(failure(error))}
     finally {body.setAttribute("aria-busy","false");rendering=false;writable(ok)}
   }
@@ -276,29 +319,76 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
     try{
       const {halves:[a,b]}=await request<{halves:[Half,Half]}>({action:{kind:"check",recipe,passes,path}},true);
       video=path;
-      await view.pair(a,b,[t("ui.pfinish.group",{group:"A",count:number(a.count)}),t("ui.pfinish.group",{group:"B",count:number(b.count)})],true);
-      showGroups(true);
+      await view.pair(a,b,[t("ui.pfinish.group",{group:"A",count:number(a.count)}),t("ui.pfinish.group",{group:"B",count:number(b.count)})],"groups");
+      navigate(groups);
     }catch(error){if(error==="sourceChanged")video=undefined;throw error}
   });
   get("[data-back]").onclick=()=>void render();
-  for(const button of footer.querySelectorAll<HTMLButtonElement>("[data-write]")){
+  nextButton.onclick=()=>void render(true);
+  get("[data-edit]").onclick=()=>void render();
+  get("[data-return]").onclick=()=>{notify("");navigate(summary)};
+  const trials=get("[data-trials]");
+  if(files.review){
+    trials.hidden=false;
+    trials.onclick=()=>{
+      const host=document.createElement("div");
+      body.hidden=true;
+      dialog.append(host);
+      get("#pf-title").textContent=t("ui.planetary.title");
+      notify("");
+      const back=()=>{
+        cleanup();host.remove();body.hidden=false;dispose=view.close;
+        navigate(summary);
+      };
+      const cleanup=files.review!(host,back,async start=>{if(await leave())start()});
+      dispose=()=>{cleanup();view.close()};
+    };
+  }
+  function filename(kind:Write){
+    const extension=kind==="save"?"hellophotons":kind==="tiff"?"tif":kind==="png"?"png":"fits";
+    const base=info.name.replace(/\.[^.]+$/,"");
+    const suffix=kind==="raw"?"-stack":kind==="save"?"":kind==="png"?"-social":"-finish";
+    return {extension,name:base+suffix+"."+extension};
+  }
+  function format(){
+    const kind=box("[name=format]:checked").value as Write;
+    const png=kind==="png";
+    const side=png && info.disk ? 2*info.disk.previewHalf : 0;
+    get("[data-output]").dataset.write=kind;
+    get("[data-file-hint]").textContent=png?(side?t("ui.pfinish.socialCrop"):t("ui.pfinish.socialFull")):t("ui.pfinish.fileHint");
+    get("[data-format-hint]").textContent=png?t("ui.pfinish.socialSize"):kind==="tiff"?t("ui.pfinish.tiffHint"):"";
+    get("[data-filename]").textContent=filename(kind).name;
+    get("[data-size]").textContent=`${side||info.width} × ${side||info.height} px`;
+  }
+  formats.onchange=()=>{notify("");format()};
+  get("[data-formats]").onclick=()=>{notify("");format();navigate(formats)};
+  for(const button of body.querySelectorAll<HTMLButtonElement>("[data-write]")){
     button.onclick=()=>void run("",async()=>{
       const kind=button.dataset.write as Write;
-      const extension=kind==="save"?"hellophotons":kind==="tiff"?"tif":"fits";
-      const base=info.name.replace(/\.[^.]+$/,"");
-      const suffix=kind==="raw"?"-stack":kind==="save"?"":"-finish";
+      delete button.dataset.path;
+      const {extension,name}=filename(kind);
       const path=files.destination?await files.destination(kind):await save({
-        title:button.textContent!,defaultPath:base+suffix+"."+extension,
-        filters:[{name:kind==="save"?"HelloPhotons":kind==="tiff"?"TIFF":"FITS",extensions:[extension]}]
+        title:button.textContent!,defaultPath:name,
+        filters:[{name:kind==="save"?"HelloPhotons":kind==="tiff"?"TIFF":kind==="png"?"PNG":"FITS",extensions:[extension]}]
       });
       if(!path)return;
       const target=path.endsWith("."+extension)||(kind==="tiff"&&path.endsWith(".tiff"))?path:path+"."+extension;
-      notify(t("ui.pfinish.processing"));
-      const action=kind==="raw"?{kind,path:target}:{kind:kind==="tiff"?"export":kind,path:target,recipe,passes};
-      await request({action},action.kind==="export"&&passes>0);
-      if(kind==="save"){saved=fingerprint(recipe);dirty=false;dialog.removeAttribute("data-dirty")}
-      button.dataset.path=target;
-      notify(t("ui.pfinish.saved",{path:target}));
+      notify(t("ui.pfinish.saving"));
+      const action=kind==="raw"?{kind,path:target}:{kind:kind==="save"?"save":"export",path:target,recipe,passes};
+      const written=await request<{path:string;bytes?:number;width?:number;height?:number}>({action},action.kind==="export"&&(passes>0||kind==="png"));
+      if(kind==="save")project={key:fingerprint(recipe),path:written.path};
+      if(action.kind==="export"){
+        const details=written.bytes?` · ${written.width} × ${written.height} px · ${t("ui.pfinish.bytes",{count:number(written.bytes)})}`:"";
+        exported={key:fingerprint(recipe),path:written.path,details};
+      }
+      showFiles();
+      button.dataset.path=written.path;
+      if(kind==="raw")notify(t("ui.pfinish.saved",{path:target}));
+      else {
+        notify("");
+        navigate(summary);
+        requestAnimationFrame(()=>get("[data-origin]")?.focus({preventScroll:true}));
+      }
     });
   }
   sync();

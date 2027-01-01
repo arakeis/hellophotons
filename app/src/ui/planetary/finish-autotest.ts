@@ -1,4 +1,5 @@
 import { join,dirname } from "@tauri-apps/api/path";
+import { t } from "../../i18n/session.ts";
 import type { Planetary } from "./controller.ts";
 
 /** Exerce les commandes et contrôles de la fenêtre sur le corpus P0, sans sélecteur de fichiers. */
@@ -20,6 +21,21 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   const canvas=()=>get<HTMLCanvasElement>("canvas");
   const original=()=>get<HTMLCanvasElement>(".pf-layer canvas");
   const finish=()=>node<HTMLDialogElement>(".pf-dialog[open]");
+  async function summary(){
+    click("[data-summary]");
+    await until("summary",()=>ready()&&!get("[data-summary-panel]").hidden);
+    if(!get(".pf-cut").hidden || !get("[data-editor]").hidden)throw Error("summary view");
+  }
+  function write(kind:string){
+    if(kind!=="save"){
+      if(get("[data-formats-panel]").hidden)click("[data-formats]");
+      if(kind!=="raw")click(`input[value="${kind}"]`);
+    }
+    const button=get(`[data-write="${kind}"]`);
+    if(!button.getClientRects().length)throw Error("hidden "+kind);
+    button.click();
+    return button;
+  }
   if(/\.fits?$/i.test(path)){
     const psf=await join(await dirname(folder),"psf-test.fits");
     const files={psf,destination:(kind:string)=>join(folder,kind+(kind==="save"?".hellophotons":kind==="tiff"?".tif":".fits"))};
@@ -62,10 +78,10 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
     passes.value="3";passes.dispatchEvent(new Event("input"));
     await until("iterations",ready);
     const expected=canvas().toDataURL();
+    await summary();
     const writes:Record<string,string>={};
     for(const kind of ["export","tiff","save"]){
-      const button=get(`[data-write="${kind}"]`);
-      button.click();
+      const button=write(kind);
       await until(kind,()=>!get(".pf-main").inert);
       if(!button.dataset.path)throw Error("write "+kind+" "+get("[role=status]").textContent);
       writes[kind]=button.dataset.path;
@@ -80,7 +96,7 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
     click("[data-close]");await until("end",()=>!finish());
     return {passed:true,width,height,writes,psf:true};
   }
-  const files={destination:(kind:string)=>join(folder,kind+(kind==="save"?".hellophotons":".fits"))};
+  const files={destination:(kind:string)=>join(folder,kind+(kind==="save"?".hellophotons":kind==="png"?".png":kind==="tiff"?".tif":".fits"))};
   await inspector.show(path,undefined,async()=>folder,files);
   await until("ranking",()=>!!pv(".pv-work canvas")?.dataset.image);
   pv("[data-compare]").click();
@@ -88,6 +104,15 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   pv("[data-rate='25']").click();
   pv("[data-stack]").click();
   await until("stack",()=>!!pv("[data-finish]"));
+  await until("pair",()=>!!pv(".pf-layer canvas")?.dataset.image && !!pv(".pv-work canvas")?.dataset.image);
+  if(pv("[data-stack]") || pv(".pv-chart") || !pv(".pf-cut").hidden)throw Error("stack still active");
+  pv("[data-mode=split]").click();
+  if(pv(".pf-cut").hidden)throw Error("raw comparison");
+  const stackId=pv(".pv-work canvas").dataset.image;
+  pv("[data-review]").click();
+  pv("[data-rate='50']").click();
+  pv("[data-cancel-trial]").click();
+  await until("pinned",()=>pv(".pv-work canvas")?.dataset.image===stackId);
   pv("[data-save]").click();
   await until("session",()=>!!pv("[data-saved]")?.dataset.manifest);
   const session=pv("[data-saved]").dataset.manifest!;
@@ -119,14 +144,25 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   const soft=canvas().toDataURL();
   click("[data-layers] summary");
   const inputs=[...finish().querySelectorAll<HTMLInputElement>("[data-layers] input[type=range]")];
-  for(let i=0;i<4;i++){
-    inputs[i].value=String(0.65+i/3);
+  const custom=[1.98,2.49,5.51,0.53,0.33,0.57];
+  for(let i=0;i<custom.length;i++){
+    inputs[i].value=String(custom[i]);
     inputs[i].dispatchEvent(new Event("input"));
   }
   await until("custom",ready);
   const expected=canvas().toDataURL();
   if(expected===soft||get("[data-level][aria-pressed=true]"))throw Error("layers");
   const values=inputs.map(i=>i.value);
+  await summary();
+  if(canvas().toDataURL()!==expected || get("[data-project-path]").textContent)throw Error("custom summary");
+  click("[data-trials]");
+  click("[data-rate='50']");
+  click("[data-cancel-trial]");
+  if(canvas().toDataURL()!==expected || get("[data-summary-panel]").hidden)throw Error("lost summary");
+  click("[data-edit]");
+  await until("edit",()=>ready()&&!get("[data-editor]").hidden);
+  if(inputs.some((v,i)=>v.value!==values[i]) || canvas().toDataURL()!==expected ||
+     get(".pf-cut").getAttribute("aria-valuenow")!=="48")throw Error("lost settings");
   const position=inputs[0].getBoundingClientRect();
   if(!position.width || position.left<0 || position.right>finish().getBoundingClientRect().right+1)throw Error("layers layout");
   click("[data-profiles] summary");
@@ -167,13 +203,22 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   click("[data-back]");
   await until("return",()=>ready() && get("[data-groups]").hidden);
   if(canvas().toDataURL()!==expected||get(".pf-cut").getAttribute("aria-valuenow")!=="48")throw Error("lost edit");
+  await summary();
   const writes:Record<string,string>={};
-  for(const kind of ["export","raw","save"]){
-    const button=get(`[data-write="${kind}"]`);
-    button.click();
-    await until(kind,()=>!!button.dataset.path);
+  for(const kind of ["raw","tiff","export","save","png"]){
+    const button=write(kind);
+    await until(kind,()=>!get(".pf-main").inert);
+    if(!button.dataset.path)throw Error(kind+" "+get("[role=status]").textContent);
     writes[kind]=button.dataset.path!;
+    if(kind==="export" && (get("[data-project-path]").textContent || !finish().hasAttribute("data-dirty")))throw Error("export marked saved");
   }
+  if(get("[data-project-path]").textContent!==writes.save || get("[data-export-path]").textContent!==writes.png)
+    throw Error("missing destinations");
+  const duplicate=write("export");
+  await until("duplicate",()=>!get(".pf-main").inert);
+  if(duplicate.dataset.path || get("[role=status]").textContent!==t("ui.pfinish.exists"))throw Error("overwritten");
+  click("[data-return]");
+  if(get("[data-export-path]").textContent!==writes.png || canvas().toDataURL()!==expected)throw Error("lost after refusal");
   click("[data-close]");
   await until("close",()=>!finish());
   await inspector.show(session);
@@ -187,6 +232,8 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   if(!ready()||canvas().toDataURL()!==expected)throw Error("project mismatch");
   const reopened=[...finish().querySelectorAll<HTMLInputElement>("[data-layers] input[type=range]")];
   if(reopened.some((v,i)=>v.value!==values[i]))throw Error("parameters");
+  await summary();
+  if(get("[data-project-path]").textContent!==writes.save || get("[data-export-path]").textContent)throw Error("project state");
   click("[data-close]");
   await until("done",()=>!finish());
   return {passed:true,view:view.toJSON(),session,halves,values,writes};

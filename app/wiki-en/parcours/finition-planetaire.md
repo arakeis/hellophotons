@@ -23,7 +23,13 @@ Both sides use the same colour settings by default. Select **Compare with raw** 
 
 **Check a detail** splits the selected frames into two groups by alternating through the sharpness ranking. Compare A and B at the same spot. A recurring shape is a useful clue. An optical defect can also recur.
 
-The project stores the stack and recipe so you can resume finishing without the video. Rebuilding the two groups requires the original video. FITS export keeps the whole frame even when you zoom in.
+Rebuilding the two groups requires the original video.
+
+## How do I finish and share the image?
+
+Choose **View summary** to see your finished image. **Edit finishing** takes you back to your settings. To resume editing later without reopening the video, choose **Save project**.
+
+**Export finished image** creates a separate image. Both 32-bit FITS and 16-bit TIFF keep the full frame. For social media, PNG uses the summary’s framing around the planet, without the zoom or divider. For an imported stack it keeps the full frame. The app reduces the dimensions only if needed to stay under 2 MB.
 
 ## Resume work on an external stack
 

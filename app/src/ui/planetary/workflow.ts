@@ -6,6 +6,7 @@ import { type Inspection, type CaptureCorrection } from "./model.ts";
 import { balance, rates, type Balance, type Trial } from "./balance.ts";
 import { buttons, chartMarkup, drawChart, zoomView } from "./curves.ts";
 import { openFinish,type FinishFiles } from "./finish.ts";
+import { photoPair, tick, viewer as pairViewer } from "./finish-view.ts";
 import "./workflow.css";
 import { drawTrace, frameId, liveSort, timeLabel, traceMarkup, type Scan } from "./live.ts";
 import { Sharpness } from "./trace.ts";
@@ -13,7 +14,7 @@ import { Sharpness } from "./trace.ts";
 interface Measurement { index: number; score: number; disk: {x:number; y:number; previewHalf:number}; shift:{dx:number;dy:number} }
 interface Analysis { analysisId:string; usable:number; rejected:number }
 interface Progress { sessionId:string; requestId:string; fraction:number; scan?:Scan }
-interface Stack { stackId:string; frames:number; partialPixels:number }
+interface Stack { stackId:string; reference:number; frames:number; partialPixels:number }
 type Rejection="unreadable"|"noDisk"|"clipped"|"saturated"|"unaligned";
 const num = (n:number) => display.number(n);
 const zoom = () => `<button type="button" class="tb" data-zoom aria-pressed="false">${t("ui.planetary.zoom")}</button>`;
@@ -59,6 +60,8 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
   const excluded=new Set<number>();
   const rejected=new Map<Rejection,number[]>();
   let local=false,weighted=false;
+  let pinned:{full:Stack;rate:number;local:boolean;weighted:boolean;manifest?:string}|undefined;
+  const unchanged=()=>pinned && pinned.rate===rate && pinned.local===local && pinned.weighted===weighted;
   let byteReason=info.resumed?.corrections.find(c=>c.field==="byteOrder")?.reason??"";
   let resume=info.resumed;
   const countAt=(percent:number)=>{
@@ -69,7 +72,8 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
   let live:ReturnType<typeof liveSort>|undefined;
   let chronological=true;
   const alive=()=>!disposed && parent.isConnected && !!parent.closest("dialog[open]");
-  const clear=()=>{observer?.disconnect();panel.replaceChildren();};
+  let closePair:(()=>void)|undefined;
+  const clear=()=>{observer?.disconnect();closePair?.();closePair=undefined;panel.replaceChildren();panel.classList.remove("pf-grid")};
   function show(markup:string, sorting=false) {
     panel.classList.toggle("pv-sorted",sorting);
     clear();
@@ -122,7 +126,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
   }
 
   // Une seule demande d'image par vue. Un déplacement rapide remplace la demande en attente.
-  function preview(canvas:HTMLCanvasElement) {
+  function preview(canvas:HTMLCanvasElement,reference?:Measurement) {
     let desired:(Measurement|{stackId:string;crop:boolean})|undefined;
     let loading=false;
     async function pump() {
@@ -134,19 +138,20 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
           desired=undefined;
           const frame="index" in item;
           const bytes=frame
-            ? await invoke<ArrayBuffer>("planetary_frame",{sessionId,index:item.index,side:1600,swap:reverse,recover})
+            ? await invoke<ArrayBuffer>("planetary_frame",{sessionId,index:item.index,side:1600,track:!!reference,swap:reverse,recover})
             : await invoke<ArrayBuffer>("planetary_stack_preview",{sessionId,stackId:item.stackId});
           if(desired || !canvas.isConnected)continue;
-          const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes,frame?8:0)],{type:"image/png"}));
+          const bitmap=await createImageBitmap(new Blob([new Uint8Array(bytes,frame?(reference?16:8):0)],{type:"image/png"}));
           try {
             if(desired || !alive() || !canvas.isConnected)continue;
-            const first=frame?ranked[0]:ranked.find(m=>!excluded.has(m.index))!;
+            const first=reference??(frame?ranked[0]:ranked.find(m=>!excluded.has(m.index))!);
             const ctx=canvas.getContext("2d")!;
-            if(frame || item.crop) {
+            const tracked=frame && reference && Number.isFinite(new DataView(bytes).getFloat32(8,true));
+            if(!tracked && (frame || item.crop)) {
               const sx=bitmap.width/d.width,sy=bitmap.height/d.height;
               const x=Math.round(first.disk.x)+(frame?item.shift.dx-first.shift.dx:0);
               const y=Math.round(first.disk.y)+(frame?item.shift.dy-first.shift.dy:0);
-              const r=ranked[0].disk.previewHalf;
+              const r=(reference??ranked[0]).disk.previewHalf;
               canvas.width=canvas.height=r*2;
               ctx.drawImage(bitmap,(x-r)*sx,(y-r)*sy,2*r*sx,2*r*sy,0,0,r*2,r*2);
             } else {
@@ -179,8 +184,8 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       void pump();
     };
   }
-  function controls(update:()=>void) {
-    const items=[...panel.querySelectorAll<HTMLButtonElement>("[data-rate]")];
+  function controls(update:()=>void,root:HTMLElement=panel) {
+    const items=[...root.querySelectorAll<HTMLButtonElement>("[data-rate]")];
     items.forEach((b,i)=>{
       b.onclick=()=>{rate=rates[i];update()};
       b.onkeydown=e=>{
@@ -211,19 +216,64 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       reset();
     };
   }
-  function completed(full:Stack) {
-    const target=get("figure");
-    target.querySelector("[data-result]")?.remove();
-    const actions=document.createElement("section");
-    actions.dataset.result="";
-    actions.innerHTML=`<p>${t("ui.planetary.coverage",{count:num(full.partialPixels)})}</p>
-      ${reverse?`<label>${t("ui.planetary.swapReason")}<input type="text" maxlength="500" data-byte-reason></label>`:""}
-      <button class="btn reco" data-finish>${t("ui.pfinish.start")}</button>
-      <button class="tb" data-save>${t("ui.planetary.saveSession")}</button>
-      <p data-saved aria-live="polite">${t("ui.planetary.sessionHint")}</p>`;
-    target.append(actions);
-    const reason=actions.querySelector<HTMLInputElement>("[data-byte-reason]");
-    if(reason)reason.value=byteReason;
+  async function buildStack(){
+    if(!unchanged()){
+      const full=await stack(rate,local,weighted,true);
+      pinned={full,rate,local,weighted};
+    }
+    completed();
+  }
+  function completed() {
+    const state=pinned!;
+    const {full}=state;
+    ({rate,local,weighted}=state);
+    const ref=ranked.find(m=>m.index===full.reference)!;
+    const count=t("ui.planetary.trialCount",{count:num(full.frames),total:num(d.readable)});
+    const caption=t("ui.pfinish.stack");
+    show(`${photoPair(caption)}
+      <aside data-result>
+        <div class="pf-content">
+          <strong class="pf-ok">${tick} ${t("ui.pfinish.stackDone")}</strong>
+          <h3 tabindex="-1">${count} · ${pct(rate)}</h3>
+          <p>${t("ui.pfinish.combined")}</p>
+          <section><strong>${t("ui.pfinish.soft")}</strong>
+            <p>${d.format.startsWith("mono")?t("ui.pfinish.nextMono"):t("ui.pfinish.next")}</p></section>
+          ${full.partialPixels?`<details><summary>${t("ui.pfinish.coverage")}</summary>
+            <p>${t("ui.pfinish.edges",{count:num(full.partialPixels)})}</p></details>`:""}
+          <button class="pf-link" data-review>${result?t("ui.pfinish.trials"):t("ui.planetary.backRank")}</button>
+          ${reverse?`<label>${t("ui.planetary.swapReason")}<input type="text" maxlength="500" data-byte-reason></label>`:""}
+        </div>
+        <div class="pf-actions">
+          <button class="btn reco" data-finish>${t("ui.pfinish.start")}</button>
+          <button class="tb" data-save>${t("ui.planetary.saveSession")}</button>
+          <p data-saved aria-live="polite"></p>
+        </div>
+      </aside>`);
+    panel.classList.add("pf-grid");
+    const pair=pairViewer(panel);
+    closePair=pair.close;
+    pair.show("after");
+    get("[data-left]").textContent=frameId(ref.index);
+    get("[data-right]").textContent=count;
+    preview(get("canvas"),ref)({stackId:full.stackId,crop:true},caption);
+    preview(get(".pf-layer canvas"),ref)(ref,frameId(ref.index));
+    const actions=get("[data-result]");
+    const reason=get<HTMLInputElement>("[data-byte-reason]");
+    if(reason){
+      reason.value=byteReason;
+      reason.oninput=()=>{byteReason=reason.value};
+    }
+    get("[data-review]").onclick=()=>{
+      text.textContent="";
+      if(result)compare(result);else sort();
+      get("h3").focus({preventScroll:true});
+    };
+    function savedAt(path:string){
+      state.manifest=path;
+      get("[data-saved]").dataset.manifest=path;
+      get("[data-saved]").textContent=t("ui.planetary.savedSession",{path});
+    }
+    if(state.manifest)savedAt(state.manifest);
     function provenance() {
       byteReason=reason?.value.trim()??"";
       if(reverse && !byteReason)throw "missingReason";
@@ -231,7 +281,9 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       return [...corrections(),...byteOrder];
     }
     actions.querySelector<HTMLButtonElement>("[data-finish]")!.onclick=()=>void run(async()=>{
-      await openFinish({kind:"stack",sessionId,stackId:full.stackId,corrections:provenance()},files);
+      const data=result;
+      const review:FinishFiles["review"]=data?(host,back,replace)=>compare(data,{host,back,replace}):undefined;
+      await openFinish({kind:"stack",sessionId,stackId:full.stackId,corrections:provenance()},{...files,review});
     });
     actions.querySelector<HTMLButtonElement>("[data-save]")!.onclick=()=>void run(async()=>{
       const metadata=provenance();
@@ -239,8 +291,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       if(!directory || !alive())return;
       const saved=await task<{raw:string;manifest:string}>({operation:"save",save:{directory,stackId:full.stackId,
         corrections:metadata}},t("ui.planetary.saveSession"));
-      get("[data-saved]").dataset.manifest=saved.manifest;
-      get("[data-saved]").textContent=t("ui.planetary.savedSession",{path:saved.manifest});
+      savedAt(saved.manifest);
     });
   }
   function sort() {
@@ -297,7 +348,6 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     const mark=controls(refresh);
     function refresh() {
       mark();
-      get("figure [data-result]")?.remove();
       const count=Math.ceil(n*rate/100);
       const used=countAt(rate);
       const manual=excluded.has(ranked[rank].index);
@@ -307,7 +357,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       get<HTMLButtonElement>("[data-direct]").disabled=!used;
       get<HTMLButtonElement>("[data-compare]").disabled=n<21 || !used;
       get(".pv-quality rect").setAttribute("width",String(chronological?0:count===n?100:sorted.x(count-.5)));
-      get("[data-direct]").textContent=t("ui.planetary.stack",{count:num(used)});
+      get("[data-direct]").textContent=unchanged()?t("ui.pfinish.revisit"):t("ui.planetary.stack",{count:num(used)});
       get("[data-selection]").textContent=t("ui.planetary.selection",{count:num(used)});
       get("[data-hint]").textContent=!used?t("ui.planetary.emptySelection"):n<21?t("ui.planetary.short"):rate<=25?t("ui.planetary.few"):t("ui.planetary.many");
       get("[data-count]").textContent=manual?t("ui.planetary.manual"):rank<count?t("ui.planetary.kept"):t("ui.planetary.excluded");
@@ -359,7 +409,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     input.onpointermove=e=>{if(input.hasPointerCapture(e.pointerId))point(e)};
     get("[data-back]").onclick=()=>{clear();panel.hidden=true;original.hidden=false;text.textContent="";inspect()};
     function changed(){
-      result=null;
+      result=null;pinned=undefined;
       text.textContent="";
       get("[data-direct]").hidden=get("[data-fallback]").hidden=n>=21;
       refresh();
@@ -373,15 +423,7 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     bindOptions(refresh);
     get("[data-fallback]").hidden=n>=21;
     get("[data-direct]").hidden=n>=21;
-    get("[data-direct]").onclick=()=>void run(async()=>{
-      const full=await stack(rate,local,weighted,true);
-      completed(full);
-      const label=t("ui.planetary.complete",{count:num(full.frames)});
-      shown=-1;
-      get("[data-label]").textContent=label;
-      get("[data-count]").textContent=pct(rate);
-      load({stackId:full.stackId,crop:true},label);
-    });
+    get("[data-direct]").onclick=()=>void run(buildStack);
     get("[data-compare]").onclick=()=>void run(async()=>{
       if(!result) {
         try {
@@ -405,25 +447,32 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     return task<Stack>({operation:"stack",analysisId:analysis.analysisId,pin,options:{selection:{percent,exclude:[...excluded]},local,weighted}},
       t("ui.planetary.stack",{count:num(countAt(percent))}));
   }
-  function compare(data:Balance) {
+  function compare(data:Balance,review?:{host:HTMLElement;back:()=>void;replace:(start:()=>void)=>Promise<void>}) {
     const {samples,pick}=data;
-    show(`${photo()}<aside>${chartMarkup(data)}${finalOptions()}
-      <button class="btn reco" data-stack></button><button class="tb" data-sort>${t("ui.planetary.backRank")}</button></aside>
-      <details class="pv-extra"><summary>${t("ui.planetary.advanced")}</summary>
+    const root=review?.host??panel;
+    const get=<T extends Element=HTMLElement>(s:string)=>root.querySelector<T>(s)!;
+    const markup=`${photo()}<aside>${chartMarkup(data)}${review?"":finalOptions()}
+      <button class="btn reco" data-stack></button>
+      <button class="tb" data-cancel-trial hidden>${t("ui.pfinish.backSummary")}</button>
+      ${review?"":`<button class="tb" data-sort>${t("ui.planetary.backRank")}</button>`}</aside>`;
+    if(review){
+      root.className="pv-grid pv-work";
+      root.innerHTML=markup;
+    }else show(`${markup}<details class="pv-extra"><summary>${t("ui.planetary.advanced")}</summary>
         <div class="pv-seek"><button class="tb" data-local>${t("ui.planetary.alignment")}</button>
           <button class="tb" data-weight>${t("ui.planetary.weighting")}</button>${zoom()}</div>
         <p></p><div class="pv-pair" hidden>${[0,1].map(()=>`<figure><figcaption></figcaption>${viewer(false)}</figure>`).join("")}</div>
       </details>`);
     const chart=get<SVGSVGElement>(".pv-chart");
     const load=preview(get("canvas"));
-    const mark=controls(select);
+    const mark=controls(select,root);
     const stackButton=get<HTMLButtonElement>("[data-stack]");
     const suggested=get<HTMLButtonElement>("[data-suggest]");
     const best=get<HTMLButtonElement>(`[data-rate="${pick.rate}"]`);
     best.classList.add("pv-pick");
-    bindOptions(select);
+    get("h3").tabIndex=-1;
+    if(!review)bindOptions(select);
     function select() {
-      get("figure [data-result]")?.remove();
       const current=samples.find(s=>s.rate===rate)!;
       const label=t("ui.planetary.trial",{rate:pct(rate)});
       get("[data-label]").textContent=label;
@@ -431,7 +480,8 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       get("[data-sharp]").textContent=pct(current.sharpness,1);
       get("[data-clean]").textContent=pct(current.reduction,1);
       suggested.hidden=rate===pick.rate;
-      stackButton.textContent=t("ui.planetary.stack",{count:num(current.frames)});
+      stackButton.textContent=unchanged()?t("ui.pfinish.revisit"):t("ui.planetary.stack",{count:num(current.frames)});
+      get("[data-cancel-trial]").hidden=!pinned||!!unchanged();
       mark();
       drawChart(chart,data,rate);
       load({stackId:current.stackId,crop:false},label);
@@ -443,13 +493,26 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
       rate=rates[Math.max(0,Math.min(rates.length-1,i))];
       select();
     };
-    stackButton.onclick=()=>void run(async()=>{
-      const full=await stack(rate,local,weighted,true);
-      completed(full);
-      const label=t("ui.planetary.complete",{count:num(full.frames)});
-      get("[data-label]").textContent=label;
-      load({stackId:full.stackId,crop:true},label);
-    });
+    get("[data-cancel-trial]").onclick=()=>{if(review)review.back();else void run(async()=>completed())};
+    if(review){
+      const initial=rate;
+      stackButton.onclick=()=>{
+        if(unchanged()){review.back();return}
+        const selected=rate;
+        void review.replace(()=>{
+          rate=selected;
+          compare(data);
+          void run(buildStack);
+        });
+      };
+      const adjust=zoomView(get("figure"));
+      const resize=new ResizeObserver(()=>{drawChart(chart,data,rate);adjust()});
+      resize.observe(root);
+      select();
+      get("h3").focus();
+      return ()=>{resize.disconnect();rate=initial};
+    }
+    stackButton.onclick=()=>void run(buildStack);
     get("[data-sort]").onclick=()=>{text.textContent="";sort();get("[data-rank]").focus({preventScroll:true})};
     const extra=get(".pv-extra");
     const pair=get(".pv-pair");
@@ -470,11 +533,12 @@ export function planetaryWorkflow(parent:HTMLElement, info:Inspection, recover:b
     get("[data-weight]").onclick=()=>advanced(true);
     watch(()=>drawChart(chart,data,rate));
     select();
+    return ()=>observer?.disconnect();
   }
   start.onclick=()=>void run(async()=>{
     if(!analysis || reverse!==!!swap?.checked || ranked.length!==analysis.usable) {
       reverse=!!swap?.checked;
-      ranked=[];rank=0;result=null;
+      ranked=[];rank=0;result=null;pinned=undefined;
       excluded.clear();
       rejected.clear();
       if(resume && resume.swap===reverse){

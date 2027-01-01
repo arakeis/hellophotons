@@ -1,3 +1,4 @@
+import { closeButton } from "./dialog.ts";
 import { open } from "@tauri-apps/plugin-dialog";
 import { invoke } from "../../i18n/ipc.ts";
 import { t, display, displayPercent, escapeHtml } from "../../i18n/session.ts";
@@ -91,7 +92,7 @@ export class Planetary {
     this.dialog.className = "external-dialog pv-dialog";
     this.dialog.setAttribute("aria-labelledby","pv-title");
     this.dialog.innerHTML = `<header><h2 id="pv-title">${t("ui.planetary.title")}</h2>
-      <button type="button" class="tb" data-close aria-label="${t("common.close")}">×</button></header>`;
+      ${closeButton()}</header>`;
     this.status.setAttribute("role", "status");
     this.dialog.append(this.status, this.content);
     this.dialog.querySelector<HTMLButtonElement>("[data-close]")!.onclick = () => this.dialog.close();
