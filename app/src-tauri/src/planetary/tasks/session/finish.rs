@@ -338,15 +338,21 @@ pub enum FinishAction {
         path: PathBuf,
         #[serde(default)]
         passes: u8,
+        #[serde(default)]
+        replace: bool,
     },
     Raw {
         path: PathBuf,
+        #[serde(default)]
+        replace: bool,
     },
     Export {
         recipe: Recipe,
         path: PathBuf,
         #[serde(default)]
         passes: u8,
+        #[serde(default)]
+        replace: bool,
     },
     Close,
 }
@@ -502,6 +508,10 @@ fn publish_exclusive(path: &Path, verified: &[u8]) -> std::io::Result<()> {
 }
 
 fn publish(path: &Path, extension: &str, bytes: Vec<u8>) -> Result<Value, String> {
+    publish_selected(path, extension, bytes, false)
+}
+
+fn publish_selected(path: &Path, extension: &str, bytes: Vec<u8>, replace: bool) -> Result<Value, String> {
     if path.extension().and_then(|s| s.to_str()) != Some(extension) {
         return Err(FAILED.into());
     }
@@ -524,6 +534,12 @@ fn publish(path: &Path, extension: &str, bytes: Vec<u8>) -> Result<Value, String
         hp_io::read_planetary_tiff(&saved).map_err(|_| FAILED)?;
     } else {
         hp_io::read_sensor_fits(&saved).map_err(|_| FAILED)?;
+    }
+    // Le sélecteur système a déjà demandé confirmation pour ce chemin exact.
+    // Remplacer seulement après la relecture et la validation du temporaire.
+    if replace {
+        tmp.persist(path).map_err(|e| export_error(e.error))?;
+        return Ok(report);
     }
     if let Err(e) = tmp.persist_noclobber(path) {
         match e.error.kind() {
@@ -576,11 +592,19 @@ pub async fn planetary_finish(
                 let image = root.render(&root.image, &recipe, passes, &job)?;
                 Ok(json!({"preview":STANDARD.encode(preview(&image)?)}))
             }
-            FinishAction::Save { recipe, path, passes } => {
-                publish(&path, "hellophotons", root.project(recipe, passes)?)
-            }
-            FinishAction::Raw { path } => publish(&path, "fits", root.raw()?),
-            FinishAction::Export { recipe, path, passes } => {
+            FinishAction::Save {
+                recipe,
+                path,
+                passes,
+                replace,
+            } => publish_selected(&path, "hellophotons", root.project(recipe, passes)?, replace),
+            FinishAction::Raw { path, replace } => publish_selected(&path, "fits", root.raw()?, replace),
+            FinishAction::Export {
+                recipe,
+                path,
+                passes,
+                replace,
+            } => {
                 let ext = path.extension().and_then(|v| v.to_str()).ok_or(FAILED)?;
                 let bytes = match ext {
                     "png" => {
@@ -591,7 +615,7 @@ pub async fn planetary_finish(
                     _ => return Err(FAILED.into()),
                 };
                 job.step(1.).map_err(|_| "cancelled")?;
-                publish(&path, ext, bytes)
+                publish_selected(&path, ext, bytes, replace)
             }
             FinishAction::Close => {
                 *active = None;

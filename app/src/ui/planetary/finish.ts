@@ -377,7 +377,9 @@ export async function openFinish(source:Source,files:FinishFiles={}) {
       if(!path)return;
       const target=path.endsWith("."+extension)||(kind==="tiff"&&path.endsWith(".tiff"))?path:path+"."+extension;
       notify(t("ui.pfinish.saving"));
-      const action=kind==="raw"?{kind,path:target}:{kind:kind==="save"?"save":"export",path:target,recipe,passes};
+      // L’accord système ne vaut que pour le chemin choisi, sans extension ajoutée ici.
+      const replace=!files.destination && target===path;
+      const action=kind==="raw"?{kind,path:target,replace}:{kind:kind==="save"?"save":"export",path:target,recipe,passes,replace};
       const written=await request<{path:string;bytes?:number;width?:number;height?:number}>({action},action.kind==="export"&&(passes>0||kind==="png"));
       if(kind==="save")project={key:fingerprint(recipe),path:written.path};
       if(action.kind==="export"){

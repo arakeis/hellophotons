@@ -38,11 +38,58 @@ fn exclusive_copy_refuses_symlinks() {
     assert_eq!(fs::read(target).unwrap(), b"keep");
 }
 
+#[test]
+fn confirmed_export_replaces_only_after_verifying_the_new_image() {
+    let dir = tempfile::tempdir().unwrap();
+    let image = Image::from_planes(8, 8, 1, vec![0.25; 64]).unwrap();
+    let mut fits = Vec::new();
+    hp_io::write_fits(&mut fits, &image, &[]).unwrap();
+    let mut tiff = std::io::Cursor::new(Vec::new());
+    hp_io::write_tiff16(&mut tiff, &image).unwrap();
+    let png = social::encode(&image, None, &Job::new()).unwrap();
+    for (extension, bytes) in [("fits", fits), ("tif", tiff.into_inner()), ("png", png)] {
+        let path = dir.path().join(format!("Mars.{extension}"));
+        fs::write(&path, b"previous export").unwrap();
+        assert_eq!(publish(&path, extension, bytes.clone()).unwrap_err(), "finishExists");
+        assert_eq!(fs::read(&path).unwrap(), b"previous export");
+        assert!(publish_selected(&path, extension, b"broken image".to_vec(), true).is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"previous export");
+        publish_selected(&path, extension, bytes.clone(), true).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert!(publish_selected(&path, extension, b"broken image".to_vec(), true).is_err());
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+}
+
+#[test]
+fn finish_actions_keep_replacement_opt_in() {
+    for kind in ["raw", "save", "export"] {
+        let mut value = json!({"kind":kind,"path":"Mars.fits"});
+        if kind != "raw" {
+            value["recipe"] = serde_json::to_value(Recipe::default()).unwrap();
+        }
+        for replace in [false, true] {
+            if replace {
+                value["replace"] = json!(true);
+            }
+            let action: FinishAction = serde_json::from_value(value.clone()).unwrap();
+            let (FinishAction::Raw { replace: actual, .. }
+            | FinishAction::Save { replace: actual, .. }
+            | FinishAction::Export { replace: actual, .. }) = action
+            else {
+                panic!()
+            };
+            assert_eq!(actual, replace);
+        }
+    }
+}
+
 fn roundtrip(root: &Root, recipe: Recipe, dir: &Path, name: &str) {
     let path = dir.join(format!("{name}.hellophotons"));
     let bytes = root.project(recipe, 0).unwrap();
     publish(&path, "hellophotons", bytes.clone()).unwrap();
     assert!(publish(&path, "hellophotons", bytes.clone()).is_err());
+    publish_selected(&path, "hellophotons", bytes.clone(), true).unwrap();
     let (loaded, stored, _) = Root::decode(&fs::read(path).unwrap()).unwrap();
     assert_eq!(stored, recipe);
     equal(&loaded.image, &root.image);

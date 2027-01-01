@@ -223,3 +223,35 @@ test("Le tracé garde le pic isolé d’un long SER avec une taille bornée", ()
   assert.ok(trace.path().length<40000);
   assert.equal(new Sharpness(1).x(0),50);
 });
+
+test("Finition · seul le chemin confirmé par le système autorise le remplacement", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { stripTypeScriptTypes } = await import("node:module");
+  const { runInNewContext } = await import("node:vm");
+  const source = readFileSync(new URL("../src/ui/planetary/finish.ts", import.meta.url), "utf8");
+  const start = source.indexOf('    button.onclick=()=>void run("",async()=>{', source.indexOf('function filename'));
+  const end = source.indexOf('\n  }\n  sync();', start);
+  const handler = stripTypeScriptTypes(source.slice(start, end).replace('()=>void run', '()=>run'));
+  for (const kind of ["raw", "export", "tiff", "png", "save"]) {
+    const extension = kind === "save" ? "hellophotons" : kind === "tiff" ? "tif" : kind === "png" ? "png" : "fits";
+    for (const scenario of ["confirmed", "injected", "changed-extension", "cancelled"]) {
+      const path = scenario === "cancelled" ? null : scenario === "changed-extension" ? "/Mars" : `/Mars.${extension}`;
+      const button = {dataset: {write: kind}, textContent: "Export"};
+      const actions = [];
+      runInNewContext(handler, {
+        button, files: scenario === "injected" ? {destination: async () => path} : {},
+        run: async (_message, action) => action(), save: async () => path,
+        filename: () => ({extension, name: `Mars.${extension}`}),
+        recipe: {}, passes: 0, notify() {}, t: () => "", fingerprint: () => "recipe",
+        request: async ({action}) => {actions.push(action); return {path: action.path};},
+        showFiles() {}, navigate() {}, summary: {}, requestAnimationFrame() {}, project: null, exported: null,
+      });
+      await button.onclick();
+      assert.equal(actions.length, scenario === "cancelled" ? 0 : 1);
+      if (actions.length) {
+        assert.equal(actions[0].replace, scenario === "confirmed");
+        assert.equal(actions[0].path, `/Mars.${extension}`);
+      }
+    }
+  }
+});
