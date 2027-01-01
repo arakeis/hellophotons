@@ -8,6 +8,10 @@ pub(crate) fn luminance([r, g, b]: [f32; 3]) -> f32 {
     0.2126 * r + 0.7152 * g + 0.0722 * b
 }
 
+/// Lissage B3 séparable [1, 4, 6, 4, 1]/16, sans décimation, pas dilaté à chaque échelle.
+/// Les différences de lissages forment la décomposition à trous ; bords répétés.
+/// Contexte : Starck et al., https://arxiv.org/abs/0903.3383 ; variantes de traitement
+/// décrites dans docs/REFERENCES-SCIENTIFIQUES.md et docs/lots/LOT-10.md.
 pub(crate) fn blur(source: &[f32], scratch: &mut [f32], out: &mut [f32], w: usize, h: usize, step: usize) {
     fn kernel(center: usize, step: usize, last: usize) -> [usize; 5] {
         [

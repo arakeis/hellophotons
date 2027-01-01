@@ -20,7 +20,7 @@ Le test sur NGC 7000 avec le CLI 2.7.0 a vérifié la correction seule puis le m
 
 ## But
 
-Amélioration du 18/12/2026, après recherche sur les documentations publiques : force continue par fraction d’itération, support spatial du signal sur deux échelles, atténuation des corrections fines proches du bruit à chaque tour et protection radiale des étoiles brillantes/saturées. Huit tests de netteté couvrent aussi les fonds bruités, les filaments à FWHM 1,8 et 3,4 pixels, les rapports RGB, le flux et la concordance de la loupe sur une frontière de tuiles. Les 63 tests du moteur passent. Les deux réglages de l’interface restent identiques. [Diagnostic et mesures](../NETTETE-RECHERCHE.md)
+Amélioration historique du 18/12/2026, conservée pour le rejeu V1 : force continue par fraction d’itération, support spatial du signal sur deux échelles, atténuation des corrections fines proches du bruit à chaque tour et protection radiale des étoiles brillantes/saturées. Huit tests de netteté couvrent aussi les fonds bruités, les filaments à FWHM 1,8 et 3,4 pixels, les rapports RGB, le flux et la concordance de la loupe sur une frontière de tuiles. Les 63 tests du moteur passent. Les deux réglages de l’interface restent identiques. [Diagnostic et mesures](../NETTETE-RECHERCHE.md)
 
 Rendre les détails plus nets et les étoiles plus fines, par **déconvolution**, sans créer d'anneaux sombres autour des étoiles.
 L'étape est **facultative**, recommandée pour les galaxies.
@@ -46,12 +46,12 @@ L'étape est **facultative**, recommandée pour les galaxies.
 ### Mesure de la PSF (`hp-analyze`, module `psf.rs`)
 - À partir des étoiles détectées au lot 7 : on garde des étoiles isolées, ni saturées ni trop faibles.
 - On ajuste sur chacune un **profil de Moffat** (Moffat 1969, la forme standard d'une étoile en astronomie) : largeur et forme des ailes, avec un profil circulaire.
-- La PSF de l’image est établie à partir des médianes de largeur et de forme des profils cohérents. Elle donne la FWHM affichée.
+- La PSF de l’image est établie à partir des médianes de largeur et de forme des profils cohérents. Elle donne la FWHM affichée. La grille de paramètres, le score de sélection et les rejets sont propres à HelloPhotons ; ils ne sont pas attribués à Moffat. Les références bibliographiques et les critères actuels figurent dans [Sources et adaptations](../REFERENCES-SCIENTIFIQUES.md#déconvolution-et-psf).
 
 ### Le traitement `deconv` (`hp-process`, module `deconvolution.rs`)
 1. Richardson-Lucy sur la luminance de l'image **linéaire** (avant l'étirement, là où le modèle physique est vrai).
 2. Convolutions rapides par **transformée de Fourier** (crate `rustfft`, MIT ou Apache).
-3. La régularisation par variation totale (Dey et al. 2006) freine l’amplification du bruit. En V2, la force dose le résultat après les six tours.
+3. La régularisation est apparentée à Richardson–Lucy avec variation totale ([Dey et al. 2006](https://doi.org/10.1002/jemt.20294), contexte microscopie 3D), sans reproduire exactement cet algorithme. Ici, la pénalisation somme des différences régularisées vers les quatre voisins, avec un coefficient borné selon le bruit et la luminance. La correction fine subit aussi un seuillage doux à chaque tour. En V2, la force dose le résultat après six tours fixes ; seul le rejeu V1 utilise un effort proportionnel à la force et une dernière itération fractionnaire.
 4. **Protection des étoiles** : un masque progressif inspiré du lot 8 atténue la correction sur les cœurs brillants et à leur voisinage pour limiter les anneaux.
 5. **Protection du fond** : le masque de signal évite d'amplifier le bruit du ciel.
 6. Annulation vérifiée à chaque tour, progression envoyée à l'interface.

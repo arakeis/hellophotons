@@ -34,12 +34,14 @@ L'étape est **facultative** : la mention « Étape facultative » et les deux b
 - Estimer le bruit sur plusieurs zones de fond fiables à partir des écarts entre voisins, dans le prolongement du lot 5. Écarter étoiles, halos, bords et structures visibles. Vérifier le niveau par échelle sur ces mêmes références. Pour un SNR local, rapporter le signal au-dessus du fond au bruit mesuré dans le fond. Si la référence est incertaine, signaler cette incertitude et réduire la force proposée.
 
 ### Le traitement `denoise` (`hp-process`, module `denoise.rs`)
-Méthode publiée (Starck et Murtagh, ondelettes « à trous » avec seuillage) ; on code à partir des articles.
-1. L'image linéaire est séparée en **luminance** et **chrominance** : le bruit de couleur est lissé plus fort que celui de la luminance, l'œil y est moins sensible aux détails.
-2. Chaque canal est décomposé en 5 couches de détails.
-3. Dans chaque couche, on estime le bruit attendu à partir du bruit de l'image, et on applique un **seuillage doux** : les coefficients plus petits que k × bruit sont réduits.
-4. La **protection des détails** réduit le seuil près des structures cohérentes et des étoiles. Reprendre le principe du masque du lot 8, avec des seuils adaptés aux valeurs de l’image linéaire.
-5. On recompose, puis on mélange avec l'image d'origine selon l'intensité.
+Le principe des ondelettes à trous et l’estimation multirésolution sont documentés par [Starck et Murtagh (1998)](https://doi.org/10.1086/316124) et [Starck et Bobin (2009)](https://arxiv.org/abs/0903.3383). Le traitement ci-dessous est une variante HelloPhotons, pas une reproduction de l’estimateur itératif complet de 1998.
+1. En RVB linéaire, l’image est séparée en **luminance pondérée** et deux écarts de **chrominance** : rouge−luminance et bleu−luminance. En mono, une seule composante est traitée.
+2. Chaque composante fournit cinq couches de détails par différences de lissages B3 successifs, sans décimation, avec pas 1, 2, 4, 8 et 16. Les bords sont prolongés par répétition.
+3. Pour chaque composante et chaque couche, le moteur mesure `1,4826 × médiane(|détail|)` dans chaque zone de ciel retenue, puis prend la médiane des mesures avec un plancher numérique. Les seuils ne sont donc pas déduits d’un seul bruit global.
+4. Les seuils de base valent 2,8 fois cette mesure en luminance et 3,6 en chroma. La correction de seuillage doux est pondérée selon l’échelle et s’efface pour les coefficients significatifs. Des protections interéchelles limitent la correction sur les structures cohérentes. Ces coefficients et protections sont empiriques.
+5. Les corrections sont recomposées et dosées par l’intensité. Les pixels non finis ou atteignant 0,985 dans un canal sont conservés. Le traitement ne garantit pas de distinguer toute nébulosité faible du bruit.
+
+Les [sources et adaptations](../REFERENCES-SCIENTIFIQUES.md#ondelettes-et-débruitage) distinguent cette variante des méthodes publiées.
 
 ### Application
 - Composant **loupe** réutilisable (étapes 5 et 6) : cadre déplaçable, zoom 100 %, comparateur à curseur intégré.

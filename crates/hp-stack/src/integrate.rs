@@ -649,6 +649,8 @@ fn bayer_neighbor(im: &Image, pattern: &[u8], color: u8, x: usize, y: usize) -> 
     if n > 0 { sum / n as f32 } else { f32::NAN }
 }
 
+/// Calibration sur la grille native avant dématriçage. Contraintes des masters et
+/// alternatives : docs/RECHERCHE-STACKING-MULTINUITS.md (étude, pas spécification exhaustive).
 pub(crate) fn calibrated(frame: &Frame, correction: &Correction) -> Result<Image> {
     let mut im = frame.load()?;
     correction.apply(&mut im)?;
@@ -780,6 +782,11 @@ impl Levels {
 /// Projection d'une goutte carrée (pixfrac 0,8) sur la grille double.
 /// Les surfaces sont calculées dans les axes de sortie, sans élargir les
 /// échantillons par une interpolation préalable du champ aligné.
+/// Adaptation simplifiée de Fruchter et Hook (2002), https://doi.org/10.1086/338393 :
+/// après dématriçage, pixfrac fixe, gouttes non tournées, similitude sans correction
+/// générale de distorsion. Chaque projection est normalisée par sa propre couverture
+/// avant intégration ; ce n'est pas l'accumulation globale des surfaces du Drizzle publié.
+/// Voir docs/REFERENCES-SCIENTIFIQUES.md pour la portée de cette adaptation.
 fn drizzle_plane(out: &mut [f32], im: &Image, c: usize, b: Bounds, t: Transform, level: &Levels, gain: f32) {
     let mut surface = vec![0f32; out.len()];
     let radius = 0.8 * t.a.hypot(t.b);
@@ -1197,6 +1204,10 @@ impl Scratch {
     /// cinq valeurs est parfois trop faible par hasard. À partir de douze poses,
     /// la dispersion observée est fiable et peut descendre plus bas. Inscrit 1 dans `tmp`
     /// pour chaque valeur à écarter et renvoie le centre.
+    /// Variante empirique HelloPhotons : seuils d'effectif, plancher de quantification
+    /// et tolérance au relief stellaire. La littérature comparée dans
+    /// docs/RECHERCHE-STACKING-MULTINUITS.md ne définit pas ces formules ;
+    /// les poids ne sont pas revendiqués optimaux au sens de Zackay et Ofek.
     fn outliers(&mut self, s: &Settings, known: Known, height: Height) -> f32 {
         let n = self.values.len();
         self.tmp.clear();

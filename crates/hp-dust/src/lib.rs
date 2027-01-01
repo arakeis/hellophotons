@@ -1,5 +1,8 @@
 //! Correction des poussières sur les plans linéaires mono, Bayer ou RVB.
 //! Les coordonnées désignent les centres de pixels à partir de (0, 0).
+//! Modèle empirique ByeByeDonut : profil logarithmique radial/harmonique et gain
+//! achromatique, avec plafonds. Définition et limites : tools/dust-lab/README.md.
+//! Cette correction multiplicative estimée ne remplace pas une calibration par flats.
 use serde::{Deserialize, Serialize};
 
 mod ffi;

@@ -1,5 +1,7 @@
 # Netteté ciel profond — recherche du 18 décembre 2026
 
+> Étude historique du 18/12/2026. Pour le moteur actuel, voir [LOT-11](lots/LOT-11.md) et les [sources et adaptations](REFERENCES-SCIENTIFIQUES.md#déconvolution-et-psf). La recette V2 du 30/12 utilise six tours fixes et un dosage final ; les descriptions de force fractionnaire ci-dessous concernent le calcul historique, toujours utilisé pour le rejeu V1.
+
 Étude de documentations publiques et du moteur HelloPhotons. Aucun code source de logiciel tiers n’a été consulté. Les pistes de recherche sont distinguées ci-dessous de la première amélioration du moteur, autorisée puis implémentée le 18 décembre.
 
 ## Cas reproduit : NGC 7000

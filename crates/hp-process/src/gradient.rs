@@ -1,4 +1,7 @@
 //! Soustraction d'une surface additive sur l'image linéaire.
+//! Ajustement polynomial, rejet MAD et validation croisée ; sélection du ciel et
+//! garde-fous HelloPhotons décrits dans docs/lots/LOT-06.md.
+//! Pas d'attribution à un algorithme publié particulier : voir docs/REFERENCES-SCIENTIFIQUES.md.
 
 use hp_analyze::{
     Frame,

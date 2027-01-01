@@ -32,7 +32,7 @@ Le [[rapport signal/bruit|snr]] local affiché est une estimation dans le champ.
 
 ### Séparer les tailles
 
-On fabrique cinq versions de plus en plus lissées. La différence entre deux versions successives montre les détails à la taille que ce lissage vient d’enlever. Pour chaque couche, la médiane des valeurs absolues mesurées sur le fond donne un seuil adapté. La dernière version lissée porte les grandes formes et reste dans l’image.
+On fabrique cinq versions de plus en plus lissées. La différence entre deux versions successives montre les détails à la taille que ce lissage vient d’enlever. Pour chaque couche, la médiane des valeurs absolues mesurées sur le fond donne un seuil adapté. La dernière version lissée porte les grandes formes et reste dans l’image. Le filtre B3 sans décimation vient du cadre des ondelettes à trous ; les mesures par couche et les protections du moteur sont une variante HelloPhotons, pas l’estimateur itératif complet de Starck et Murtagh. [Contexte des méthodes multirésolution](https://arxiv.org/abs/0903.3383).
 
 Le seuillage doux retire jusqu’à une valeur seuil au coefficient. Dans l’application, cette correction décroît dès qu’un coefficient devient nettement plus fort que le bruit. Un masque réduit aussi la correction autour des structures cohérentes et des étoiles. En couleur, la clarté et les écarts de couleur sont traités séparément.
 

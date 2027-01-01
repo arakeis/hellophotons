@@ -1,4 +1,7 @@
 //! Les déplacements indiquent où lire la source pour un pixel de la référence.
+//! Corrélation normalisée et ajustement parabolique : méthode et seuils expérimentaux
+//! HelloPhotons dans docs/PLAN-PLANETAIRE-V2-P2.md. Les comparaisons P0 ne sont pas
+//! une attribution de l'algorithme aux logiciels témoins.
 use crate::video::{Format, Frame};
 use serde::Serialize;
 

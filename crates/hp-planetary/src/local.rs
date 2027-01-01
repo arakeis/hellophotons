@@ -1,4 +1,5 @@
 //! Champ résiduel régulier. Un nœud peu fiable conserve la translation globale.
+//! Méthode et seuils expérimentaux HelloPhotons : docs/PLAN-PLANETAIRE-V2-P2.md.
 use crate::global::{Guide, Patch, Shift};
 use crate::quality::{Disk, Error};
 use hp_core::Job;

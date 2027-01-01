@@ -1,4 +1,9 @@
 //! Réduction du grain sur l'image linéaire par décomposition à trous.
+//! Contexte : Starck et Murtagh (1998), https://doi.org/10.1086/316124 .
+//! Variante HelloPhotons, pas une reproduction de leur estimateur itératif complet :
+//! médiane des amplitudes absolues par bande sur les références de ciel, luminance/chroma,
+//! seuillage atténué et protections interéchelles empiriques. Voir docs/lots/LOT-10.md
+//! et docs/REFERENCES-SCIENTIFIQUES.md pour les sources et les adaptations.
 use hp_analyze::{
     Frame,
     noise::{self, References},

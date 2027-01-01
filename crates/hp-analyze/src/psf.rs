@@ -10,11 +10,15 @@ pub struct Psf {
     pub count: usize,
 }
 
+/// Profil circulaire de Moffat (1969), paramétré ici par FWHM et bêta.
+/// https://ui.adsabs.harvard.edu/abs/1969A%26A.....3..455M/abstract
 pub fn moffat(distance2: f32, fwhm: f32, beta: f32) -> f32 {
     let alpha2 = (fwhm * 0.5).powi(2) / (2_f32.powf(1.0 / beta) - 1.0);
     (1.0 + distance2 / alpha2).powf(-beta)
 }
 
+/// Estimateur HelloPhotons : grille finie, score normalisé, rejet et médianes.
+/// Ces critères ne viennent pas de l'article de Moffat ; voir docs/lots/LOT-11.md.
 pub fn measure(img: &Image, job: &Job) -> Result<Option<Psf>, ProcessError> {
     let stars = stars::detect(img, job)?;
     let mut fits = Vec::new();

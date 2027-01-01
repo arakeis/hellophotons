@@ -1,4 +1,10 @@
 //! Richardson–Lucy régularisée sur la luminance, avec une PSF mesurée sur les étoiles.
+//! Base : Richardson (1972), https://doi.org/10.1364/JOSA.62.000055 ;
+//! Lucy (1974), https://doi.org/10.1086/111605 . Régularisation apparentée à RL-TV :
+//! Dey et al. (2006), https://doi.org/10.1002/jemt.20294 (contexte 3D microscopique).
+//! Nos différences 2D entre voisins, coefficient adaptatif, support et seuillage de
+//! correction ne reproduisent pas cet algorithme à l'identique. Voir docs/lots/LOT-11.md
+//! et docs/REFERENCES-SCIENTIFIQUES.md, notamment pour le rejeu V1 et le dosage V2.
 use hp_core::UiMessage;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -497,6 +503,9 @@ impl Operator {
         transform(&self.inverse, buffers);
     }
 
+    // effort vaut six en V2 ; seul le rejeu V1 utilise une fraction d'itération.
+    // La pénalisation somme les différences régularisées vers quatre voisins ;
+    // elle n'est pas une transcription générale de div(grad u / |grad u|).
     fn solve(&self, b: &mut Buffers, effort: f32, noise: f32, job: &Job) -> Result<(), ProcessError> {
         b.estimate.copy_from_slice(&b.observed);
         for turn in 0..effort.ceil() as usize {

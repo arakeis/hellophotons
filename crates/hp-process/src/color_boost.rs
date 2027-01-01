@@ -24,7 +24,8 @@ pub(crate) fn curve(points: &[[f32; 2]]) -> Vec<f32> {
     slopes.push(secants[0]);
     slopes.extend(secants.windows(2).map(|s| (s[0] + s[1]) * 0.5));
     slopes.push(*secants.last().expect("deux points au minimum"));
-    // Limitation de Fritsch et Carlson pour conserver la monotonie.
+    // Limitation de Fritsch et Carlson pour conserver la monotonie (1980) :
+    // https://doi.org/10.1137/0717021 ; voir docs/fiches/08-sublimer-objet.md.
     for (i, &secant) in secants.iter().enumerate() {
         if secant == 0.0 {
             slopes[i] = 0.0;
@@ -56,6 +57,8 @@ pub(crate) fn curve(points: &[[f32; 2]]) -> Vec<f32> {
     })
 }
 
+// Matrices Oklab de Björn Ottosson : https://bottosson.github.io/posts/oklab/ .
+// Adaptations et réglages : docs/REFERENCES-SCIENTIFIQUES.md.
 pub(crate) fn to_lab(rgb: Rgb) -> [f32; 3] {
     static DECODE: OnceLock<Vec<f32>> = OnceLock::new();
     let decode = DECODE.get_or_init(|| {

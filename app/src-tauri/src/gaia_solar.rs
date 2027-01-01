@@ -33,7 +33,9 @@ struct Line {
 }
 
 impl Line {
-    // Theil–Sen. Les étoiles presque de même couleur contraignent peu la pente.
+    // Pente de type Theil–Sen : Sen (1968), https://doi.org/10.1080/01621459.1968.10480934 .
+    // Sélection des paires et rejet conjoint des canaux propres à HelloPhotons :
+    // docs/REFERENCES-SCIENTIFIQUES.md. Les étoiles presque de même couleur contraignent peu la pente.
     fn estimate(samples: &[Sample], channel: usize) -> Option<Self> {
         let mut slopes = Vec::new();
         for (i, a) in samples.iter().enumerate() {

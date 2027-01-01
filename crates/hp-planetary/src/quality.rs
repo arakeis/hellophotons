@@ -1,4 +1,6 @@
 //! Suivi provisoire et classement indépendants des réglages d'empilement.
+//! Mesure de gradient et seuils expérimentaux HelloPhotons : docs/PLAN-PLANETAIRE-V2-P2.md.
+//! Aucun emprunt à un logiciel témoin n'est déduit des comparaisons P0.
 pub use crate::global::Shift;
 use crate::global::{Guide, Patch};
 use crate::video::{Format, Frame, VideoReader};

@@ -91,6 +91,9 @@ fn fit(pairs: &[Pair]) -> Transform {
         ty: y - b * u - a * v,
     }
 }
+// Votes déterministes sur des paires stellaires, regroupés par similitude quantifiée.
+// Ce calcul n'est pas présenté comme RANSAC ; provenance et limites :
+// docs/REFERENCES-SCIENTIFIQUES.md, section Alignement, gradient et poussières.
 fn coarse(first: &[Star], second: &[Star]) -> Vec<Transform> {
     let mut index: HashMap<i32, Vec<Pair>> = HashMap::new();
     for (i, p) in first.iter().take(55).enumerate() {

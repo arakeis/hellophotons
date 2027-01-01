@@ -1,8 +1,10 @@
 //! Étape 7 · Étirement hyperbolique généralisé (GHS, *Generalized Hyperbolic Stretch*).
 //!
-//! **Salle blanche** : codé à partir des équations publiées par Mike Cranfield et Dave Shelley
-//! dans la documentation publique de GHS (section « Transformation equations »), et de la méthode
-//! de réglage décrite dans leurs tutoriels. Aucun code du script GHS, de Siril ou de PixInsight
+//! **Salle blanche** : codé à partir de la documentation GHS, « Transformation equations » :
+//! https://www.ghsastro.co.uk/doc/tools/GeneralizedHyperbolicStretch/GeneralizedHyperbolicStretch.html
+//! Idée proposée par Dave Payne, script développé avec Mike Cranfield :
+//! https://ghsastro.co.uk/information/ . Le réglage automatique est une adaptation
+//! HelloPhotons inspirée du tutoriel. Aucun code du script GHS, de Siril ou de PixInsight
 //! n'a été lu.
 //!
 //! **L'idée** : une image linéaire a presque tous ses pixels tassés tout à gauche de l'histogramme.
@@ -198,7 +200,7 @@ pub struct GhsParams {
     pub b: f64,
     pub lp: f64,
     pub hp: f64,
-    /// Un réglage par canal (tous identiques quand `linked` est vrai).
+    /// Un réglage par canal ; courbe commune en mode lié, points noirs parfois distincts.
     pub channels: Vec<ChannelSettings>,
     /// Passages supplémentaires (rarement nécessaires).
     #[serde(default)]
@@ -272,11 +274,11 @@ impl GhsParams {
 
 /// Réglages de départ selon le type d'objet.
 struct Style {
-    /// Fond de ciel visé (position du sommet de l'histogramme après l'étirement).
+    /// Cible de la médiane mesurée après point noir, avant ajustement de luminosité du ciel.
     target: f64,
     b: f64,
     hp: f64,
-    /// SP = fond − `sp_sigma` × bruit : juste à gauche du sommet.
+    /// SP = médiane − `sp_sigma` × dispersion estimée.
     sp_sigma: f64,
 }
 
@@ -340,9 +342,11 @@ fn solve_stretch(x: f64, target: f64, b: f64, sp: f64, lp: f64, hp: f64, max: f6
     0.5 * (lo + hi)
 }
 
-/// Le réglage automatique, d'après la méthode publiée :
-/// point noir sous le fond, SP juste à gauche du sommet, b élevé, D augmenté jusqu'à amener le
-/// sommet de l'histogramme vers 0,2 ; un second passage si le premier n'y suffit pas.
+/// Automatisation HelloPhotons inspirée du tutoriel https://siril.org/fr/tutorials/ghs/ .
+/// Cibles par objet, dichotomie sur la médiane mesurée, SP décalé selon le bruit,
+/// point noir plafonné au centile 0,1 % et seconde passe éventuelle sont nos choix.
+/// Ce calcul ne recherche ni une pente droite de l'histogramme ni l'absence de second pic.
+/// Voir docs/REFERENCES-SCIENTIFIQUES.md et docs/lots/LOT-03.md.
 pub fn auto_params(img: &Image, ctx: &Context, linked: bool) -> GhsParams {
     let st = style(ctx.object);
     let n = img.channels();
@@ -743,7 +747,8 @@ mod tests {
 
     #[test]
     fn histogramme_apres_etirement() {
-        // Méthode publiée : sommet vers la cible, pente presque droite, pas de second pic.
+        // Contrôle a posteriori sur ces synthèses : sommet, pente et second pic.
+        // Ces mesures ne pilotent pas auto_params et ne garantissent pas la forme sur tout champ.
         for (name, img) in [
             ("galaxie", galaxy(900, 600)),
             (

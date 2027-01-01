@@ -14,7 +14,7 @@ Les réglages GHS restent visibles et modifiables dans les options avancées (mo
    - en gris : l'image avant (linéaire) ;
    - en bleu : l'image après ;
    - en orange : la courbe appliquée ;
-   - en pointillés : la pente visée (presque droite du sommet vers la droite).
+   - en pointillés : un repère de pente ; il ne pilote pas le réglage automatique.
 2. « Étirer automatiquement » : l'appli trouve les réglages, étire, et le comparateur montre « non étirée » / « étirée ».
 3. Options avancées, avec les noms en français et la lettre GHS entre parenthèses :
    - Force de l'étirement (D) ;
@@ -28,26 +28,28 @@ Les réglages GHS restent visibles et modifiables dans les options avancées (mo
    - galaxie : on protège le cœur brillant (HP plus bas) ;
    - nébuleuse : on pousse davantage les zones faibles ;
    - amas : on garde les étoiles fines (étirement plus doux).
-6. Image **bi-bande** : la case « Étirer chaque couleur séparément » est cochée par défaut (chaque canal a son propre réglage). Sinon, les trois canaux reçoivent la même courbe : les couleurs ne bougent pas.
+6. Image **bi-bande** : la case « Étirer chaque couleur séparément » est cochée par défaut (chaque canal a son propre réglage). Sinon, la courbe GHS est commune mais les points noirs peuvent différer par canal pour neutraliser le fond ; ne pas promettre une conservation exacte des rapports de couleur.
 7. Console technique : les réglages trouvés, le nombre de passes, le temps de calcul.
 
 ## Ce qui est construit
 
 ### Les équations (`hp-process`, module `ghs`)
-- Codées à partir des **équations publiées** par Mike Cranfield et Dave Shelley (documentation publique GHS). **Salle blanche** : on ne lit ni le code du script GHS, ni celui de Siril ou de PixInsight.
+- Codées à partir des **équations de la documentation publique GHS**, section [Transformation equations](https://www.ghsastro.co.uk/doc/tools/GeneralizedHyperbolicStretch/GeneralizedHyperbolicStretch.html). Dave Payne a proposé la méthode ; Mike Cranfield l’a rejoint pour développer le script. [Historique officiel](https://ghsastro.co.uk/information/). **Salle blanche** : on ne lit ni le code du script GHS, ni celui de Siril ou de PixInsight.
 - Une famille de courbes selon **b** : logarithmique, exponentielle, hyperbolique, intégrale.
 - Autour du point de symétrie (SP), la courbe est la plus raide. LP et HP remplacent la courbe par des segments droits dans les ombres et dans les zones claires.
 - Le point noir est appliqué avant la courbe.
 - Calcul en parallèle sur tous les cœurs, avec progression et annulation (contrat du lot 1).
 
 ### Le réglage automatique
-D'après la méthode publiée dans le tutoriel GHS (D. Payne, M. Cranfield), que l'on traduit en règles mesurables :
-1. **Point noir** : juste sous le fond de ciel (médiane moins quelques fois le bruit), sans couper de vrais pixels.
-2. **Histogramme en échelle log** de l'image.
-3. **SP** juste à gauche du sommet de l'histogramme.
-4. **Premier passage** avec b élevé. On augmente D (par dichotomie) jusqu'à obtenir une **pente presque droite** du sommet vers la droite, **sans second pic**.
-5. **1 ou 2 passes de plus** si le fond reste trop sombre, avec un b plus faible.
-- Les critères sont chiffrés (position du sommet, droiture de la pente, absence de second pic) et testés.
+Automatisation HelloPhotons inspirée du [tutoriel GHS de David Payne](https://siril.org/fr/tutorials/ghs/), distincte des équations publiées. État du code au 1er janvier 2027 :
+1. **Mesure** : médiane et dispersion absolue médiane sur un échantillon régulier des pixels. Cette médiane peut appartenir à l’objet ; elle n’est pas une mesure garantie du ciel.
+2. **Point noir** : médiane moins 2,8 fois la dispersion estimée, plafonné strictement sous le centile 0,1 % des valeurs finies ; nul si la dispersion est nulle. Cela limite la coupe sans garantir la conservation de chaque pixel faible.
+3. **SP** : médiane après point noir moins un multiple de la dispersion, selon le type d’objet.
+4. **Force** : recherche par 60 dichotomies pour amener le niveau mesuré à une cible interne : 0,18 galaxie, 0,22 nébuleuse, 0,15 amas, 0,20 objet inconnu. `b` et HP sont également choisis selon l’objet.
+5. **Seconde passe éventuelle** : si le niveau atteint reste sous 80 % de la cible, ajout d’une seule passe avec `b = 2`. Il n’y a pas de recherche de pente droite ni de détection de second pic.
+6. **Canaux liés** : la courbe GHS est commune, mais les points noirs peuvent différer par canal pour neutraliser le fond. Leur plafonnement utilise un décalage commun. Sans liaison, le réglage est calculé par canal.
+
+L’ajustement de luminosité du ciel vient ensuite et reste distinct du réglage GHS. Voir les [sources et adaptations](../REFERENCES-SCIENTIFIQUES.md#ghs).
 
 ### L'histogramme (`hp-analyze`)
 - Histogramme rapide (1 pixel sur N), 512 cases, en échelle log, par canal et pour la luminance.
@@ -65,7 +67,7 @@ D'après la méthode publiée dans le tutoriel GHS (D. Payne, M. Cranfield), que
 
 ## Comment on vérifie
 - Tests des équations : la courbe vaut 0 en 0 et 1 en 1, elle monte toujours, elle est la plus raide en SP, chaque valeur de b donne la bonne forme, LP et HP donnent des segments droits.
-- Tests du réglage automatique sur trois images de synthèse (galaxie, bi-bande, mono) : sommet bien placé, pente droite, pas de second pic, couleurs gardées quand les canaux sont liés.
+- Tests du réglage automatique : cibles par objet, plafonnement du point noir, canaux liés ou indépendants et comportement des fonds nuls. Un test contrôle aussi la forme de l’histogramme après traitement sur trois synthèses ; ces mesures ne pilotent pas le réglage et ne garantissent pas la même forme sur tout champ.
 - Temps de calcul : moins de 2 s pour une image de 6 000 × 4 000 sur ton Mac.
 - Intégration continue verte, licences vérifiées.
 - Démo sur ton Mac avec ton vrai FITS, comparée à ce que tu obtiens d'habitude.

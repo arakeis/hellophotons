@@ -23,7 +23,7 @@ Monte doucement la force. Si les étoiles blanchissent ou que le fond devient tr
 
 ### 3. Les maths, pas à pas
 
-On suit les équations publiées par Mike Cranfield et Mark Shelley (documentation du GHS, section « Transformation equations »).
+On suit les équations de la [documentation publique GHS, section « Transformation equations »](https://www.ghsastro.co.uk/doc/tools/GeneralizedHyperbolicStretch/GeneralizedHyperbolicStretch.html). Dave Payne a proposé cette méthode ; Mike Cranfield l’a rejoint pour développer le script. [Historique officiel](https://ghsastro.co.uk/information/). Le choix automatique des cibles par objet, le plafonnement du point noir et la seconde passe éventuelle sont des adaptations HelloPhotons. Le moteur ne recherche pas une pente droite ni l’absence de second pic.
 
 ### 3.1 La force D
 
@@ -139,7 +139,7 @@ fonction réglage_auto(image, type_objet):
 Extrait de `crates/hp-process/src/ghs.rs`, la courbe de base :
 
 ```rust
-/// T(x) pour x ≥ 0, selon b (équations publiées par Cranfield et Shelley).
+/// T(x) pour x ≥ 0, selon b (documentation publique GHS, « Transformation equations »).
 fn base(&self, x: f64) -> f64 {
     let (d, b) = (self.d, self.b);
     if (b + 1.0).abs() < 1e-9 {

@@ -362,6 +362,9 @@ fn detect(img: &Image, job: &Job) -> Result<Vec<Star>, ProcessError> {
     }
     Ok(stars)
 }
+// PSF empirique locale : cible exclue des références, voisinage entourant la cible.
+// Choix après les limites des profils globaux/elliptiques observées sur M51 :
+// docs/CORRECTION-OPTIQUE-NATIVE-V4.md et docs/CORRECTION-OPTIQUE-PSF-V5.md.
 fn local(stars: &[Star], index: usize) -> Option<(Vec<Vec<f32>>, f32)> {
     let target = &stars[index];
     let mut distances: Vec<_> = stars

@@ -1,5 +1,9 @@
 //! Correction optique linéaire sans modèle appris. Les étoiles servent à mesurer
 //! une déformation commune au voisinage. Aucune étoile n'est remplacée ou dessinée.
+//! Sources et essais : docs/CORRECTION-OPTIQUE-NATIVE.md,
+//! docs/CORRECTION-OPTIQUE-NATIVE-V4.md et docs/CORRECTION-OPTIQUE-PSF-V5.md.
+//! Les publications y donnent le contexte ; les choix locaux et les limites sont
+//! propres à HelloPhotons. Voir aussi docs/REFERENCES-SCIENTIFIQUES.md.
 use hp_core::{Image, Job, ProcessError, stats::median_in_place};
 use rayon::prelude::*;
 use std::sync::atomic::{AtomicUsize, Ordering};

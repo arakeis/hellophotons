@@ -551,7 +551,7 @@ L'atmosphère, l'optique et le suivi étalent chaque point lumineux en une petit
 - **La PSF** (fonction d'étalement du point) décrit la tache que devient une étoile. Les étoiles la montrent directement, puisqu'elles sont ponctuelles à cette échelle.
 - **Le profil de Moffat** (1969) décrit bien une étoile réelle : un cœur et des ailes plus étendues qu'une gaussienne.
 - **Richardson-Lucy** (Richardson 1972, Lucy 1974) corrige par petites passes multiplicatives. Trop de passes amplifient le bruit et créent des anneaux.
-- **La variation totale** (Dey et al. 2006) freine la correction là où elle ne ferait que fabriquer du bruit.
+- **La régularisation** est apparentée à Richardson–Lucy avec variation totale ([Dey et al. 2006](https://doi.org/10.1002/jemt.20294), contexte microscopie 3D). HelloPhotons en utilise une variante discrète, avec coefficient adaptatif et protections supplémentaires ; elle ne garantit pas de séparer tout détail réel du bruit.
 - La déconvolution se fait sur l'image **linéaire**, là où le modèle « image floue = image nette étalée » est physiquement vrai.
 
 ### Les maths en œuvre
@@ -575,9 +575,11 @@ $$u_{k+1} = u_k \cdot \left(\frac{d}{u_k \otimes P} \otimes P^{*}\right)$$
 
 En mots : on floute l'estimation actuelle, on la compare à l'observation (un rapport), on renvoie ce rapport à travers la PSF retournée $P^*$, et on corrige. Là où l'estimation est trop sombre, le rapport dépasse 1 et la remonte.
 
-**Le frein par variation totale.**
+**Le frein par variation totale : modèle de référence.**
 
 $$u_{k+1} = \frac{u_k}{1 - \lambda\,\operatorname{div}\!\left(\dfrac{\nabla u_k}{|\nabla u_k|}\right)} \cdot \left(\frac{d}{u_k \otimes P} \otimes P^{*}\right)$$
+
+Cette équation continue donne le contexte de RL-TV ; elle n’est pas une transcription exacte du moteur. Celui-ci somme les différences vers les quatre voisins, chacune divisée par `sqrt(différence² + bruit²)`, et borne le coefficient selon le bruit et la luminance. Il atténue aussi la correction fine par seuillage et la pondère par un support spatial. Les [sources et adaptations](REFERENCES-SCIENTIFIQUES.md#déconvolution-et-psf) détaillent ces différences.
 
 **Fourier pour aller vite.** Une convolution devient une simple multiplication dans l'espace des fréquences :
 
@@ -585,11 +587,11 @@ $$f \otimes g = \mathcal{F}^{-1}\big(\mathcal{F}(f)\cdot\mathcal{F}(g)\big)$$
 
 C'est ce qui permet de traiter 26 mégapixels en 2,2 s sur le Mac de test.
 
-**Les améliorations du 18/12/2026** : force continue entre les itérations (plus de saut entre 16 % et 17 %), support du signal sur deux échelles, correction fine régularisée selon le bruit à chaque tour, protection radiale du cœur **et** des ailes des étoiles brillantes.
+**Le calcul actuel V2** (`sharp.deconvolution.v2`, 30/12/2026) utilise six itérations pour toute force positive, puis dose le résultat par rapport à l’original. Son support combine deux différences entre trois lissages successifs de pas 1, 2 et 4. La correction fine est régularisée à chaque tour ; le cœur **et** les ailes des étoiles brillantes sont protégés. À force nulle, les pixels restent intacts sans mesure de PSF. Le rejeu V1 (`sharp.deconvolution`) conserve la force fractionnaire introduite le 18/12 et son ancien support. Voir [LOT-11](lots/LOT-11.md).
 
 ### Parallèle PHP
 
-La boucle de Richardson-Lucy, avec une annulation possible à chaque tour :
+Exemple pédagogique de la boucle Richardson–Lucy non régularisée, avec une annulation possible à chaque tour. Les protections et le dosage du moteur décrit plus haut ne figurent pas dans cet exemple :
 
 ```php
 for ($tour = 0; $tour < $nbTours; $tour++) {
@@ -652,7 +654,7 @@ $$\tilde d = \operatorname{signe}(d)\,\max(|d| - t,\ 0)$$
 
 Exemple avec $t = 2$ sur `[-7, -3, -2, -1, 0, 1, 3, 8]` : on obtient `[-5, -1, 0, 0, 0, 0, 1, 6]`. Mélangé à 50 % avec l'original : `[-6 ; -2 ; -1 ; −0,5 ; 0 ; 0,5 ; 2 ; 7]`.
 
-Dans le moteur, cette correction décroît dès qu'un coefficient devient nettement plus fort que le bruit, et un masque la réduit autour des structures cohérentes et des étoiles.
+Dans le moteur, les cinq couches sont mesurées directement sur les références de ciel : `1,4826 × médiane(|détail|)` par zone, composante et couche, puis médiane des mesures. Les seuils de base valent 2,8 fois la mesure en luminance et 3,6 en chroma. La correction est pondérée selon l’échelle, décroît pour les coefficients significatifs et diminue près des structures cohérentes. Les pixels non finis ou atteignant 0,985 dans un canal sont conservés. Ces adaptations HelloPhotons ne reproduisent pas l’estimateur itératif complet de Starck et Murtagh. Voir [LOT-10](lots/LOT-10.md) et les [sources](REFERENCES-SCIENTIFIQUES.md#ondelettes-et-débruitage).
 
 ### Parallèle PHP
 
@@ -699,7 +701,7 @@ L'image linéaire est **exacte, mais invisible** : tout l'intéressant tient dan
 ### L'intérêt face à AstroWizard
 
 - **Un seul clic pour un bon point de départ**, adapté au type d'objet (le cœur des galaxies est protégé).
-- **L'histogramme est montré avant et après**, en échelle logarithmique, avec la pente visée en pointillés : on voit ce que l'appli cherche.
+- **L'histogramme est montré avant et après**, en échelle logarithmique, avec un repère de pente en pointillés pour examiner sa forme. Ce repère ne pilote pas le réglage automatique.
 - **La main reste à l'utilisateur** : modifier un réglage compare l'étirement automatique à l'étirement personnalisé, calculé sur la même image de départ.
 - **Fond neutre** : chaque canal reçoit son propre point noir, pour qu'une petite dominante ne devienne pas un ciel vert.
 - **Repartir avant l'étirement** reste possible après confirmation, sans perdre l'identification.
@@ -707,8 +709,8 @@ L'image linéaire est **exacte, mais invisible** : tout l'intéressant tient dan
 ### La science derrière
 
 - **La sensibilité de l'œil** est à peu près logarithmique : il perçoit des rapports, pas des différences. Une image linéaire paraît donc presque noire.
-- **Le GHS** a été publié par Mike Cranfield et Mark Shelley. C'est une famille de courbes dont on choisit **où** l'éclaircissement est le plus fort (SP) et **à quel point** il est concentré (b).
-- **Le réglage automatique** s'inspire de la méthode publiée dans le tutoriel GHS (D. Payne, M. Cranfield) : SP juste à gauche du sommet, b élevé au premier passage, D augmenté jusqu'à une pente presque droite du sommet vers la droite, sans second pic. HelloPhotons code à partir des équations publiées, jamais à partir du code d'un script existant.
+- **Le GHS** a été proposé par Dave Payne, puis développé avec Mike Cranfield. [Historique officiel](https://ghsastro.co.uk/information/). C'est une famille de courbes dont on choisit **où** l'éclaircissement est le plus fort (SP) et **à quel point** il est concentré (b).
+- **Le réglage automatique HelloPhotons** s’inspire du [tutoriel GHS de David Payne](https://siril.org/fr/tutorials/ghs/) : une médiane et une dispersion mesurées placent SP ; la dichotomie cherche la force qui amène le niveau mesuré à une cible choisie selon l’objet. Le moteur ne teste ni la droiture d’une pente d’histogramme ni l’absence de second pic. Les équations proviennent de la documentation publique, pas du code d’un script existant. Voir [LOT-03](lots/LOT-03.md).
 
 ### Les maths en œuvre
 
@@ -1139,7 +1141,7 @@ C'est l'idée de l'**event sourcing** : on ne garde pas seulement l'état final,
 | 4. Couleurs | Photométrie d'ouverture, Gaia DR3 | Photutils, documentation Gaia | — |
 | 5. Netteté | Moffat, Richardson-Lucy, variation totale | Moffat 1969 ; Richardson 1972 ; Lucy 1974 ; Dey et al. 2006 | BlurXTerminator |
 | 6. Bruit | Ondelettes à trous, seuillage doux | Starck et Murtagh | NoiseXTerminator, GraXpert |
-| 7. Étirer | GHS, dichotomie | Cranfield et Shelley ; tutoriel GHS | — |
+| 7. Étirer | GHS, automatisation HelloPhotons par dichotomie | Documentation GHS ; Payne et Cranfield | — |
 | 7 bis. Ciel, vert | Courbe monotone, luminance Rec. 709 | — | — |
 | 8. Étoiles | Résidu signé | — | StarXTerminator, StarNet |
 | 9. Sublimer | À trous, Oklab, Fritsch-Carlson | Ottosson 2020 ; Fritsch et Carlson 1980 | — |
@@ -1149,14 +1151,15 @@ C'est l'idée de l'**event sourcing** : on ne garde pas seulement l'état final,
 
 ## Sources publiques
 
-- Cranfield, M. et Shelley, M. — documentation du Generalized Hyperbolic Stretch (« Transformation equations ») et tutoriel GHS (D. Payne, M. Cranfield).
+- GHS — [documentation des équations](https://www.ghsastro.co.uk/doc/tools/GeneralizedHyperbolicStretch/GeneralizedHyperbolicStretch.html) ; idée de Dave Payne, script développé avec Mike Cranfield ([historique](https://ghsastro.co.uk/information/)) ; [tutoriel de David Payne](https://siril.org/fr/tutorials/ghs/).
 - Lang, D., Hogg, D. W. et al. (2010) — *Astrometry.net: Blind astrometric calibration of arbitrary astronomical images*.
 - Kleijn, H. — documentation d'ASTAP : https://www.hnsky.org/astap.htm
 - Greisen, E. W. et Calabretta, M. R. — représentation des coordonnées célestes dans FITS (norme WCS).
-- Moffat, A. F. J. (1969) — profil des images stellaires.
-- Richardson, W. H. (1972) ; Lucy, L. B. (1974) — déconvolution itérative.
-- Dey, N. et al. (2006) — Richardson-Lucy avec régularisation par variation totale.
-- Starck, J.-L. et Murtagh, F. — estimation du bruit et transformée en ondelettes « à trous » : https://iopscience.iop.org/article/10.1086/316124 · https://arxiv.org/abs/0903.3383
+- Moffat, A. F. J. (1969) — [profil des images stellaires](https://ui.adsabs.harvard.edu/abs/1969A%26A.....3..455M/abstract). Les critères d’estimation HelloPhotons restent distincts du profil publié.
+- [Richardson, W. H. (1972)](https://doi.org/10.1364/JOSA.62.000055) ; [Lucy, L. B. (1974)](https://doi.org/10.1086/111605) — déconvolution itérative.
+- [Dey, N. et al. (2006)](https://doi.org/10.1002/jemt.20294) — Richardson-Lucy avec variation totale en microscopie 3D ; contexte de la variante HelloPhotons, pas reproduction exacte.
+- Starck, J.-L. et Murtagh, F. (1998) — [Automatic Noise Estimation from the Multiresolution Support](https://doi.org/10.1086/316124).
+- Starck, J.-L. et Bobin, J. (2009) — [Astronomical Data Analysis and Sparsity: from Wavelets to Compressed Sensing](https://arxiv.org/abs/0903.3383).
 - Photutils, photométrie d'ouverture : https://docs.astropy.org/projects/photutils/en/stable/user_guide/aperture.html
 - Gaia DR3, documentation et photométrie synthétique : https://gea.esac.esa.int/archive/documentation/GDR3/index.html
 - Ottosson, B. (2020) — Oklab : https://bottosson.github.io/posts/oklab/
@@ -1167,3 +1170,5 @@ C'est l'idée de l'**event sourcing** : on ne garde pas seulement l'état final,
 - Catalogues OpenNGC et HYG (CC BY-SA 4.0).
 
 Pour aller plus loin sur chaque traitement : les fiches détaillées de `docs/fiches/` (intuition, maths, pseudo-code, code commenté, exercice) et le mini-wiki intégré à l'application.
+
+Les [références scientifiques et adaptations](REFERENCES-SCIENTIFIQUES.md) relient ces sources au code actuel, y compris le drizzle simplifié, l’estimation de type Theil–Sen et les heuristiques internes.
