@@ -24,7 +24,9 @@ Increase the strength gradually. If the stars lose their colour or the sky gets 
 
 ### 3. Work through the curve
 
-These equations follow Mike Cranfield and Mark Shelley’s GHS documentation, in the “Transformation equations” section.
+These equations follow the [“Transformation equations” section of the GHS documentation](https://www.ghsastro.co.uk/doc/tools/GeneralizedHyperbolicStretch/GeneralizedHyperbolicStretch.html). The [official history](https://ghsastro.co.uk/information/) explains how Dave Payne proposed the method and Mike Cranfield joined him to develop the script.
+
+HelloPhotons chooses targets automatically by object type, limits the black point and can apply a second pass. These are adaptations specific to HelloPhotons. The automatic settings do not check for a straight histogram slope or the absence of a second peak.
 
 ### 3.1 Strength and D
 
@@ -126,7 +128,7 @@ function auto_settings(image, object_type):
 The base curve from `crates/hp-process/src/ghs.rs`:
 
 ```rust
-/// T(x) for x ≥ 0, by b (equations published by Cranfield and Shelley).
+/// T(x) for x ≥ 0, by b (GHS documentation, “Transformation equations”).
 fn base(&self, x: f64) -> f64 {
     let (d, b) = (self.d, self.b);
     if (b + 1.0).abs() < 1e-9 {

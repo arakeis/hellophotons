@@ -34,6 +34,8 @@ The displayed local [[signal-to-noise ratio|snr]] is an estimate within the fiel
 
 Make five progressively smoother versions. The difference between successive versions shows detail at the scale just removed. For each layer the median absolute value measured on the sky gives an appropriate threshold. The final smooth version carries the broad shapes and stays in the image.
 
+The undecimated B3 filter comes from the à trous wavelet transform. HelloPhotons uses its own layer measurements and safeguards, which differ from Starck and Murtagh’s full iterative estimator. See the [overview of multiresolution methods](https://arxiv.org/abs/0903.3383).
+
 Soft thresholding subtracts up to one threshold value from the coefficient’s magnitude. In the app this correction decreases once a coefficient becomes substantially stronger than the noise. A mask also reduces correction around coherent structures and stars. In colour images, lightness and colour differences are processed separately.
 
 ```math
