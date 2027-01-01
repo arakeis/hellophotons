@@ -128,6 +128,8 @@ def main():
     for lang in args.languages:
         read = run(lang, "planetary", partial)
         assert read["language"] == lang and read["recovery"] and read["frames"][2]["index"] == 78
+        live = run(lang, "planetary-live", complete)
+        assert live["first"] != live["second"] and live["label"]
         stack = run(lang, "planetary-p2", complete)
         assert stack["cancelled"] and stack["local"]["frames"] == 120
         capture = source if args.corpus else complete

@@ -27,13 +27,13 @@
       "additionalProperties": false,
       "required": ["format", "width", "height", "endianFlag", "byteOrder"],
       "properties": {
-        "format": {"enum": ["ser.mono8", "ser.mono16", "ser.rggb8", "ser.grbg8", "ser.bgr8", "avi.i420"]},
+        "format": {"enum": ["ser.mono8", "ser.mono16", "ser.rggb8", "ser.rggb16", "ser.grbg8", "ser.bgr8", "ser.rgb16", "ser.bgr16", "avi.i420"]},
         "width": {"$ref": "#/$defs/positive"},
         "height": {"$ref": "#/$defs/positive"},
         "endianFlag": {"enum": [0, 1, null]},
         "byteOrder": {"enum": ["little", "big", null]}
       },
-      "if": {"properties": {"format": {"const": "ser.mono16"}}},
+      "if": {"properties": {"format": {"enum": ["ser.mono16", "ser.rggb16", "ser.rgb16", "ser.bgr16"]}}},
       "then": {"properties": {"byteOrder": {"enum": ["little", "big"]}, "endianFlag": {"enum": [0, 1]}}},
       "else": {"properties": {"byteOrder": {"type": "null"}}}
     },

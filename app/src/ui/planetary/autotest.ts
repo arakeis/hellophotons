@@ -1,6 +1,6 @@
 import type { Planetary } from "./controller.ts";
 import { sessionLanguage, t } from "../../i18n/session.ts";
-import { sampleIndices, utc } from "./model.ts";
+import { utc } from "./model.ts";
 
 async function until(ready: () => boolean) {
   const started = performance.now();
@@ -20,6 +20,10 @@ export async function inspectCapture(inspector: Planetary, file: string) {
     if (dialog.querySelector("[data-photo][src]")) throw new Error("premature preview");
     recover.click();
   }
+  const manual = dialog.querySelector<HTMLButtonElement>("[data-inspect]");
+  if (!manual) throw Error("automatic inspection");
+  manual.click();
+  await until(() => !dialog.querySelector(".pv-live"));
   const slider = dialog.querySelector<HTMLInputElement>("input[type=range]");
   if (!slider) throw new Error(dialog.textContent ?? "SER");
   const rows = [...dialog.querySelectorAll("dl > div")].map(row => row.getBoundingClientRect());
@@ -49,9 +53,6 @@ export async function inspectCapture(inspector: Planetary, file: string) {
     frames.push({index, width: img.naturalWidth, height: img.naturalHeight, ticks: img.dataset.ticks,
       utc: dialog.querySelector("[data-utc]")!.textContent, ms: Math.round(performance.now() - (frames.length ? start : started))});
   }
-  const thumbs = [...dialog.querySelectorAll<HTMLImageElement>("[data-index] img")];
-  if (thumbs.length !== sampleIndices(last + 1).length) throw new Error("thumbnails");
-  await until(() => thumbs.every(thumb => !thumb.hidden && thumb.naturalWidth > 0));
   if (img.dataset.frame !== "0") throw new Error("late response");
 
   const times = [];
@@ -97,6 +98,67 @@ export async function inspectCapture(inspector: Planetary, file: string) {
   if (text("camera") !== camera || text("filter") !== filter || text("provenance") ||
       text("utc") !== frames[0].utc || field("offset").value !== "0") throw new Error("metadata reset");
   dialog.close();
-  return {passed: true, language: sessionLanguage, recovery: !!recover, frames, thumbnails: thumbs.length,
+  return {passed: true, language: sessionLanguage, recovery: !!recover, frames,
     metadata: {timed, reset: true}, times};
+}
+
+/** Contrôle du parcours automatique complet dans une vraie fenêtre Tauri. */
+export async function checkLive(inspector: Planetary, file: string) {
+  await inspector.show(file);
+  const dialog=document.querySelector<HTMLDialogElement>(".pv-dialog[open]")!;
+  const get=<T extends HTMLElement=HTMLElement>(s:string)=>dialog.querySelector<T>(s)!;
+  const live=get(".pv-live");
+  if(!live)throw Error("inspection");
+  const samples=new Set<string>(), images=new Set<string>();
+  const pause=get<HTMLButtonElement>("[data-pause]");
+  let paused=false,updates=0;
+  // WebKit espace les minuteries d'une fenêtre masquée. Relever chaque aperçu
+  // décodé au moment où son numéro est associé aux pixels dans le DOM.
+  const photo=get<HTMLImageElement>(".pv-live img");
+  const observer=new MutationObserver(records=>{
+    for(const record of records){
+      if(record.target===live)updates=Number(live.dataset.measured);
+      if(record.target===photo && photo.dataset.image)
+        (updates ? images : samples).add(photo.dataset.image);
+    }
+  });
+  observer.observe(photo,{attributeFilter:["data-image"]});
+  observer.observe(live,{attributeFilter:["data-measured"]});
+  const start=performance.now();
+  while(live.isConnected){
+    if(performance.now()-start>120000)throw Error("scan timeout");
+    if(!paused && !pause.hidden && Number(live.dataset.measured)>0) {
+      pause.click();
+      await until(()=>!pause.disabled || !live.isConnected);
+      if(live.isConnected && pause.textContent===t("ui.planetary.continueScan")){
+        await new Promise(resolve=>setTimeout(resolve,120));
+        const count=live.dataset.measured;
+        await new Promise(resolve=>setTimeout(resolve,220));
+        if(live.dataset.measured!==count)throw Error("pause");
+        paused=true;
+        pause.click();
+        await until(()=>!pause.disabled || !live.isConnected);
+      }
+    }
+    await new Promise(resolve=>setTimeout(resolve,16));
+  }
+  observer.disconnect();
+  if(!get("[data-rank]"))throw Error(get("#pv-status").textContent??"ranking");
+  const canvas=get<HTMLCanvasElement>(".pv-sorted canvas");
+  await until(()=>!!canvas.dataset.image);
+  const first=Number(canvas.dataset.image)+1;
+  const label=get(".pv-tag").textContent;
+  if(!get(".pv-winner") || !get(".pv-peak").textContent || dialog.scrollWidth>dialog.clientWidth+1)throw Error("winner");
+  get("[data-peer]").click();
+  await until(()=>Number(canvas.dataset.image)+1!==first);
+  const second=Number(canvas.dataset.image)+1;
+  get("[data-score]").click();
+  const range=get<HTMLInputElement>("[data-rank]");
+  if(range.valueAsNumber!==2)throw Error("rank");
+  range.value="1";range.dispatchEvent(new Event("input"));
+  await until(()=>Number(canvas.dataset.image)+1===first);
+  get("[data-time]").click();
+  if(get(".pv-tag").textContent!==label)throw Error("label");
+  dialog.close();
+  return {passed:true,visibility:document.visibilityState,samples:[...samples],images:images.size,updates,paused,first,second,label};
 }

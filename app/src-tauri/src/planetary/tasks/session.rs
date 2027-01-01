@@ -28,6 +28,7 @@ fn write_error(error: std::io::Error, fallback: &'static str) -> &'static str {
 }
 const CHANGED: &str = "sourceChanged";
 const RAW: &str = "stack.fits";
+const MAX_MASK_BYTES: usize = hp_core::MAX_PLANETARY_PIXELS * size_of::<u32>();
 const MASK: &str = "coverage.u32";
 const PROOF: &str = "provenance.json";
 
@@ -95,7 +96,9 @@ impl Tasks {
 }
 
 fn order(d: &Description, swap: bool) -> Option<&'static str> {
-    (d.format == Format::Mono16).then_some(if (d.endian_flag == 1) ^ swap { "big" } else { "little" })
+    d.format
+        .is_16bit()
+        .then_some(if (d.endian_flag == 1) ^ swap { "big" } else { "little" })
 }
 
 fn corrections(d: &Description, swap: bool, items: &[Correction]) -> Result<(), String> {
@@ -390,7 +393,7 @@ fn read(path: &Path) -> Result<(Saved, Image, Vec<u8>), String> {
     }
     let proof = part(&dir.join(PROOF), 384 << 20)?;
     let raw = part(&dir.join(RAW), 26 << 20)?;
-    let mask = part(&dir.join(MASK), 8 << 20)?;
+    let mask = part(&dir.join(MASK), MAX_MASK_BYTES as u64)?;
     if doc["steps"][4]["evidence"] != artifact(PROOF, &proof) {
         return Err(INVALID.into());
     }

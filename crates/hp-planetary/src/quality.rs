@@ -71,6 +71,14 @@ struct Checkpoint {
     rejected: Vec<(u32, Rejection)>,
 }
 
+fn within_budget(width: usize, height: usize, count: u32) -> bool {
+    width.min(height) >= 24
+        && width
+            .checked_mul(height)
+            .is_some_and(|n| n <= hp_core::MAX_PLANETARY_PIXELS)
+        && count <= 200_000
+}
+
 // Un classement rouvert peut alimenter l'alignement et des allocations. Vérifier
 // les dimensions, toutes les coordonnées et la partition des indices avant usage.
 impl TryFrom<Checkpoint> for Analysis {
@@ -86,9 +94,7 @@ impl TryFrom<Checkpoint> for Analysis {
             ranked,
             rejected,
         } = c;
-        if width.min(height) < 24
-            || width.checked_mul(height).is_none_or(|n| n > 2_097_152)
-            || count > 200_000
+        if !within_budget(width, height, count)
             || ranked.is_empty()
             || ranked.len() + rejected.len() != count as usize
             || ranked
@@ -151,6 +157,15 @@ impl Analysis {
     pub fn anchor(&self) -> Option<u32> {
         self.anchor
     }
+}
+
+/// Même repérage pendant l’inspection et le tri. Une capture hors budget
+/// reste consultable en plein champ, sans allocation du guide.
+pub fn inspect_disk(frame: &Frame, swap: bool) -> Option<Disk> {
+    if !within_budget(frame.width, frame.height, 1) {
+        return None;
+    }
+    locate(&Guide::new(frame, swap), frame, swap).ok()
 }
 
 fn locate(image: &Guide, frame: &Frame, swap: bool) -> Result<Disk, Rejection> {
@@ -232,7 +247,8 @@ fn locate(image: &Guide, frame: &Frame, swap: bool) -> Result<Disk, Rejection> {
         return Err(Rejection::Clipped);
     }
     let saturated = match frame.format {
-        Format::Mono16 => frame.mono16(swap).unwrap().filter(|&x| x == 65535).count(),
+        Format::Mono16 | Format::Rggb16 => frame.samples16(swap).filter(|&x| x == u16::MAX).count(),
+        Format::Rgb16 | Format::Bgr16 => frame.rgb16_pixels(swap).filter(|p| p.contains(&u16::MAX)).count(),
         Format::Bgr8 => frame
             .bytes()
             .as_chunks::<3>()
@@ -267,9 +283,20 @@ fn sharpness(g: &Guide, disk: Disk) -> f32 {
 }
 
 pub fn analyze(reader: &mut impl VideoReader, swap: bool, job: &Job) -> Result<Analysis, Error> {
+    analyze_observed(reader, swap, job, |_, _| {})
+}
+
+/// L’observateur reçoit les pixels déjà lus, sans copie ni nouvel accès au SER.
+/// Une image absente ou rejetée avance le compteur sans fournir de note.
+pub fn analyze_observed(
+    reader: &mut impl VideoReader,
+    swap: bool,
+    job: &Job,
+    mut observe: impl FnMut(u32, Option<(&Frame, &Measurement)>),
+) -> Result<Analysis, Error> {
     let d = reader.description();
     let (width, height, count) = (d.width as usize, d.height as usize, d.readable);
-    if width.min(height) < 24 || width * height > 2_097_152 || count > 200_000 {
+    if !within_budget(width, height, count) {
         return Err(Error::Budget);
     }
     let mut out = Analysis {
@@ -285,8 +312,12 @@ pub fn analyze(reader: &mut impl VideoReader, swap: bool, job: &Job) -> Result<A
     let mut anchor: Option<(Disk, Guide)> = None;
     for index in 0..count {
         job.step(index as f32 / count as f32).map_err(|_| Error::Cancelled)?;
+        let Ok(frame) = reader.frame(index) else {
+            observe(index, None);
+            out.rejected.push((index, Rejection::Unreadable));
+            continue;
+        };
         let mut measure = || {
-            let frame = reader.frame(index).map_err(|_| Rejection::Unreadable)?;
             let g = Guide::new(&frame, swap);
             let disk = locate(&g, &frame, swap)?;
             let score = sharpness(&g, disk);
@@ -325,7 +356,9 @@ pub fn analyze(reader: &mut impl VideoReader, swap: bool, job: &Job) -> Result<A
                 shift,
             })
         };
-        match measure() {
+        let result = measure();
+        observe(index, result.as_ref().ok().map(|m| (&frame, m)));
+        match result {
             Ok(m) => out.ranked.push(m),
             Err(reason) => out.rejected.push((index, reason)),
         }

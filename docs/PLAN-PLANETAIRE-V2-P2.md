@@ -2,7 +2,9 @@
 
 31 décembre 2026 · P2 validé sur Mac dans le périmètre SER du [plan V2](PLAN-PLANETAIRE-V2.md) · [Inspection P1](PLAN-PLANETAIRE-V2-P1.md)
 
-Arnaud a validé la [maquette du tri et des courbes](../tools/planetary-p2/review.html). Les [écrans intégrés](../app/src/ui/planetary/workflow.ts) se trouvent dans « Inspecter une vidéo planétaire… ». Ouvrir un SER, choisir « Trier par netteté », puis « M’aider à choisir ». Le clic sur une courbe change la photo et les valeurs affichées. « Empiler » lance le calcul en plein champ au taux choisi.
+Arnaud a validé la [maquette du tri et des courbes](../tools/planetary-p2/review.html). Les [écrans intégrés](../app/src/ui/planetary/workflow.ts) se trouvent dans « Inspecter une vidéo planétaire… ». À l’ouverture d’un SER complet, [l’inspection](../app/src/ui/planetary/live.ts) suit le disque sur cinq images au maximum, puis lance le tri automatiquement. Un fichier tronqué demande toujours une confirmation avant récupération.
+
+La courbe de déplacement laisse place aux mesures de netteté. Chaque point haut indique des détails plus nets. Le repère doré suit la meilleure mesure. Les aperçus proviennent des images en cours de traitement, à raison de dix par seconde au maximum. Le tri peut être mis en pause. À la fin, l’étiquette sur le zoom indique le numéro d’origine et le rang. Passer de « Par instant » à « Par netteté » conserve l’image affichée. Choisir « M’aider à choisir » pour comparer les taux de conservation. Le clic sur une courbe change la photo et les valeurs affichées. « Empiler » lance le calcul en plein champ au taux choisi.
 
 ## Enregistrer et reprendre
 
@@ -132,6 +134,6 @@ Le [contrôle indépendant](../tools/planetary-p2/check_saved.py) avec jsonschem
 
 ## Limites de validation
 
-Le calcul accepte des côtés d’au moins 24 px, au plus 2 097 152 pixels par image, 200 000 images et quatre millions de nœuds cumulés pour l’option locale. Ces limites de travail ne changent pas celles de l’inspection P1. L’analyse suppose une planète entière sur fond sombre. Les validations de terrain de cette étape concernent les trois extraits RGGB8.
+Le calcul accepte des côtés d’au moins 24 px, au plus 2 121 856 pixels par image, 200 000 images et quatre millions de nœuds cumulés pour l’option locale. Ces limites de travail ne changent pas celles de l’inspection P1. L’analyse suppose une planète entière sur fond sombre. Les validations de terrain de cette étape concernent les trois extraits RGGB8.
 
 La sauvegarde P2 porte sur un résultat complet. Les fichiers f32 du banc restent réservés au diagnostic. Les autres systèmes, les longues captures, les petits disques, les satellites et les cas réels de rejet restent à qualifier avant diffusion.

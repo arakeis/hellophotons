@@ -1,9 +1,10 @@
 //! Calculs liés à la capture ouverte. Seul un résultat terminé remplace le cache.
 pub(super) mod session;
 use super::{Capture, PlanetaryState, encode};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use hp_core::Job;
 use hp_planetary::{
-    quality::{Analysis, analyze},
+    quality::{Analysis, analyze, analyze_observed},
     stack::{Options, Stack, stack},
     trials::{Trial, compare_excluding},
     video::VideoReader,
@@ -12,6 +13,8 @@ use same_file::Handle;
 use serde::Deserialize;
 use serde_json::{Value, json};
 pub use session::*;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 use std::{
     collections::VecDeque,
     fs::File,
@@ -24,11 +27,23 @@ use tauri::{
 };
 use uuid::Uuid;
 
+struct Running {
+    id: String,
+    job: Job,
+    pause: Arc<AtomicBool>,
+}
+
+struct Live {
+    request_id: String,
+    progress: Channel<Value>,
+    pause: Arc<AtomicBool>,
+}
+
 #[derive(Default)]
 struct Cache {
     closed: bool,
     sha256: Option<String>,
-    running: Option<(String, Job)>,
+    running: Option<Running>,
     analysis: Option<(String, Arc<Analysis>)>,
     trials: Vec<(String, Arc<Trial>)>,
     pinned: Option<String>,
@@ -58,8 +73,8 @@ impl Tasks {
     pub(super) fn close(&self) {
         if let Ok(mut c) = self.cache.lock() {
             c.closed = true;
-            if let Some((_, job)) = &c.running {
-                job.cancel();
+            if let Some(running) = &c.running {
+                running.job.cancel();
             }
         }
     }
@@ -97,6 +112,8 @@ pub enum Task {
     Analyze {
         swap: bool,
         recover: bool,
+        #[serde(default)]
+        live: bool,
     },
     Compare {
         analysis_id: String,
@@ -121,17 +138,60 @@ enum Output {
 }
 
 impl Capture {
-    fn compute(&self, task: Task, job: &Job) -> Result<Output, String> {
+    fn scan(
+        &self,
+        reader: &mut impl VideoReader,
+        swap: bool,
+        job: &Job,
+        measure: &Job,
+        stream: Live,
+    ) -> Result<Analysis, hp_planetary::quality::Error> {
+        let total = reader.description().readable;
+        let mut batch = Vec::with_capacity(256);
+        let mut last = None::<Instant>;
+        // Un lot contient toutes les notes, mais au plus un aperçu toutes les 100 ms.
+        // Le canal ne retient aucune trame brute. Un échec du rendu reste sans effet sur le tri.
+        analyze_observed(reader, swap, measure, |index, item| {
+            batch.push(item.map(|(_, m)| m.score));
+            let due = last.is_none_or(|t| t.elapsed() >= Duration::from_millis(100));
+            if due || batch.len() >= 256 || index + 1 == total {
+                if due {
+                    last = Some(Instant::now());
+                }
+                let frame = item.filter(|_| due).and_then(|(frame, m)| {
+                    let p = frame.disk_preview(&m.disk, swap);
+                    let png = encode(vec![], p.width, p.height, &p.rgb).ok()?;
+                    Some(json!({"index":index, "ticks":frame.utc_ticks.map(|t| t.to_string()), "png":STANDARD.encode(png)}))
+                });
+                let _ = stream.progress.send(json!({
+                    "requestId":stream.request_id,"sessionId":self.id,"fraction":job.progress(),
+                    "scan":{"from":index+1-batch.len() as u32,"scores":batch,"frame":frame}
+                }));
+                batch.clear();
+            }
+            while stream.pause.load(Ordering::Acquire) && !job.is_cancelled() {
+                std::thread::sleep(Duration::from_millis(30));
+            }
+        })
+    }
+
+    fn compute(&self, task: Task, job: &Job, stream: Live) -> Result<Output, String> {
         self.tasks.check()?;
         let mut reader = self.reader.lock().map_err(|_| "unreadableFrame")?;
         match task {
-            Task::Analyze { swap, recover } => {
+            Task::Analyze { swap, recover, live } => {
                 let d = reader.description();
                 if d.readable < d.declared && !recover {
                     return Err("partialFrames".into());
                 }
                 let hash = self.tasks.fingerprint(&job.segment(0., 0.15))?;
-                analyze(&mut *reader, swap, &job.segment(0.15, 1.)).map(|a| Output::Analysis(a, hash))
+                let measure = job.segment(0.15, 1.);
+                let result = if live {
+                    self.scan(&mut *reader, swap, job, &measure, stream)
+                } else {
+                    analyze(&mut *reader, swap, &measure)
+                };
+                result.map(|a| Output::Analysis(a, hash))
             }
             Task::Save { save } => {
                 let (analysis, stack) = {
@@ -187,6 +247,11 @@ pub async fn planetary_task(
     state: State<'_, PlanetaryState>,
 ) -> Result<Value, String> {
     let capture = state.capture(&session_id)?;
+    let stream = Live {
+        request_id: request_id.clone(),
+        progress: progress.clone(),
+        pause: Arc::default(),
+    };
     let correlation = request_id.clone();
     let job = Job::with_progress(move |fraction| {
         let _ = progress.send(json!({"sessionId":session_id,"requestId":correlation,"fraction":fraction}));
@@ -199,12 +264,16 @@ pub async fn planetary_task(
         if cache.running.is_some() {
             return Err("busy".into());
         }
-        cache.running = Some((request_id.clone(), job.clone()));
+        cache.running = Some(Running {
+            id: request_id.clone(),
+            job: job.clone(),
+            pause: stream.pause.clone(),
+        });
     }
     let worker = Arc::clone(&capture);
-    let result = tauri::async_runtime::spawn_blocking(move || worker.compute(task, &job)).await;
+    let result = tauri::async_runtime::spawn_blocking(move || worker.compute(task, &job, stream)).await;
     let mut cache = capture.tasks.cache.lock().map_err(|_| "unreadableFrame")?;
-    let (_, job) = cache.running.take().ok_or("cancelled")?;
+    let job = cache.running.take().ok_or("cancelled")?.job;
     if cache.closed || job.is_cancelled() {
         return Err("cancelled".into());
     }
@@ -270,13 +339,26 @@ pub async fn planetary_task(
 }
 
 #[tauri::command]
+pub fn planetary_pause(session_id: String, request_id: String, paused: bool, state: State<'_, PlanetaryState>) -> bool {
+    if let Ok(capture) = state.capture(&session_id)
+        && let Ok(cache) = capture.tasks.cache.lock()
+        && let Some(running) = &cache.running
+        && running.id == request_id
+    {
+        running.pause.store(paused, Ordering::Release);
+        return true;
+    }
+    false
+}
+
+#[tauri::command]
 pub fn planetary_cancel(session_id: String, request_id: String, state: State<'_, PlanetaryState>) {
     if let Ok(capture) = state.capture(&session_id)
         && let Ok(cache) = capture.tasks.cache.lock()
-        && let Some((id, job)) = &cache.running
-        && id == &request_id
+        && let Some(running) = &cache.running
+        && running.id == request_id
     {
-        job.cancel();
+        running.job.cancel();
     }
 }
 

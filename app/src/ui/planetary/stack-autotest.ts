@@ -77,14 +77,15 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
   get<HTMLInputElement>("[name=filter]").value="R";
   get<HTMLInputElement>("[name=reason]").value="Test P2";
   form.requestSubmit();
-  click("[data-analyze]");
   await until("ranking",()=>!!get(".pv-work canvas")?.dataset.image);
   const range=get<HTMLInputElement>("[data-rank]");
+  click("[data-score]");
   const first=get(".pv-work canvas").dataset.image;
   const crop=get<HTMLCanvasElement>(".pv-work canvas").width;
   const manual=path.includes("jupiter");
   if(manual)click("[data-exclude]");
-  range.value="301";
+  const testRank=String(Math.min(301,Number(range.max)));
+  range.value=testRank;
   range.dispatchEvent(new Event("input"));
   await until("rank301",()=>get(".pv-work canvas").dataset.image!==first && !!get(".pv-work canvas").dataset.image);
   click("[data-rate='50']");
@@ -135,7 +136,7 @@ export async function checkBalance(inspector: import("./controller.ts").Planetar
   await until("save",()=>!!get("[data-saved]")?.dataset.manifest);
   const manifest=get("[data-saved]").dataset.manifest!;
   click("[data-sort]");
-  if(get<HTMLInputElement>("[data-rank]").value!=="301" || get(".pv-rates [aria-pressed=true]").dataset.rate!==suggested)throw Error("lost selection");
+  if(get<HTMLInputElement>("[data-rank]").value!==testRank || get(".pv-rates [aria-pressed=true]").dataset.rate!==suggested)throw Error("lost selection");
   click("[data-compare]");
   await until("cached",()=>get(".pv-work canvas")?.dataset.image===trial);
   click("[data-sort]");

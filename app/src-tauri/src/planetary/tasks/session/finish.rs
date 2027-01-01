@@ -133,7 +133,7 @@ impl Root {
         } else {
             Origin::Video(serde_json::from_slice(block(384 << 20)?).map_err(|_| BAD)?)
         };
-        let mask = block(8 << 20)?.to_vec();
+        let mask = block(MAX_MASK_BYTES)?.to_vec();
         let image = hp_io::read_planetary_frame(block(26 << 20)?).map_err(|_| BAD)?.image;
         if !rest.is_empty() {
             return Err(BAD.into());

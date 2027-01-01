@@ -5332,7 +5332,7 @@ function restoreTestRecents(recent: string | null): void {
   else localStorage.setItem("hp.recentProjects", recent);
 }
 
-void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balance:boolean;planetary_stack:boolean;planetary:boolean;versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
+void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balance:boolean;planetary_live:boolean;planetary_stack:boolean;planetary:boolean;versions:boolean;security:boolean;version_notice?:string;file?: string;association:boolean;ghs:boolean;sliders:boolean;contract:boolean;walkthrough:boolean;stars:boolean;starnet_settings?:string;gaia:boolean;graxpert:boolean;filters?:string;dust:boolean;reference:boolean;frames:boolean;stacking:boolean;gain:boolean;review:boolean;separate:boolean;auto:boolean;solve:boolean;folder:string } | null>("autotest_config").then(async (cfg) => {
   // Seul le lancement explicite avec HP_AUTOTEST autorise ce traitement réel.
   if (cfg) {
     $("auto").hidden = false;
@@ -5353,7 +5353,7 @@ void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balanc
     catch(error) { await invoke("finish_autotest", {report:JSON.stringify({passed:false,error:errorText(error)}),passed:false}); }
     return;
   }
-  if ((cfg?.planetary_series || cfg?.planetary_finish || cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_balance) && cfg.file) {
+  if ((cfg?.planetary_series || cfg?.planetary_finish || cfg?.planetary || cfg?.planetary_stack || cfg?.planetary_live || cfg?.planetary_balance) && cfg.file) {
     try {
       await initialStep;
       const { inspectCapture } = await import("./ui/planetary/autotest");
@@ -5361,6 +5361,8 @@ void invoke<{ planetary_series:boolean;planetary_finish:boolean;planetary_balanc
         ? await (await import("./ui/planetary/series-autotest")).checkSeries(planetary,cfg.file,cfg.folder)
         : cfg.planetary_finish
         ? await (await import("./ui/planetary/finish-autotest")).checkFinish(planetary,cfg.file,cfg.folder,openProject)
+        : cfg.planetary_live
+        ? await (await import("./ui/planetary/autotest")).checkLive(planetary,cfg.file)
         : cfg.planetary_balance
         ? await (await import("./ui/planetary/stack-autotest")).checkBalance(planetary,cfg.file,cfg.folder)
         : cfg.planetary_stack

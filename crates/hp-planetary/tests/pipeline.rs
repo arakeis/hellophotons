@@ -34,6 +34,33 @@ fn capture(frames: Vec<Vec<u8>>, color: u32, bits: u32) -> SerReader<Cursor<Vec<
 }
 
 #[test]
+fn full_sensor_rggb16_can_be_ranked_and_reopened_with_a_bounded_area() {
+    let sensor = |height: u32| {
+        let mut data = b"LUCAM-RECORDER".to_vec();
+        for n in [0u32, 8, 0, 1936, height, 16, 1] {
+            data.extend(n.to_le_bytes());
+        }
+        data.resize(178 + 1936 * height as usize * 2, 0);
+        for (i, p) in disk(0., 0., 0.).into_iter().enumerate() {
+            let offset = 178 + 2 * ((500 + i / W) * 1936 + 920 + i % W);
+            data[offset..offset + 2].copy_from_slice(&(u16::from(p) * 257).to_le_bytes());
+        }
+        SerReader::open(Cursor::new(data)).unwrap()
+    };
+    let analysis = analyze(&mut sensor(1096), false, &Job::new()).unwrap();
+    assert_eq!(analysis.ranked().len(), 1);
+    let mut saved = serde_json::to_value(&analysis).unwrap();
+    type Analysis = hp_planetary::quality::Analysis;
+    assert!(serde_json::from_value::<Analysis>(saved.clone()).is_ok());
+    saved["height"] = 1097.into();
+    assert!(serde_json::from_value::<Analysis>(saved).is_err());
+    assert_eq!(
+        analyze(&mut sensor(1097), false, &Job::new()).unwrap_err(),
+        Error::Budget
+    );
+}
+
+#[test]
 fn raw_stack_preserves_low_bits_and_color_planes() {
     let mask = disk(0., 0., 0.);
     let center = 48 * W + 48;
@@ -70,6 +97,36 @@ fn raw_stack_preserves_low_bits_and_color_planes() {
         }
     }
 }
+#[test]
+fn color16_stack_keeps_low_bits_in_all_three_planes() {
+    let mask = disk(0., 0., 0.);
+    let center = 48 * W + 48;
+    let channels = [0xc1ffu16, 0x7101, 0x2013];
+    for color in [8, 100, 101] {
+        for swap in [false, true] {
+            let mut pixels = Vec::new();
+            for (i, &p) in mask.iter().enumerate() {
+                let mut rgb = if p > 50 { channels } else { [17; 3] };
+                if color == 101 {
+                    rgb.reverse();
+                }
+                let mosaic = [(i & 1) + ((i / W) & 1)];
+                let indices: &[usize] = if color == 8 { &mosaic } else { &[0, 1, 2] };
+                for &c in indices {
+                    let v = rgb[c];
+                    pixels.extend(if swap { v.to_be_bytes() } else { v.to_le_bytes() });
+                }
+            }
+            let mut r = capture(vec![pixels], color, 16);
+            let a = analyze(&mut r, swap, &Job::new()).unwrap();
+            let s = stack(&mut r, &a, options(100), &Job::new()).unwrap();
+            for (c, v) in channels.into_iter().enumerate() {
+                assert_eq!(s.image.plane(c)[center], v as f32 / 65535.);
+            }
+        }
+    }
+}
+
 fn options(percent: u8) -> Options {
     Options {
         selection: Selection {
@@ -166,12 +223,19 @@ fn cancellation_stops_work_and_preserves_analysis() {
 #[test]
 fn six_trials_use_the_same_pixels_as_the_full_stack() {
     use hp_planetary::trials::{RATES, compare};
-    for color in [0, 8, 9] {
+    for (color, bits) in [(0, 8), (8, 8), (9, 8), (8, 16)] {
         let frames = (0..83)
             .map(|i| disk((i % 5) as f32 * 0.4, (i % 7) as f32 * 0.3, 25. - i as f32 * 0.15))
+            .map(|frame| {
+                if bits == 16 {
+                    frame.into_iter().flat_map(|x| [x, 17]).collect()
+                } else {
+                    frame
+                }
+            })
             .collect();
-        let mut r = capture(frames, color, 8);
-        let a = analyze(&mut r, false, &Job::new()).unwrap();
+        let mut r = capture(frames, color, bits);
+        let a = analyze(&mut r, bits == 16, &Job::new()).unwrap();
         let trials = compare(&mut r, &a, &Job::new()).unwrap();
         assert_eq!(trials.len(), RATES.len());
         let disk = a.ranked()[0].disk;
@@ -254,4 +318,39 @@ fn exclusions_apply_after_each_cut_and_checkpoint_indices_are_checked() {
     assert_eq!(full.contributions.len(), trials[2].frames);
     value["ranked"][1]["index"] = value["ranked"][0]["index"].clone();
     assert!(serde_json::from_value::<Analysis>(value).is_err());
+}
+
+#[test]
+fn live_measurements_keep_source_order_gaps_and_identical_ranking() {
+    use hp_planetary::quality::{analyze_observed, inspect_disk};
+    let mut r = capture(vec![disk(0., 0., 15.), vec![0; W * W], disk(2., 2., 24.)], 8, 8);
+    let baseline = analyze(&mut r, false, &Job::new()).unwrap();
+    let mut events = vec![];
+    let live = analyze_observed(&mut r, false, &Job::new(), |index, entry| {
+        assert_eq!(events.len(), index as usize);
+        events.push(entry.map(|(frame, m)| {
+            assert_eq!(index, m.index);
+            let d = inspect_disk(frame, false).unwrap();
+            assert_eq!((d.x, d.y), (m.disk.x, m.disk.y));
+            let small = frame.disk_preview(&d, false);
+            assert!(small.width <= 256);
+            let center = 3 * (small.width / 2 * (small.width + 1)) as usize;
+            let source = 3 * (d.y.round() as usize * W + d.x.round() as usize);
+            assert_eq!(
+                small.rgb[center..center + 3],
+                frame.preview(W as u32, false).rgb[source..source + 3]
+            );
+            m.score
+        }));
+    })
+    .unwrap();
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[1], None);
+    for m in live.ranked() {
+        assert_eq!(events[m.index as usize], Some(m.score));
+    }
+    assert_eq!(
+        serde_json::to_value(live).unwrap(),
+        serde_json::to_value(baseline).unwrap()
+    );
 }

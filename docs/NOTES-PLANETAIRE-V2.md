@@ -12,7 +12,7 @@ Ouvre une vidéo SER pour classer les images. Clique sur la courbe de qualité p
 - Ouvre plusieurs prises dans **Séries planétaires**. Utilise les flèches sur la chronologie, vérifie les heures, puis exporte une animation PNG. Après une interruption, ouvre le dernier fichier `series.json` enregistré et relance les prises manquantes dans un nouveau lot.
 - Compare les corrections au centre et au bord du disque. Vérifie l’orientation et les éphémérides avant de corriger la rotation de Jupiter. Les angles sont à renseigner.
 
-**Limites connues.** Le lecteur accepte les SER mono 8 et 16 bits, RGGB et GRBG 8 bits et BGR 8 bits par canal, dans la limite de 64 Mio par image brute. L’AVI reste hors périmètre. La dérotation du globe concerne les piles courtes de Jupiter. Écarte les transits et les ombres. Elle ne s’applique ni à Saturne ni à l’intérieur d’une vidéo. Certains lecteurs PNG affichent uniquement la première vue d’une animation.
+**Limites connues.** Le lecteur accepte les SER mono et Bayer RGGB en 8 ou 16 bits, Bayer GRBG en 8 bits, BGR en 8 ou 16 bits par canal et RGB en 16 bits par canal, dans la limite de 64 Mio par image brute. L’AVI reste hors périmètre. La dérotation du globe concerne les piles courtes de Jupiter. Écarte les transits et les ombres. Elle ne s’applique ni à Saturne ni à l’intérieur d’une vidéo. Certains lecteurs PNG affichent uniquement la première vue d’une animation.
 
 ## English
 
@@ -24,4 +24,4 @@ Open a SER video and click the quality curve to inspect a frame at higher magnif
 - Open multiple captures in **Planetary series**. Use the arrow keys on the timeline, check the times and export an animated PNG. After an interruption, reopen the last saved `series.json` and start a new batch with the missing captures.
 - Compare corrections at the centre and near the edge of the disc. Check the orientation and ephemerides before correcting for Jupiter’s rotation. Enter the angles manually.
 
-**Known limits.** Supported SER formats are 8- and 16-bit mono, 8-bit RGGB and GRBG, and BGR with 8 bits per channel, up to 64 MiB per raw frame. AVI is unsupported. Planetary derotation is limited to short stacks of Jupiter. Avoid transits and shadows. It does not cover Saturn or rotation within a single video. Some PNG viewers display only the first frame of an animation.
+**Known limits.** Supported SER formats are 8- and 16-bit mono and Bayer RGGB, 8-bit Bayer GRBG, 8- and 16-bit BGR and 16-bit RGB per channel, up to 64 MiB per raw frame. AVI is unsupported. Planetary derotation is limited to short stacks of Jupiter. Avoid transits and shadows. It does not cover Saturn or rotation within a single video. Some PNG viewers display only the first frame of an animation.

@@ -21,3 +21,6 @@ pub use job::Job;
 pub use message::UiMessage;
 pub use process::{Advice, CURVE_SAMPLES, Context, Level, ObjectKind, Params, Process, ProcessError};
 pub use recipe::{Action, Entry, Recipe};
+
+/// Plein capteur de l’ASI290. Même plafond pour le tri, les piles et leur réouverture.
+pub const MAX_PLANETARY_PIXELS: usize = 1936 * 1096;

@@ -107,7 +107,7 @@ pub fn compare_excluding(
     if (w, h, analysis.format, analysis.count) != (d.width as usize, d.height as usize, d.format, d.readable) {
         return Err(Error::Source);
     }
-    let bayer = matches!(d.format, Format::Rggb8 | Format::Grbg8);
+    let bayer = d.format.is_bayer();
     let excluded: std::collections::BTreeSet<_> = exclude.iter().copied().collect();
     let usable = analysis.ranked();
     let included = |m: &&crate::quality::Measurement| !excluded.contains(&m.index);
@@ -159,7 +159,7 @@ pub fn compare_excluding(
             return Err(Error::Selection);
         }
         let decoded = if bayer {
-            decode_bayer(&frame, cols.clone(), rows.clone(), job)?
+            decode_bayer(&frame, analysis.swap, cols.clone(), rows.clone(), job)?
         } else {
             decode(&frame, analysis.swap, job)?
         };

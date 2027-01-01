@@ -179,3 +179,32 @@ test("Séries · séparer les filtres et contrôler les doublons, les recouvreme
   assert.equal(conflict([a,seriesCapture(5,"R",2)]),"overlappingCaptures");
   assert.equal(conflict([a,{...b,radius:90}]),"invalidSeriesGeometry");
 });
+
+import { Sharpness } from "../src/ui/planetary/trace.ts";
+
+test("Le tracé suit la meilleure mesure, ignore les lots périmés et laisse les rejets vides", () => {
+  const trace = new Sharpness(5);
+  assert.ok(trace.append(0, [null, 2, 2]));
+  assert.equal(trace.best, 1);
+  assert.equal(trace.y(2), 50);
+  assert.equal(trace.append(0, [5]), false);
+  assert.equal(trace.append(4, [5]), false);
+  assert.equal(trace.append(3, [5, 6, 8]), false);
+  assert.ok(trace.append(3, [null, 5]));
+  assert.equal(trace.best, 4);
+  assert.equal(trace.high, 5);
+  assert.equal(trace.low, 2);
+  assert.equal(trace.path().match(/M/g).length, 2);
+  assert.equal(trace.x(4), 100);
+});
+
+test("Le tracé garde le pic isolé d’un long SER avec une taille bornée", () => {
+  const trace = new Sharpness(200000);
+  const scores = Array(200000).fill(1);
+  scores[101] = 8;
+  trace.append(0, scores);
+  assert.equal(trace.best,101);
+  assert.match(trace.path(), /18\.00/);
+  assert.ok(trace.path().length<40000);
+  assert.equal(new Sharpness(1).x(0),50);
+});

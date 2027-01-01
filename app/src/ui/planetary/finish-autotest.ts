@@ -82,7 +82,6 @@ export async function checkFinish(inspector:Planetary,path:string,folder:string,
   }
   const files={destination:(kind:string)=>join(folder,kind+(kind==="save"?".hellophotons":".fits"))};
   await inspector.show(path,undefined,async()=>folder,files);
-  pv("[data-analyze]").click();
   await until("ranking",()=>!!pv(".pv-work canvas")?.dataset.image);
   pv("[data-compare]").click();
   await until("balance",()=>!!pv(".pv-chart")&&!!pv(".pv-work canvas")?.dataset.image);
