@@ -53,6 +53,10 @@ pub fn mtf(m: f32, x: f32) -> f32 {
     (m - 1.0) * x / ((2.0 * m - 1.0) * x - m)
 }
 
+/// Pour régler une courbe quand le fond est nul ou presque, viser au moins
+/// un pas 16 bits. Cette borne porte sur le calcul du gain, jamais sur les pixels.
+pub const MIN_AUTO_BACKGROUND: f32 = 1.0 / 65_535.0;
+
 /// Réglage d'un étirement automatique « point noir + tons moyens », pour un canal.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct AutoCurve {
@@ -65,10 +69,18 @@ pub struct AutoCurve {
 impl AutoCurve {
     /// Point noir juste sous le bruit du fond (médiane − 2,8 × MAD), puis le fond est amené à `target`.
     pub fn from_stats(s: &ChannelStats, target: f32) -> Self {
+        // Une médiane au blanc donnerait m = 1 et masquerait tous les tons intermédiaires.
+        if s.median >= 1. {
+            return Self { black: 0., m: 0.5 };
+        }
         let target = target.clamp(0.01, 0.9);
-        let black = (s.median - 2.8 * s.mad).max(0.0);
+        let black = if s.mad > 0.0 {
+            (s.median - 2.8 * s.mad).clamp(0.0, 0.99)
+        } else {
+            0.0
+        };
         let range = (1.0 - black).max(1e-6);
-        let bg = ((s.median - black) / range).clamp(1e-6, 1.0);
+        let bg = ((s.median - black) / range).clamp(MIN_AUTO_BACKGROUND, 1.0);
         // On cherche m tel que MTF(m, bg) = target ; l'équation s'inverse : m = MTF(target, bg).
         Self {
             black,
@@ -87,6 +99,19 @@ impl AutoCurve {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zero_or_constant_sky_keeps_intermediate_tones() {
+        for median in [0., 1e-8, 0.03, 1.02] {
+            let curve = AutoCurve::from_stats(&ChannelStats { median, mad: 0. }, 0.2);
+            assert_eq!(curve.apply(0.), 0.);
+            assert!(curve.apply(0.0001) < 0.9);
+            assert!(curve.apply(0.0001) < curve.apply(0.001));
+            if median > 0. {
+                assert!(curve.apply(median) > 0.);
+            }
+        }
+    }
 
     #[test]
     fn mtf_basics() {

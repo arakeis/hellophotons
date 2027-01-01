@@ -74,7 +74,7 @@ impl Crop {
     /// Les bords abîmés de cette image (calculés une seule fois par image).
     pub fn edges(&self, img: &Image) -> Edges {
         let key = Key::of(img);
-        let mut cache = self.cache.lock().expect("verrou");
+        let mut cache = self.cache.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((k, e)) = cache.as_ref()
             && *k == key
         {

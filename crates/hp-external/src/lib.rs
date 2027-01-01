@@ -95,7 +95,7 @@ impl Runner {
     pub fn diagnostic(&self) -> Option<String> {
         self.diagnostic
             .lock()
-            .expect("verrou")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .map(|(legacy, _)| legacy.clone())
     }
@@ -103,14 +103,17 @@ impl Runner {
     pub fn diagnostic_message(&self) -> Option<UiMessage> {
         self.diagnostic
             .lock()
-            .expect("verrou")
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
             .as_ref()
             .map(|(_, message)| message.clone())
     }
 
     /// Conserve un diagnostic préparé par l’appelant, sans recopier la sortie brute.
     pub fn record_diagnostic(&self, legacy: String, message: UiMessage) {
-        *self.diagnostic.lock().expect("verrou") = Some((legacy, message));
+        *self
+            .diagnostic
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some((legacy, message));
     }
 
     pub fn fail(&self, tool: &str, error: Error) -> ProcessError {
@@ -317,27 +320,18 @@ pub struct Exchange {
 
 impl Exchange {
     pub fn read_result(&self) -> Result<Image, Error> {
-        let image = match self.format {
+        let file = match self.format {
             Format::LinearFits => {
-                hp_io::read_linear_fits(&self.output)
-                    .map_err(|error| Error::Image(error.to_string()))?
-                    .image
+                hp_io::read_linear_fits(&self.output).map_err(|error| Error::Image(error.to_string()))?
             }
-            Format::Fits => {
-                hp_io::read_fits(&self.output)
-                    .map_err(|error| Error::Image(error.to_string()))?
-                    .image
-            }
-            Format::Xisf => {
-                hp_io::read_xisf(&self.output)
-                    .map_err(|error| Error::Image(error.to_string()))?
-                    .image
-            }
+            Format::Fits => hp_io::read_fits(&self.output).map_err(|error| Error::Image(error.to_string()))?,
+            Format::Xisf => hp_io::read_xisf(&self.output).map_err(|error| Error::Image(error.to_string()))?,
         };
+        let image = file.image;
         if (image.width(), image.height(), image.channels()) != self.dimensions {
             return Err(Error::Image("dimensions ou canaux modifiés par le logiciel".into()));
         }
-        if image.data().iter().any(|value| !value.is_finite()) {
+        if file.scale.replaced_non_finite != 0 || image.data().iter().any(|value| !value.is_finite()) {
             return Err(Error::Image("pixels non finis dans le résultat".into()));
         }
         Ok(image)

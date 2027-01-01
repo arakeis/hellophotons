@@ -12,6 +12,10 @@ const CLI: Executable = Executable {
     name: if cfg!(windows) { "rc-astro.exe" } else { "rc-astro" },
 };
 
+pub(crate) fn executable_matches(path: &Path) -> bool {
+    CLI.matches(path)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cli {
     pub path: PathBuf,

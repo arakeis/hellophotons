@@ -7,6 +7,11 @@ const required = {
   'darwin-aarch64':['dmg'], 'darwin-x86_64':['intel'],
   'windows-x86_64':['windows'], 'linux-x86_64':['deb','appimage'],
 };
+const suffixes = {
+  dmg: ['macos-arm64.dmg', 'darwin-aarch64.dmg'], intel: ['macos-x64.dmg', 'darwin-x86_64.dmg'],
+  windows: ['windows-x64-setup.exe', 'windows-x86_64.exe'],
+  deb: ['linux-x64.deb', 'linux-x86_64.deb'], appimage: ['linux-x64.AppImage', 'linux-x86_64.AppImage'],
+};
 const versionPattern=/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-((?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
 export function validateNotice(manifest, versions, page) {
   if(Buffer.byteLength(JSON.stringify(manifest)??'')>64*1024)throw Error('Fichier d’annonce trop volumineux.');
@@ -27,8 +32,17 @@ export function validateNotice(manifest, versions, page) {
       // Une livraison partielle peut garder une architecture à la version précédente,
       // à condition que sa page de téléchargement propose réellement cette version.
       for(const id of required[target]) {
-        const href=page.match(new RegExp('<a\\b[^>]*id="'+id+'"[^>]*href="([^"]+)"'))?.[1];
-        if(!href||!href.includes('HelloPhotons-'+release.version+'-'))throw Error(`Paquet ${id} absent ou de version divergente.`);
+        const links=[...page.matchAll(new RegExp('<a\\b[^>]*\\bid="'+id+'"[^>]*\\bhref="([^"]+)"','g'))];
+        const href=links[0]?.[1]??'';
+        const filename=href.split('/').at(-1);
+        const prefix='HelloPhotons-'+release.version+'-';
+        const [alpha,distribution]=suffixes[id];
+        const ending=filename.slice(prefix.length);
+        if(links.length!==1||!/^\/downloads\/[A-Za-z0-9._+-]+\/[A-Za-z0-9._+-]+$/.test(href)
+          ||href.includes('/../')||!filename.startsWith(prefix)
+          ||!(ending===distribution||(/^alpha-\d{8}-/.test(ending)&&ending.slice(15)===alpha))) {
+          throw Error(`Paquet ${id} absent, ambigu ou de version ou d’architecture divergente.`);
+        }
       }
     }
   }

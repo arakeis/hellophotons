@@ -1,4 +1,5 @@
 import { displayPercent, t } from "../i18n/session.ts";
+import { htmlNumber } from "./html-number.ts";
 import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
 import type { Advice } from "../types";
 import type { Frame } from "./crop-form";
@@ -157,7 +158,7 @@ export class GradientForm {
     if (!p) return "";
     return `<fieldset class="adv"${running ? " disabled" : ""}>
           <label for="gradient-strength">${t("steps.gradientForm.strength")} <output id="gradient-strength-value">${displayPercent(p.intensity)}</output></label>
-          <input id="gradient-strength" type="range" min="0" max="100" value="${p.intensity}">
+          <input id="gradient-strength" type="range" min="0" max="100" value="${htmlNumber(p.intensity, 100, 0, 100)}">
     </fieldset>`;
   }
 

@@ -51,7 +51,8 @@ Chaque crate a ses tests. Les traitements se testent sur des images de synthèse
 
 ## 3. L'image en mémoire
 
-- Valeurs en **nombres à virgule 32 bits** (`f32`), entre 0 et 1, un plan par canal.
+- Valeurs en **nombres à virgule 32 bits** (`f32`), un plan par canal. Le [contrat des pixels de travail](../crates/hp-core/src/scale.rs) fixe le noir à 0 et le blanc de référence à 1. Les flottants peuvent dépasser ces deux repères.
+- À la lecture, `ImageFile.scale` indique l’origine de l’échelle, le décalage, le diviseur et le nombre de valeurs non finies remplacées. En FITS flottant, `HPWHITE` donne le diviseur après application de `BSCALE` et `BZERO`. Il vaut 1 pour un export du traitement. Les anciens `HPSTACK` sont déjà convertis. Leur `HPSCALE` décrit la division effectuée pendant l’empilement.
 - Phase 1 : image **linéaire**. Phase 2 : image étirée. Le moteur sait toujours dans quelle phase il est.
 - Ordre de grandeur : 6 248 × 4 176 px × 3 canaux × 4 octets = **313 Mo**. On évite donc de garder plusieurs copies en mémoire.
 - Calcul en parallèle sur tous les cœurs (crate `rayon`), par bandes de lignes.

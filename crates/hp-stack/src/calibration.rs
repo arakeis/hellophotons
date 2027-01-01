@@ -88,6 +88,18 @@ impl Correction {
         Ok(())
     }
 }
+/// Pour les anciens inventaires de poses flottantes, seul le fond est disponible.
+fn calibration_white(target: &Frame) -> Option<f32> {
+    if target.bits > 0 || target.white.is_some() {
+        Some(target.scale())
+    } else {
+        target
+            .metrics
+            .as_ref()
+            .map(|m| if m.background <= 1. { 1. } else { 65_535. })
+    }
+}
+
 /// Ramène un master de soustraction à l'échelle des images à corriger.
 /// D'autres logiciels écrivent leurs masters flottants entre 0 et 1, alors que
 /// les images entières et nos propres masters gardent les unités du capteur.
@@ -106,29 +118,24 @@ fn match_scale(im: &mut Image, master: &Frame, target: &Frame) -> Result<()> {
         }
         return Ok(());
     }
-    // Les pixels chauds dépassent toujours 1 dans les unités du capteur.
-    let max = im.data().iter().copied().filter(|v| v.is_finite()).fold(0f32, f32::max);
-    let unit = max > 0. && max <= 1.;
-    let factor = if target.bits > 0 {
-        if unit { target.scale() } else { 1. }
-    } else {
-        // Images flottantes : leur fond dit si elles sont entre 0 et 1.
-        let normalized = target.metrics.as_ref().is_some_and(|m| m.background <= 1.);
-        if normalized && !unit && max > 1. {
-            if master.bits <= 0 {
-                return Err(UiMessage::new(
-                    "error.stack.calibration.unknownScale",
-                    format!("{} · échelle inconnue face à des images entre 0 et 1.", master.name()),
-                )
-                .arg("frame", master.name())
-                .into());
-            }
-            1. / master.scale()
-        } else if !normalized && unit && target.metrics.is_some() {
-            65535.
-        } else {
-            1.
+    let master_white = master.white_for(im.data());
+    let Some(target_white) = calibration_white(target) else {
+        return Ok(());
+    };
+    let factor = if master.bits < 0 && master.white.is_none() && master_white != 1. {
+        // Un master flottant non marqué en unités de capteur est déjà
+        // compatible avec les brutes du capteur. Sa profondeur reste inconnue.
+        if target_white == 1. {
+            return Err(UiMessage::new(
+                "error.stack.calibration.unknownScale",
+                format!("{} · échelle inconnue face à des images entre 0 et 1.", master.name()),
+            )
+            .arg("frame", master.name())
+            .into());
         }
+        1.
+    } else {
+        target_white / master_white
     };
     if factor != 1. {
         im.data_mut().par_iter_mut().for_each(|v| *v *= factor);
@@ -348,7 +355,7 @@ fn master(
         signature(&("master-v1", f.kind, &f.filter, &sources, &correction))?
     };
     // Un même master peut servir à deux échelles (brutes et flats).
-    let entry_key = format!("{key}-{}", target.bits);
+    let entry_key = format!("{key}-{}-{:?}", target.bits, calibration_white(target));
     if let Some(m) = pool.get(&entry_key) {
         return Ok(Some(m.clone()));
     }
@@ -420,7 +427,14 @@ fn master(
                 cards.push((name, x.to_string()));
             }
         }
-        save_fits(&path, &im, &cards)?;
+        // Un flat est déjà ramené à une réponse de 1. Darks et offsets
+        // conservent les unités physiques des acquisitions.
+        let white = if f.kind == Kind::Flat {
+            1.
+        } else {
+            f.white_for(im.data())
+        };
+        save_fits_with_white(&path, &im, &cards, white)?;
         let meta = inspect(&path, true)?;
         atomic_write(&path.with_extension("sha256"), meta.hash.as_bytes(), false)?;
         (meta, im)

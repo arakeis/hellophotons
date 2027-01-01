@@ -36,6 +36,47 @@ Idées reportées le 21 décembre 2026, hors première version de l’empilement
 ## Pédagogie
 - 🔴 Fiche pédagogique par traitement (intuition → maths → pseudo-code → code → exercice).
 
+## Cas d’usage — compléter la calibration après un premier calcul
+
+Retour utilisateur transmis par Arnaud le 31/12/2026 :
+
+> « j'ai ajouté des lights, ça a calculé, puis j'ai voulu ajouter mes darks et biais, mais un peu galère. Et ça a recalculé tout. J'aurais aimé pouvoir ajouter les masters au moment ou les sommes sont affichées. »
+
+**Statut : parcours validé et intégré localement.** [Implémentation et vérifications](IMPLEMENTATION-REPRISE-CALIBRATION.md). Accès depuis le bilan, import incrémental, choix des groupes, préparation visuelle des masters et annonce du recalcul. Le premier résultat et les choix sont conservés. Le moteur actuel recalcule la géométrie et les projections du plan modifié ; le réemploi contrôlé des transformations reste une optimisation distincte. À la demande d’Arnaud, le gradient reste hors de ce parcours.
+
+**Besoin.** Après avoir importé ses brutes (lights) et obtenu un premier résultat, l’utilisateur veut compléter sa calibration sans perdre son travail ni chercher comment revenir en arrière.
+
+**Parcours retenu :**
+
+1. Depuis le bilan de l’image empilée, accéder directement à l’ajout de masters de calibration ou de prises de darks, flats et bias (offsets) pour les préparer.
+2. Vérifier les associations et la compatibilité avec les brutes ; expliquer ce qui sera utilisé et les éventuelles incompatibilités avant de lancer un calcul.
+3. Annoncer les opérations à refaire et celles qui peuvent être conservées. Recalculer les seules opérations affectées lorsque leurs dépendances le permettent ; ne pas promettre de calibrer correctement une image déjà empilée en lui appliquant simplement les masters.
+4. Lancer explicitement le recalcul et conserver le premier résultat pour pouvoir comparer ou revenir au résultat précédent.
+
+**Critères de validation proposés :** sur une vraie série, partir des lights seules, obtenir un premier résultat, puis ajouter des masters existants ; refaire le parcours avec des darks et bias bruts. Vérifier que l’accès est trouvable depuis l’écran concerné, que les reprises annoncées correspondent aux calculs réalisés et que le premier résultat reste accessible. Inclure un master incompatible.
+
+Références : [plan de l’empilement](PLAN-STACKING.md), [parcours unifié](PARCOURS-UNIFIE-2026-12-18.md). Maquette sur de vraies images et validation d’Arnaud avant toute modification d’écran.
+
+**Proposition du 31/12/2026 :** [maquette 57 — ajouter des masters depuis les sommes](../mockups/57-ajouter-masters-depuis-sommes.html). Accès depuis le bilan, choix des groupes concernés, annonce des calculs à refaire et des choix conservés, cas incompatible. Photo issue du bilan réel IC 5070 ; masters et associations d’exemple, aucun calcul. Validation d’Arnaud attendue avant intégration. Le parcours proposé conserve la sélection à l’ajout, contrairement à l’import actuel qui relit toutes les sources et réinitialise cette sélection.
+
+À la demande d’Arnaud, ajout d’un schéma du parcours complet : brutes et masters de calibration → calibration → alignement → empilement → master final vérifié. L’origine des masters se consulte dans le détail. Le schéma indique les étapes à refaire et le nombre de poses concernées selon la nuit choisie, tout en rappelant la conservation de la première somme.
+
+**Révision visuelle validée par Arnaud :** le schéma abstrait de la maquette 57 est écarté. [Maquette 58 — stacking en images](../mockups/58-stacking-en-images.html) : piles de lights, darks, flats et bias, vues réelles d’AE Aurigae et d’un dark issues des maquettes 27/28, flats et bias explicitement illustrés. Calibration, alignement figuré et image empilée réelle rendent le parcours visible. Les lots se combinent en masters. Termes retenus : « image empilée », « Empilement 1 » et « Créer un nouvel empilement ». Intégration autorisée puis réalisée localement.
+
+**Étude complémentaire :** [reprise après ajout de calibration](ETUDE-REPRISE-CALIBRATION-STACKING.md). Les pixels calibrés, dématricés et projetés des poses modifiées sont à refaire, puis l’intégration affectée. Les transformations géométriques pourraient être réutilisées après contrôle, séparément des gains et des poids ; cette optimisation n’est pas implémentée ni qualifiée. Deux tests natifs ciblés réussis. La maquette 58 montre désormais les lots bruts se combiner en masters, avec choix entre prises brutes et master existant ; les représentations de masters restent explicitement schématiques.
+
+## Retour distinct — compréhension du gradient
+
+Extrait du même retour utilisateur transmis le 31/12/2026 :
+
+> « Pour le gradient aussi, j'ai eu quelques difficultés à comprendre. »
+
+**Statut : conservé pour plus tard, hors de l’étude de l’empilement à la demande d’Arnaud.** La difficulté précise reste à identifier avant de choisir une évolution d’interface.
+
+**Besoin à préciser :** comprendre ce qui est proposé, ce que montre l’aperçu et comment comparer puis appliquer la correction. Faire expliquer par l’utilisateur l’effet de la proposition et la différence entre aperçu et résultat appliqué.
+
+Référence : [fiche du gradient](fiches/06-retirer-le-gradient.md).
+
 ## À vérifier
 - 🟠 Revoir les conditions de diffusion des images et des outils externes (GraXpert et RC Astro) avant diffusion publique. Vérifier les conditions d’autorisation de l’ESA pour l’usage commercial de Gaia et obtenir un avis juridique avant toute commercialisation. [Dossier de diffusion](DISTRIBUTION.md#images-et-données-astronomiques)
 

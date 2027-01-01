@@ -21,10 +21,12 @@ jobs:
       matrix:
         include:
           - os: macos-15
-            bundles: dmg
+            bundles: app
+            architecture: arm64
             platform: darwin-aarch64
           - os: macos-15-intel
-            bundles: dmg
+            bundles: app
+            architecture: x86_64
             platform: darwin-x86_64
           - os: windows-latest
             bundles: nsis
@@ -64,6 +66,11 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || !inputs.signed
         working-directory: app
         run: npm run tauri build -- --bundles "${{ matrix.bundles }}"
+      - name: Assembler le DMG de test avec l’aide et les licences
+        if: runner.os == 'macOS' && (github.event_name != 'workflow_dispatch' || !inputs.signed)
+        run: |
+          python3 scripts/macos_dmg.py "${{ matrix.architecture }}" \
+            target/release/bundle/macos/HelloPhotons.app target/release/bundle/dmg/HelloPhotons.dmg
       - name: Vérifier le parcours planétaire et les séries de Jupiter en français et en anglais
         if: github.event_name == 'workflow_dispatch' && !inputs.signed && runner.os != 'macOS'
         shell: bash
@@ -88,9 +95,15 @@ jobs:
           writeFileSync("src-tauri/release.local.json",JSON.stringify({
           bundle:{createUpdaterArtifacts:true},
           plugins:{updater:{pubkey:HP_UPDATE_PUBKEY,endpoints:[HP_UPDATE_ENDPOINT],requireSignedVersion:true}}}));'
-      - name: Construire les installeurs et fichiers de mise à jour signés
-        if: github.event_name == 'workflow_dispatch' && inputs.signed
+      - name: Construire les mises à jour signées Windows et Linux
+        if: github.event_name == 'workflow_dispatch' && inputs.signed && runner.os != 'macOS'
         working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npm run tauri build -- --bundles "${{ matrix.bundles }}" --config src-tauri/release.local.json
+      - name: Signer et notariser le bundle et le DMG définitif
+        if: github.event_name == 'workflow_dispatch' && inputs.signed && runner.os == 'macOS'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -100,23 +113,7 @@ jobs:
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run tauri build -- --bundles "${{ matrix.bundles }}" --config src-tauri/release.local.json
-      - name: Notariser et vérifier le DMG macOS
-        if: github.event_name == 'workflow_dispatch' && inputs.signed && runner.os == 'macOS'
-        env:
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: |
-          for disk_image in target/release/bundle/dmg/*.dmg; do
-            test -f "$disk_image"
-            if ! xcrun stapler validate "$disk_image"; then
-              xcrun notarytool submit "$disk_image" --wait \
-                --apple-id "$APPLE_ID" --password "$APPLE_PASSWORD" --team-id "$APPLE_TEAM_ID"
-              xcrun stapler staple "$disk_image"
-            fi
-            xcrun stapler validate "$disk_image"
-          done
+        run: bash scripts/build-signed-macos.sh "${{ matrix.architecture }}"
       - name: Vérifier les fichiers produits
         shell: bash
         env:
@@ -159,24 +156,21 @@ jobs:
               exit 1
               ;;
           esac
-      - name: Tester la copie du DMG, la réouverture et le parcours planétaire sous macOS
+      - name: Tester le DMG final, la réouverture et le parcours planétaire sur l’architecture native
         if: runner.os == 'macOS'
         shell: bash
         env:
-          HP_PLATFORM: ${{ matrix.platform }}
           HP_SIGNED: ${{ github.event_name == 'workflow_dispatch' && inputs.signed }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ inputs.signed && secrets.APPLE_TEAM_ID || '' }}
         run: |
-          architecture=x86_64
-          if [[ "$HP_PLATFORM" == darwin-aarch64 ]]; then architecture=arm64; fi
-          options=()
+          bundle=target/release/bundle
+          args=("${{ matrix.architecture }}" "$bundle/dmg/HelloPhotons.dmg" "$bundle/dmg/macos-runtime.json")
           if [[ "$HP_SIGNED" == true ]]; then
-            options=(--distribution-team "$APPLE_TEAM_ID" --updater target/release/bundle/macos/*.app.tar.gz)
+            args+=(--distribution-team "$APPLE_TEAM_ID" --updater "$bundle"/macos/*.app.tar.gz)
           elif [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            options=(--planetary)
+            args+=(--planetary)
           fi
-          python3 scripts/test-macos-installer.py "$architecture" target/release/bundle/dmg/*.dmg \
-            target/release/bundle/dmg/macos-runtime.json "${options[@]}"
+          python3 scripts/test-macos-installer.py "${args[@]}"
       - name: Tester l’installation et la réouverture sous Windows
         if: runner.os == 'Windows'
         shell: pwsh
@@ -205,7 +199,7 @@ jobs:
           if-no-files-found: error
           overwrite: true
           path: |
-            target/release/bundle/dmg/*.dmg
+            target/release/bundle/dmg/HelloPhotons.dmg
             target/release/bundle/dmg/macos-runtime.json
             target/release/bundle/nsis/*.exe
             target/release/bundle/nsis/*.sig
@@ -219,7 +213,7 @@ jobs:
             target/release/bundle/macos/*.tar.gz
             target/release/bundle/macos/*.sig
   stage:
-    if: github.event_name == 'workflow_dispatch' && inputs.signed
+    if: github.ref_type == 'tag' || (github.event_name == 'workflow_dispatch' && inputs.signed)
     needs: installers
     runs-on: ubuntu-latest
     steps:
@@ -229,7 +223,7 @@ jobs:
           node-version: 22
       - uses: actions/download-artifact@v4
         with:
-          pattern: HelloPhotons-*
+          pattern: HelloPhotons-{darwin-aarch64,darwin-x86_64,windows-x86_64,linux-x86_64}
           path: installer-artifacts
       - name: Installer Minisign
         run: |
@@ -240,9 +234,20 @@ jobs:
           HP_UPDATE_DOWNLOAD_BASE: ${{ vars.HP_UPDATE_DOWNLOAD_BASE }}
           HP_UPDATE_PUBKEY: ${{ vars.HP_UPDATE_PUBKEY }}
         run: |
-          node --test scripts/stage-release.test.mjs
+          node --test scripts/stage-release.test.mjs scripts/stage-alpha.test.mjs
+          python3 scripts/test-release-reference.py
           version="$(node -p "require('./app/src-tauri/tauri.conf.json').version")"
-          node scripts/stage-release.mjs "$version" "$HP_UPDATE_DOWNLOAD_BASE" installer-artifacts release-staging docs/ROADMAP.md
+          prefix="HelloPhotons-$version"
+          if [[ "${{ inputs.signed }}" == true ]]; then
+            node scripts/stage-release.mjs "$version" "$HP_UPDATE_DOWNLOAD_BASE" installer-artifacts release-staging docs/ROADMAP.md
+          else
+            date="$(git show -s --format=%cs HEAD | tr -d '-')"
+            prefix="$prefix-alpha-$date"
+            node scripts/stage-release.mjs --alpha "$version" "$date" installer-artifacts release-staging
+          fi
+          bash scripts/release-sources.sh "$GITHUB_SHA" "$prefix"
+          node scripts/stage-release.mjs --checksums release-staging
+          (cd release-staging && sha256sum --strict -c SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: HelloPhotons-distribution

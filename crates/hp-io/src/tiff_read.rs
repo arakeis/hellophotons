@@ -4,7 +4,7 @@
 //! enregistrer en TIFF 16 bits ou 32 bits flottants. Il n'a pas d'en-tête astronomique :
 //! l'objet, le capteur, etc. ne sont pas connus (la pré-analyse le dira).
 
-use crate::fits_read::ImageFile;
+use crate::{ImageFile, ScaleReport, ScaleSource};
 use hp_core::Image;
 use rayon::prelude::*;
 use std::io::{Cursor, Read, Seek};
@@ -89,41 +89,12 @@ fn read_from<R: Read + Seek>(r: R, planetary: bool) -> Result<ImageFile, TiffErr
         return Err(TiffError::Unsupported("profondeur planétaire".into()));
     }
     let (mut values, full) = to_f32(result)?;
-    if values.len() < w * h * stored {
+    let expected = w.checked_mul(h).and_then(|n| n.checked_mul(stored));
+    if !matches!(expected, Some(n) if n > 0 && n <= values.len()) {
         return Err(TiffError::Invalid("données incomplètes".into()));
     }
-    // Ramène entre 0 et 1 : par la valeur maximale du type, ou, pour les flottants,
-    // par le maximum de l'image s'il dépasse 1 (certains logiciels écrivent entre 0 et 65 535).
-    if planetary {
-        let scale = full.unwrap_or(1.);
-        for v in &mut values {
-            *v /= scale;
-            if !v.is_nan() && !(0.0..=1.).contains(v) {
-                return Err(TiffError::Invalid("valeur hors échelle".into()));
-            }
-        }
-    } else {
-        let full = full.unwrap_or_else(|| {
-            let max = values
-                .par_iter()
-                .copied()
-                .filter(|v| v.is_finite())
-                .reduce(|| 0.0, f32::max);
-            if max <= 1.0 {
-                1.0
-            } else if max <= 65_535.0 {
-                65_535.0
-            } else {
-                max
-            }
-        });
-        let k = 1.0 / full;
-        values
-            .par_iter_mut()
-            .for_each(|v| *v = if v.is_finite() { (*v * k).clamp(0.0, 1.0) } else { 0.0 });
-    }
     let plane = w * h;
-    let data = if planar || stored == 1 {
+    let mut data = if planar || stored == 1 {
         values.truncate(plane * keep);
         values
     } else {
@@ -135,9 +106,34 @@ fn read_from<R: Read + Seek>(r: R, planetary: bool) -> Result<ImageFile, TiffErr
         });
         out
     };
+    // Ignorer la transparence avant de mesurer le blanc commun aux canaux.
+    let scale = match full {
+        // L'échange planétaire refuse les valeurs hors échelle et garde les pixels manquants.
+        _ if planetary => {
+            let divisor = full.unwrap_or(1.);
+            for v in &mut data {
+                *v /= divisor;
+                if !v.is_nan() && !(0.0..=1.).contains(v) {
+                    return Err(TiffError::Invalid("valeur hors échelle".into()));
+                }
+            }
+            let source = if full.is_some() {
+                ScaleSource::Integer
+            } else {
+                ScaleSource::Linear
+            };
+            ScaleReport {
+                divisor,
+                ..ScaleReport::identity(source)
+            }
+        }
+        Some(white) => ScaleReport::apply(&mut data, ScaleSource::Integer, 0., white, true),
+        None => ScaleReport::estimated(&mut data),
+    };
     let image = Image::from_planes(w, h, keep, data).map_err(|e| TiffError::Invalid(e.to_string()))?;
     Ok(ImageFile {
         image,
+        scale,
         header: Vec::new(),
         properties: Vec::new(),
     })
@@ -189,6 +185,38 @@ mod tests {
             .write_image::<colortype::Gray32Float>(2, 1, &[0.25, 0.5])
             .unwrap();
         assert_eq!(read_tiff_bytes(bytes.get_ref()).unwrap().image.data(), &[0.25, 0.5]);
+    }
+
+    #[test]
+    fn floating_tiff_preserves_overflow_and_ignores_alpha() {
+        let mut bytes = Cursor::new(Vec::new());
+        TiffEncoder::new(&mut bytes)
+            .unwrap()
+            .write_image::<colortype::Gray32Float>(3, 1, &[0., 0.5, 1.02])
+            .unwrap();
+        assert_eq!(read_tiff_bytes(bytes.get_ref()).unwrap().image.data(), &[0., 0.5, 1.02]);
+
+        let mut bytes = Cursor::new(Vec::new());
+        TiffEncoder::new(&mut bytes)
+            .unwrap()
+            .write_image::<colortype::RGBA32Float>(2, 1, &[-0.1, 0.5, 1.02, 65535., f32::NAN, 1., 0., 65535.])
+            .unwrap();
+        let f = read_tiff_bytes(bytes.get_ref()).unwrap();
+        assert_eq!(f.image.data(), &[-0.1, 0., 0.5, 1., 1.02, 0.]);
+        assert_eq!(f.scale.replaced_non_finite, 1);
+        assert_eq!(f.scale.divisor, 1.);
+    }
+
+    #[test]
+    fn wide_float_tiff_uses_one_scale_without_clipping() {
+        let mut bytes = Cursor::new(Vec::new());
+        TiffEncoder::new(&mut bytes)
+            .unwrap()
+            .write_image::<colortype::Gray64Float>(4, 1, &[0., 32767.5, 65535., 131070.])
+            .unwrap();
+        let f = read_tiff_bytes(bytes.get_ref()).unwrap();
+        assert_eq!(f.image.data(), &[0., 0.5, 1., 2.]);
+        assert_eq!(f.scale.divisor, 65_535.);
     }
 
     #[test]

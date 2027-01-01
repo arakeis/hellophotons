@@ -1,5 +1,6 @@
 //! Appel du CLI GraXpert à partir de sa documentation publique.
 pub(crate) mod display;
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::{
     path::{Path, PathBuf},
@@ -127,17 +128,36 @@ pub(crate) fn probe_cli(path: Option<PathBuf>) -> Status {
 #[tauri::command(rename = "graxpert_status")]
 pub async fn graxpert_status_ipc(
     path: Option<PathBuf>,
+    app: tauri::AppHandle,
+    language: Option<String>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<Status, tauri::ipc::InvokeError> {
-    native_messages.reply(graxpert_status(path, state).await)
+    let result = async {
+        let path = path.map(|p| {
+            if p.extension().is_some_and(|ext| ext == "app") {
+                p.join("Contents/MacOS/GraXpert")
+            } else {
+                p
+            }
+        });
+        let path = match path {
+            Some(path) if executable_matches(&path) => {
+                Some(crate::executable_consent::approve(app, path, language.as_deref() == Some("en")).await?)
+            }
+            other => other,
+        };
+        graxpert_status(path, state).await
+    }
+    .await;
+    native_messages.reply(result)
 }
 
 async fn graxpert_status(path: Option<PathBuf>, state: State<'_, AppState>) -> Result<Status, UiMessage> {
     let status = tauri::async_runtime::spawn_blocking(move || probe_cli(path))
         .await
         .map_err(|e| e.to_string())?;
-    *state.graxpert_status.write().expect("verrou") = status.clone();
+    *state.graxpert_status.write_safe() = status.clone();
     Ok(status)
 }
 
@@ -309,10 +329,7 @@ pub(crate) fn run_cli(
         ExchangeMode::Direct => 1.0,
         _ => img.data().par_iter().copied().reduce(|| 1.0, f32::max),
     };
-    let format = match mode {
-        ExchangeMode::Linear => Format::LinearFits,
-        _ => Format::Fits,
-    };
+    let format = Format::LinearFits;
     let work = Workspace::new().map_err(failed)?;
     let exchange = if peak > 1.0 {
         let mut scaled = img.clone();
@@ -324,7 +341,7 @@ pub(crate) fn run_cli(
     .map_err(failed)?;
     job.step(0.1)?;
     let key = (cli.clone(), matches!(operation, Operation::Noise(_)));
-    let cpu = CPU_FALLBACK.lock().expect("verrou").contains(&key);
+    let cpu = CPU_FALLBACK.acquire().contains(&key);
     let mut core_ml_failed = false;
     let execution = work.execute(
         execution_command(cli, &exchange.input, &exchange.output, operation, cpu),
@@ -354,6 +371,16 @@ pub(crate) fn run_cli(
     };
     job.step(0.9)?;
     let mut result = exchange.read_result().map_err(failed)?;
+    if !matches!(mode, ExchangeMode::Linear) {
+        // Uniquement au rejeu : ces recettes ont enregistré le résultat de
+        // l'ancien lecteur FITS, y compris son écrêtage et sa règle du maximum.
+        let max = result.data().par_iter().copied().reduce(|| 0., f32::max);
+        let gain = if max <= 1. { 1. } else { 1. / max.max(65_535.) };
+        result
+            .data_mut()
+            .par_iter_mut()
+            .for_each(|v| *v = (*v * gain).clamp(0., 1.));
+    }
     if peak > 1.0 {
         result.data_mut().par_iter_mut().for_each(|v| *v *= peak);
     }
@@ -363,7 +390,7 @@ pub(crate) fn run_cli(
             format!("GraXpert · {summary}"),
             UiMessage::new("external.graxpert.cpuFallback", summary),
         );
-        let mut fallback = CPU_FALLBACK.lock().expect("verrou");
+        let mut fallback = CPU_FALLBACK.acquire();
         if !fallback.contains(&key) {
             fallback.push(key);
         }
@@ -458,6 +485,7 @@ async fn graxpert_gradient(
                 "La correction du gradient utilise l’image linéaire.",
             ));
         }
+        p.can_run(3)?;
         Ok((p.source(3), p.recipe.clone()))
     })?;
     let cli = state.graxpert_cli(false).ok_or(UiMessage::new(
@@ -472,7 +500,7 @@ async fn graxpert_gradient(
         let _ = on_progress.send(progress);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -486,8 +514,7 @@ async fn graxpert_gradient(
     let result = tauri::async_runtime::spawn_blocking(move || {
         let cache = input
             .graxpert_gradient
-            .lock()
-            .expect("verrou")
+            .acquire()
             .as_ref()
             .filter(|p| p.cli == chosen && p.settings.1 == settings.1)
             .cloned();
@@ -522,10 +549,11 @@ async fn graxpert_gradient(
             Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
             Err(e) => return Err(UiMessage::from(e)),
         };
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let project = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
+        project.can_run(3)?;
         if project.recipe != recipe
             || !Arc::ptr_eq(&project.source(3), &source)
             || state.graxpert_cli(false).as_ref() != Some(&cli)
@@ -541,7 +569,7 @@ async fn graxpert_gradient(
         if !apply {
             source.remember_preview(&pyramid, started);
         }
-        *source.graxpert_gradient.lock().expect("verrou") = Some(GradientPreview {
+        *source.graxpert_gradient.acquire() = Some(GradientPreview {
             cli: cli.clone(),
             settings,
             image: pyramid.clone(),
@@ -555,7 +583,7 @@ async fn graxpert_gradient(
         }
         Ok(state.record(project))
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 
@@ -570,8 +598,7 @@ pub async fn render_gradient(
     let cli = state.graxpert_cli(false);
     let corrected = source
         .graxpert_gradient
-        .lock()
-        .expect("verrou")
+        .acquire()
         .as_ref()
         .filter(|p| Some(&p.cli) == cli.as_ref())
         .map(|p| (p.settings.0, p.image.clone()));

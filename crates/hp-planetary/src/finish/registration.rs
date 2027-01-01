@@ -60,7 +60,7 @@ pub fn suggest(image: &Image, job: &Job) -> Result<Option<Alignment>, Error> {
         }
         let refine = |i: usize, l: f32, r: f32| {
             let curvature = 2. * best - l - r;
-            (curvature > 1e-5).then(|| i as f32 - 6. + 0.5 * (r - l) / curvature)
+            (curvature > 1e-5).then_some(i as f32 - 6. + 0.5 * (r - l) / curvature)
         };
         let dx = refine(bx, scores[by][bx - 1], scores[by][bx + 1]);
         let dy = refine(by, scores[by - 1][bx], scores[by + 1][bx]);

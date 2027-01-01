@@ -28,7 +28,10 @@ L’AppImage Linux contient aussi des bibliothèques système, dont GTK 3 et Web
   [Université de Bath](https://doi.org/10.15125/BATH-01225), Peter Sloan, 2023, CC BY 4.0 ;
   [ESO](https://archive.eso.org/cms/eso-data-access-policy.html), TRAPPIST et SPECULOOS, CC BY 4.0 ;
   [Deneb](https://deneb.science/), Luis Conti, CC0.
-- **Images de l'écran d'accueil** : NASA, ESA/Hubble et ESA/Webb. Crédits et conditions dans
+- **Accueil général** · Les photos d’Arnaud de Villèle, la séquence de Saturne du télescope Hubble
+  et les polices Inter et Outfit sont documentées dans
+  [les crédits de l’accueil](app/public/home/CREDITS.md).
+- **Images du mini-wiki** · NASA, ESA/Hubble et ESA/Webb. Crédits et conditions dans
   [`app/public/welcome/CREDITS.md`](app/public/welcome/CREDITS.md).
 - **Images de l'accueil de l'empilement** : nébuleuse de l'Iris (NGC 7023), © 2026 Arnaud de Villèle,
   sous CC BY 4.0. Fichiers et attribution dans

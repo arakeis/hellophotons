@@ -10,13 +10,16 @@ mod annotation;
 mod astrometry;
 pub mod batch;
 mod color_preview;
+mod diagnostics;
 mod dust;
 mod dust_share;
+mod executable_consent;
 mod filters;
 mod finishing;
 mod gaia;
 mod graxpert;
 pub mod laboratory;
+mod locks;
 mod native_message;
 mod noise_apply;
 mod noise_preview;
@@ -34,6 +37,7 @@ mod star_layers;
 mod starnet;
 mod version_notice;
 
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, RwLock};
@@ -106,26 +110,38 @@ impl Default for AppState {
 
 impl AppState {
     fn record(&self, project: &Project) -> ProjectView {
-        let mut timeline = self.timeline.lock().expect("verrou");
+        let mut timeline = self.timeline.acquire();
         timeline.record(project);
         timeline.view(project, &self.registry)
     }
 
     fn graxpert_cli(&self, noise: bool) -> Option<rc_astro::Cli> {
-        self.graxpert_status.read().expect("verrou").cli(noise)
+        self.graxpert_status.read_safe().cli(noise)
     }
     fn noise_cli(&self) -> Option<rc_astro::Cli> {
-        self.external_status.read().expect("verrou").cli(rc_astro::Tool::Noise)
+        self.external_status.read_safe().cli(rc_astro::Tool::Noise)
     }
 }
 
 #[tauri::command(rename = "external_tools")]
 async fn external_tools_ipc(
     path: Option<PathBuf>,
+    app: tauri::AppHandle,
+    language: Option<String>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<rc_astro::Status, tauri::ipc::InvokeError> {
-    native_messages.reply(external_tools(path, state).await)
+    let result = async {
+        let path = match path {
+            Some(path) if rc_astro::executable_matches(&path) => {
+                Some(executable_consent::approve(app, path, language.as_deref() == Some("en")).await?)
+            }
+            other => other,
+        };
+        external_tools(path, state).await
+    }
+    .await;
+    native_messages.reply(result)
 }
 
 async fn external_tools(path: Option<PathBuf>, state: State<'_, AppState>) -> Result<rc_astro::Status, UiMessage> {
@@ -134,7 +150,7 @@ async fn external_tools(path: Option<PathBuf>, state: State<'_, AppState>) -> Re
     let status = tauri::async_runtime::spawn_blocking(move || rc_astro::probe(path))
         .await
         .map_err(|error| error.to_string())?;
-    let mut project = state.project.write().expect("verrou");
+    let mut project = state.project.write_safe();
     if state.external_revision.load(Ordering::SeqCst) != revision {
         return Err(UiMessage::new(
             "error.external.checkSuperseded",
@@ -143,9 +159,9 @@ async fn external_tools(path: Option<PathBuf>, state: State<'_, AppState>) -> Re
     }
     if let Some(project) = project.as_mut() {
         project.optics_cli = status.cli(rc_astro::Tool::Correct);
-        project.star_engine_available = status.stars.available || state.starnet.read().expect("verrou").is_some();
+        project.star_engine_available = status.stars.available || state.starnet.read_safe().is_some();
     }
-    *state.external_status.write().expect("verrou") = status.clone();
+    *state.external_status.write_safe() = status.clone();
     Ok(status)
 }
 
@@ -302,14 +318,14 @@ async fn open_with(
     }
     let solve_on_open =
         try_astrometry && project.wcs.is_none() && (astrometry::bundled().is_some() || astrometry::locate().is_some());
-    let mut guard = state.project.write().expect("verrou");
-    let external = state.external_status.read().expect("verrou");
+    let mut guard = state.project.write_safe();
+    let external = state.external_status.read_safe();
     project.optics_cli = external.cli(rc_astro::Tool::Correct);
-    project.star_engine_available = external.stars.available || state.starnet.read().expect("verrou").is_some();
-    state.timeline.lock().expect("verrou").clear();
+    project.star_engine_available = external.stars.available || state.starnet.read_safe().is_some();
+    state.timeline.acquire().clear();
     let view = state.record(&project);
     *guard = Some(project);
-    *state.generation.lock().expect("verrou") += 1;
+    *state.generation.acquire() += 1;
     Ok(Opened {
         project: view,
         read_ms,
@@ -354,7 +370,7 @@ async fn open_image(
 
 /// Lit le projet ouvert, ou renvoie une erreur s'il n'y en a pas.
 fn with_project<T>(state: &AppState, f: impl FnOnce(&Project) -> Result<T, UiMessage>) -> Result<T, UiMessage> {
-    let guard = state.project.read().expect("verrou");
+    let guard = state.project.read_safe();
     f(guard
         .as_ref()
         .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?)
@@ -364,15 +380,19 @@ fn with_project<T>(state: &AppState, f: impl FnOnce(&Project) -> Result<T, UiMes
 #[tauri::command(rename = "save_image")]
 async fn save_image_ipc(
     path: PathBuf,
+    finish: Option<FinishExport>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<(), tauri::ipc::InvokeError> {
-    native_messages.reply(save_image(path, state).await)
+    native_messages.reply(save_image(path, finish, &state).await)
 }
 
-async fn save_image(path: PathBuf, state: State<'_, AppState>) -> Result<(), UiMessage> {
-    let (shown, header) = with_project(&state, |p| Ok((p.current.clone(), p.header.clone())))?;
-    tauri::async_runtime::spawn_blocking(move || hp_io::save_image(&path, shown.image(), &header))
+async fn save_image(path: PathBuf, finish: Option<FinishExport>, state: &AppState) -> Result<(), UiMessage> {
+    let finish = finish.unwrap_or_default();
+    let (source, header) = with_project(state, |p| {
+        Ok((annotation::Source::from_project(p, finish.stars_v2)?, p.header.clone()))
+    })?;
+    tauri::async_runtime::spawn_blocking(move || hp_io::save_image(&path, &finish.primary_image(&source), &header))
         .await
         .map_err(UiMessage::unknown)?
         .map_err(UiMessage::from)
@@ -392,6 +412,22 @@ struct FinishExport {
     stars_size: Option<u8>,
     stars_v2: Option<star_layers::StarFinish>,
     annotation: Option<annotation::Options>,
+}
+
+impl FinishExport {
+    /// Même image principale pour Enregistrer l’image et Exporter. Sans calque
+    /// ni annotation, éviter de dupliquer le tableau de pixels en mémoire.
+    fn primary_image<'a>(&self, source: &'a annotation::Source) -> std::borrow::Cow<'a, hp_core::Image> {
+        let options = self.annotation.clone().unwrap_or_default().drawn();
+        if source.layers.is_none() && !options.overlays() {
+            return std::borrow::Cow::Borrowed(source.image.image());
+        }
+        std::borrow::Cow::Owned(source.rasterize(
+            &options,
+            self.stars_amount.unwrap_or(100),
+            self.stars_size.unwrap_or(100),
+        ))
+    }
 }
 
 /// Étape 10 : exporte l'image courante dans les formats choisis.
@@ -424,18 +460,13 @@ async fn export_image(
     let finish = finish.unwrap_or_default();
     let (source, header, mut snapshot, generation) = with_project(&state, |p| {
         Ok((
-            annotation::Source {
-                image: p.current.clone(),
-                layers: p.star_layers.clone(),
-                stars_v2: finish.stars_v2,
-                wcs: p.wcs,
-            },
+            annotation::Source::from_project(p, finish.stars_v2)?,
             p.header.clone(),
             p.clone(),
-            *state.generation.lock().expect("verrou"),
+            *state.generation.acquire(),
         ))
     })?;
-    let annotation = finish.annotation.unwrap_or_default();
+    let annotation = finish.annotation.clone().unwrap_or_default();
     let t = Instant::now();
     let mix = serde_json::json!({"jpegQuality":jpeg_quality.clamp(1,100),"wcs":source.wcs,"starsAmount":finish.stars_amount.unwrap_or(100),"starsSize":finish.stars_size.unwrap_or(100),"starsV2":finish.stars_v2,"annotation":annotation});
     let recorded = mix.clone();
@@ -444,7 +475,7 @@ async fn export_image(
         let amount = finish.stars_amount.unwrap_or(100);
         let size = finish.stars_size.unwrap_or(100);
         let clean_options = annotation::Options::default();
-        let painted = source.rasterize(&annotation.clone().drawn(), amount, size);
+        let painted = finish.primary_image(&source);
         let mut paths =
             hp_io::export(&base, &painted, &header, &fmts, jpeg_quality.clamp(1, 100)).map_err(UiMessage::from)?;
         if !annotation.clean_only && annotation.overlays() && annotation.clean_copy {
@@ -484,11 +515,11 @@ async fn export_image(
     .await
     .map_err(|e| e.to_string())??;
     let files: Vec<String> = paths.drain(..).map(|p| p.to_string_lossy().into_owned()).collect();
-    let mut guard = state.project.write().expect("verrou");
+    let mut guard = state.project.write_safe();
     let project = guard
         .as_mut()
         .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?;
-    if generation != *state.generation.lock().expect("verrou") {
+    if generation != *state.generation.acquire() {
         return Err(UiMessage::new(
             "error.export.projectChanged",
             "Projet changé pendant l’export.",
@@ -521,7 +552,7 @@ fn confirm_identification(identity: Identity, state: State<'_, AppState>) -> Res
         ));
     }
 
-    let mut guard = state.project.write().expect("verrou");
+    let mut guard = state.project.write_safe();
     let project = guard
         .as_mut()
         .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?;
@@ -549,7 +580,7 @@ fn draft_source_key(step: u8, state: State<'_, AppState>) -> Result<String, UiMe
     with_project(&state, |p| {
         Ok(format!(
             "{}:{step}:{:p}",
-            *state.generation.lock().expect("verrou"),
+            *state.generation.acquire(),
             Arc::as_ptr(&p.source(step).pyramid)
         ))
     })
@@ -562,10 +593,80 @@ fn default_params_ipc(
     step: u8,
     linked: Option<bool>,
     automatic: Option<bool>,
+    recorded: Option<bool>,
     state: State<'_, AppState>,
     native_messages: crate::native_message::NativeMessages,
 ) -> Result<Params, tauri::ipc::InvokeError> {
+    if recorded == Some(true) {
+        let history = state.timeline.acquire();
+        return native_messages.reply(
+            history
+                .snapshot(step)
+                .ok_or_else(|| {
+                    UiMessage::new(
+                        "error.history.snapshotUnavailable",
+                        "Aucun instantané disponible pour cette action.",
+                    )
+                })
+                .and_then(|p| {
+                    if automatic == Some(true) {
+                        p.suggested_params(step, linked, &state.registry)
+                    } else {
+                        p.default_params(step, linked, &state.registry)
+                    }
+                }),
+        );
+    }
     native_messages.reply(default_params(step, linked, automatic, state))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RecordedStepSettings {
+    project: ProjectView,
+    params: Params,
+    index: usize,
+    dust: Option<dust::View>,
+}
+
+/// Ouvrir les réglages historiques ne modifie aucun traitement actif.
+#[tauri::command(rename = "recorded_step_settings")]
+fn recorded_step_settings_ipc(
+    step: u8,
+    state: State<'_, AppState>,
+    native_messages: crate::native_message::NativeMessages,
+) -> Result<RecordedStepSettings, tauri::ipc::InvokeError> {
+    native_messages.reply((|| {
+        let history = state.timeline.acquire();
+        let mut p = history
+            .snapshot(step)
+            .map(std::borrow::Cow::into_owned)
+            .ok_or_else(|| {
+                UiMessage::new(
+                    "error.history.snapshotUnavailable",
+                    "Aucun instantané disponible pour cette action.",
+                )
+            })?;
+        project::file::configure(&mut p, &state);
+        let entry = p
+            .recipe
+            .entries()
+            .iter()
+            .rev()
+            .find(|e| e.step == step && e.action == hp_core::Action::Applied)
+            .ok_or_else(|| UiMessage::new("error.step.appliedSettingsMissing", "réglages appliqués introuvables"))?;
+        let params = if step == 12 {
+            entry.params.clone()
+        } else {
+            p.default_params(step, None, &state.registry)?
+        };
+        Ok(RecordedStepSettings {
+            project: p.view(&state.registry),
+            index: p.recipe.entries().len(),
+            dust: (step == 12).then(|| dust::recorded_view(&params)).transpose()?,
+            params,
+        })
+    })())
 }
 
 fn default_params(
@@ -617,12 +718,14 @@ async fn preview_step(
     display: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<CurvePreview, UiMessage> {
-    let shown = with_project(&state, |p| Ok(p.source(step)))?;
+    let (shown, generation) = with_project(&state, |p| {
+        p.can_run(step)?;
+        Ok((p.source(step), *state.generation.acquire()))
+    })?;
     let process = state
         .registry
         .for_step(step)
         .ok_or(UiMessage::new("error.step.unavailable", "étape pas encore disponible"))?;
-    let generation = *state.generation.lock().expect("verrou");
     let source = shown.clone();
     let settings = params.clone();
     let (curves, preview) = tauri::async_runtime::spawn_blocking(move || {
@@ -648,9 +751,10 @@ async fn preview_step(
     })
     .await
     .map_err(|e| e.to_string())??;
-    let mut guard = state.project.write().expect("verrou");
-    if *state.generation.lock().expect("verrou") == generation
+    let mut guard = state.project.write_safe();
+    if *state.generation.acquire() == generation
         && let Some(p) = guard.as_mut()
+        && p.can_run(step).is_ok()
         && Arc::ptr_eq(&source, &p.source(step))
     {
         let curve = hp_preview::DisplayStretch::from_curves(&curves);
@@ -734,7 +838,7 @@ fn ghs_black_fraction_uses_linear_pixels_and_all_channels() {
 /// Retire l'aperçu en direct (on quitte l'étape, ou on revient aux réglages de départ).
 #[tauri::command]
 fn clear_preview(state: State<'_, AppState>) {
-    if let Some(p) = state.project.write().expect("verrou").as_mut() {
+    if let Some(p) = state.project.write_safe().as_mut() {
         p.preview = None;
     }
 }
@@ -816,7 +920,7 @@ fn alternative_preview(step: u8, params: Params, state: State<'_, AppState>) -> 
         let source = p.source(step);
         if step == 4 {
             let settings = p.color_settings(&params).map_err(UiMessage::from)?;
-            let cached = source.gaia.lock().expect("verrou");
+            let cached = source.gaia.acquire();
             Ok(cached
                 .as_ref()
                 .filter(|(wcs, s, _, _)| Some(*wcs) == p.wcs && s == &settings)
@@ -830,8 +934,7 @@ fn alternative_preview(step: u8, params: Params, state: State<'_, AppState>) -> 
             );
             Ok(source
                 .graxpert_gradient
-                .lock()
-                .expect("verrou")
+                .acquire()
                 .as_ref()
                 .map(|preview| preview.status(cli.as_ref(), settings))
                 .unwrap_or_else(|| serde_json::json!({"ready":false})))
@@ -925,7 +1028,8 @@ async fn run_step(
     if step == 6 {
         return noise_apply::apply(&state, params, on_progress).await;
     }
-    let (img, ctx, can_suggest_green, colors, boost, guide, green) = with_project(&state, |p| {
+    let (img, ctx, can_suggest_green, colors, boost, guide, green, generation, recipe) = with_project(&state, |p| {
+        p.can_run(step)?;
         let source = if reducing {
             p.green_source().ok_or(UiMessage::new(
                 "error.green.requiresFreshStretch",
@@ -935,12 +1039,6 @@ async fn run_step(
             p.source(step)
         };
         let colors = if step == 4 {
-            if !p.color_available() {
-                return Err(UiMessage::new(
-                    "error.colour.linearRequired",
-                    "L’équilibrage nécessite une image couleur linéaire.",
-                ));
-            }
             let mut settings = p.color_settings(&params).map_err(UiMessage::from)?;
             settings.response_profile = None;
             Some(settings)
@@ -960,6 +1058,8 @@ async fn run_step(
             } else {
                 0
             },
+            *state.generation.acquire(),
+            p.recipe.clone(),
         ))
     })?;
     let process: Arc<dyn Process> = if reducing {
@@ -970,29 +1070,16 @@ async fn run_step(
             .for_step(step)
             .ok_or(UiMessage::new("error.step.unavailable", "étape pas encore disponible"))?
     };
-    if step == 5 && ctx.stretched {
-        return Err(UiMessage::new(
-            "error.sharp.linearRequired",
-            "La déconvolution utilise l’image linéaire.",
-        ));
-    }
-    if step == 3 && ctx.stretched {
-        return Err(UiMessage::new(
-            "error.gradient.removeLinear",
-            "Le gradient se retire sur l’image linéaire.",
-        ));
-    }
     let params = match boost {
         Some(settings) => serde_json::to_value(settings).map_err(|e| e.to_string())?,
         None => params,
     };
     let label = process.history_label(img.image(), &params);
-    let generation = *state.generation.lock().expect("verrou");
     let job = Arc::new(Job::with_progress(move |f| {
         let _ = on_progress.send(f);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new(
                 "error.operation.alreadyRunning",
@@ -1050,8 +1137,8 @@ async fn run_step(
             Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
             Err(e) => return Err(UiMessage::from(e)),
         };
-        let mut guard = state.project.write().expect("verrou");
-        if *state.generation.lock().expect("verrou") != generation {
+        let mut guard = state.project.write_safe();
+        if *state.generation.acquire() != generation || guard.as_ref().is_some_and(|p| p.recipe != recipe) {
             return Err(UiMessage::new(
                 "error.operation.sourceChanged",
                 "L’image de départ a changé pendant le calcul.",
@@ -1064,6 +1151,7 @@ async fn run_step(
         let project = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?;
+        project.can_run(step)?;
         let label = if let Some(analysis) = gradient {
             let detail = match analysis.degree {
                 Some(1) => "plan incliné",
@@ -1110,7 +1198,7 @@ async fn run_step(
         }
         Ok(state.record(project))
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 
@@ -1127,7 +1215,7 @@ fn show_source_ipc(
 }
 
 fn show_source(step: u8, state: State<'_, AppState>) -> Result<(usize, usize), UiMessage> {
-    let mut guard = state.project.write().expect("verrou");
+    let mut guard = state.project.write_safe();
     let p = guard
         .as_mut()
         .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?;
@@ -1145,7 +1233,7 @@ fn show_source(step: u8, state: State<'_, AppState>) -> Result<(usize, usize), U
 /// Demande l'arrêt du calcul en cours.
 #[tauri::command]
 fn cancel_step(state: State<'_, AppState>) -> bool {
-    let running = state.running.lock().expect("verrou");
+    let running = state.running.acquire();
     let Some(job) = running.as_ref() else { return false };
     job.cancel();
     true
@@ -1161,19 +1249,19 @@ fn restart_stretch_ipc(
 }
 
 fn restart_stretch(state: State<'_, AppState>) -> Result<ProjectView, UiMessage> {
-    let running = state.running.lock().expect("verrou");
+    let running = state.running.acquire();
     if running.is_some() {
         return Err(UiMessage::new(
             "error.operation.processing",
             "Un traitement est en cours.",
         ));
     }
-    let mut guard = state.project.write().expect("verrou");
+    let mut guard = state.project.write_safe();
     let project = guard
         .as_mut()
         .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?;
     project.restart_stretch()?;
-    *state.generation.lock().expect("verrou") += 1;
+    *state.generation.acquire() += 1;
     Ok(state.record(project))
 }
 
@@ -1188,7 +1276,7 @@ fn skip_step_ipc(
 }
 
 fn skip_step(step: u8, state: State<'_, AppState>) -> Result<ProjectView, UiMessage> {
-    let mut guard = state.project.write().expect("verrou");
+    let mut guard = state.project.write_safe();
     let project = guard
         .as_mut()
         .ok_or(UiMessage::new("error.project.noImage", "aucune image ouverte"))?;
@@ -1484,10 +1572,9 @@ async fn render_view(
         let pair = if let Some(saved) = recorded_step {
             state
                 .timeline
-                .lock()
-                .expect("verrou")
+                .acquire()
                 .snapshot(saved)
-                .and_then(|p| graxpert::display::Pair::applied(p, step))
+                .and_then(|p| graxpert::display::Pair::applied(&p, step))
         } else {
             with_project(&state, |p| Ok(graxpert::display::Pair::applied(p, step)))?
         };
@@ -1497,7 +1584,7 @@ async fn render_view(
     }
     if let Some(step) = recorded_step {
         let (shown, (dx, dy), stretch, automatic) = {
-            let history = state.timeline.lock().expect("verrou");
+            let history = state.timeline.acquire();
             let p = history.snapshot(step).ok_or(UiMessage::new(
                 "error.history.imageUnavailable",
                 "Image de cette étape indisponible.",
@@ -1505,6 +1592,7 @@ async fn render_view(
             let (shown, offset) = if step == 8
                 && let Some(layers) = &p.star_layers
             {
+                layers.validate_for(p.current.image())?;
                 let layer = match (after, star_layer.as_deref()) {
                     (false, _) | (_, Some("original")) => &layers.original,
                     (_, Some("stars")) => &layers.stars,
@@ -1650,6 +1738,11 @@ async fn render_view(
             } else {
                 p.current.clone()
             };
+            if boost_stars.is_some()
+                && let Some(layers) = &p.star_layers
+            {
+                layers.validate_for(source.image())?;
+            }
             Ok((source, settings, p.linear_guide(), p.star_layers.clone()))
         })?;
         let cache = state.finishing.clone();
@@ -1793,6 +1886,8 @@ fn memory_mb() -> f64 {
 /// `HP_FILE` utilise une image ou vérifie la réouverture d’un fichier `.hellophotons`.
 #[derive(Serialize)]
 struct AutotestConfig {
+    versions: bool,
+    security: bool,
     version_notice: Option<String>,
     association: bool,
     ghs: bool,
@@ -1844,6 +1939,8 @@ fn autotest_config() -> Option<AutotestConfig> {
         eprintln!("Contrôles de finition dans {}", folder.display());
     }
     Some(AutotestConfig {
+        versions: std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions"),
+        security: std::env::var_os("HP_UI_SECURITY").is_some(),
         version_notice: (std::env::var("HP_UI_CONTRACT").as_deref() == Ok("version_notice"))
             .then(|| std::env::var("HP_VERSION_NOTICE_SCENARIO").unwrap_or_else(|_| "unavailable".into())),
         association: std::env::var_os("HP_UI_ASSOCIATION").is_some(),
@@ -1890,6 +1987,12 @@ fn autotest_trace(message: String) {
 fn finish_autotest(report: String, passed: Option<bool>, app: tauri::AppHandle) -> Result<(), String> {
     let path = std::env::var("HP_AUTOTEST").map_err(|e| e.to_string())?;
     std::fs::write(&path, report).map_err(|e| e.to_string())?;
+    if passed != Some(false)
+        && std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions")
+        && std::env::var_os("HP_AUTOTEST_HOLD").is_some()
+    {
+        return Ok(());
+    }
     app.exit(if passed == Some(false) { 1 } else { 0 });
     Ok(())
 }
@@ -1942,6 +2045,9 @@ pub fn run() {
     if std::env::var_os("HP_AUTOTEST").is_some() {
         for window in &mut context.config_mut().app.windows {
             window.background_throttling = Some(tauri::utils::config::BackgroundThrottlingPolicy::Disabled);
+            if std::env::var("HP_UI_CONTRACT").as_deref() == Ok("versions") {
+                window.profile_identifier = Some(*uuid::Uuid::new_v4().as_bytes());
+            }
         }
     }
     // Le contrat P5 peut exercer les deux langues sans écrire la préférence utilisateur.
@@ -1950,6 +2056,8 @@ pub fn run() {
         builder = builder.append_invoke_initialization_script(format!(";window.__HP_TEST_LANG__='{language}';"));
     }
     builder
+        .plugin(diagnostics::plugin())
+        .on_menu_event(diagnostics::menu)
         .on_page_load(|window,payload| {
             if std::env::var_os("HP_AUTOTEST").is_some(){
                 eprintln!("Test : page {:?} {}",payload.event(),payload.url());
@@ -1978,6 +2086,17 @@ pub fn run() {
             });
             if std::env::var_os("HP_AUTOTEST").is_some(){eprintln!("Test : fenêtres initialisées {:?}",app.webview_windows().keys().collect::<Vec<_>>());}
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "macos")]
+                {
+                    unsafe extern "C" {
+                        fn hp_install_quit_guard(window: *mut std::ffi::c_void) -> bool;
+                    }
+                    // SAFETY: setup s'exécute sur le fil principal. AppKit ne garde
+                    // qu'une référence faible à la NSWindow fournie par Tauri.
+                    if !unsafe { hp_install_quit_guard(window.ns_window()?) } {
+                        return Err("Impossible de protéger la fermeture de l’application".into());
+                    }
+                }
                 if let Err(error) = fit_startup_window(&window) {
                     eprintln!("Impossible d’ajuster la fenêtre au lancement : {error}");
                 }
@@ -1987,10 +2106,12 @@ pub fn run() {
             Ok(())
         })
         .manage(project_files::LaunchProjects::from_args())
+        .manage(project::file::recovery::Sessions::default())
         .manage(stacking::StackState::default())
         .manage(planetary::PlanetaryState::default())
         .manage(planetary::FinishState::default())
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(diagnostics::logged_handler![
+            diagnostics::diagnostic_event,
             filters::filter_library,
             filters::change_filter,
             planetary::planetary_inspect,
@@ -2027,13 +2148,18 @@ pub fn run() {
             project::file::save_project_ipc,
             project::file::open_project_ipc,
             project::file::restore_history_ipc,
-            project::file::recovery_path_ipc,
+            project::file::recovery::list_ipc => "list_recoveries",
+            project::file::recovery::open_ipc => "open_recovery",
+            project::file::recovery::save_ipc => "save_recovery",
+            project::file::recovery::finish_ipc => "finish_recovery",
             project::file::history_cache,
             save_image_ipc,
             export_image_ipc,
             confirm_identification_ipc,
             lookup_object,
             default_params_ipc,
+            recorded_step_settings_ipc,
+            project::file::resume_history_step_ipc,
             draft_source_key_ipc,
             preview_step_ipc,
             prepare_boost_ipc,

@@ -104,7 +104,7 @@ fn fits(root: &Path, name: &str, data: Vec<f32>, gain: i32, kind: &str) -> Resul
     if kind == "'Master Dark'" {
         cards.push(("NCOMBINE", &n));
     }
-    hp_io::write_fits(&mut std::fs::File::create_new(&path)?, &image, &cards)?;
+    hp_io::write_fits_with_white(&mut std::fs::File::create_new(&path)?, &image, &cards, 16_383.)?;
     inspect(&path, false)
 }
 

@@ -1,4 +1,5 @@
 //! Séparation externe et recomposition non destructive de l'image étirée.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::{
     path::PathBuf,
@@ -104,9 +105,27 @@ pub struct Layers {
     pub original: Arc<Shown>,
     pub object: Arc<Shown>,
     pub stars: Arc<Shown>,
+    /// Faux si un ancien projet ne permet pas de retrouver la géométrie des étoiles.
+    pub(crate) aligned: bool,
 }
 
 impl Layers {
+    /// Une ancienne séparation ne peut pas être plaquée sur une image recadrée.
+    pub(crate) fn validate_for(&self, image: &Image) -> Result<(), UiMessage> {
+        let shape = |i: &Image| (i.width(), i.height(), i.channels());
+        if !self.aligned
+            || [&self.original, &self.object, &self.stars]
+                .iter()
+                .any(|s| shape(s.image()) != shape(image))
+        {
+            return Err(UiMessage::new(
+                "error.stars.layerMismatch",
+                "Les étoiles ne sont plus alignées sur l’image. Reviens avant la séparation.",
+            ));
+        }
+        Ok(())
+    }
+
     pub(crate) fn new(original: Arc<Shown>, object: Arc<Shown>) -> Self {
         let mut stars = original.image().clone();
         for (star, background) in stars.data_mut().iter_mut().zip(object.image().data()) {
@@ -117,6 +136,7 @@ impl Layers {
             original,
             object,
             stars,
+            aligned: true,
         }
     }
 
@@ -156,8 +176,7 @@ impl Layers {
 pub fn external_stars_step(state: State<'_, AppState>) -> Option<StepView> {
     state
         .project
-        .read()
-        .expect("verrou")
+        .read_safe()
         .as_ref()
         .map(|project| project.stars_step(&state.registry))
 }
@@ -217,20 +236,14 @@ async fn separate_stars(
     state: State<'_, AppState>,
 ) -> Result<ProjectView, UiMessage> {
     let (source, recipe) = with_project(&state, |p| {
-        if !p.ctx.stretched || p.recipe.last_action(9) == Some(hp_core::Action::Applied) {
-            return Err(UiMessage::new(
-                "error.stars.order",
-                "Sépare les étoiles après l’étirement et avant la finition.",
-            ));
-        }
+        p.can_run(8)?;
         Ok((p.source(8), p.recipe.clone()))
     })?;
     let (starnet, sxt) = match engine.as_str() {
         "sxt" => {
             let cli = state
                 .external_status
-                .read()
-                .expect("verrou")
+                .read_safe()
                 .cli(Tool::Stars)
                 .ok_or(UiMessage::new(
                     "error.stars.sxtUnavailable",
@@ -239,7 +252,7 @@ async fn separate_stars(
             (None, Some(cli))
         }
         "starnet" => {
-            let cli = state.starnet.read().expect("verrou").clone().ok_or(UiMessage::new(
+            let cli = state.starnet.read_safe().clone().ok_or(UiMessage::new(
                 "error.stars.acceptLicence",
                 "Consulte et accepte la licence StarNet dans les réglages.",
             ))?;
@@ -263,7 +276,7 @@ async fn separate_stars(
         let _ = on_progress.send(progress);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -298,8 +311,7 @@ async fn separate_stars(
         }
         let cached = input
             .star_previews
-            .lock()
-            .expect("verrou")
+            .acquire()
             .iter()
             .find(|(engine, key, _)| engine == &chosen_engine && key == &cache_key)
             .map(|(_, _, shown)| shown.clone());
@@ -332,7 +344,7 @@ async fn separate_stars(
             Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
             Err(e) => return Err(UiMessage::from(e)),
         };
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let project = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
@@ -351,7 +363,7 @@ async fn separate_stars(
             ("stars.starnet", "Étoiles séparées (StarNet)")
         };
         {
-            let mut previews = source.star_previews.lock().expect("verrou");
+            let mut previews = source.star_previews.acquire();
             previews.retain(|(saved, _, _)| saved != &engine);
             previews.push((engine.clone(), saved_key, layers.object.clone()));
         }
@@ -371,16 +383,16 @@ async fn separate_stars(
         project.set_layers(layers);
         Ok(state.record(project))
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 
 fn current_cache_key(state: &AppState, engine: &str) -> Option<String> {
     if engine == "sxt" {
-        let cli = state.external_status.read().expect("verrou").cli(Tool::Stars)?;
+        let cli = state.external_status.read_safe().cli(Tool::Stars)?;
         Some(format!("{}:{:?}", cli.path.display(), cli.version.as_ref()))
     } else if engine == "starnet" {
-        Some(state.starnet.read().expect("verrou").as_ref()?.key())
+        Some(state.starnet.read_safe().as_ref()?.key())
     } else {
         None
     }
@@ -400,8 +412,7 @@ fn star_preview_ready(engine: String, state: State<'_, AppState>) -> Result<bool
     with_project(&state, |p| {
         Ok(p.source(8)
             .star_previews
-            .lock()
-            .expect("verrou")
+            .acquire()
             .iter()
             .any(|(saved, saved_key, _)| saved == &engine && Some(saved_key) == key.as_ref()))
     })
@@ -419,8 +430,7 @@ pub async fn render_preview(
         let source = p.source(8);
         let object = source
             .star_previews
-            .lock()
-            .expect("verrou")
+            .acquire()
             .iter()
             .find(|(saved, saved_key, _)| saved == engine && Some(saved_key) == key.as_ref())
             .map(|(_, _, shown)| shown.clone())
@@ -451,6 +461,7 @@ pub async fn render_stars(state: &AppState, layer: &str, region: Region) -> Resu
             "error.stars.layersUnavailable",
             "Aucune séparation d’étoiles.",
         ))?;
+        layers.validate_for(p.current.image())?;
         Ok(match layer {
             "stars" => layers.stars.clone(),
             "original" => layers.original.clone(),

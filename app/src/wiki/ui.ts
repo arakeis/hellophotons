@@ -2,7 +2,6 @@ import { sessionLanguage } from "../i18n/session";
 import { categoryLabel, kindLabel, sectionLabel, wt } from "./labels";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { ViewTabs } from "../ui/view-tabs";
-import { skyLabel } from "../welcome/gallery";
 import { articles, articlesById } from "./catalogue";
 import { constellationSection } from "./constellations";
 import { categories, plainText, searchArticles, sectionNames, type Article, type Category, type ObjectImage, type Section } from "./content";
@@ -38,7 +37,7 @@ export function openWiki(id?: string, origin?: HTMLElement, afterClose?: () => v
     onReaderClose = afterClose;
     returnFocus = origin ?? (document.activeElement as HTMLElement | null);
     const viewer = document.querySelector<HTMLElement>(".img")!;
-    backdrop = [...document.querySelectorAll<HTMLElement>(".top, .side, .card, .grip, .console"),
+    backdrop = [...document.querySelectorAll<HTMLElement>(".top, .side, .card, .grip, .status-bar"),
       ...viewer.querySelectorAll<HTMLElement>(":scope > *")].filter(element => !element.inert);
     for (const element of backdrop) element.inert = true;
     reader = document.createElement("article");
@@ -198,7 +197,11 @@ function renderArticle(container: HTMLElement, article: Article, page: { section
   show(page.section ?? items[0][0]);
 }
 
-export function imageCredit(image: ObjectImage): string {
+function skyLabel(sky: ObjectImage["sky"]): string {
+  return wt(sky === "les deux" ? "wiki.both" : sky === "nord" ? "wiki.north" : "wiki.south");
+}
+
+function imageCredit(image: ObjectImage): string {
   return `${escapeHtml(image.credit)} ·
     <a href="${escapeHtml(image.licenseUrl)}" data-wiki-external>${escapeHtml(image.license)}</a> ·
     <a href="${escapeHtml(image.source)}" data-wiki-external>${escapeHtml(wt("wiki.source", { agency: image.agency }))}</a>`;

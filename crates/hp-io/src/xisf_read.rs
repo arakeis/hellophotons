@@ -8,8 +8,8 @@
 //!
 //! Parallèle PHP : l'en-tête se lit comme un `SimpleXMLElement`, et les données comme un `unpack()`.
 
-use crate::fits_read::ImageFile;
 use crate::xisf_codec::{self, Compression};
+use crate::{ImageFile, ScaleReport, ScaleSource};
 use hp_core::Image;
 use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
@@ -109,31 +109,23 @@ struct ImageDesc {
     text_encoding: Option<String>,
 }
 
-/// Lit un XISF déjà en mémoire.
-pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
-    decode_xisf(bytes, Mode::Image)
+/// Les projets et les images XISF suivent le même contrat de pixels flottants.
+pub fn read_project_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    read_xisf_bytes(bytes)
 }
 
-/// Un instantané HelloPhotons peut dépasser le blanc ou passer sous le fond du ciel.
-/// Conserver ces valeurs pour retrouver exactement les pixels du traitement.
-pub fn read_project_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
-    decode_xisf(bytes, Mode::Project)
+/// Lit un XISF déjà en mémoire.
+pub fn read_xisf_bytes(bytes: &[u8]) -> Result<ImageFile, XisfError> {
+    decode_xisf(bytes, false)
 }
 
 /// Bloc interne non compressé d'un projet planétaire. Le masque de couverture
 /// est validé par le lecteur du projet, qui a besoin des NaN d'origine.
 pub fn read_planetary_frame(bytes: &[u8]) -> Result<ImageFile, XisfError> {
-    decode_xisf(bytes, Mode::Planetary)
+    decode_xisf(bytes, true)
 }
 
-#[derive(PartialEq)]
-enum Mode {
-    Image,
-    Project,
-    Planetary,
-}
-
-fn decode_xisf(bytes: &[u8], mode: Mode) -> Result<ImageFile, XisfError> {
+fn decode_xisf(bytes: &[u8], planetary: bool) -> Result<ImageFile, XisfError> {
     // --- 1. Signature et longueur de l'en-tête ---
     if bytes.len() < 16 || &bytes[..8] != SIGNATURE {
         return Err(invalid("signature XISF0100 absente"));
@@ -152,7 +144,7 @@ fn decode_xisf(bytes: &[u8], mode: Mode) -> Result<ImageFile, XisfError> {
     // --- 3. Les données ---
     let (w, h, c) = desc.geometry.ok_or_else(|| invalid("attribut geometry manquant"))?;
     let sample = desc.sample.ok_or_else(|| invalid("attribut sampleFormat manquant"))?;
-    if mode == Mode::Planetary
+    if planetary
         && (w.checked_mul(h).is_none_or(|n| n == 0 || n > 2_097_152)
             || !matches!(c, 1 | 3)
             || sample != Sample::F32
@@ -172,7 +164,11 @@ fn decode_xisf(bytes: &[u8], mode: Mode) -> Result<ImageFile, XisfError> {
     let location = parse_location(&desc)?;
     let stored = match &location {
         Location::Attachment { pos, size } => bytes
-            .get(*pos..pos.checked_add(*size).ok_or_else(|| invalid("position hors limites"))?)
+            .get(
+                *pos..pos
+                    .checked_add(*size)
+                    .ok_or_else(|| invalid("taille de bloc excessive"))?,
+            )
             .ok_or_else(|| invalid("bloc de données hors du fichier"))?,
         Location::Text(data) => &data[..],
     };
@@ -187,25 +183,23 @@ fn decode_xisf(bytes: &[u8], mode: Mode) -> Result<ImageFile, XisfError> {
         }
         None => stored.to_vec(),
     };
-    let n = w * h * c;
-    if raw.len() < n * sample.size() {
-        return Err(invalid("données trop courtes pour la taille annoncée"));
-    }
-
-    let mut values = decode(&raw[..n * sample.size()], sample, desc.big_endian);
-    if mode == Mode::Project && sample == Sample::F32 && desc.bounds == Some((0., 1.)) && desc.offset == 0. {
-        values.par_iter_mut().for_each(|v| {
-            if !v.is_finite() {
-                *v = 0.;
-            }
-        });
-    } else if mode != Mode::Planetary {
-        normalize(&mut values, sample, desc.bounds, desc.offset);
-    }
-    let data = to_planes(values, w, h, c, keep, desc.planar);
+    let size = w
+        .checked_mul(h)
+        .and_then(|n| n.checked_mul(c))
+        .and_then(|n| n.checked_mul(sample.size()))
+        .filter(|&n| n > 0 && n <= raw.len())
+        .ok_or_else(|| invalid("données trop courtes pour la taille annoncée"))?;
+    let values = decode(&raw[..size], sample, desc.big_endian);
+    let mut data = to_planes(values, w, h, c, keep, desc.planar);
+    let scale = if planetary {
+        ScaleReport::identity(ScaleSource::Header)
+    } else {
+        normalize(&mut data, sample, desc.bounds, desc.offset)?
+    };
     let image = Image::from_planes(w, h, keep, data).map_err(|e| invalid(e.to_string()))?;
     Ok(ImageFile {
         image,
+        scale,
         header,
         properties,
     })
@@ -376,8 +370,11 @@ fn image_desc(a: &Pairs) -> Result<ImageDesc, XisfError> {
         let mut it = b.split(':').map(|v| v.trim().parse::<f64>());
         if let (Some(Ok(lo)), Some(Ok(hi))) = (it.next(), it.next())
             && hi > lo
+            && it.next().is_none()
         {
             d.bounds = Some((lo, hi));
+        } else {
+            return Err(invalid("bornes XISF invalides"));
         }
     }
     if let Some(o) = get(a, "offset") {
@@ -488,13 +485,28 @@ fn decode(raw: &[u8], sample: Sample, big: bool) -> Vec<f32> {
     }
 }
 
-/// Ramène les valeurs entre 0 et 1.
-///
-/// - L'attribut `bounds` donne l'intervalle représentable (obligatoire pour les flottants, en général 0:1).
-/// - Sans `bounds`, un entier de k bits va de 0 à 2^k − 1 (65 535 pour 16 bits).
-/// - L'éventuel piédestal (`offset`) est retranché d'abord.
-/// - Les valeurs invalides (NaN) deviennent 0.
-fn normalize(data: &mut [f32], sample: Sample, bounds: Option<(f64, f64)>, offset: f64) {
+/// Les bornes XISF définissent le noir et le blanc de référence après retrait
+/// du piédestal. Elles ne limitent pas la dynamique des flottants.
+fn normalize(
+    data: &mut [f32],
+    sample: Sample,
+    bounds: Option<(f64, f64)>,
+    offset: f64,
+) -> Result<ScaleReport, XisfError> {
+    let floating = matches!(sample, Sample::F32 | Sample::F64);
+    if floating && bounds.is_none() {
+        let offset = offset as f32;
+        if !offset.is_finite() {
+            return Err(invalid("piédestal XISF invalide"));
+        }
+        if offset != 0. {
+            data.par_iter_mut().for_each(|x| *x -= offset);
+        }
+        return Ok(ScaleReport {
+            offset,
+            ..ScaleReport::estimated(data)
+        });
+    }
     let (lo, hi) = bounds.unwrap_or(match sample {
         Sample::U8 => (0.0, 255.0),
         Sample::U16 => (0.0, 65_535.0),
@@ -502,14 +514,16 @@ fn normalize(data: &mut [f32], sample: Sample, bounds: Option<(f64, f64)>, offse
         Sample::U64 => (0.0, u64::MAX as f64),
         Sample::F32 | Sample::F64 => (0.0, 1.0),
     });
-    let (lo, k) = ((lo + offset) as f32, (1.0 / (hi - lo)) as f32);
-    data.par_iter_mut().for_each(|v| {
-        *v = if v.is_finite() {
-            ((*v - lo) * k).clamp(0.0, 1.0)
-        } else {
-            0.0
-        }
-    });
+    let (offset, divisor) = ((lo + offset) as f32, (hi - lo) as f32);
+    if !offset.is_finite() || !hp_core::scale::valid_white(divisor) {
+        return Err(invalid("échelle XISF invalide"));
+    }
+    let source = if bounds.is_some() {
+        ScaleSource::Header
+    } else {
+        ScaleSource::Integer
+    };
+    Ok(ScaleReport::apply(data, source, offset, divisor, !floating))
 }
 
 /// Range les valeurs par plans (tout le rouge, puis tout le vert…), comme le moteur.
@@ -582,6 +596,23 @@ mod tests {
             read_xisf_bytes(&build(&tag, &bad)),
             Err(XisfError::Checksum(_))
         ));
+    }
+
+    #[test]
+    fn floating_bounds_and_pedestal_do_not_clip() {
+        let data: Vec<u8> = [0.0f32, 3., 5.08, f32::NAN]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let tag = format!(
+            r#"<Image geometry="4:1:1" sampleFormat="Float32" bounds="0:4" offset="1" colorSpace="Gray" location="inline:base64">{}</Image>"#,
+            base64(&data)
+        );
+        let f = read_xisf_bytes(&build(&tag, &[])).unwrap();
+        assert_eq!(f.image.data(), &[-0.25, 0.5, 1.02, 0.]);
+        assert_eq!(f.scale.replaced_non_finite, 1);
+        assert_eq!(f.scale.divisor, 4.);
+        assert_eq!(f.scale.offset, 1.);
     }
 
     #[test]

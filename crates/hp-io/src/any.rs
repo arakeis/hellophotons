@@ -62,7 +62,7 @@ pub fn read_image(path: &Path) -> Result<ImageFile, OpenError> {
 }
 
 /// Mots-clés qui décrivent la forme des données : ils sont recalculés à l'écriture, jamais recopiés.
-const STRUCTURAL: &[&str] = &["SIMPLE", "BITPIX", "EXTEND", "BZERO", "BSCALE", "END"];
+const STRUCTURAL: &[&str] = &["SIMPLE", "BITPIX", "EXTEND", "BZERO", "BSCALE", "HPWHITE", "END"];
 
 fn keep(key: &str) -> bool {
     !(STRUCTURAL.contains(&key) || key.starts_with("NAXIS") || key.is_empty())
@@ -103,9 +103,10 @@ mod tests {
     fn save_and_reopen_both_formats() {
         let dir = std::env::temp_dir().join(format!("hp-io-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let img = Image::from_planes(3, 2, 3, (0..18).map(|i| i as f32 / 18.0).collect()).unwrap();
+        let img = Image::from_planes(3, 2, 3, (0..18).map(|i| (i as f32 - 1.) / 3.).collect()).unwrap();
         let header = vec![
             ("SIMPLE".to_string(), "T".to_string()),
+            ("HPWHITE".to_string(), "65535".to_string()),
             ("NAXIS1".to_string(), "99".to_string()),
             ("OBJECT".to_string(), "M51".to_string()),
             ("EXPTIME".to_string(), "180".to_string()),

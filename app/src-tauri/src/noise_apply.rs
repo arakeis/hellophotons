@@ -1,4 +1,5 @@
 //! Réapplique le débruitage depuis l'image linéaire et recalcule la suite de la recette.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::sync::Arc;
 use std::time::Instant;
@@ -20,13 +21,8 @@ use crate::{
 
 pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) -> Result<ProjectView, UiMessage> {
     let (mut draft, generation) = with_project(state, |p| {
-        if p.ctx.stretched && !p.noise_replays_later() {
-            return Err(UiMessage::new(
-                "error.noise.beforeRequired",
-                "Le débruitage nécessite l’image linéaire avant cette étape.",
-            ));
-        }
-        Ok((p.clone(), *state.generation.lock().expect("verrou")))
+        p.can_run(6)?;
+        Ok((p.clone(), *state.generation.acquire()))
     })?;
     let old_recipe = draft.recipe.clone();
     let old_image = draft.current.clone();
@@ -49,7 +45,7 @@ pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) 
         let _ = on_progress.send(progress);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -74,11 +70,11 @@ pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) 
             Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
             Err(error) => return Err(UiMessage::from(error)),
         };
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let p = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
-        if *state.generation.lock().expect("verrou") != generation
+        if *state.generation.acquire() != generation
             || !Arc::ptr_eq(&p.current, &old_image)
             || p.recipe != old_recipe
             || requested_cli.as_ref().is_some_and(|cli| {
@@ -104,7 +100,7 @@ pub async fn apply(state: &AppState, params: Params, on_progress: Channel<f32>) 
         *p = draft;
         Ok(state.record(p))
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 
@@ -167,6 +163,9 @@ fn apply_in_project(
         } else {
             if entry.step == 1 && entry.process == "identify" {
                 project.use_saved_identity(&entry)?;
+            }
+            if entry.step == 7 && entry.action == Action::Skipped {
+                project.accept_existing_stretch();
             }
             // Une ancienne sortie sur disque n’a pas été réexportée.
             if entry.step != 10 {
@@ -331,6 +330,22 @@ mod tests {
             project.recipe.entries().last().unwrap().params["version"],
             json!(cli.version)
         );
+    }
+
+    #[test]
+    fn revising_noise_preserves_the_decision_to_skip_stretch() {
+        let registry = Registry::new();
+        let job = Arc::new(Job::new());
+        let mut p = start();
+        apply_in_project(&mut p, &registry, &json!({"intensity": 70}), None, &job).unwrap();
+        p.skip(7).unwrap();
+        assert!(p.can_run(6).is_ok() && p.noise_replays_later());
+        apply_in_project(&mut p, &registry, &json!({"intensity": 20}), None, &job).unwrap();
+        assert_eq!(p.recipe.last_action(7), Some(Action::Skipped));
+        assert_eq!(p.current.image(), p.noise_result().unwrap().image());
+        assert_eq!(p.current.stretch.transitions(), p.current.raw.transitions());
+        assert!(p.can_run(8).is_ok() && p.can_run(9).is_ok());
+        assert!(p.linear_guide().is_none());
     }
 
     #[test]

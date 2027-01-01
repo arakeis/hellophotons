@@ -86,6 +86,10 @@ export class StarNetSettings {
     this.render();
   }
 
+  get downloading(): boolean {
+    return this.pending === "download";
+  }
+
   refresh(): Promise<void> {
     if (this.checking) return this.checking;
     if (this.pending) return Promise.resolve();
@@ -171,7 +175,7 @@ export class StarNetSettings {
     const closing = this.closing;
     this.render();
     try {
-      this.status = await invoke<Status>("star_engines", { path: localStorage.getItem(pathKey), request });
+      this.status = await invoke<Status>("star_engines", { path: localStorage.getItem(pathKey), request, language: sessionLanguage });
       this.onAvailable(this.isReady());
       if (this.closing === closing && previous === this.pane && previous) {
         if (pathChanged && this.isReady()) this.close(true);

@@ -1,4 +1,5 @@
 //! Détection du CLI autonome, provenance de ses conditions et accord local.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use std::{
     fs::{self, File},
     io::{self, Read, Write},
@@ -554,10 +555,23 @@ fn evaluate(
 }
 
 #[tauri::command]
-pub async fn star_engines(path: Option<PathBuf>, request: Request, app: AppHandle) -> Result<Status, String> {
+pub async fn star_engines(
+    path: Option<PathBuf>,
+    request: Request,
+    app: AppHandle,
+    language: Option<String>,
+) -> Result<Status, String> {
+    let path = match path {
+        Some(path) if EXE.matches(&path) => Some(
+            crate::executable_consent::approve(app.clone(), path, language.as_deref() == Some("en"))
+                .await
+                .map_err(|e| e.to_string())?,
+        ),
+        other => other,
+    };
     let job = if matches!(request, Request::Download) {
         let state = app.state::<AppState>();
-        let mut download = state.starnet_download.lock().expect("verrou");
+        let mut download = state.starnet_download.acquire();
         if download.is_some() {
             return Err("StarNet: download active".into());
         }
@@ -577,14 +591,14 @@ pub async fn star_engines(path: Option<PathBuf>, request: Request, app: AppHandl
     let handle = app.clone();
     let status = tauri::async_runtime::spawn_blocking(move || {
         let state = handle.state::<AppState>();
-        let _guard = state.starnet_check.lock().expect("verrou");
+        let _guard = state.starnet_check.acquire();
         let (mut status, installation) = evaluate(path, state.starnet_root.as_deref(), request, worker_job.as_deref());
-        let mut project = state.project.write().expect("verrou");
-        status.sxt = state.external_status.read().expect("verrou").stars.available;
+        let mut project = state.project.write_safe();
+        status.sxt = state.external_status.read_safe().stars.available;
         if let Some(project) = project.as_mut() {
             project.star_engine_available = installation.is_some() || status.sxt;
         }
-        *state.starnet.write().expect("verrou") = installation;
+        *state.starnet.write_safe() = installation;
         if std::env::var_os("HP_UI_STARNET").is_some() {
             eprintln!("Test StarNet : {action} · {:?} · {:?}", status.condition, status.issue);
         }
@@ -592,14 +606,14 @@ pub async fn star_engines(path: Option<PathBuf>, request: Request, app: AppHandl
     })
     .await;
     if job.is_some() {
-        *app.state::<AppState>().starnet_download.lock().expect("verrou") = None;
+        *app.state::<AppState>().starnet_download.acquire() = None;
     }
     status.map_err(|error| error.to_string())
 }
 
 #[tauri::command]
 pub fn cancel_starnet_download(state: State<'_, AppState>) {
-    if let Some(job) = state.starnet_download.lock().expect("verrou").as_ref() {
+    if let Some(job) = state.starnet_download.acquire().as_ref() {
         job.cancel();
     }
 }

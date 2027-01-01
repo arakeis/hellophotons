@@ -1,0 +1,48 @@
+/* Parcours validé 58 : les prises se combinent en masters avant la calibration. */
+#stacking .sc-editor { width:min(96%,1160px); margin:auto; padding:24px 12px; }
+#stacking .sc-editor h1 { font-size:clamp(25px,2.7vw,36px); margin:4px 0 10px; }
+#stacking .sc-editor h2 { font-size:1.04rem; margin:0 0 12px; }
+#stacking .sc-editor p { color:var(--mute); margin:6px 0 12px; }
+#stacking .sc-editor small { color:var(--mute); display:block; }
+#stacking .sc-scope { display:grid; gap:7px; margin:24px 0; max-width:540px; }
+#stacking .sc-inputs { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:22px; margin-top:32px; }
+#stacking .sc-source { min-width:0; text-align:center; }
+#stacking .sc-pile { height:128px; display:flex; align-items:center; justify-content:center; }
+#stacking .sc-pile .sk-pile { width:min(100%,160px); height:100px; }
+#stacking .sc-pile .sk-pile i { width:82%; height:82%; }
+#stacking .sc-master { margin:8px auto; width:80%; max-width:125px; aspect-ratio:1.5; }
+#stacking .sc-master>i { display:block; width:100%; height:100%; background:center/cover; border:1px solid var(--line); border-radius:6px; }
+#stacking .sc-master>i.sc-empty { border:1px dashed var(--mute); background:none; }
+#stacking .sc-merge { font-size:22px; color:var(--mute); letter-spacing:8px; margin:3px 0; }
+#stacking .sc-down { font-size:34px; margin:35px 0; color:var(--mute); }
+#stacking .sc-source>strong { display:block; font-size:.85rem; min-height:2em; }
+#stacking .sc-select { display:grid; gap:5px; text-align:left; font-size:.8rem; margin:14px 0 8px; }
+#stacking .sc-select select { width:100%; min-width:0; }
+#stacking .sc-import { display:grid; gap:7px; }
+#stacking .sc-import button { min-height:38px; white-space:normal; font-size:.8rem; }
+#stacking .sc-source .warn { font-size:.8rem; color:var(--run); overflow-wrap:anywhere; text-align:left; }
+#stacking .sc-darkflat { max-width:260px; }
+#stacking .sc-hint { font-size:.8rem; text-align:center; margin:18px 0!important; }
+#stacking .sc-confirm { display:flex; align-items:start; gap:10px; margin:20px 0; }
+#stacking .sc-confirm input { flex:none; margin-top:4px; }
+#stacking .sc-flow { display:grid; grid-template-columns:1fr 30px 1fr 30px 1fr; gap:8px; align-items:start; border-block:1px solid var(--line); padding:22px 0; margin-top:24px; text-align:center; }
+#stacking .sc-flow>span { font-size:24px; margin-top:75px; color:var(--mute); }
+#stacking .sc-flow img { display:block; width:100%; height:128px; object-fit:contain; border-radius:8px; }
+#stacking .sc-flow article { min-width:0; }
+#stacking .sc-aligned .sk-pile i { transform:translate(calc(var(--n)*1px),calc(var(--n)*-1px)); }
+#stacking .sc-impact { margin-top:20px; }
+#stacking .sc-impact h3 { margin-top:16px; }
+#stacking .sc-editor details { margin-top:16px; }
+#stacking .sc-editor summary { cursor:pointer; color:var(--reco); }
+#stacking .sk-report .sc-entry { border-top:1px solid var(--line); margin-top:18px; padding-top:16px; }
+#stacking .sk-report .sc-entry p { margin:8px 0 12px; }
+#stacking .sk-simple:has(.sc-editor) footer { flex-shrink:0; }
+#stacking .sk-simple:has(.sc-editor) footer .sk-line { flex-wrap:wrap; }
+@media(max-width:750px) { #stacking .sc-inputs { grid-template-columns:repeat(2,minmax(0,1fr)); gap:28px 18px; } }
+@media(max-width:540px) {
+ #stacking .sc-editor { padding:18px 4px; }
+ #stacking .sc-flow { grid-template-columns:1fr; }
+ #stacking .sc-flow>span { margin:0; font-size:0; }
+ #stacking .sc-flow>span:after { content:'↓'; font-size:24px; }
+ #stacking .sc-flow article { max-width:260px; margin:auto; width:100%; }
+}

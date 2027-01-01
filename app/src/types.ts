@@ -24,6 +24,7 @@ export interface StepView {
   advice: Advice;
   /** Étape faite en dernier : ses réglages peuvent encore être ajustés. */
   adjustable: boolean;
+  previewSd?: { width: number; height: number; screenStretch: boolean; dataUrl: string } | null;
   availableAfterPrevious?: boolean;
   frame?: { width: number; height: number; stretched: boolean; canCompare: boolean; stretchResultCustom?: boolean | null } | null;
 }

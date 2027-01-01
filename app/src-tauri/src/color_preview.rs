@@ -1,4 +1,5 @@
 //! Aperçu intégré calculé sur la même source et avec les mêmes paramètres que l’application.
+use crate::locks::RecoverMutex;
 use crate::{AppState, project::Shown, with_project};
 use hp_core::UiMessage;
 use hp_core::{Job, ProcessError};
@@ -8,7 +9,7 @@ use std::sync::Arc;
 use tauri::ipc::Response;
 
 pub fn prepare(source: &Shown, settings: &ColorParams) -> Result<(ColorAnalysis, Arc<Pyramid>), ProcessError> {
-    let mut cache = source.integrated_color.lock().expect("verrou");
+    let mut cache = source.integrated_color.acquire();
     if let Some((_, report, pyramid)) = cache.as_ref().filter(|(saved, _, _)| saved == settings) {
         return Ok((report.clone(), pyramid.clone()));
     }

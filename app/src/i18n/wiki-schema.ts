@@ -125,7 +125,6 @@ export const wikiSchema = {
   "wiki.idea": {},
   "wiki.maths": {},
   "wiki.exercise": {},
-  "wiki.article": {},
   "wiki.fullArticle": {},
   "wiki.where": {},
   "wiki.declination": {},
@@ -139,17 +138,6 @@ export const wikiSchema = {
   "wiki.north": {},
   "wiki.south": {},
   "wiki.both": {},
-  "wiki.photo": {
-    "telescope": "text",
-    "agency": "text"
-  },
-  "wiki.alt": {
-    "name": "text",
-    "catalogue": "text",
-    "telescope": "text"
-  },
-  "wiki.start": {},
-  "wiki.credit": {},
   "wiki.source": {
     "agency": "text"
   },

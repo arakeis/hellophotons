@@ -26,7 +26,7 @@ Sans astrométrie pour l'instant (lot 15). L'objet vient donc de l'en-tête du f
 
 ### Lecture (`hp-io`)
 - TIFF 8, 16 et 32 bits, mono ou couleur, avec la crate `tiff` (MIT, celle du projet image-rs).
-- Les valeurs sont ramenées entre 0 et 1, comme pour le FITS.
+- Les TIFF flottants suivent le [contrat des pixels du moteur](../../crates/hp-core/src/scale.rs), comme les FITS flottants sans échelle déclarée.
 
 ### Pré-analyse (`hp-analyze`, nouveau)
 - **Statistiques par canal** : fond de ciel (médiane), dispersion, part de pixels saturés.

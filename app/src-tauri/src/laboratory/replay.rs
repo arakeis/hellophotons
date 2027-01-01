@@ -12,6 +12,7 @@ use hp_process::{Registry, boost::BoostParams, color, green::Green};
 use std::sync::Arc;
 
 pub fn input(p: &Project, e: &Entry) -> Result<Arc<Shown>> {
+    p.can_run(e.step)?;
     if e.process == "stretch.green" {
         return p
             .green_source()

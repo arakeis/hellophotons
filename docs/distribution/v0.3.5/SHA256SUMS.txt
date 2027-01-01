@@ -1,0 +1,8 @@
+f65789cb04211a5ffae1bcabd0801941e40fede44b00b54641ac8fe198152dae  HelloPhotons-0.3.5-alpha-20261230-linux-x64.AppImage
+22b7aff804302f5226e1ad03248fb7146dc7601a3a0ae4768c11356816d38d57  HelloPhotons-0.3.5-alpha-20261230-linux-x64.deb
+5f2796c401e2314852431e82d01323e15d190c25f051ec3e4a827928f399bf65  HelloPhotons-0.3.5-alpha-20261230-macos-arm64.dmg
+822150328fadc2a61357818da336996da1ba488a5efcb6148c8bad63f76158db  HelloPhotons-0.3.5-alpha-20261230-macos-x64.dmg
+e1948259245536faee76cacee9fe339f92df640e288b65a3ae80ddc9bf0db70c  HelloPhotons-0.3.5-alpha-20261230-source.tar.gz
+b3c7ec0fbf6128e55768ff5401c05511b58fe3f1923779267f78f916d13de8c4  HelloPhotons-0.3.5-alpha-20261230-windows-x64-setup.exe
+aa604ed52a63d6e67e9cffe3ee87261b9dc3d8a633e6e2f667079bbd5afee3d1  linux-x86_64-appimage-inventory.json
+40fd3371659feedbea25bd5c5962976775a535919cb84852fe2b3d3b44c8ba50  linux-x86_64-appimage-notices.tar.gz

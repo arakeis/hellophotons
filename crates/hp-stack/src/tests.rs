@@ -76,6 +76,22 @@ fn first_exposure_date_is_independent_of_alignment_reference() {
 }
 
 #[test]
+fn report_rejects_hostile_frame_hashes_even_when_both_copies_agree() {
+    let dir = tempfile::tempdir().unwrap();
+    let report = recipe(dir.path()).run(&no_progress).unwrap();
+    load_report(&report.path).unwrap();
+    let mut doc = serde_json::to_value(&report).unwrap();
+    let hostile = serde_json::json!("\" autofocus onfocus=window.__hpSecurityInjection=1 x=\"");
+    doc["plan"]["groups"][0]["lights"][0]["hash"] = hostile.clone();
+    doc["preparation"]["frames"][0]["hash"] = hostile;
+    let path = dir.path().join("hostile.json");
+    fs::write(&path, serde_json::to_vec(&doc).unwrap()).unwrap();
+    assert!(load_report(&path).is_err());
+    // L'archive d'origine reste lisible et inchangée.
+    assert_eq!(load_report(&report.path).unwrap().hash, report.hash);
+}
+
+#[test]
 fn registration_union_reopen_and_resume() {
     let dir = tempfile::tempdir().unwrap();
     let plan = recipe(dir.path());
@@ -633,7 +649,17 @@ fn float_master(folder: &Path, name: &str, value: f32, cards: &[(&str, String)])
     let mut im = Image::black(64, 48, 1).unwrap();
     im.data_mut().fill(value);
     let path = folder.join(name);
+    // Producteur tiers sans mot-clé d'échelle.
     save_fits(&path, &im, cards).unwrap();
+    let mut bytes = fs::read(&path).unwrap();
+    bytes[..2880]
+        .as_chunks_mut::<80>()
+        .0
+        .iter_mut()
+        .find(|c| c.starts_with(b"HPWHITE "))
+        .unwrap()
+        .fill(b' ');
+    fs::write(&path, bytes).unwrap();
     inspect(&path, false).unwrap()
 }
 #[test]
@@ -675,6 +701,24 @@ fn unit_masters_follow_the_scale_of_integer_frames() {
         });
         assert!((im.data()[0] - 600.).abs() < 0.01, "{name} {}", im.data()[0]);
     }
+    // Même un dark presque noir garde ses unités de capteur si elles sont déclarées.
+    let path = d.path().join("faint.fits");
+    let dark = Image::from_planes(64, 48, 1, vec![0.5; 64 * 48]).unwrap();
+    save_fits_with_white(
+        &path,
+        &dark,
+        &[("IMAGETYP", quoted("Master Dark")), exposure.clone()],
+        65535.,
+    )
+    .unwrap();
+    let frame = inspect(&path, false).unwrap();
+    assert_eq!(frame.load().unwrap(), dark);
+    let im = apply(Calibrations {
+        dark: vec![frame],
+        ..Default::default()
+    });
+    assert_eq!(im.data()[0], 1099.5);
+
     // Le bias entre 0 et 1 corrige aussi le flat brut.
     let bias = float_master(
         d.path(),

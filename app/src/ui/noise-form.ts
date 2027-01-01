@@ -1,4 +1,5 @@
 import { displayPercent, t } from "../i18n/session.ts";
+import { htmlNumber } from "./html-number.ts";
 import type { Advice } from "../types";
 import type { ToolStatus } from "./external-tools";
 import type { Frame } from "./crop-form";
@@ -117,7 +118,7 @@ export class NoiseForm {
   private slider(key: "intensity" | "protection", label: string, running: boolean): string {
     if (!this.params) return "";
     return `<label for="noise-${key}">${label} <output>${displayPercent(this.params[key])}</output></label>
-      <input id="noise-${key}" type="range" min="0" max="100" value="${this.params[key]}" data-noise-param="${key}" aria-describedby="noise-feedback"
+      <input id="noise-${key}" type="range" min="0" max="100" value="${htmlNumber(this.params[key], 0, 0, 100)}" data-noise-param="${key}" aria-describedby="noise-feedback"
         ${running || this.previewing || (!this.preparation && this.feedback === "pending") ? "disabled" : ""}>`;
   }
 

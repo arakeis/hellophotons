@@ -10,6 +10,7 @@ import runpy
 import shutil
 import struct
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[2]
@@ -85,6 +86,7 @@ def main():
     print(folder, flush=True)
     report = {"os": platform.platform(), "binarySha256": hashlib.sha256(binary.read_bytes()).hexdigest(),
               "corpus": args.corpus, "tests": {}}
+    sys.path.insert(0, str(root / "scripts"))  # macos_dmg, importé par le contrôle du DMG
     verify_project = runpy.run_path(str(root / "scripts/test-macos-installer.py"))["verify_project"]
     review = runpy.run_path(str(root / "tools/planetary-p4/review.py"))
     if args.sample:

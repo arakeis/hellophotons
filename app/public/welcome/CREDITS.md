@@ -1,4 +1,4 @@
-# Crédits des images de l'écran d'accueil
+# Crédits des images du mini-wiki
 
 Images retaillées à 2 560 pixels au plus (JPEG), sans autre modification. Sources et conditions revues le 18/12/2026.
 

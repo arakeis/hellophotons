@@ -1,4 +1,5 @@
-import { display, t } from "../i18n/session.ts";
+import { display, t, escapeHtml } from "../i18n/session.ts";
+import { htmlNumber } from "./html-number.ts";
 // Étape 2 · les réglages du recadrage (mockup 2) : format, rotation, miroir.
 //
 // Le cadre lui-même se règle sur l'image, avec les poignées (voir crop-overlay.ts).
@@ -107,7 +108,7 @@ export class CropForm {
     if (!sides.length) return "";
     const names: Record<string, string> = { top: t("steps.cropForm.top"), bottom: t("steps.cropForm.bottom"), left: t("steps.cropForm.left"), right: t("steps.cropForm.right") };
     const size = (s: SideCut) => t(s.side === "left" || s.side === "right"
-      ? "steps.cropForm.croppedColumns" : "steps.cropForm.croppedRows", { count: s.lines });
+      ? "steps.cropForm.croppedColumns" : "steps.cropForm.croppedRows", { count: htmlNumber(s.lines, 0, 0) });
     const why = (s: SideCut) =>
       s.reason === "empty"
         ? t("steps.cropForm.emptyPixels")
@@ -115,7 +116,7 @@ export class CropForm {
           ? t("steps.cropForm.noiseTimesThatOfTheCentre", { ratio: display.number(s.noiseRatio, { maximumFractionDigits: 1 }) })
           : t("steps.cropForm.abruptDarkEdge");
     const rows = sides
-      .map((s) => `<li><i class="sw ${s.reason}" aria-hidden="true"></i>${t("steps.cropForm.croppedEdge", { side: names[s.side], size: size(s), reason: why(s) })}</li>`)
+      .map((s) => `<li><i class="sw ${s.reason === "empty" ? "empty" : s.reason === "noisy" ? "noisy" : "dark"}" aria-hidden="true"></i>${escapeHtml(t("steps.cropForm.croppedEdge", { side: names[s.side] ?? "", size: size(s), reason: why(s) }))}</li>`)
       .join("");
     return `<ul class="cuts" aria-label="${t("steps.cropForm.automaticallyCroppedEdges")}">${rows}</ul>`;
   }
@@ -123,7 +124,8 @@ export class CropForm {
   primaryHtml(disabled: boolean): string {
     const p = this.#p;
     if (!p) return "";
-    const orientation = p.rotate ? " " + t("steps.cropForm.rotated", { angle: String(p.rotate) }) : "";
+    const angle = htmlNumber(p.rotate, 0, 0, 270);
+    const orientation = angle ? " " + escapeHtml(t("steps.cropForm.rotated", { angle: String(angle) })) : "";
     const mirrored = p.mirror ? " " + t("steps.cropForm.flipped") : "";
     const formats = RATIOS.map(r => `<button type="button" role="radio" data-r="${r.id}"
       aria-checked="${p.ratio === r.id}" tabindex="${p.ratio === r.id ? 0 : -1}" ${disabled ? "disabled" : ""}>${r.label}</button>`).join("");

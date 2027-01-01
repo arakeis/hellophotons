@@ -1,5 +1,6 @@
 //! Analyse indépendante des curseurs. Une seule source conservée par session,
 //! identifiée avec son guide linéaire et son profil d'échelles.
+use crate::locks::RecoverMutex;
 use crate::project::Shown;
 use hp_core::{Job, ProcessError};
 use hp_process::boost::{BoostBasis, BoostParams};
@@ -25,7 +26,7 @@ impl Cache {
     ) -> Result<Arc<BoostBasis>, ProcessError> {
         let wide = settings.wide;
         let adaptive = settings.finish_v2.is_some();
-        let mut slot = self.0.lock().expect("cache finition");
+        let mut slot = self.0.acquire();
         job.step(0.)?;
         if let Some(e) = slot.as_ref()
             && e.wide == wide

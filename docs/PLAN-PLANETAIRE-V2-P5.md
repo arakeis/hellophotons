@@ -162,9 +162,11 @@ Le [contrôle en fenêtre](../tools/planetary-p5/window.py) accepte un exécutab
 
 ```sh
 export CARGO_TARGET_DIR="$PWD/target/p5-candidate"
-(cd app && CI=true npm run tauri build -- --bundles dmg)
-dmg="$CARGO_TARGET_DIR/release/bundle/dmg"
-python3 scripts/test-macos-installer.py arm64 "$dmg"/HelloPhotons_*_aarch64.dmg \
+(cd app && CI=true npm run tauri build -- --bundles app)
+bundle="$CARGO_TARGET_DIR/release/bundle"
+dmg="$bundle/dmg"
+python3 scripts/macos_dmg.py arm64 "$bundle/macos/HelloPhotons.app" "$dmg/HelloPhotons.dmg"
+python3 scripts/test-macos-installer.py arm64 "$dmg/HelloPhotons.dmg" \
   "$dmg/macos-runtime.json" --planetary
 ```
 

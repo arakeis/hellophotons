@@ -5,8 +5,8 @@ import { fileName, seconds, temperatures, type Frame } from "./stack-model.ts";
 import { shots, hours } from "./stack-summary.ts";
 import { forecast, nightsOf, visible, type Pick, type DarkLot } from "./stack-route.ts";
 
-const e = (v: string) => v.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-const num = (n: number) => n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: 3 });
+const e = (v: unknown) => String(v ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const num = (n: number) => Number.isFinite(n) ? n.toLocaleString(locales[sessionLanguage], { maximumFractionDigits: 3 }) : "—";
 const names = (fs: Frame[]) => [...new Set(fs.map((f) => filterLabel(f.filter) || st("stack.calibration.unknownFilter")))].join(", ");
 const title = (s: string, sub: string) => `<div><h1>${e(s)}</h1><p>${e(sub)}</p></div>`;
 const tag = (f: Frame) => f.object || st("stack.home.unknownTarget");
@@ -154,7 +154,7 @@ export function darkHtml({ frames, reference }: DarkLot, picked: Set<string>) {
       ${[frames, [reference]]
         .map((g, i) => {
           const a = g[0];
-          return `<tr><td>${i ? st("stack.import.light") : st("stack.import.possibleDarks")}</td><td>${e(a.camera || st("stack.report.unknown"))}</td><td>${a.gain ?? "?"}</td><td>${a.offset ?? "?"}</td><td>${temperatures(g)}</td></tr>`;
+          return `<tr><td>${i ? st("stack.import.light") : st("stack.import.possibleDarks")}</td><td>${e(a.camera || st("stack.report.unknown"))}</td><td>${e(a.gain ?? "?")}</td><td>${e(a.offset ?? "?")}</td><td>${temperatures(g)}</td></tr>`;
         })
         .join("")}</table>
       <label class="sk-check"><input data-field="darkAll" type="checkbox" ${frames.every((x) => picked.has(x.hash)) ? "checked" : ""}>${sh("stack.import.selectAll")}</label>

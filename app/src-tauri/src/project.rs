@@ -3,6 +3,7 @@
 //! Ce module ne dépend pas de Tauri : on peut le tester seul.
 //! Parallèle PHP : un objet métier « Projet », que le contrôleur (les commandes) manipule.
 
+use crate::locks::RecoverMutex;
 use hp_core::UiMessage;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
@@ -27,6 +28,9 @@ type PreviewTimes = Arc<Mutex<Vec<(std::sync::Weak<Pyramid>, u64)>>>;
 
 #[path = "project_file.rs"]
 pub mod file;
+
+#[path = "recipe_validation.rs"]
+mod recipe_validation;
 
 /// Luminosité du fond de ciel à l'écran pour une image encore linéaire.
 pub(crate) const DISPLAY_TARGET: f32 = 0.25;
@@ -104,6 +108,7 @@ impl NoisePreviews {
 /// Une image prête à l'affichage : sa pyramide de tailles et son étirement d'écran.
 pub struct Shown {
     measurements: Arc<OnceLock<FrameMetrics>>,
+    recovery_hash: Arc<OnceLock<String>>,
     preview_times: PreviewTimes,
     /// Partagée : on peut changer l'étirement d'écran sans recopier l'image.
     pub pyramid: Arc<Pyramid>,
@@ -139,6 +144,7 @@ impl Shown {
     pub fn with_pyramid(pyramid: Arc<Pyramid>, stretch: DisplayStretch) -> Self {
         Self {
             measurements: Arc::default(),
+            recovery_hash: Arc::default(),
             preview_times: Arc::default(),
             raw: DisplayStretch::identity(pyramid.full().channels()),
             linked: Arc::new(OnceLock::new()),
@@ -165,6 +171,7 @@ impl Shown {
             stretch: self.raw.clone(),
             raw: self.raw.clone(),
             measurements: self.measurements.clone(),
+            recovery_hash: self.recovery_hash.clone(),
             preview_times: self.preview_times.clone(),
             linked: Arc::default(),
             noise: self.noise.clone(),
@@ -185,9 +192,19 @@ impl Shown {
         self.measurements.get_or_init(|| quality::measure(self.image()))
     }
 
+    // Les images auxiliaires n'ont pas toujours de mesures. Calculer uniquement
+    // leur empreinte, une fois, sans lancer l'analyse des étoiles.
+    fn recovery_hash(&self) -> &str {
+        let fingerprint = match self.measurements.get() {
+            Some(metrics) => &metrics.fingerprint,
+            None => self.recovery_hash.get_or_init(|| quality::fingerprint(self.image())),
+        };
+        fingerprint.strip_prefix("sha256-tree-v1:").expect("empreinte locale")
+    }
+
     pub fn remember_preview(&self, pyramid: &Arc<Pyramid>, started: std::time::Instant) {
         let duration = started.elapsed().as_millis() as u64;
-        let mut times = self.preview_times.lock().expect("verrou");
+        let mut times = self.preview_times.acquire();
         times.retain(|(p, _)| p.strong_count() > 0);
         let key = Arc::downgrade(pyramid);
         if !times.iter().any(|(p, _)| p.ptr_eq(&key)) {
@@ -198,8 +215,7 @@ impl Shown {
     fn preview_time(&self, pyramid: &Arc<Pyramid>) -> Option<u64> {
         let key = Arc::downgrade(pyramid);
         self.preview_times
-            .lock()
-            .expect("verrou")
+            .acquire()
             .iter()
             .find(|(p, _)| p.ptr_eq(&key))
             .map(|(_, ms)| *ms)
@@ -252,7 +268,7 @@ impl Shown {
         if settings.strength == 0 {
             return Ok(hp_process::denoise::extract(self.image(), frame));
         }
-        let mut cache = self.sharp_patch.lock().expect("verrou");
+        let mut cache = self.sharp_patch.acquire();
         let patch = match cache.as_ref() {
             Some(patch) if patch.matches(frame, settings.protect_stars) => patch,
             _ => {
@@ -278,6 +294,13 @@ impl Shown {
 struct BeforeStretch {
     image: Arc<Shown>,
     recipe_len: usize,
+    geometry: SkyGeometry,
+}
+
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct SkyGeometry {
+    wcs: Option<hp_analyze::wcs::Wcs>,
+    crop_source_wcs: Option<hp_analyze::wcs::Wcs>,
 }
 
 #[derive(Clone)]
@@ -404,6 +427,7 @@ pub struct StepView {
     pub advice: Advice,
     /// Les réglages peuvent encore être ajustés, éventuellement en recalculant la suite.
     pub adjustable: bool,
+    pub preview_sd: Option<Arc<hp_core::recipe::SdPreview>>,
     pub available_after_previous: bool,
     pub frame: Option<file::FrameView>,
 }
@@ -606,6 +630,21 @@ impl Project {
 
     /// Le conseil d'une étape sur l'image courante.
     fn advise(&self, step: &Step, registry: &Registry) -> Advice {
+        // Une étape consultée dans l'historique conserve son conseil. Seules
+        // les étapes encore à faire doivent être écartées de la navigation.
+        if self.recipe.last_action(step.number).is_none()
+            && matches!(step.number, 2..=5)
+            && self.check_order(step.number).is_err()
+        {
+            return Advice::localized(
+                Level::Unavailable,
+                UiMessage::new("advice.step.order.title", "Étape antérieure"),
+                UiMessage::new(
+                    "error.step.order",
+                    "Retrouve l’image de départ de cette étape dans l’historique.",
+                ),
+            );
+        }
         match (step.number, registry.for_step(step.number)) {
             (1, _) if self.identity.is_none() => Advice::localized(
                 Level::Recommended,
@@ -775,6 +814,13 @@ impl Project {
             },
             advice: self.advise(s, registry),
             adjustable: self.can_adjust(s.number),
+            preview_sd: self
+                .recipe
+                .entries()
+                .iter()
+                .rev()
+                .filter(|entry| entry.step == s.number)
+                .find_map(|entry| entry.preview_sd.clone()),
             available_after_previous: match s.number {
                 12 => self.identity.is_some() && !self.ctx.stretched,
                 8 => self.star_engine_available && self.recipe.last_action(9) != Some(Action::Applied),
@@ -855,6 +901,12 @@ impl Project {
     /// Repart de l'image d'avant quand cette étape est le dernier traitement
     /// appliqué. L'identification et l'export ne remplacent pas cette image.
     pub fn can_adjust(&self, step: u8) -> bool {
+        self.has_recorded_settings(step) && self.can_run(step).is_ok()
+    }
+
+    // Un profil appliqué reste consultable après réouverture, même si
+    // l'identification actuelle ne permet plus de relancer le traitement.
+    fn has_recorded_settings(&self, step: u8) -> bool {
         self.can_adjust_last(step) || (step == 6 && self.noise_replays_later())
     }
 
@@ -864,12 +916,97 @@ impl Project {
             && self.last_image_step() == Some(step)
     }
 
+    /// La navigation peut omettre des étapes. En revanche, revenir en arrière
+    /// exige leur image de départ, même si la commande vient directement de l'IPC.
+    pub fn can_run(&self, step: u8) -> Result<(), UiMessage> {
+        if step == 4 && !self.color_available() {
+            return Err(UiMessage::new(
+                "error.colour.linearRequired",
+                "L’équilibrage nécessite une image couleur linéaire.",
+            ));
+        }
+        self.check_order(step)
+    }
+
+    fn check_order(&self, step: u8) -> Result<(), UiMessage> {
+        let last = self.last_image_step();
+        let out_of_order = || {
+            UiMessage::new(
+                "error.step.order",
+                "Retrouve l’image de départ de cette étape dans l’historique.",
+            )
+        };
+        if matches!(step, 1 | 10) {
+            return Ok(());
+        }
+        if let Some(layers) = &self.star_layers {
+            if !matches!(step, 8 | 9) {
+                return Err(out_of_order());
+            }
+            layers.validate_for(self.current.image())?;
+        }
+        if step == 6 && self.noise_replays_later() {
+            return Ok(());
+        }
+        match step {
+            3 if self.ctx.stretched => Err(UiMessage::new(
+                "error.gradient.removeLinear",
+                "Le gradient se retire sur l’image linéaire.",
+            )),
+            5 if self.ctx.stretched => Err(UiMessage::new(
+                "error.sharp.linearRequired",
+                "La déconvolution utilise l’image linéaire.",
+            )),
+            6 if self.ctx.stretched => Err(UiMessage::new(
+                "error.noise.beforeRequired",
+                "Le débruitage nécessite l’image linéaire avant cette étape.",
+            )),
+            2..=6 => {
+                // Les étapes 12 et 11 se placent entre le recadrage et le gradient.
+                let earlier = last.is_none_or(|n| if matches!(n, 11 | 12) { step > 2 } else { n < step });
+                if !self.ctx.stretched && (earlier || self.can_adjust_last(step)) {
+                    Ok(())
+                } else {
+                    Err(out_of_order())
+                }
+            }
+            7 if !self.ctx.stretched || self.can_adjust_last(7) => Ok(()),
+            7 => Err(out_of_order()),
+            8 if self.ctx.stretched
+                && self.recipe.last_action(9) != Some(Action::Applied)
+                && (self.star_layers.is_none() || self.can_adjust_last(8)) =>
+            {
+                Ok(())
+            }
+            8 => Err(UiMessage::new(
+                "error.stars.order",
+                "Sépare les étoiles après l’étirement et avant la finition.",
+            )),
+            9 if self.ctx.stretched => Ok(()),
+            9 => Err(UiMessage::new(
+                "error.finish.stretchFirst",
+                "Étire l’image avant de sublimer l’objet.",
+            )),
+            11 if self.optics_available() => Ok(()),
+            11 => Err(UiMessage::new(
+                "error.optics.order",
+                "La correction optique se fait après le recadrage et avant le retrait du gradient.",
+            )),
+            12 if self.dust_available() => Ok(()),
+            12 => Err(UiMessage::new(
+                "error.dust.reviewAfterCrop",
+                "Reviens au recadrage pour examiner les poussières.",
+            )),
+            _ => Err(UiMessage::new("error.step.unknown", "étape inconnue")),
+        }
+    }
+
     fn noise_checkpoint(&self) -> Option<&NoiseCheckpoint> {
         self.noise_checkpoint.as_ref().filter(|checkpoint| {
             self.recipe
                 .entries()
                 .get(checkpoint.index)
-                .is_some_and(|entry| entry.step == 6)
+                .is_some_and(|entry| entry.step == 6 && entry.action == Action::Applied)
                 && self.recipe.last_action(6) == Some(Action::Applied)
                 && self.recipe.entries()[checkpoint.index + 1..].iter().all(|entry| {
                     entry.action == Action::Skipped
@@ -887,6 +1024,35 @@ impl Project {
 
     pub fn noise_result(&self) -> Option<Arc<Shown>> {
         self.noise_checkpoint().map(|checkpoint| checkpoint.after.clone())
+    }
+
+    /// Le rejeu est une seule action annulable. Son résultat intermédiaire
+    /// existe déjà dans le point de reprise, sans ajouter une action fictive.
+    fn replayed_noise_index(&self) -> Option<usize> {
+        let checkpoint = self.noise_checkpoint()?;
+        (self.last_image_step() != Some(6)).then_some(checkpoint.index + 1)
+    }
+
+    fn replayed_noise_snapshot(&self) -> Option<Self> {
+        let index = self.replayed_noise_index()?;
+        let checkpoint = self.noise_checkpoint()?;
+        let mut p = self.clone();
+        p.recipe.truncate(index);
+        p.current = checkpoint.after.clone();
+        p.previous = Some(checkpoint.before.clone());
+        p.previous_offset = None;
+        p.identity = checkpoint.identity.clone();
+        p.ctx = checkpoint.context.clone();
+        p.before_stretch = None;
+        p.stretch_reference = Arc::default();
+        p.stretch_draft = None;
+        p.green_original = None;
+        p.green_intensity = 0;
+        p.green_suggested = false;
+        p.star_layers = None;
+        p.finish_preview = None;
+        p.preview = None;
+        Some(p)
     }
 
     pub fn rewind_noise_for_replay(&mut self) -> Result<Vec<Entry>, ProcessError> {
@@ -922,7 +1088,7 @@ impl Project {
         self.identity.is_some()
             && !self.ctx.stretched
             && self.recipe.last_action(2).is_some()
-            && (matches!(self.last_image_step(), None | Some(2)) || self.can_adjust(DUST.number))
+            && (matches!(self.last_image_step(), None | Some(2)) || self.can_adjust_last(DUST.number))
     }
 
     pub fn optics_available(&self) -> bool {
@@ -939,7 +1105,7 @@ impl Project {
             .rev()
             .find(|e| {
                 ((2..=9).contains(&e.step) || e.step == OPTICS.number || e.step == DUST.number)
-                    && e.action == Action::Applied
+                    && (e.action == Action::Applied || e.step == 7)
             })
             .map(|e| e.step)
     }
@@ -965,7 +1131,7 @@ impl Project {
         let p = registry
             .for_step(step)
             .ok_or(UiMessage::new("error.step.unavailable", "étape pas encore disponible"))?;
-        if linked.is_none() && self.can_adjust(step) {
+        if linked.is_none() && self.has_recorded_settings(step) {
             let last = self
                 .recipe
                 .entries()
@@ -995,6 +1161,7 @@ impl Project {
                     "error.step.appliedSettingsMissing",
                     "réglages appliqués introuvables",
                 ))?;
+            recipe_validation::validate(last, self.current.image().channels())?;
             if step == 9 {
                 let mut saved = BoostParams::parse(&last.params).map_err(UiMessage::from)?;
                 let palette_reset = !saved.palette.supports(self.boost_bands());
@@ -1047,11 +1214,15 @@ impl Project {
                 "La vérification des poussières ne peut pas être passée ici.",
             ));
         }
-        if !s.skippable {
+        if !s.skippable || self.recipe.last_action(step).is_some() {
             return Err(UiMessage::new(
                 "error.step.cannotSkip",
                 format!("l'étape « {} » ne peut pas être passée", s.name),
             ));
+        }
+        self.check_order(step)?;
+        if step == 7 {
+            self.accept_existing_stretch();
         }
         self.recipe.push(Entry {
             step,
@@ -1072,6 +1243,18 @@ impl Project {
             duration_ms: 0,
         });
         Ok(())
+    }
+
+    /// « Passer » déclare l'image déjà étirée ailleurs. Les pixels restent
+    /// intacts, sans fabriquer de guide linéaire ni de réglage GHS.
+    pub(crate) fn accept_existing_stretch(&mut self) {
+        self.current = Arc::new(self.current.as_is());
+        self.ctx.stretched = true;
+        self.previous = None;
+        self.previous_offset = None;
+        self.preview = None;
+        self.finish_preview = None;
+        self.stretch_draft = None;
     }
 
     pub fn set_layers(&mut self, layers: crate::star_layers::Layers) {
@@ -1114,7 +1297,16 @@ impl Project {
     }
 
     pub fn linear_guide(&self) -> Option<Arc<Shown>> {
-        self.before_stretch.as_ref().map(|b| b.image.clone())
+        self.before_stretch
+            .as_ref()
+            .filter(|b| !self.cropped_since(b.recipe_len))
+            .map(|b| b.image.clone())
+    }
+
+    fn cropped_since(&self, index: usize) -> bool {
+        self.recipe.entries()[index..]
+            .iter()
+            .any(|e| e.step == 2 && e.action == Action::Applied)
     }
 
     #[cfg(test)]
@@ -1241,12 +1433,7 @@ impl Project {
     }
 
     pub fn boost_settings(&self, params: &Params) -> Result<BoostParams, UiMessage> {
-        if !self.ctx.stretched {
-            return Err(UiMessage::new(
-                "error.finish.stretchFirst",
-                "Étire l’image avant de sublimer l’objet.",
-            ));
-        }
+        self.can_run(9)?;
         let bands = self.boost_bands();
         let wide = self.ctx.object == ObjectKind::Nebula;
         let mut settings = if params.is_null() {
@@ -1349,8 +1536,24 @@ impl Project {
             .filter(|entry| entry.step == 1)
             .cloned()
             .collect();
+        let cropped = self.cropped_since(start.recipe_len);
         self.recipe.truncate(start.recipe_len);
         self.current = start.image;
+        // Une résolution astrométrique plus récente reste valable si la
+        // géométrie n'a pas changé entre-temps.
+        if cropped {
+            self.crop_source_wcs = start.geometry.crop_source_wcs;
+            if let Some(wcs) = start.geometry.wcs {
+                self.set_wcs(wcs);
+            } else {
+                self.wcs = None;
+                self.header.retain(|(key, _)| !hp_analyze::wcs::is_wcs_key(key));
+                if let Some(analysis) = self.analysis.as_mut() {
+                    analysis.scale_arcsec = None;
+                    analysis.field_deg = None;
+                }
+            }
+        }
         for mut identification in identifications {
             identification.quality = Some(quality::record(
                 "identify",
@@ -1369,6 +1572,7 @@ impl Project {
         self.previous_offset = None;
         self.ctx.stretched = false;
         self.star_layers = None;
+        self.finish_preview = None;
         self.preview = None;
         self.stretch_reference = Arc::new(OnceLock::new());
         self.stretch_draft = None;
@@ -1478,6 +1682,10 @@ impl Project {
             self.before_stretch = Some(BeforeStretch {
                 image: before.clone(),
                 recipe_len: self.recipe.entries().len(),
+                geometry: SkyGeometry {
+                    wcs: self.wcs,
+                    crop_source_wcs: self.crop_source_wcs,
+                },
             });
             self.ctx.stretched = true;
             before = Arc::new(before.as_is());
@@ -1973,6 +2181,51 @@ mod tests {
         assert_eq!(state(&p.view(&r), 5), "skipped");
         assert!(p.skip(1).is_err());
         assert!(p.skip(10).is_err());
+    }
+
+    #[test]
+    fn skipping_stretch_keeps_pixels_and_opens_stars_and_finishing() {
+        let mut p = project();
+        let image = p.current.clone();
+        p.star_engine_available = true;
+        assert!(p.can_run(8).is_err() && p.can_run(9).is_err());
+        p.skip(7).unwrap();
+        let v = p.view(&Registry::new());
+        assert!(Arc::ptr_eq(&p.current.pyramid, &image.pyramid));
+        assert_eq!(p.current.stretch.transitions(), image.raw.transitions());
+        assert_eq!(state(&v, 7), "skipped");
+        assert!(v.stretched && !v.can_restart_stretch && p.linear_guide().is_none());
+        assert!(p.skip(7).is_err() && p.can_run(7).is_err());
+        for n in [8, 9] {
+            assert_ne!(v.steps[n - 1].advice.level, Level::Unavailable);
+            assert!(p.can_run(n as u8).is_ok());
+        }
+        p.skip(8).unwrap();
+        assert!(p.can_run(9).is_ok());
+    }
+
+    #[test]
+    fn earlier_steps_require_restoring_their_source() {
+        let mut p = project();
+        assert!(p.can_run(10).is_ok());
+        assert!(p.can_run(11).is_err() && p.can_run(12).is_err());
+        p.apply(3, "gradient.integre", "Gradient", Params::Null, p.current.as_is(), 0);
+        assert!(p.can_run(2).is_err() && p.skip(2).is_err());
+        assert_eq!(p.view(&Registry::new()).steps[1].advice.level, Level::Unavailable);
+        assert!(p.can_run(3).is_ok());
+        p.apply(7, "stretch.ghs", "Étirement", Params::Null, p.current.as_is(), 0);
+        assert!(p.can_run(7).is_ok());
+        let original = p.current.clone();
+        p.apply(8, "stars.starnet", "Étoiles", Params::Null, p.current.as_is(), 0);
+        p.set_layers(crate::star_layers::Layers::new(original, p.current.clone()));
+        for step in [2, 3, 4, 5, 6, 7, 11, 12] {
+            assert!(p.can_run(step).is_err(), "étape {step}");
+        }
+        assert!(p.can_run(8).is_ok());
+        p.apply(9, "boost.objet", "Finition", Params::Null, p.current.as_is(), 0);
+        p.exported(&[], &[], 0);
+        assert!(p.can_run(8).is_err());
+        assert!(p.can_run(9).is_ok() && p.can_run(10).is_ok());
     }
 
     #[test]

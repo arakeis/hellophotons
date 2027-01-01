@@ -1,4 +1,5 @@
 //! Correction optique native et intégration du CLI BlurXTerminator.
+use crate::locks::{RecoverMutex, RecoverRwLock};
 use hp_core::UiMessage;
 use std::{sync::Arc, time::Instant};
 
@@ -73,6 +74,7 @@ async fn correct_optics(
                 "La correction optique se fait après le recadrage et avant le retrait du gradient.",
             ));
         }
+        p.can_run(step)?;
         let path = if native {
             None
         } else {
@@ -81,18 +83,13 @@ async fn correct_optics(
                 "BlurXTerminator indisponible.",
             ))?)
         };
-        Ok((
-            p.source(step),
-            path,
-            p.recipe.clone(),
-            *state.generation.lock().expect("verrou"),
-        ))
+        Ok((p.source(step), path, p.recipe.clone(), *state.generation.acquire()))
     })?;
     let job = Arc::new(Job::with_progress(move |progress| {
         let _ = on_progress.send(progress);
     }));
     {
-        let mut running = state.running.lock().expect("verrou");
+        let mut running = state.running.acquire();
         if running.is_some() {
             return Err(UiMessage::new("error.operation.busy", "Un calcul est déjà en cours."));
         }
@@ -122,11 +119,12 @@ async fn correct_optics(
             Err(ProcessError::Cancelled) => return Err(UiMessage::cancelled()),
             Err(error) => return Err(UiMessage::from(error)),
         };
-        let mut guard = state.project.write().expect("verrou");
+        let mut guard = state.project.write_safe();
         let project = guard
             .as_mut()
             .ok_or(UiMessage::new("error.project.none", "Aucune image ouverte."))?;
-        if *state.generation.lock().expect("verrou") != generation
+        project.can_run(step)?;
+        if *state.generation.acquire() != generation
             || !Arc::ptr_eq(&source, &project.source(step))
             || (path.is_some() && project.optics_cli != path)
             || project.recipe != recipe
@@ -199,19 +197,19 @@ async fn correct_optics(
             report,
         })
     })();
-    *state.running.lock().expect("verrou") = None;
+    *state.running.acquire() = None;
     committed
 }
 
 fn native_result(input: &Shown, job: &Job) -> Result<(Arc<Pyramid>, hp_process::optics::Report), ProcessError> {
     job.step(0.)?;
-    if let Some(entry) = input.optics.lock().expect("verrou").native.clone() {
+    if let Some(entry) = input.optics.acquire().native.clone() {
         return Ok(entry);
     }
     let (image, report) = hp_process::optics::apply(input.image(), job)?;
     let result = Arc::new(Pyramid::build(image, 1024));
     job.step(1.)?;
-    input.optics.lock().expect("verrou").native = Some((result.clone(), report));
+    input.optics.acquire().native = Some((result.clone(), report));
     Ok((result, report))
 }
 
@@ -233,18 +231,14 @@ fn optics_result_options(
     job: &Job,
     runner: &hp_external::Runner,
 ) -> Result<Arc<Pyramid>, ProcessError> {
-    if let Some(p) = input.optics.lock().expect("verrou").get(cli, sharpen, options) {
+    if let Some(p) = input.optics.acquire().get(cli, sharpen, options) {
         return Ok(p);
     }
     let p = Arc::new(Pyramid::build(
         rc_astro::blur_with_options(input.image(), cli, sharpen, options, job, runner)?,
         1024,
     ));
-    input
-        .optics
-        .lock()
-        .expect("verrou")
-        .insert(cli.clone(), sharpen, options, p.clone());
+    input.optics.acquire().insert(cli.clone(), sharpen, options, p.clone());
     Ok(p)
 }
 #[tauri::command(rename = "optics_preview_ready")]
@@ -267,7 +261,7 @@ async fn optics_preview_ready(
     if native && sharpen.is_none() {
         return with_project(&state, |p| {
             let source = p.source(OPTICS.number);
-            let cache = source.optics.lock().expect("verrou");
+            let cache = source.optics.acquire();
             Ok(
                 serde_json::json!({"ready":cache.native.is_some(),"backgroundWarning":false,
                 "report":cache.native.as_ref().map(|(_,stats)|stats)}),
@@ -279,7 +273,7 @@ async fn optics_preview_ready(
         let cached = p
             .optics_cli
             .as_ref()
-            .and_then(|cli| source.optics.lock().expect("verrou").get(cli, sharpen, options));
+            .and_then(|cli| source.optics.acquire().get(cli, sharpen, options));
         Ok((source, cached))
     })?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -305,19 +299,13 @@ pub async fn render_preview(
     let (source, result) = with_project(state, |project| {
         let source = project.source(step);
         if native && sharpen.is_none() {
-            let cached = source
-                .optics
-                .lock()
-                .expect("verrou")
-                .native
-                .as_ref()
-                .map(|(p, _)| p.clone());
+            let cached = source.optics.acquire().native.as_ref().map(|(p, _)| p.clone());
             return Ok((source, cached));
         }
         let result = project
             .optics_cli
             .as_ref()
-            .and_then(|cli| source.optics.lock().expect("verrou").get(cli, sharpen, options));
+            .and_then(|cli| source.optics.acquire().get(cli, sharpen, options));
         Ok((source, result))
     })?;
     let result = result.ok_or(UiMessage::new(

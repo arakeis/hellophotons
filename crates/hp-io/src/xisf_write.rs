@@ -1,6 +1,6 @@
 //! Écriture d'un fichier XISF monolithique, codée à partir de la norme publique XISF 1.0.
 //!
-//! On écrit des flottants 32 bits entre 0 et 1, rangés par plans (tout le rouge, puis le vert…),
+//! On écrit des flottants 32 bits sans écrêtage, rangés par plans (tout le rouge, puis le vert…),
 //! ce qui est exactement la forme de l'image dans le moteur.
 
 use crate::xisf_codec::{self, Codec};

@@ -7,7 +7,7 @@
 <p align="center"><strong>Laissez-vous guider. Gardez la main.</strong></p>
 
 <p align="center">
-  <a href="https://hellophotons.org/#alpha">Télécharger l’alpha pour Mac Apple Silicon</a> ·
+  <a href="https://www.hellophotons.org/#alpha">Télécharger l’alpha pour Mac, Windows ou Linux</a> ·
   <a href="https://hellophotons.org/#parcours">Voir le traitement des Dentelles du Cygne</a> ·
   <a href="#compiler-hellophotons">Compiler HelloPhotons</a>
 </p>
@@ -28,11 +28,23 @@ Comment faire ressortir les parties les plus pâles de l’Iris sans brûler le 
 
 ## Essayer l’alpha
 
-La [version 0.3.0 alpha du 30 décembre 2026](https://hellophotons.org/#alpha) est disponible en français et en anglais pour **Mac Apple Silicon et Intel**, **Windows x64** et **Linux x64** (DEB et AppImage). L’outil de correction des poussières ByeByeDonut est inclus. [Nouveautés](docs/ROADMAP.md#030)
+La [version 0.3.5 alpha du 30 décembre 2026](https://www.hellophotons.org/#alpha) est disponible en français et en anglais pour **Mac Apple Silicon et Intel**, **Windows x64** (EXE) et **Linux x64** (DEB ou AppImage). L’outil de correction des poussières ByeByeDonut est inclus. [Nouveautés](docs/ROADMAP.md#035)
 
 > **Cette version est en alpha.** Gardez vos originaux et travaillez sur des copies. Les versions Mac ne sont pas notarisées par Apple et l’installeur Windows n’est pas signé. Votre système peut afficher un avertissement ou bloquer l’ouverture.
 
-Le [code source de l’alpha](https://hellophotons.org/downloads/alpha-2026-12-30/HelloPhotons-0.3.0-alpha-20261230-source.tar.gz) et les [empreintes SHA-256](https://hellophotons.org/downloads/alpha-2026-12-30/SHA256SUMS.txt) sont accessibles sans compte.
+Le [code source de l’alpha](https://www.hellophotons.org/downloads/alpha-0-3-5/HelloPhotons-0.3.5-alpha-20261230-source.tar.gz) et les [empreintes SHA-256](https://www.hellophotons.org/downloads/alpha-0-3-5/SHA256SUMS.txt) sont accessibles sans compte. [Copie de référence dans le dépôt](docs/distribution/v0.3.5/SHA256SUMS.txt).
+
+### Première ouverture sur Mac
+
+1. Sur macOS 13 ou ultérieur, consultez ** → À propos de ce Mac**. Choisissez le DMG Apple Silicon (puce Apple M, arm64) ou Intel (processeur Intel, x64).
+2. Téléchargez-le depuis [le site officiel](https://www.hellophotons.org/#alpha). Dans Terminal, tapez `shasum -a 256` suivi d’une espace, glissez le DMG dans la fenêtre et validez. Comparez les 64 caractères avec la ligne du même fichier, de préférence dans la copie de référence. Une empreinte publiée sur le même site ne garantit pas l’origine. En cas de doute, d’écart, de fichier endommagé ou d’alerte de logiciel malveillant, arrêtez-vous.
+3. Glissez HelloPhotons du DMG dans Applications et ouvrez-le depuis ce dossier. Si macOS 15 ou ultérieur ne peut pas vérifier l’app ou son développeur, fermez l’alerte. Uniquement si vous faites confiance à cette copie vérifiée, ouvrez **Réglages Système → Confidentialité et sécurité → Sécurité** dans l’heure. Pour HelloPhotons, cliquez sur **Ouvrir quand même**, authentifiez-vous si nécessaire et confirmez. [Aide Apple](https://support.apple.com/fr-fr/guide/mac-help/mh40616/mac)
+
+### First launch on Mac
+
+1. On macOS 13 or later, check ** → About This Mac**. Choose the Apple Silicon DMG (Apple M chip, arm64) or Intel DMG (Intel processor, x64).
+2. Download it from the [official site](https://www.hellophotons.org/#alpha). In Terminal, type `shasum -a 256` followed by a space, drag the DMG into the window and press Return. Compare all 64 characters with the matching filename in the [repository copy](docs/distribution/v0.3.5/SHA256SUMS.txt) if available. A checksum on the download site alone cannot establish origin. Stop if unsure, if the checksum differs or if macOS reports damage or malware.
+3. Drag HelloPhotons from the DMG to Applications and open it there. This alpha is ad hoc signed and has not been notarized by Apple. If macOS 15 or later can’t verify the app or its developer, dismiss the alert. Only if you trust this verified copy, go to **System Settings → Privacy & Security → Security** within about an hour. For HelloPhotons, click **Open Anyway**, authenticate if asked and confirm. [Apple support](https://support.apple.com/en-us/102445)
 
 ## Par où commencer ?
 
@@ -57,6 +69,10 @@ HelloPhotons propose aussi l’[étalonnage photométrique des couleurs](app/wik
 À la fin du traitement, les filaments vous paraissent trop lisses ? Revenez à [Réduire le bruit](docs/fiches/10-reduire-le-bruit.md) et baissez l’intensité dans une variante. Si l’option **Appliquer les nouveaux réglages et recalculer la suite** est disponible, HelloPhotons reprend vos réglages pour les étapes suivantes. Votre première version reste intacte.
 
 À l’export, vous pouvez choisir plusieurs formats à la fois parmi PNG, JPEG, TIFF 16 bits, FITS et XISF. Pour retrouver les étapes et les réglages utilisés, joignez la [recette au format JSON](app/wiki/dictionnaire/recette.md). Elle contient aussi des aperçus de votre image.
+
+## Signaler un blocage
+
+Si votre version propose **Aide → Copier le diagnostic**, utilisez cette commande dès le blocage ou après avoir relancé HelloPhotons. Collez le rapport dans votre signalement et précisez ce que vous faisiez juste avant. Le rapport indique les dernières commandes et les étapes concernées, sans vos images, chemins de fichiers ni réglages. HelloPhotons ne l’envoie pas automatiquement.
 
 ## Compiler HelloPhotons
 
