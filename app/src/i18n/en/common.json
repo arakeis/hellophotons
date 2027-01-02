@@ -1,5 +1,6 @@
 {
   "common.close": "Close",
   "common.unavailable": "Message unavailable.",
-  "common.percent": "{value}%"
+  "common.percent": "{value}%",
+  "common.greenInitial": "G"
 }

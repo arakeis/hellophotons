@@ -1,4 +1,4 @@
-import { sessionLanguage } from "../i18n/session.ts";
+import { t } from "../i18n/session.ts";
 
 // Schéma de la maquette 49. Les traits indiquent le trajet, sans encoder de mesure.
 export const diagram = `<svg viewBox="0 0 720 143" aria-hidden="true">
@@ -41,7 +41,7 @@ export const diagram = `<svg viewBox="0 0 720 143" aria-hidden="true">
 <path d="M8 0H60L83 23V94Q83 100 76 100H8Q0 100 0 92V8Q0 0 8 0Z" fill="#192739" stroke="#7691ab" stroke-width="1.5"/>
 <path d="M60 0V20Q60 23 64 23H83" stroke="#7691ab" fill="#344b66"/>
 <g font-size="14" font-weight="680" text-anchor="middle"><text x="41" y="34" fill="#b9cce1">CSV</text>
-<g id="opt-channels" transform="translate(18 55)"><text fill="#ff9388">R</text><text x="23" fill="#72dfb0">${sessionLanguage === "fr" ? "V" : "G"}</text><text x="46" fill="#80bfff">B</text></g>
+<g id="opt-channels" transform="translate(18 55)"><text fill="#ff9388">R</text><text x="23" fill="#72dfb0">${t("common.greenInitial")}</text><text x="46" fill="#80bfff">B</text></g>
 <path id="opt-lines" d="M12 66H70M12 75H70M12 84H70" stroke="#5b7593" stroke-width="2"/>
 <g id="opt-factor" visibility="hidden"><rect x="11" y="65" width="60" height="25" rx="5" fill="#324056"/><text x="41" y="83" fill="#ffe1a0">× T</text></g></g>
 </g>

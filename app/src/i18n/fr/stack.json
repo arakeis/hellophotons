@@ -107,128 +107,43 @@
   "stack.calibration.unknownFilter": "Filtre inconnu",
   "stack.calibration.unknownKind": "À identifier",
   "stack.calibration.unknownTemperature": "Température inconnue",
-  "stack.calibration.unknownTemperatures": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} inconnue",
-      "other": "{count} inconnues"
-    }
-  },
+  "stack.calibration.unknownTemperatures_one": "{count} inconnue",
+  "stack.calibration.unknownTemperatures_other": "{count} inconnues",
   "stack.calibration.variation": "Variation",
   "stack.calibration.widthPx": "Largeur (px)",
   "stack.calibration.winsorisedRejection": "Rejet winsorisé",
-  "stack.count.bias": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} bias",
-      "other": "{count} bias"
-    }
-  },
-  "stack.count.calibration": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} calibration",
-      "other": "{count} calibrations"
-    }
-  },
-  "stack.count.dark": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dark",
-      "other": "{count} darks"
-    }
-  },
-  "stack.count.darkFlat": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dark-flat",
-      "other": "{count} dark-flats"
-    }
-  },
-  "stack.count.excludedFlat": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat écarté",
-      "other": "{count} flats écartés"
-    }
-  },
-  "stack.count.file": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} fichier",
-      "other": "{count} fichiers"
-    }
-  },
-  "stack.count.flat": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat",
-      "other": "{count} flats"
-    }
-  },
-  "stack.count.folder": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dossier",
-      "other": "{count} dossiers"
-    }
-  },
-  "stack.count.image": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image",
-      "other": "{count} images"
-    }
-  },
-  "stack.count.importedImage": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image importée",
-      "other": "{count} images importées"
-    }
-  },
-  "stack.count.light": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} brute",
-      "other": "{count} brutes"
-    }
-  },
-  "stack.count.master": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} master",
-      "other": "{count} masters"
-    }
-  },
-  "stack.count.night": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} nuit",
-      "other": "{count} nuits"
-    }
-  },
-  "stack.count.pose": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose",
-      "other": "{count} poses"
-    }
-  },
-  "stack.count.possibleTrail": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} traînée possible",
-      "other": "{count} traînées possibles"
-    }
-  },
-  "stack.count.proposal": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exclusion proposée",
-      "other": "{count} exclusions proposées"
-    }
-  },
+  "stack.count.bias_one": "{count} bias",
+  "stack.count.bias_other": "{count} bias",
+  "stack.count.calibration_one": "{count} calibration",
+  "stack.count.calibration_other": "{count} calibrations",
+  "stack.count.dark_one": "{count} dark",
+  "stack.count.dark_other": "{count} darks",
+  "stack.count.darkFlat_one": "{count} dark-flat",
+  "stack.count.darkFlat_other": "{count} dark-flats",
+  "stack.count.excludedFlat_one": "{count} flat écarté",
+  "stack.count.excludedFlat_other": "{count} flats écartés",
+  "stack.count.file_one": "{count} fichier",
+  "stack.count.file_other": "{count} fichiers",
+  "stack.count.flat_one": "{count} flat",
+  "stack.count.flat_other": "{count} flats",
+  "stack.count.folder_one": "{count} dossier",
+  "stack.count.folder_other": "{count} dossiers",
+  "stack.count.image_one": "{count} image",
+  "stack.count.image_other": "{count} images",
+  "stack.count.importedImage_one": "{count} image importée",
+  "stack.count.importedImage_other": "{count} images importées",
+  "stack.count.light_one": "{count} brute",
+  "stack.count.light_other": "{count} brutes",
+  "stack.count.master_one": "{count} master",
+  "stack.count.master_other": "{count} masters",
+  "stack.count.night_one": "{count} nuit",
+  "stack.count.night_other": "{count} nuits",
+  "stack.count.pose_one": "{count} pose",
+  "stack.count.pose_other": "{count} poses",
+  "stack.count.possibleTrail_one": "{count} traînée possible",
+  "stack.count.possibleTrail_other": "{count} traînées possibles",
+  "stack.count.proposal_one": "{count} exclusion proposée",
+  "stack.count.proposal_other": "{count} exclusions proposées",
   "stack.date.firstDay": "1er",
   "stack.date.nightTitle": "Nuit du {date}",
   "stack.date.sharedMonth": "{day} et {date}",
@@ -243,13 +158,8 @@
   "stack.home.biasOne": "bias",
   "stack.home.cKey": "Touche C",
   "stack.home.calibrationLibrary": "Bibliothèque de calibrations · {contents}",
-  "stack.home.unavailableFolders": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dossier inaccessible sur {total}",
-      "other": "{count} dossiers inaccessibles sur {total}"
-    }
-  },
+  "stack.home.unavailableFolders_one": "{count} dossier inaccessible sur {total}",
+  "stack.home.unavailableFolders_other": "{count} dossiers inaccessibles sur {total}",
   "stack.home.unavailable": "Inaccessible",
   "stack.home.reconnectLibrary": "Vérifie la connexion au disque ou au serveur et l’accès au dossier.",
   "stack.home.change": "Changer…",
@@ -279,13 +189,8 @@
   "stack.home.lightOne": "brute",
   "stack.home.manage": "Gérer…",
   "stack.home.missingOrUnreadableIsItsDriveConnected": "Introuvable ou illisible. Son disque est-il branché ?",
-  "stack.home.moreUnread": {
-    "countBy": "count",
-    "forms": {
-      "one": "Et {count} autre.",
-      "other": "Et {count} autres."
-    }
-  },
+  "stack.home.moreUnread_one": "Et {count} autre.",
+  "stack.home.moreUnread_other": "Et {count} autres.",
   "stack.home.notAFitsFile": "format non pris en charge pour l’empilement",
   "stack.home.olderItems": "Plus anciens · {count}",
   "stack.home.orChooseFitsFiles": "ou choisir des fichiers FITS ou XISF",
@@ -308,13 +213,8 @@
   "stack.home.unidentifiedLabel": "à identifier",
   "stack.home.unknownTarget": "Cible inconnue",
   "stack.home.unreachableFolder": "Résultats · dossier inaccessible ({folder})",
-  "stack.home.unread": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} élément non lu",
-      "other": "{count} éléments non lus"
-    }
-  },
+  "stack.home.unread_one": "{count} élément non lu",
+  "stack.home.unread_other": "{count} éléments non lus",
   "stack.home.yesterday": "hier",
   "stack.home.yourDarksFlatsAndBiasesAreAvailable": "À chaque import, HelloPhotons cherche les darks, flats et bias compatibles dans les dossiers accessibles. Les fichiers restent à leur place.",
   "stack.import.areTheseImagesDarks": "Ces {count} images sont-elles des darks ?",
@@ -327,14 +227,9 @@
   "stack.import.exposureCaption": "{label} · {seconds} s",
   "stack.import.exposuresBeforeSortingChooseATargetTo": "{count} poses avant le tri. Choisis une cible pour commencer.",
   "stack.import.exposuresTakenWithTheSameFilterWill": "Les poses du même filtre donneront une seule image.",
-  "stack.import.filterForExposuresSeries": {
-    "countBy": "count",
-    "forms": {
-      "one": "Filtre du {night}, {count} pose, série {series}",
-      "other": "Filtre du {night}, {count} poses, série {series}",
-      "=0": "Filtre du {night}, {count} poses, série {series}"
-    }
-  },
+  "stack.import.filterForExposuresSeries_one": "Filtre du {night}, {count} pose, série {series}",
+  "stack.import.filterForExposuresSeries_other": "Filtre du {night}, {count} poses, série {series}",
+  "stack.import.filterForExposuresSeries_exact0": "Filtre du {night}, {count} poses, série {series}",
   "stack.import.fitsHeader": "En-tête de l’image",
   "stack.import.gain": "Gain",
   "stack.import.giveTheSameNameOnlyToSeries": "Donne le même nom uniquement aux séries prises avec le même filtre physique.",
@@ -373,29 +268,14 @@
   "stack.pile.anyFlats": "Des flats ?",
   "stack.pile.chooseAnOption": "À choisir",
   "stack.pile.detailsAndSettings": "Détails et réglages",
-  "stack.pile.detectedStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} étoile détectée",
-      "other": "{count} étoiles détectées"
-    }
-  },
+  "stack.pile.detectedStars_one": "{count} étoile détectée",
+  "stack.pile.detectedStars_other": "{count} étoiles détectées",
   "stack.pile.dividedBy": "divisé par",
   "stack.pile.eachNightNeedsAtLeastTwoExposures": "Il faut au moins deux poses par nuit.",
-  "stack.pile.excluded": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} écarté",
-      "other": "{count} écartés"
-    }
-  },
-  "stack.pile.exposuresSetAside": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose à l’écart",
-      "other": "{count} poses à l’écart"
-    }
-  },
+  "stack.pile.excluded_one": "{count} écarté",
+  "stack.pile.excluded_other": "{count} écartés",
+  "stack.pile.exposuresSetAside_one": "{count} pose à l’écart",
+  "stack.pile.exposuresSetAside_other": "{count} poses à l’écart",
   "stack.pile.gives": "donne",
   "stack.pile.minus": "moins",
   "stack.pile.mono": "Mono",
@@ -433,13 +313,8 @@
   "stack.progress.circlesMarkTheDetectedStars": "Les cercles montrent les étoiles repérées",
   "stack.progress.collapseLog": "Réduire le journal",
   "stack.progress.combined": "{exposures} réunies",
-  "stack.progress.combinedExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose réunie",
-      "other": "{count} poses réunies"
-    }
-  },
+  "stack.progress.combinedExposures_one": "{count} pose réunie",
+  "stack.progress.combinedExposures_other": "{count} poses réunies",
   "stack.progress.comparedWithASingleExposure": "par rapport à une seule pose",
   "stack.progress.detectingYourStars": "Je repère tes étoiles",
   "stack.progress.durationOfRecentOperations": "Durée des dernières opérations",
@@ -499,13 +374,8 @@
   "stack.report.global": "Globale",
   "stack.report.howDoIReadThisMeasurement": "Comment lire cette mesure ?",
   "stack.report.imageArea": "Zone de l’image",
-  "stack.report.imagesCreated": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image créée",
-      "other": "{count} images créées"
-    }
-  },
+  "stack.report.imagesCreated_one": "{count} image créée",
+  "stack.report.imagesCreated_other": "{count} images créées",
   "stack.report.inspectDetectedTrail": "Une trace a été détectée sur la pose {file}. Vérifie s’il en reste une marque dans l’image empilée.",
   "stack.report.latestCalculation": "Dernier calcul",
   "stack.report.local": "Locale",
@@ -612,31 +482,16 @@
   "stack.summary.exposureTimeRange": "{exposures} de {minimum} à {maximum}{untimed}",
   "stack.summary.exposuresThatCannotBeAlignedWillBe": "Les poses impossibles à aligner seront mises de côté et listées au bilan.",
   "stack.summary.exposuresWithDifferentGainOrOffsetCannot": "Des poses de gain ou d’offset différents ne se combinent pas. Les autres seront mises à l’écart.",
-  "stack.summary.exposuresWithTrail": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose porte une traînée possible.",
-      "other": "{count} poses portent une traînée possible."
-    }
-  },
+  "stack.summary.exposuresWithTrail_one": "{count} pose porte une traînée possible.",
+  "stack.summary.exposuresWithTrail_other": "{count} poses portent une traînée possible.",
   "stack.summary.fewStarsDetected": "peu d’étoiles détectées",
-  "stack.summary.fewUsable": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose semble faible, mais il en resterait moins de deux sans elle.",
-      "other": "{count} poses semblent faibles, mais il en resterait moins de deux sans elles."
-    }
-  },
+  "stack.summary.fewUsable_one": "{count} pose semble faible, mais il en resterait moins de deux sans elle.",
+  "stack.summary.fewUsable_other": "{count} poses semblent faibles, mais il en resterait moins de deux sans elles.",
   "stack.summary.fewUsableExposures": "Peu de poses utilisables",
   "stack.summary.flatsExcluded": "Écartés automatiquement · {reasons}.",
   "stack.summary.flatsForLights": "Flats {flatFilter} pour des brutes {lightFilter}.",
-  "stack.summary.flatsOutsideRange": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat hors plage",
-      "other": "{count} flats hors plage"
-    }
-  },
+  "stack.summary.flatsOutsideRange_one": "{count} flat hors plage",
+  "stack.summary.flatsOutsideRange_other": "{count} flats hors plage",
   "stack.summary.focusMayHaveShiftedForExampleAfter": "La mise au point a pu bouger, par exemple au retournement au méridien ou avec la température. Le ciel peut aussi s’être dégradé.",
   "stack.summary.for": ", pour {night}",
   "stack.summary.for2": "{bias} pour {exposures}",
@@ -671,13 +526,8 @@
   "stack.summary.masterLinked": "{count} masters {calibration} associés",
   "stack.summary.minutes": "{minutes} min",
   "stack.summary.missingExposureTime": "Durée de pose absente",
-  "stack.summary.missingFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} fichier introuvable",
-      "other": "{count} fichiers introuvables"
-    }
-  },
+  "stack.summary.missingFiles_one": "{count} fichier introuvable",
+  "stack.summary.missingFiles_other": "{count} fichiers introuvables",
   "stack.summary.monoResult": "Empilement en monochrome",
   "stack.summary.nightOf": "la nuit du {date}",
   "stack.summary.noBayer": "Aucun motif de Bayer indiqué. Si la caméra est en couleur, vérifie les en-têtes des brutes avant d’empiler.",
@@ -695,13 +545,8 @@
   "stack.summary.reason": "Raison : ",
   "stack.summary.refreshInventory": "Actualiser l’inventaire",
   "stack.summary.restoreTheSuggestedSelection": "Reprendre la proposition",
-  "stack.summary.retained": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose gardée",
-      "other": "{count} poses gardées"
-    }
-  },
+  "stack.summary.retained_one": "{count} pose gardée",
+  "stack.summary.retained_other": "{count} poses gardées",
   "stack.summary.reviewIndividualExposuresInAdjustEachStep": "Tu peux revoir chaque pose dans « Régler chaque étape ».",
   "stack.summary.sameExposureTimeAsTheLights": "{duration}{temperature} : même durée que les brutes.",
   "stack.summary.sameFilterAsTheLightsConfirmThat": "Même filtre que les brutes. En validant, tu confirmes le même montage optique.",
@@ -710,36 +555,21 @@
   "stack.summary.sameFilterOnBothNights": "Même filtre les deux nuits ?",
   "stack.summary.sameOpticalSetupAsTheFlats": "Montage inchangé depuis les flats ?",
   "stack.summary.saturatedFlat": "flat saturé",
-  "stack.summary.saturatedFlats": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat saturé",
-      "other": "{count} flats saturés"
-    }
-  },
+  "stack.summary.saturatedFlats_one": "{count} flat saturé",
+  "stack.summary.saturatedFlats_other": "{count} flats saturés",
   "stack.summary.setAside": "{exposures} à l’écart",
   "stack.summary.setItAside": "L’écarter",
   "stack.summary.setThemAside": "Les écarter",
-  "stack.summary.softExcluded": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose moins nette à l’écart, à ta demande",
-      "other": "{count} poses moins nettes à l’écart, à ta demande"
-    }
-  },
+  "stack.summary.softExcluded_one": "{count} pose moins nette à l’écart, à ta demande",
+  "stack.summary.softExcluded_other": "{count} poses moins nettes à l’écart, à ta demande",
   "stack.summary.someGroupsCalibrated": "{calibrations} pour {count} poses sur {total}",
   "stack.summary.specifyTheFilterAtIdentifyTheImages": "Indique le filtre {appliesTo} dans « Vérifier les fichiers ».",
   "stack.summary.stackOnlyTheSharpExposures": "N’empiler que les poses nettes",
   "stack.summary.stackingNeedsTwoExposures": "{nights}. Il en faut deux pour empiler.",
   "stack.summary.stackingSupportsRggbGrbgGbrgAndBggr": "L’empilement lit les motifs de Bayer RGGB, GRBG, GBRG et BGGR.",
   "stack.summary.starsAreWider": "{night}, {time}, les étoiles sont {percent} % plus larges.",
-  "stack.summary.suggestedExclusions": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose proposée à l’écart",
-      "other": "{count} poses proposées à l’écart"
-    }
-  },
+  "stack.summary.suggestedExclusions_one": "{count} pose proposée à l’écart",
+  "stack.summary.suggestedExclusions_other": "{count} poses proposées à l’écart",
   "stack.summary.temperatureUnspecified": "température non renseignée",
   "stack.summary.theAvailableFlatsAreForFilter": "Les flats trouvés sont pour le filtre « {filter} ».",
   "stack.summary.theAvailableFlatsHaveDarkFlatsCheck": "Les flats trouvés ont des dark-flats, à vérifier : {reasons}.",
@@ -771,20 +601,10 @@
   "stack.summary.unevenBackground": "fond irrégulier",
   "stack.summary.unknownBayerPattern": "Motif de Bayer inconnu",
   "stack.summary.unknownBayerPattern2": "Motif de Bayer inconnu · {pattern}",
-  "stack.summary.unknownMatchingExposure": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image de type inconnu dure {duration} comme les brutes. Type à vérifier.",
-      "other": "{count} images de type inconnu durent {duration} comme les brutes. Type à vérifier."
-    }
-  },
-  "stack.summary.weakRetained": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose plus faible que les autres reste dans le calcul.",
-      "other": "{count} poses plus faibles que les autres restent dans le calcul."
-    }
-  },
+  "stack.summary.unknownMatchingExposure_one": "{count} image de type inconnu dure {duration} comme les brutes. Type à vérifier.",
+  "stack.summary.unknownMatchingExposure_other": "{count} images de type inconnu durent {duration} comme les brutes. Type à vérifier.",
+  "stack.summary.weakRetained_one": "{count} pose plus faible que les autres reste dans le calcul.",
+  "stack.summary.weakRetained_other": "{count} poses plus faibles que les autres restent dans le calcul.",
   "stack.summary.whichSettingsShouldBeStacked": "Quels réglages empiler ?",
   "stack.summary.whichSettingsShouldBeStackedFor": "Quels réglages empiler pour {night} ?",
   "stack.summary.withAnUnknownDate": "de date inconnue",
@@ -805,33 +625,18 @@
   "stack.workflow.advancedOptions": "Options avancées",
   "stack.workflow.after": "Après",
   "stack.workflow.alignTheStars": "Aligner les étoiles",
-  "stack.workflow.alignmentAsides": {
-    "countBy": "count",
-    "forms": {
-      "one": "⚠ {count} pose mise de côté · alignement impossible",
-      "other": "⚠ {count} poses mises de côté · alignement impossible"
-    }
-  },
-  "stack.workflow.allSetsGroupsSelectFilesOrA": {
-    "countBy": "groups",
-    "forms": {
-      "one": "Tous les lots · {groups} groupe · sélection par fichier ou par plage",
-      "other": "Tous les lots · {groups} groupes · sélection par fichier ou par plage",
-      "=0": "Tous les lots · {groups} groupes · sélection par fichier ou par plage"
-    }
-  },
+  "stack.workflow.alignmentAsides_one": "⚠ {count} pose mise de côté · alignement impossible",
+  "stack.workflow.alignmentAsides_other": "⚠ {count} poses mises de côté · alignement impossible",
+  "stack.workflow.allSetsGroupsSelectFilesOrA_one": "Tous les lots · {groups} groupe · sélection par fichier ou par plage",
+  "stack.workflow.allSetsGroupsSelectFilesOrA_other": "Tous les lots · {groups} groupes · sélection par fichier ou par plage",
+  "stack.workflow.allSetsGroupsSelectFilesOrA_exact0": "Tous les lots · {groups} groupes · sélection par fichier ou par plage",
   "stack.workflow.anOperationIsAlreadyInProgress": "Une opération est déjà en cours.",
   "stack.workflow.applyToProject": "Appliquer au projet",
   "stack.workflow.automatic": "Automatique",
   "stack.workflow.automaticReference": "Référence automatique",
   "stack.workflow.automatically": " automatiquement",
-  "stack.workflow.automaticallyExcludedFlats": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat écarté automatiquement",
-      "other": "{count} flats écartés automatiquement"
-    }
-  },
+  "stack.workflow.automaticallyExcludedFlats_one": "{count} flat écarté automatiquement",
+  "stack.workflow.automaticallyExcludedFlats_other": "{count} flats écartés automatiquement",
   "stack.workflow.back": "← Retour",
   "stack.workflow.backToCalibrations": "Retour aux calibrations",
   "stack.workflow.backToSummary": "Retour au récapitulatif",
@@ -860,14 +665,9 @@
   "stack.workflow.checkFilters": "Vérifier les filtres →",
   "stack.workflow.checkImageTypes": "Vérifier les types d’images →",
   "stack.workflow.checkLinks": "Vérifier les associations →",
-  "stack.workflow.checkPossibleDarksOfS": {
-    "countBy": "count",
-    "forms": {
-      "one": "Vérifier {count} dark possible de {duration} s",
-      "other": "Vérifier {count} darks possibles de {duration} s",
-      "=0": "Vérifier {count} darks possibles de {duration} s"
-    }
-  },
+  "stack.workflow.checkPossibleDarksOfS_one": "Vérifier {count} dark possible de {duration} s",
+  "stack.workflow.checkPossibleDarksOfS_other": "Vérifier {count} darks possibles de {duration} s",
+  "stack.workflow.checkPossibleDarksOfS_exact0": "Vérifier {count} darks possibles de {duration} s",
   "stack.workflow.checkSavedSet": "Lot mémorisé à vérifier",
   "stack.workflow.checkTheLinksAgain": "Vérifie à nouveau les associations.",
   "stack.workflow.checkThisGroup": "groupe à vérifier",
@@ -881,13 +681,8 @@
   "stack.workflow.chooseWhereToCreateMastersAndResults": "Choisis où créer les masters et les résultats.",
   "stack.workflow.classification": "Classement",
   "stack.workflow.classificationAppliesToThisProjectOnly": "Le classement concerne uniquement ce projet.",
-  "stack.workflow.classifyDarkFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "Classer {count} fichier comme dark",
-      "other": "Classer {count} fichiers comme darks"
-    }
-  },
+  "stack.workflow.classifyDarkFiles_one": "Classer {count} fichier comme dark",
+  "stack.workflow.classifyDarkFiles_other": "Classer {count} fichiers comme darks",
   "stack.workflow.clearTheFieldToRestoreAutomaticDetection": "Un champ vide rétablit la détection.",
   "stack.workflow.closeSelection": "Fermer la sélection",
   "stack.workflow.combination": "Combinaison",
@@ -910,22 +705,12 @@
   "stack.workflow.creatingSoftware": "Logiciel de création",
   "stack.workflow.criterion": "Critère",
   "stack.workflow.currentBatch": "image {index} sur {total} · {filter} · {nights}",
-  "stack.workflow.darkSetAction": {
-    "countBy": "count",
-    "forms": {
-      "one": "{action} le {count} dark de {duration} s",
-      "other": "{action} les {count} darks de {duration} s",
-      "=0": "{action} les {count} darks de {duration} s"
-    }
-  },
-  "stack.workflow.darksClassifiedInThisProject": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dark classé dans ce projet",
-      "other": "{count} darks classés dans ce projet",
-      "=0": "{count} darks classés dans ce projet"
-    }
-  },
+  "stack.workflow.darkSetAction_one": "{action} le {count} dark de {duration} s",
+  "stack.workflow.darkSetAction_other": "{action} les {count} darks de {duration} s",
+  "stack.workflow.darkSetAction_exact0": "{action} les {count} darks de {duration} s",
+  "stack.workflow.darksClassifiedInThisProject_one": "{count} dark classé dans ce projet",
+  "stack.workflow.darksClassifiedInThisProject_other": "{count} darks classés dans ce projet",
+  "stack.workflow.darksClassifiedInThisProject_exact0": "{count} darks classés dans ce projet",
   "stack.workflow.decisionNeeded": "Décision nécessaire",
   "stack.workflow.detail": "Détail ",
   "stack.workflow.detectedStars": "Étoiles détectées",
@@ -949,23 +734,13 @@
   "stack.workflow.exposureRetained": "Pose retenue",
   "stack.workflow.exposureSetAside": "Pose à l’écart",
   "stack.workflow.exposureTimeSuffix": " de pose",
-  "stack.workflow.exposuresAligned": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose alignée",
-      "other": "{count} poses alignées"
-    }
-  },
+  "stack.workflow.exposuresAligned_one": "{count} pose alignée",
+  "stack.workflow.exposuresAligned_other": "{count} poses alignées",
   "stack.workflow.faintSignal": "Signal faible",
   "stack.workflow.file": "Fichier",
   "stack.workflow.filesStayWhereTheyAreRefreshThe": "Les fichiers restent à leur emplacement. Actualise l’inventaire après un changement.",
-  "stack.workflow.filesToCheck": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} fichier à vérifier",
-      "other": "{count} fichiers à vérifier"
-    }
-  },
+  "stack.workflow.filesToCheck_one": "{count} fichier à vérifier",
+  "stack.workflow.filesToCheck_other": "{count} fichiers à vérifier",
   "stack.workflow.filter": "Filtre",
   "stack.workflow.filterAcrossNights": "Filtre des différentes nuits",
   "stack.workflow.filterModel": "Modèle du filtre",
@@ -986,14 +761,9 @@
   "stack.workflow.groupConfirmed": "groupe validé",
   "stack.workflow.groupToCalibrate": "Groupe à calibrer",
   "stack.workflow.h": " h",
-  "stack.workflow.headersCorrected": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} fichier FITS corrigé. {failure}",
-      "other": "{count} FITS corrigés. {failure}",
-      "=0": "Aucun fichier FITS corrigé. {failure}"
-    }
-  },
+  "stack.workflow.headersCorrected_one": "{count} fichier FITS corrigé. {failure}",
+  "stack.workflow.headersCorrected_other": "{count} FITS corrigés. {failure}",
+  "stack.workflow.headersCorrected_exact0": "Aucun fichier FITS corrigé. {failure}",
   "stack.workflow.hellophotonsReport": "Bilan HelloPhotons",
   "stack.workflow.highThreshold": "Seuil haut (σ)",
   "stack.workflow.howShouldYourLightsBeCalibrated": "Comment calibrer tes brutes ?",
@@ -1026,36 +796,21 @@
   "stack.workflow.lightTemperatures": "Température des brutes · {temperatures}",
   "stack.workflow.lightUnderInspection": "Brute examinée",
   "stack.workflow.linkCalibrationFrames": "Relier les calibrations",
-  "stack.workflow.linked": {
-    "countBy": "count",
-    "forms": {
-      "one": "→ {count} relié",
-      "other": "→ {count} reliés"
-    }
-  },
+  "stack.workflow.linked_one": "→ {count} relié",
+  "stack.workflow.linked_other": "→ {count} reliés",
   "stack.workflow.locateReport": "Retrouver le bilan…",
   "stack.workflow.lowThreshold": "Seuil bas (σ)",
   "stack.workflow.master": "Master · ",
   "stack.workflow.masterLabel": "Master",
-  "stack.workflow.masterWorkspace": {
-    "countBy": "count",
-    "forms": {
-      "one": "Ensemble des groupes · {count} master à créer ou réutiliser · {size} estimés hors temporaires",
-      "other": "Ensemble des groupes · {count} masters à créer ou réutiliser · {size} estimés hors temporaires"
-    }
-  },
+  "stack.workflow.masterWorkspace_one": "Ensemble des groupes · {count} master à créer ou réutiliser · {size} estimés hors temporaires",
+  "stack.workflow.masterWorkspace_other": "Ensemble des groupes · {count} masters à créer ou réutiliser · {size} estimés hors temporaires",
   "stack.workflow.mastersAndTheLibraryAreExcludedA": "Les XISF, les masters et les fichiers de la bibliothèque sont exclus. Une sauvegarde de chaque en-tête sera conservée près du FITS.",
   "stack.workflow.mastersUsed": "Masters utilisés · {count}",
   "stack.workflow.matchedStarsTranslationPxRotation": "{stars} étoiles associées · translation {x} / {y} px · rotation {rotation}°",
   "stack.workflow.measurementsAndReferenceSelection": "Mesures et choix de la référence",
-  "stack.workflow.measurementsForImages": {
-    "countBy": "count",
-    "forms": {
-      "one": "Mesures de {count} image",
-      "other": "Mesures des {count} images",
-      "=0": "Mesures des {count} images"
-    }
-  },
+  "stack.workflow.measurementsForImages_one": "Mesures de {count} image",
+  "stack.workflow.measurementsForImages_other": "Mesures des {count} images",
+  "stack.workflow.measurementsForImages_exact0": "Mesures des {count} images",
   "stack.workflow.median": "Médiane",
   "stack.workflow.medianOffset": " · Écart médian ",
   "stack.workflow.middle": "Milieu",
@@ -1064,13 +819,8 @@
   "stack.workflow.mmLightsAt": " mm · brutes à ",
   "stack.workflow.mmSaturation": "{file} · {focalLength} mm · saturation {saturation} %",
   "stack.workflow.more": " autre",
-  "stack.workflow.moreFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": " et {count} autre",
-      "other": " et {count} autres"
-    }
-  },
+  "stack.workflow.moreFiles_one": " et {count} autre",
+  "stack.workflow.moreFiles_other": " et {count} autres",
   "stack.workflow.multiTargetSummary": "{exposures} poses · {duration} · {images} images",
   "stack.workflow.needsChecking": "À vérifier",
   "stack.workflow.new": "Nouveau",
@@ -1109,22 +859,12 @@
   "stack.workflow.priority": "Priorité",
   "stack.workflow.project": "Projet",
   "stack.workflow.px": "{width} px",
-  "stack.workflow.readFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} fichier lu sur {total}",
-      "other": "{count} fichiers lus sur {total}"
-    }
-  },
+  "stack.workflow.readFiles_one": "{count} fichier lu sur {total}",
+  "stack.workflow.readFiles_other": "{count} fichiers lus sur {total}",
   "stack.workflow.readingStoppedNoNewImagesWereImported": "Lecture interrompue. Aucune nouvelle image importée.",
   "stack.workflow.readyToStack": "Prêt à empiler ",
-  "stack.workflow.readyToStackExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "Prêt à empiler {count} pose",
-      "other": "Prêt à empiler {count} poses"
-    }
-  },
+  "stack.workflow.readyToStackExposures_one": "Prêt à empiler {count} pose",
+  "stack.workflow.readyToStackExposures_other": "Prêt à empiler {count} poses",
   "stack.workflow.recalculateWith": "Recalculer avec",
   "stack.workflow.recentProcessingProjects": "Traitements récents",
   "stack.workflow.recentProjectsAndReports": "Projets et bilans récents",
@@ -1142,22 +882,12 @@
   "stack.workflow.resumeAndCheckWorkingFiles": "Reprendre avec vérification des fichiers",
   "stack.workflow.retained": " retenues",
   "stack.workflow.retained3": "Retenues",
-  "stack.workflow.retainedExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose retenue",
-      "other": "{count} poses retenues"
-    }
-  },
+  "stack.workflow.retainedExposures_one": "{count} pose retenue",
+  "stack.workflow.retainedExposures_other": "{count} poses retenues",
   "stack.workflow.returnToTheProject": "Revenir au projet",
   "stack.workflow.review": "Revoir",
-  "stack.workflow.reviewChangedHeaders": {
-    "countBy": "count",
-    "forms": {
-      "one": "Vérifier {count} en-tête corrigé…",
-      "other": "Vérifier {count} en-têtes corrigés…"
-    }
-  },
+  "stack.workflow.reviewChangedHeaders_one": "Vérifier {count} en-tête corrigé…",
+  "stack.workflow.reviewChangedHeaders_other": "Vérifier {count} en-têtes corrigés…",
   "stack.workflow.reviewCorrectedHeaders": "Vérifier les en-têtes corrigés…",
   "stack.workflow.reviewReport": "Revoir le bilan",
   "stack.workflow.reviewSuggestedExclusions": "Examiner les exclusions proposées…",
@@ -1176,35 +906,20 @@
   "stack.workflow.setAside3": "Écarter ",
   "stack.workflow.setTheseExposuresAside": "Écarter ces poses",
   "stack.workflow.setThisExposureAside": "Écarter cette pose",
-  "stack.workflow.setsCompatibility": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} lot · compatibilité",
-      "other": "{count} lots · compatibilité"
-    }
-  },
+  "stack.workflow.setsCompatibility_one": "{count} lot · compatibilité",
+  "stack.workflow.setsCompatibility_other": "{count} lots · compatibilité",
   "stack.workflow.sharpness": "Netteté",
   "stack.workflow.source": "Provenance…",
-  "stack.workflow.sources": {
-    "countBy": "count",
-    "forms": {
-      "one": "{file} · {count} source",
-      "other": "{file} · {count} sources"
-    }
-  },
+  "stack.workflow.sources_one": "{file} · {count} source",
+  "stack.workflow.sources_other": "{file} · {count} sources",
   "stack.workflow.sourcesLibraryAndWorkingFolder": "Sources, bibliothèque et dossier de travail",
   "stack.workflow.sourcesProjectAndLibrary": "Sources · {projects} « projet » et {library} « bibliothèque »",
   "stack.workflow.spaceMayRunOutFreeSomeSpace": "La place risque de manquer. Libère de l’espace ou choisis un autre disque.",
   "stack.workflow.spaceSuffix": " · espace libre ",
   "stack.workflow.specifyTheFilter": "Indiquer le filtre",
   "stack.workflow.specifyTheFilterModel": "Précise le modèle du filtre.",
-  "stack.workflow.stackExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "▶  Empiler {count} pose",
-      "other": "▶  Empiler {count} poses"
-    }
-  },
+  "stack.workflow.stackExposures_one": "▶  Empiler {count} pose",
+  "stack.workflow.stackExposures_other": "▶  Empiler {count} poses",
   "stack.workflow.stackingProject": "Projet d’empilement",
   "stack.workflow.stackingProjectOrReport": "Projet ou bilan d’empilement",
   "stack.workflow.stackingReadsFitsFitAndFtsFiles": "{result}. L’empilement accepte les fichiers .fits, .fit, .fts et .xisf (PixInsight).",
@@ -1251,15 +966,10 @@
   "stack.workflow.unknownOffset": "offset inconnu",
   "stack.workflow.unmeasured": "Non mesuré",
   "stack.workflow.unreadableExposureSelection": "Sélection de poses illisible.",
-  "stack.workflow.updateTheHeadersOfOriginalFitsFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "Modifier les en-têtes de {count} FITS originaux selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de chaque en-tête sera créée.",
-      "other": "Modifier les en-têtes de {count} FITS originaux selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de chaque en-tête sera créée.",
-      "=0": "Modifier les en-têtes de {count} FITS originaux selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de chaque en-tête sera créée.",
-      "=1": "Modifier l’en-tête du fichier FITS original selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de l’en-tête sera créée."
-    }
-  },
+  "stack.workflow.updateTheHeadersOfOriginalFitsFiles_one": "Modifier les en-têtes de {count} FITS originaux selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de chaque en-tête sera créée.",
+  "stack.workflow.updateTheHeadersOfOriginalFitsFiles_other": "Modifier les en-têtes de {count} FITS originaux selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de chaque en-tête sera créée.",
+  "stack.workflow.updateTheHeadersOfOriginalFitsFiles_exact0": "Modifier les en-têtes de {count} FITS originaux selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de chaque en-tête sera créée.",
+  "stack.workflow.updateTheHeadersOfOriginalFitsFiles_exact1": "Modifier l’en-tête du fichier FITS original selon cet aperçu ? Les pixels resteront inchangés. Une sauvegarde de l’en-tête sera créée.",
   "stack.workflow.use": "Utiliser",
   "stack.workflow.utc100": "{file} · {utc} UTC · {score}/100",
   "stack.workflow.utcSpan": "{start} – {end} {nextDay} UTC · plage {span}",
@@ -1347,11 +1057,15 @@
   "stack.scan.searching": "Recherche des fichiers",
   "stack.scan.title": "Identification et analyse des images",
   "stack.scan.explain": "Tes brutes et tes calibrations sont reconnues et mesurées avant le choix des images à empiler.",
-  "stack.scan.checked": {"countBy": "count", "forms": {"=0": "{count} parcourus", "one": "{count} parcouru", "other": "{count} parcourus"}},
+  "stack.scan.checked_exact0": "{count} parcourus",
+  "stack.scan.checked_one": "{count} parcouru",
+  "stack.scan.checked_other": "{count} parcourus",
   "stack.scan.current": "Fichier en cours d’analyse",
   "stack.scan.remaining": "{count} à parcourir",
   "stack.scan.includingCurrent": "Fichier en cours compris",
-  "stack.scan.count": {"countBy": "count", "forms": {"=0": "{count} fichiers parcourus sur {total}", "one": "{count} fichier parcouru sur {total}", "other": "{count} fichiers parcourus sur {total}"}},
+  "stack.scan.count_exact0": "{count} fichiers parcourus sur {total}",
+  "stack.scan.count_one": "{count} fichier parcouru sur {total}",
+  "stack.scan.count_other": "{count} fichiers parcourus sur {total}",
   "stack.scan.filesChecked": "Fichiers parcourus",
   "stack.scan.preview": "Aperçu de {file}",
   "stack.scan.elapsed": "Durée écoulée : {duration}",

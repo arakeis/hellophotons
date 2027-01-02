@@ -173,16 +173,12 @@
         <form method="dialog"><button class="tb" type="submit" autofocus><!--i18n:common.close-->Fermer</button></form>
       </header>
 <nav class="settings-tabs" role="tablist" aria-label="Réglages" data-i18n-aria-label="ui.window.settings"><button type="button" role="tab" id="settings-tab-general" aria-controls="settings-general" aria-selected="true" tabindex="0"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg><span><!--i18n:ui.settings.general-->Général</span></button><button type="button" role="tab" id="settings-tab-projects" aria-controls="settings-projects" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7V5h7l2 3h9v12H3z"/></svg><span><!--i18n:ui.settings.projects-->Projets</span></button><button type="button" role="tab" id="settings-tab-stacking" aria-controls="settings-stacking" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span><!--i18n:ui.settings.stacking-->Empilement</span></button><button type="button" role="tab" id="settings-tab-tools" aria-controls="settings-tools" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4a6 6 0 0 0-7 8L2 17l5 5 5-5a6 6 0 0 0 8-7l-4 4-6-6z"/></svg><span><!--i18n:ui.settings.tools-->Outils externes</span></button><button type="button" role="tab" id="settings-tab-about" aria-controls="settings-about" aria-selected="false" tabindex="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></svg><span><!--i18n:ui.settings.about-->À propos</span></button></nav>
-      <div class="settings-content"><div id="settings-general" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-general">      <fieldset id="language-setting" hidden aria-describedby="language-hint language-notice">
-        <legend></legend>
-        <div class="language-options">
-          <label><input type="radio" name="language" value="auto"><span id="language-system"></span></label>
-          <label><input type="radio" name="language" value="fr"><span lang="fr">Français</span></label>
-          <label><input type="radio" name="language" value="en"><span lang="en">English</span></label>
-        </div>
+      <div class="settings-content"><div id="settings-general" class="settings-panel" role="tabpanel" aria-labelledby="settings-tab-general">      <section id="language-setting" class="settings-reading" hidden>
+        <label for="language-choice"></label>
+        <select id="language-choice" aria-describedby="language-hint language-notice"></select>
         <p id="language-hint"></p>
         <p id="language-notice" role="status" aria-live="polite" aria-atomic="true"></p>
-      </fieldset>
+      </section>
 <section class="settings-reading">        <label for="reading-scale"><!--i18n:ui.window.textSize-->Taille du texte</label>
         <select id="reading-scale"><option value="1"><!--i18n:ui.window.standard-->Standard</option><option value="1.15"><!--i18n:ui.window.large-->Grande</option><option value="1.3"><!--i18n:ui.window.extraLarge-->Très grande</option></select>
 </section></div>

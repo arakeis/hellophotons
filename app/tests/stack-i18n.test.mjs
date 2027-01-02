@@ -4,9 +4,10 @@ import test from "node:test";
 // Même sélection éphémère que les scénarios de fenêtre, sans réécriture du module.
 globalThis.__HP_TEST_LANG__ = "en";
 const { sessionLanguage } = await import("../src/i18n/session.ts");
-const { stackCatalogs, stackTranslator, nightDate, reasonText } = await import("../src/i18n/stack-messages.ts");
+const { stackTranslator, nightDate, reasonText } = await import("../src/i18n/stack-messages.ts");
 const { stackSchema } = await import("../src/i18n/stack-schema.ts");
-const { checkCatalog } = await import("../src/i18n/messages.ts");
+const { catalogs } = await import("../src/i18n/index.ts");
+const { catalogEntry, checkCatalog } = await import("../src/i18n/messages.ts");
 const { candidates, darkFlatLimit, emptyProject, flatExclusion, issueKind, targetKey } = await import("../src/ui/stack-model.ts");
 const { summarize } = await import("../src/ui/stack-summary.ts");
 const { issueGroups } = await import("../src/ui/stack-route.ts");
@@ -15,7 +16,9 @@ const { Progress, caption, progressEvent } = await import("../src/ui/stack-live.
 delete globalThis.__HP_TEST_LANG__;
 
 test("les catalogues d’empilement valident les mêmes paramètres et variantes en FR et EN", () => {
-  for (const catalog of Object.values(stackCatalogs)) checkCatalog(stackSchema, catalog);
+  for (const catalog of [catalogs.fr, catalogs.en]) {
+    checkCatalog(stackSchema, Object.fromEntries(Object.entries(catalog).filter(([key]) => catalogEntry(stackSchema, key))));
+  }
   const fr = stackTranslator("fr").t;
   const en = stackTranslator("en").t;
   assert.equal(fr("stack.workflow.stackExposures", { count: 1 }), "▶  Empiler 1 pose");

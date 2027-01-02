@@ -21,9 +21,19 @@ les pixels produits. Les maquettes de travail sont conservées localement.
 - `main` porte le développement intégré.
 - Créer des branches courtes et descriptives pour les travaux isolés, par exemple `feat/import-fits`, `fix/stack-report` ou `docs/installation`.
 - Garder chaque changement centré sur un objectif et préserver les modifications locales des autres travaux.
-- Rédiger les commits en français, avec un titre qui décrit le résultat. Les commits sont signés avec la clé SSH d’Arnaud et son adresse GitHub noreply, selon les règles du projet.
+- Rédiger les commits en français, avec un titre qui décrit le résultat. Les commits sont signés avec la clé SSH d’Arnaud et son adresse GitHub noreply, selon les règles du projet. Les [traductions](#traductions) font exception.
 - Supprimer une branche devenue inutile après vérification de son intégration. Pour un transfert par cherry-pick, vérifier aussi l’équivalence des changements : l’ascendance seule ne suffit pas.
 - Ne pas réécrire l’historique partagé pour un nettoyage courant.
+
+## Traductions
+
+Le [guide des traducteurs](docs/TRANSLATING.md), en anglais, explique comment ajouter ou compléter une langue. Une traduction peut être incomplète : les textes absents s’affichent en anglais. Le français et l’anglais restent toujours complets.
+
+- Les traductions sont sous **GPL-3.0-only**, comme le code.
+- Les commits des traducteurs, y compris ceux de Weblate, sont conservés avec leur auteur et leur message. Ils n’ont pas à être signés par Arnaud ni rédigés en français.
+- Arnaud intègre la pull request avec un commit de fusion signé, sans regrouper les commits : sinon, Weblate ne reconnaît plus son travail et crée des conflits.
+- `npm run translations`, depuis `app/`, affiche l’avancement et les erreurs. Les tests refusent une clé inconnue ou un paramètre, un lien ou une balise modifiés.
+- Une langue est publiée par Arnaud, dans `app/src/i18n/language.ts`, après une lecture dans l’application.
 
 ## Fichiers à conserver dans Git
 

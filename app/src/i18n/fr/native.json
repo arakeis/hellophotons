@@ -140,14 +140,9 @@
   "advice.stretch.linear.generic": "En réalité, ton image est presque noire : jusqu'ici, tu voyais une prévisualisation éclaircie. L'étirement va vraiment l'éclaircir.",
   "advice.stretch.linear.nebula": "En réalité, ton image est presque noire : jusqu'ici, tu voyais une prévisualisation éclaircie. L'étirement va vraiment l'éclaircir. Sur une nébuleuse, cherche les zones faibles autour des parties brillantes.",
   "advice.stretch.linear.title": "Image encore linéaire",
-  "dust.history.corrected": {
-    "countBy": "count",
-    "forms": {
-      "=0": "ByeByeDonut · {count} zones corrigées",
-      "one": "ByeByeDonut · {count} zone corrigée",
-      "other": "ByeByeDonut · {count} zones corrigées"
-    }
-  },
+  "dust.history.corrected_exact0": "ByeByeDonut · {count} zones corrigées",
+  "dust.history.corrected_one": "ByeByeDonut · {count} zone corrigée",
+  "dust.history.corrected_other": "ByeByeDonut · {count} zones corrigées",
   "error.astrometry.astapUnavailable": "ASTAP ou le dossier des catalogues est indisponible.",
   "error.astrometry.catalogueDownload": "Catalogue ASTAP {catalogue} indisponible.",
   "error.astrometry.catalogueMissing": "Catalogue absent",
@@ -293,14 +288,9 @@
   "error.stack.align.referenceNotInGroup": "Référence absente du groupe.",
   "error.stack.align.referenceTooFewStars": "{frame} · trop peu d’étoiles pour servir de référence.",
   "error.stack.align.tooFewForDrizzle": "Drizzle indisponible avec moins de trois poses alignées.",
-  "error.stack.align.tooFewFrameStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "Seulement {count} étoile fiable.",
-      "other": "Seulement {count} étoiles fiables.",
-      "=0": "Aucune étoile fiable."
-    }
-  },
+  "error.stack.align.tooFewFrameStars_one": "Seulement {count} étoile fiable.",
+  "error.stack.align.tooFewFrameStars_other": "Seulement {count} étoiles fiables.",
+  "error.stack.align.tooFewFrameStars_exact0": "Aucune étoile fiable.",
   "error.stack.align.tooFewStars": "Trop peu d’étoiles sur toutes les poses pour les aligner.",
   "error.stack.align.uncertainScale": "Échelle de signal incertaine.",
   "error.stack.calibration.association": "{frame} · association de calibration incompatible ou en double.",
@@ -528,14 +518,9 @@
   "stack.inventory.processedCopy": "Version traitée de {frame}",
   "stack.inventory.nonFits": "Hors inventaire FITS · {author}",
   "stack.inventory.nonFitsUnknown": "Format non pris en charge pour l’empilement",
-  "stack.progress.aligned": {
-    "countBy": "excluded",
-    "forms": {
-      "=0": "Références contrôlées",
-      "one": "{excluded} pose impossible à aligner, mise de côté",
-      "other": "{excluded} poses impossibles à aligner, mises de côté"
-    }
-  },
+  "stack.progress.aligned_exact0": "Références contrôlées",
+  "stack.progress.aligned_one": "{excluded} pose impossible à aligner, mise de côté",
+  "stack.progress.aligned_other": "{excluded} poses impossibles à aligner, mises de côté",
   "stack.progress.buildingComparisons": "Préparation des comparaisons",
   "stack.progress.channel": "{channel} · {percent} %",
   "stack.progress.checkingFits": "Relecture du FITS",
@@ -545,14 +530,9 @@
   "stack.progress.fullField": "Champ maximal calculé",
   "stack.progress.inventoryDone": "Analyse terminée",
   "stack.progress.outputsChecked": "Fichiers contrôlés",
-  "stack.progress.projected": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} pose alignée",
-      "other": "{count} poses alignées",
-      "=0": "{count} poses alignées"
-    }
-  },
+  "stack.progress.projected_one": "{count} pose alignée",
+  "stack.progress.projected_other": "{count} poses alignées",
+  "stack.progress.projected_exact0": "{count} poses alignées",
   "stack.progress.writingFits": "Image linéaire FITS 32 bits",
   "stack.progress.writingReport": "Rapport et extraits autonomes",
   "stack.stage.align": "Alignement",

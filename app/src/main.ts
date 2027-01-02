@@ -74,7 +74,7 @@ const filtersReady = loadFilters();
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 translateWindow(document);
 installSprite();
-if (applicationLanguageEnabled) installLanguageSetting($<HTMLFieldSetElement>("language-setting"), languageSelection);
+if (applicationLanguageEnabled) installLanguageSetting($("language-setting"), languageSelection);
 installRecipeViewer(() => !!project, sessionLanguage);
 let appMenu: AppMenu | undefined;
 

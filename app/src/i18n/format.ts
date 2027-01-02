@@ -26,10 +26,15 @@ export function formatters(language: Language) {
   };
 }
 
+/** « , » ou « . » selon la langue, à l’affichage comme à la saisie. */
+export function decimalSeparator(language: Language): string {
+  return new Intl.NumberFormat(locales[language]).formatToParts(1.5).find(part => part.type === "decimal")?.value ?? ".";
+}
+
 /** Champ décimal libre, sans séparateur de milliers. Bornes et pas restent au champ. */
 export function parseDecimal(text: string, language: Language): number | undefined {
   const input = text.trim().replace(/^−/, "-");
-  const canonical = language === "fr" ? input.replace(",", ".") : input;
+  const canonical = decimalSeparator(language) === "," ? input.replace(",", ".") : input;
   if (!/^[+-]?\d+(?:\.\d+)?$/.test(canonical)) return;
   const value = Number(canonical);
   return Number.isFinite(value) ? value : undefined;

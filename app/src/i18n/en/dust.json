@@ -18,20 +18,10 @@
   "dust.error.tooManyPoints": "Too many points for this image.",
   "dust.error.tuningInvalid": "Invalid correction setting.",
   "dust.error.tuningPosition": "Place the cross inside the image and set the radius between 21 and 336 px.",
-  "dust.findings.halos": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} bright halo",
-      "other": "{count} bright haloes"
-    }
-  },
-  "dust.findings.shadows": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dust shadow",
-      "other": "{count} dust shadows"
-    }
-  },
+  "dust.findings.halos_one": "{count} bright halo",
+  "dust.findings.halos_other": "{count} bright haloes",
+  "dust.findings.shadows_one": "{count} dust shadow",
+  "dust.findings.shadows_other": "{count} dust shadows",
   "dust.kind.bright": "Bright halo",
   "dust.kind.dark": "Dust shadow",
   "dust.kind.pair": "Shadow and halo",
@@ -49,14 +39,9 @@
   "dust.reason.uncertainMeasurement": "Uncertain measurement.",
   "dust.reason.uncertainProfile": "Uncertain profile. Adjust the centre or radius.",
   "dust.share.alreadyReceived": "This selection has already been received.",
-  "dust.share.button": {
-    "countBy": "count",
-    "forms": {
-      "=1": "Share this point",
-      "one": "Share all {count} points",
-      "other": "Share all {count} points"
-    }
-  },
+  "dust.share.button_exact1": "Share this point",
+  "dust.share.button_one": "Share all {count} points",
+  "dust.share.button_other": "Share all {count} points",
   "dust.share.created": "Added",
   "dust.share.decline": "No thanks",
   "dust.share.failed": "{reason} The correction has been kept.",
@@ -70,72 +55,42 @@
   "dust.share.transfer": "About {size} MB to {host}",
   "dust.share.unavailable": "Correction verified. Sharing unavailable. {reason}",
   "dust.share.validated": "Accepted",
-  "dust.step.action": {
-    "countBy": "count",
-    "forms": {
-      "=0": "Remove dust spots",
-      "one": "Remove {count} dust spot",
-      "other": "Remove {count} dust spots"
-    }
-  },
+  "dust.step.action_exact0": "Remove dust spots",
+  "dust.step.action_one": "Remove {count} dust spot",
+  "dust.step.action_other": "Remove {count} dust spots",
   "dust.step.addedMeasured": "Point {point} measured and added to the preview.",
   "dust.step.addedUnmeasured": "Point {point} added without a reliable measurement. Adjust it, then select it for correction.",
   "dust.step.correctPoint": "Correct point {point}",
-  "dust.step.corrected": {
-    "countBy": "count",
-    "forms": {
-      "=0": "{count} corrected",
-      "one": "{count} corrected",
-      "other": "{count} corrected"
-    }
-  },
+  "dust.step.corrected_exact0": "{count} corrected",
+  "dust.step.corrected_one": "{count} corrected",
+  "dust.step.corrected_other": "{count} corrected",
   "dust.step.diffuse": "Also look for diffuse spots",
   "dust.step.fine": "Fine adjustments",
-  "dust.step.found": {
-    "countBy": "count",
-    "forms": {
-      "=0": "{count} dust spots found",
-      "one": "{count} dust spot found",
-      "other": "{count} dust spots found"
-    }
-  },
+  "dust.step.found_exact0": "{count} dust spots found",
+  "dust.step.found_one": "{count} dust spot found",
+  "dust.step.found_other": "{count} dust spots found",
   "dust.step.keyboardMark": "Arrow keys to aim, Enter to measure, Esc to stop.",
   "dust.step.markBadge": "Click the centre of the ring · Esc to stop",
   "dust.step.markStop": "Finish marking",
   "dust.step.mono": "B&W",
   "dust.step.none": "No dust spots found",
   "dust.step.noneHint": "Look at the sky background. You can mark a ring.",
-  "dust.step.pairs": {
-    "countBy": "count",
-    "forms": {
-      "=0": "{count} shadows with offset haloes",
-      "one": "{count} shadow with an offset halo",
-      "other": "{count} shadows with offset haloes"
-    }
-  },
+  "dust.step.pairs_exact0": "{count} shadows with offset haloes",
+  "dust.step.pairs_one": "{count} shadow with an offset halo",
+  "dust.step.pairs_other": "{count} shadows with offset haloes",
   "dust.step.points": "Points",
   "dust.step.removeMarker": "Remove this marker",
-  "dust.step.removed": {
-    "countBy": "count",
-    "forms": {
-      "=0": "{count} dust spots removed",
-      "one": "{count} dust spot removed",
-      "other": "{count} dust spots removed"
-    }
-  },
+  "dust.step.removed_exact0": "{count} dust spots removed",
+  "dust.step.removed_one": "{count} dust spot removed",
+  "dust.step.removed_other": "{count} dust spots removed",
   "dust.step.searching": "Looking for dust spots",
   "dust.step.searchingHint": "Shadows and haloes in the sky background",
   "dust.step.shareFrames": "The frames on the image show the cutouts.",
   "dust.step.shareOpen": "Review and share",
   "dust.step.shareQuestion": "Help ByeByeDonut improve?",
-  "dust.step.shareSummary": {
-    "countBy": "count",
-    "forms": {
-      "=1": "Send the small cutouts of this point. Your image and its name stay here.",
-      "one": "Send the small cutouts of these {count} points. Your image and its name stay here.",
-      "other": "Send the small cutouts of these {count} points. Your image and its name stay here."
-    }
-  },
+  "dust.step.shareSummary_exact1": "Send the small cutouts of this point. Your image and its name stay here.",
+  "dust.step.shareSummary_one": "Send the small cutouts of these {count} points. Your image and its name stay here.",
+  "dust.step.shareSummary_other": "Send the small cutouts of these {count} points. Your image and its name stay here.",
   "dust.step.skyBadge": "Enhanced sky background",
   "dust.step.toCheck": "to check",
   "dust.step.toCheckCount": "{count} to check",

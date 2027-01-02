@@ -22,8 +22,9 @@ import { stepsSchema } from "./steps-schema.ts";
 import { stackSchema } from "./stack-schema.ts";
 import { wikiSchema } from "./wiki-schema.ts";
 import { nativeSchema } from "./native-schema.ts";
-import { createTranslator } from "./messages.ts";
-import type { Language } from "./language.ts";
+import { createTranslator, type Catalogs, type CompleteCatalog } from "./messages.ts";
+import { languageCodes, locales, type Language } from "./language.ts";
+import { translation } from "./translations.ts";
 
 const position = { index: "index", total: "index" } as const;
 export const schema = {
@@ -35,6 +36,7 @@ export const schema = {
   ...dustSchema,
   "common.close": {},
   "common.unavailable": {},
+  "common.greenInitial": {},
   "common.percent": { value: "text" },
   "settings.multizone.enable": {},
   "settings.multizone.help": {},
@@ -48,6 +50,7 @@ export const schema = {
   "settings.language.label": {},
   "settings.language.system": {},
   "settings.language.systemHint": {},
+  "settings.language.partial": {},
   "settings.language.nextLaunch": { app: "text" },
   "settings.language.saveError": {},
   "recipe.title": {},
@@ -66,9 +69,26 @@ export const schema = {
   "recipe.resultCaption": position,
 } as const;
 
-export const catalogs = {
+const complete = {
   fr: { ...commonFr, ...recipeFr, ...settingsFr, ...nativeFr, ...uiFr, ...stepsFr, ...stackFr, ...wikiFr, ...dustFr },
   en: { ...commonEn, ...recipeEn, ...settingsEn, ...nativeEn, ...uiEn, ...stepsEn, ...stackEn, ...wikiEn, ...dustEn },
-} satisfies Record<Language, Record<keyof typeof schema, unknown>>;
+} satisfies Record<"fr" | "en", CompleteCatalog<typeof schema>>;
+
+/** Les langues déclarées, incomplètes ou non. L’anglais comble les manques à l’affichage. */
+export const catalogs: Catalogs = {
+  ...Object.fromEntries(languageCodes.map(code => [code, translation(code)])),
+  ...complete,
+};
+
+/** Part de l’interface traduite, de 0 à 100. N’atteint 100 que lorsque rien ne manque. */
+export function completion(language: Language): number {
+  const catalog = catalogs[language] ?? {};
+  const plurals = new Intl.PluralRules(locales[language]);
+  const needed = new Set(Array.from({ length: 201 }, (_, count) => plurals.select(count)));
+  const filled = (entry: string) => !!catalog[entry]?.trim();
+  const keys = Object.keys(schema);
+  const done = keys.filter(key => filled(key) || filled(key + "_other") || [...needed].every(form => filled(`${key}_${form}`)));
+  return Math.floor(100 * done.length / keys.length);
+}
 
 export const translator = (language: Language) => createTranslator(language, schema, catalogs);

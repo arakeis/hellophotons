@@ -40,7 +40,7 @@ const settingOptions = new Map<string, ReadonlyMap<string, string>>([
 function settingValue(key: string, value: unknown): string {
   if (value === null) return "—";
   if (typeof value === "boolean") return t(value ? "steps.history.yes" : "steps.history.no");
-  if (sessionLanguage === "en") {
+  if (sessionLanguage !== "fr") {
     if (typeof value === "number") return display.number(value, { maximumSignificantDigits: 15 });
     if (typeof value === "string") return settingOptions.get(key)?.get(value) ?? value;
   }

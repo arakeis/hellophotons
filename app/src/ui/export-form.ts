@@ -1,4 +1,4 @@
-import { displayPercent, rich as messagesWithLinks, sessionLanguage, t } from "../i18n/session.ts";
+import { displayPercent, escapeHtml, rich as messagesWithLinks, t } from "../i18n/session.ts";
 // Étape 10 · le choix des formats d'export (mockup 10, version simple du lot 4).
 //
 // L'utilisateur coche les formats ; le bouton « Exporter » du panneau demande ensuite
@@ -6,8 +6,6 @@ import { displayPercent, rich as messagesWithLinks, sessionLanguage, t } from ".
 // Parallèle PHP : un formulaire dont on lit les cases cochées avant d'appeler le contrôleur.
 
 import { ADVANCED_SUMMARY, automaticSettingsButton } from "./icons";
-import { plainText } from "../wiki/content";
-import { rich } from "../wiki/terms";
 import { wikiHtml, wikiTerm } from "./wiki-text.ts";
 
 /** Miroir de `hp_io::ExportFormat`. */
@@ -49,12 +47,13 @@ interface AnnotationOptions {
   cleanOnly: boolean;
 }
 
-const FORMATS: { id: ExportFormat; name: string; use: string }[] = [
+type FormatName = "steps.exportForm.bitTiff" | "steps.exportForm.fitsFormat" | "steps.exportForm.xisfFormat";
+const FORMATS: { id: ExportFormat; name: "PNG" | "JPEG" | FormatName; use: string }[] = [
   { id: "png", name: "PNG", use: t("steps.exportForm.sharing") },
   { id: "jpeg", name: "JPEG", use: t("steps.exportForm.smallFile") },
-  { id: "tiff16", name: t("steps.exportForm.bitTiff"), use: t("steps.exportForm.forPrintingAndEditing") },
-  { id: "fits", name: "[[FITS|fits]] " + t("steps.exportForm.bitDepth32"), use: t("steps.exportForm.rawArchive") },
-  { id: "xisf", name: "[[XISF|xisf]] " + t("steps.exportForm.bitDepth32"), use: t("steps.exportForm.forPixinsight") },
+  { id: "tiff16", name: "steps.exportForm.bitTiff", use: t("steps.exportForm.forPrintingAndEditing") },
+  { id: "fits", name: "steps.exportForm.fitsFormat", use: t("steps.exportForm.rawArchive") },
+  { id: "xisf", name: "steps.exportForm.xisfFormat", use: t("steps.exportForm.forPixinsight") },
 ];
 
 function defaultAnnotation(): AnnotationOptions {
@@ -125,15 +124,16 @@ export class ExportForm {
   /** Les cases à cocher, à placer avant le bouton. */
   formatsHtml(disabled: boolean): string {
     const boxes = FORMATS.map(f => {
-      const termEnd = f.name.includes("]]") ? f.name.indexOf("]]") + 2 : 0;
       const label = `fmt-${f.id}`;
-      const labelText = sessionLanguage === "en" && termEnd ? f.name.slice(termEnd).trim() + " " + plainText(f.name.slice(0, termEnd)) : plainText(f.name);
-      const formatLabel = `<label for="${label}">${f.name.slice(termEnd)}</label>`;
-      const formatLink = rich(f.name.slice(0, termEnd));
+      const plain = f.name === "PNG" || f.name === "JPEG";
+      const labelText = plain ? f.name : t(f.name as FormatName);
+      // La langue choisit la place du lien. Le reste du nom coche la case.
+      const name = plain ? [new Text(f.name)] : [...messagesWithLinks(wikiTerm(), f.name as FormatName).childNodes];
+      const nameHtml = name.map(node => node instanceof Element ? node.outerHTML : `<label for="${label}">${escapeHtml(node.textContent ?? "")}</label>`).join("");
       return `<div class="fmt">
         <input id="${label}" type="checkbox" aria-label="${labelText}" data-f="${f.id}"
           ${this.#chosen.has(f.id) ? "checked" : ""} ${disabled ? "disabled" : ""}>
-        <b>${sessionLanguage === "en" && termEnd ? formatLabel + " " + formatLink : formatLink + formatLabel}</b>
+        <b>${nameHtml}</b>
         <label for="${label}"><small>${f.use}</small></label>
       </div>`;
     }).join("");

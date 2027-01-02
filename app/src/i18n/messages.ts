@@ -4,8 +4,14 @@ type Fields = Record<string, "text" | "number" | "count" | "index">;
 export type Schema = Record<string, Fields>;
 type Values<F extends Fields> = { [K in keyof F]: F[K] extends "text" ? string : number };
 type ParametersFor<F extends Fields> = keyof F extends never ? [] : [Values<F>];
-type Plural = { countBy: string; forms: Record<string, string> };
-export type Catalog = Record<string, string | Plural>;
+/** Un pluriel occupe une entrée par forme : `cle_one`, `cle_other`, et `cle_exact0` pour une valeur précise. */
+export type Catalog = Record<string, string>;
+/** Clés attendues dans un catalogue complet, vérifiées à la compilation. */
+export type CompleteCatalog<S extends Schema> = {
+  [K in keyof S & string as "count" extends S[K][keyof S[K]] ? `${K}_one` | `${K}_other` : K]: string;
+};
+/** L’anglais complète toutes les autres langues. */
+export type Catalogs = { en: Catalog } & Partial<Record<Language, Catalog>>;
 type Term = { id: string; label: string };
 type Part = string | Term;
 
@@ -22,40 +28,62 @@ function parts(template: string, value: (name: string) => string): Part[] {
   return result;
 }
 
-/** Contrôle complet des fichiers en test, y compris les variantes rarement affichées. */
-export function checkCatalog(schema: Schema, catalog: Catalog) {
-  for (const key of new Set([...Object.keys(schema), ...Object.keys(catalog)])) {
-    const fail = () => { throw new Error(`Invalid translation: ${key}`); };
-    if (!Object.hasOwn(schema, key) || !Object.hasOwn(catalog, key)) fail();
-    const fields = schema[key];
-    const message = catalog[key];
-    const counters = Object.keys(fields).filter(name => fields[name] === "count");
-    if (counters.length > 1) fail();
-    const [counter] = counters;
-    const forms = typeof message === "string" ? { other: message } : message.forms;
-    if (typeof message === "string" ? !!counter : !counter || message.countBy !== counter) fail();
-    if (!forms.other || (counter && !forms.one)) fail();
-    for (const [variant, text] of Object.entries(forms)) {
-      if (!/^(zero|one|two|few|many|other|=\d+)$/.test(variant) || typeof text !== "string" || !text.trim()) fail();
-      const names = new Set<string>();
-      const tokens = parts(text, name => {
-        if (!Object.hasOwn(fields, name)) fail();
-        names.add(name);
-        return "";
-      });
-      if (tokens.some(token => typeof token === "string" && /[{}]|\[\[|\]\]/.test(token))) fail();
-      for (const name of Object.keys(fields)) {
-        if (!names.has(name) && !(name === counter && variant.startsWith("="))) fail();
-      }
+const counterOf = (fields: Fields) => Object.keys(fields).find(name => fields[name] === "count");
+
+/** Retrouve la clé du schéma et, pour un pluriel, la forme portée par une entrée du catalogue. */
+export function catalogEntry(schema: Schema, entry: string): { key: string; form?: string } | undefined {
+  if (Object.hasOwn(schema, entry)) return counterOf(schema[entry]) ? undefined : { key: entry };
+  const match = /^(.+)_(zero|one|two|few|many|other|exact\d+)$/.exec(entry);
+  if (match && Object.hasOwn(schema, match[1]) && counterOf(schema[match[1]])) return { key: match[1], form: match[2] };
+}
+
+const termIds = (text: string) => parts(text, () => "")
+  .flatMap(part => typeof part === "string" ? [] : part.id).sort().join(" ");
+
+/**
+ * Contrôle des fichiers en test, y compris les variantes rarement affichées.
+ * Avec `reference`, la traduction peut être incomplète, mais ce qui est traduit garde
+ * les paramètres et les liens de l’anglais.
+ */
+export function checkCatalog(schema: Schema, catalog: Catalog, reference?: Catalog) {
+  const fail = (key: string, why: string): never => { throw new Error(`Invalid translation: ${key} · ${why}`); };
+  for (const [entry, text] of Object.entries(catalog)) {
+    const found = catalogEntry(schema, entry) ?? fail(entry, "unknown key");
+    if (typeof text !== "string") fail(entry, "not a text");
+    if (!text.trim()) {
+      if (reference) continue;
+      fail(entry, "empty");
     }
+    const fields = schema[found.key];
+    const names = new Set<string>();
+    const tokens = parts(text, name => {
+      if (!Object.hasOwn(fields, name)) fail(entry, `unknown parameter {${name}}`);
+      names.add(name);
+      return "";
+    });
+    if (tokens.some(token => typeof token === "string" && /[{}]|\[\[|\]\]/.test(token))) fail(entry, "malformed braces or link");
+    for (const name of Object.keys(fields)) {
+      if (!names.has(name) && !(fields[name] === "count" && found.form?.startsWith("exact"))) fail(entry, `missing parameter {${name}}`);
+    }
+    if (reference) {
+      const source = reference[entry] ?? reference[found.key + "_other"];
+      if (source && termIds(source) !== termIds(text)) fail(entry, "changed link target");
+    }
+  }
+  if (reference) return;
+  for (const [key, fields] of Object.entries(schema)) {
+    const needed = counterOf(fields) ? [key + "_one", key + "_other"] : [key];
+    for (const entry of needed) if (!Object.hasOwn(catalog, entry)) fail(entry, "missing");
   }
 }
 
-export function createTranslator<S extends Schema>(
-  language: Language, schema: S, catalogs: Record<Language, Catalog>,
-) {
+export function createTranslator<S extends Schema>(language: Language, schema: S, catalogs: Catalogs) {
   const locale = locales[language];
-  const plurals = new Intl.PluralRules(locale);
+  // Une langue peut être incomplète. Chaque texte absent vient de l’anglais, avec ses propres pluriels.
+  const sources = [...new Set<Language>([language, "en"])].flatMap(code => {
+    const catalog = catalogs[code];
+    return catalog ? [{ code, catalog, plurals: new Intl.PluralRules(locales[code]) }] : [];
+  });
   const reported = new Set<string>();
 
   function render(key: string, args: Record<string, string | number> = {}): Part[] {
@@ -67,8 +95,7 @@ export function createTranslator<S extends Schema>(
     };
     const unavailable = () => {
       warn();
-      const fallback = catalogs[language]["common.unavailable"];
-      return [typeof fallback === "string" && fallback ? fallback : "—"];
+      return [sources.map(source => source.catalog["common.unavailable"]).find(Boolean) ?? "—"];
     };
     if (!known || !args || typeof args !== "object" || Array.isArray(args)) return unavailable();
     const fields = schema[key];
@@ -80,32 +107,29 @@ export function createTranslator<S extends Schema>(
       if ((type === "count" || type === "index") && (!Number.isSafeInteger(v) || Number(v) < 0)) return unavailable();
     }
 
-    let message = catalogs[language][key];
-    let rules = plurals;
-    if (!message) {
-      warn();
-      message = catalogs.fr[key];
-      rules = new Intl.PluralRules(locales.fr);
-    }
-    if (!message) return unavailable();
-    let template: string;
-    if (typeof message === "string") template = message;
-    else {
-      const count = args[message.countBy];
-      if (typeof count !== "number") return unavailable();
-      template = message.forms["=" + count] ?? message.forms[rules.select(count)] ?? message.forms.other;
-    }
-    if (!template) return unavailable();
-    let invalid = false;
-    const tokens = parts(template, name => {
-      if (!Object.hasOwn(fields, name)) {
-        invalid = true;
-        return "";
+    const counter = counterOf(fields);
+    for (const { code, catalog, plurals } of sources) {
+      const count = counter && Number(args[counter]);
+      const template = count === undefined ? catalog[key]
+        : catalog[`${key}_exact${count}`] || catalog[`${key}_${plurals.select(Number(count))}`] || catalog[key + "_other"];
+      // Un texte à traduire n’est pas une anomalie. Un texte manquant en français ou en anglais en est une.
+      if (typeof template !== "string" || !template.trim()) {
+        if (code === "fr") warn();
+        continue;
       }
-      const value = args[name];
-      return typeof value === "number" ? value.toLocaleString(locale, { useGrouping: fields[name] !== "index" }) : value;
-    });
-    return invalid ? unavailable() : tokens;
+      let invalid = false;
+      const tokens = parts(template, name => {
+        if (!Object.hasOwn(fields, name)) {
+          invalid = true;
+          return "";
+        }
+        const value = args[name];
+        return typeof value === "number" ? value.toLocaleString(locale, { useGrouping: fields[name] !== "index" }) : value;
+      });
+      if (!invalid) return tokens;
+      warn();
+    }
+    return unavailable();
   }
 
   return {

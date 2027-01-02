@@ -162,6 +162,8 @@ function renderArticle(container: HTMLElement, article: Article, page: { section
       ${article.image ? `<span>${escapeHtml(article.image.catalog)}</span>` : ""}</h2>${scienceButton(scienceFor(article.id))}</div>
     <p class="big">${rich(article.summary)}</p>
     <div id="wiki-article-content" class="wiki-markdown" tabindex="0"></div>`;
+  // Un lecteur d’écran doit prononcer en anglais une fiche pas encore traduite.
+  if (article.untranslated) for (const part of container.querySelectorAll<HTMLElement>("h2, .big, #wiki-article-content")) part.lang = "en";
   const content = container.querySelector<HTMLElement>("#wiki-article-content")!;
   const sections = (Object.keys(sectionNames) as Section[]).filter(section => section === "idea" || article.sections[section]?.trim());
   const items: [ArticleSection, string][] = sections.map(section => [section, sectionLabel(section)]);

@@ -596,19 +596,6 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .external-dialog header { justify-content: space-between; }
 .external-dialog h2 { margin: 0; font-size: 19px; }
 .external-dialog h3 { margin: 22px 0 12px; font-size: 15px; }
-#language-setting { margin: 16px 0 0; padding: 0; border: 0; }
-#language-setting legend { margin-bottom: 12px; padding: 0; font-weight: 600; }
-.language-options { display: flex; gap: 7px; flex-wrap: wrap; }
-.language-options label {
-  display: flex; align-items: center; gap: 8px; min-height: 2.8em; padding: 8px 11px;
-  border: 1px solid #354057; border-radius: 8px; flex: 1 1 auto; background: var(--panel2); font-size: .96em;
-}
-.language-options input { margin: 0; width: 1em; height: 1em; flex: none; }
-.language-options label:has(input:checked) { color: #c3e1ff; border-color: var(--reco); background: #192c44; }
-.language-options label:has(input:focus-visible) { outline: 2px solid var(--reco); outline-offset: 3px; }
-@supports selector(:has(input:focus-visible)) {
-  .language-options input:focus-visible { outline: none; }
-}
 #language-hint, #language-notice { margin: 0; font-size: .92em; line-height: 1.45; color: var(--mute); }
 #language-hint:not(:empty), #language-notice:not(:empty) { margin-top: 10px; }
 #language-notice:not(:empty) { color: #bfddff; background: #18283b; border-radius: 7px; padding: 10px 12px; }
@@ -771,9 +758,7 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .settings-tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .settings-content { padding: 20px; overflow: auto; max-height: max(80px, calc((100vh - 32px) / var(--reading-scale, 1) - 155px)); min-height: min(300px, 25vh); }
 .settings-panel[hidden] { display: none; }
-.settings-panel > section, #external-tools #language-setting { margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
-#external-tools #language-setting legend { float: left; width: 100%; margin-bottom: 12px; }
-#external-tools #language-setting .language-options { clear: both; }
+.settings-panel > section { margin: 0 0 16px; padding: 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel2); }
 .settings-panel h3:first-child { margin-top: 0; }
 .settings-panel p { color: var(--mute); font-size: 13px; line-height: 1.6; }
 .settings-panel .external-actions { flex-wrap: wrap; }
@@ -783,6 +768,9 @@ body.wiki .detail-loupe, body.wiki .detail-loupe-marker { visibility: hidden; }
 .settings-tool-details { border-top: 1px solid var(--line); padding-top: 12px; }
 .settings-tool-details summary { cursor: pointer; color: var(--mute); font-size: 13px; }
 .settings-reading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+#language-setting { flex-wrap: wrap; gap: 0 16px; }
+#language-setting[hidden] { display: none; }
+#language-setting p { flex-basis: 100%; }
 #settings-about .about-hero { justify-content: flex-start; text-align: left; flex-direction: row; gap: 16px; background: transparent; border: 0; padding: 0 0 6px; }
 #settings-about .about-icon { width: 60px; height: 60px; }
 #settings-about .about-brand { font-size: 24px; }

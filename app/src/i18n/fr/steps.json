@@ -106,14 +106,9 @@
   "steps.colorForm.filter": "Filtre",
   "steps.colorForm.gaiaCalibrationWithSpectralProfile": "Étalonnage Gaia avec profil spectral",
   "steps.colorForm.gaiaColourCalibration": "Étalonnage Gaia",
-  "steps.colorForm.gaiaMatchedStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "B − R · {count} étoile appariée",
-      "other": "B − R · {count} étoiles appariées",
-      "=0": "B − R · {count} étoiles appariées"
-    }
-  },
+  "steps.colorForm.gaiaMatchedStars_one": "B − R · {count} étoile appariée",
+  "steps.colorForm.gaiaMatchedStars_other": "B − R · {count} étoiles appariées",
+  "steps.colorForm.gaiaMatchedStars_exact0": "B − R · {count} étoiles appariées",
   "steps.colorForm.gaiaMeasuredColour": "B − R · Mesuré {measured} mag · Gaia {catalogue} mag",
   "steps.colorForm.gaiaSolarWhite": "Gaia · blanc solaire",
   "steps.colorForm.gaiaSpectralProfile": "Profil spectral Gaia",
@@ -149,23 +144,13 @@
   "steps.cropForm.aspectRatio": "Format",
   "steps.cropForm.automaticallyCroppedEdges": "Bords coupés automatiquement",
   "steps.cropForm.bottom": "En bas",
-  "steps.cropForm.croppedColumns": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} colonne",
-      "other": "{count} colonnes",
-      "=0": "{count} colonnes"
-    }
-  },
+  "steps.cropForm.croppedColumns_one": "{count} colonne",
+  "steps.cropForm.croppedColumns_other": "{count} colonnes",
+  "steps.cropForm.croppedColumns_exact0": "{count} colonnes",
   "steps.cropForm.croppedEdge": "{side} : {size} · {reason}",
-  "steps.cropForm.croppedRows": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} ligne",
-      "other": "{count} lignes",
-      "=0": "{count} lignes"
-    }
-  },
+  "steps.cropForm.croppedRows_one": "{count} ligne",
+  "steps.cropForm.croppedRows_other": "{count} lignes",
+  "steps.cropForm.croppedRows_exact0": "{count} lignes",
   "steps.cropForm.dragTheCropHandlesOnThe": "Tire les poignées du cadre sur l’image. Au clavier, sélectionne le cadre ou une poignée avec Tab, puis utilise les flèches. Maj déplace de 10 pixels.",
   "steps.cropForm.emptyPixels": "pixels vides",
   "steps.cropForm.finalImagePx": "Image finale : {width} × {height} px",
@@ -211,8 +196,9 @@
   "steps.exportForm.addTheDetectedEquipment": "Ajouter le matériel détecté",
   "steps.exportForm.annotateTheField": "Annoter le champ",
   "steps.exportForm.annotationsAndSignature": "Annotations et signature",
-  "steps.exportForm.bitDepth32": "32 bits",
   "steps.exportForm.bitTiff": "TIFF 16 bits",
+  "steps.exportForm.fitsFormat": "[[FITS|fits]] 32 bits",
+  "steps.exportForm.xisfFormat": "[[XISF|xisf]] 32 bits",
   "steps.exportForm.bothImages": "Les deux images",
   "steps.exportForm.bottomLeft": "Bas gauche",
   "steps.exportForm.bottomRight": "Bas droite",
@@ -276,14 +262,9 @@
   "steps.gradientForm.undoLastMarker": "Annuler la dernière marque",
   "steps.gradientForm.undoLastVertex": "Annuler le dernier sommet",
   "steps.gradientForm.useTheArrowKeysToMove": "Au clavier, les flèches déplacent le repère sur l’image. Maj accélère le déplacement.",
-  "steps.gradientForm.validSamplesOpenImageToSee": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} référence valide. Consulte « Image » pour voir l’aperçu corrigé.",
-      "other": "{count} références valides. Consulte « Image » pour voir l’aperçu corrigé.",
-      "=0": "{count} références valides. Consulte « Image » pour voir l’aperçu corrigé."
-    }
-  },
+  "steps.gradientForm.validSamplesOpenImageToSee_one": "{count} référence valide. Consulte « Image » pour voir l’aperçu corrigé.",
+  "steps.gradientForm.validSamplesOpenImageToSee_other": "{count} références valides. Consulte « Image » pour voir l’aperçu corrigé.",
+  "steps.gradientForm.validSamplesOpenImageToSee_exact0": "{count} références valides. Consulte « Image » pour voir l’aperçu corrigé.",
   "steps.graxpertGradient.allExposuresWereFlatFieldCorrected": "Toutes les poses ont été corrigées par flat.",
   "steps.graxpertGradient.allFourCornersAreDarkerBefore": "Les quatre coins sont plus sombres avant correction.",
   "steps.graxpertGradient.backgroundEstimatedByGraxpert": "Fond estimé par GraXpert",
@@ -300,14 +281,9 @@
   "steps.graxpertGradient.someExposuresWereFlatFieldCorrected": "Une partie des poses a été corrigée par flat.",
   "steps.graxpertGradient.subtraction": "Soustraction",
   "steps.graxpertGradient.theMedianInEachPxCorner": "Médiane {measurement} sur 128 × 128 px par coin, comparée à celle du champ. Cet écart mesure l’uniformité du fond.",
-  "steps.history.actionCount": {
-    "countBy": "count",
-    "forms": {
-      "=0": "{count} action",
-      "one": "{count} action",
-      "other": "{count} actions"
-    }
-  },
+  "steps.history.actionCount_exact0": "{count} action",
+  "steps.history.actionCount_one": "{count} action",
+  "steps.history.actionCount_other": "{count} actions",
   "steps.history.brightHalo": "Halo clair",
   "steps.history.channels": "Canaux",
   "steps.history.correctedAreas": "Zones corrigées",
@@ -345,14 +321,9 @@
   "steps.identify.editObject": "Modifier l’objet",
   "steps.identify.exposurePerFrame": "{seconds} s par image",
   "steps.identify.field": "[[Champ|champ]]",
-  "steps.identify.framesOfS": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image de {seconds} s",
-      "other": "{count} images de {seconds} s",
-      "=0": "{count} images de {seconds} s"
-    }
-  },
+  "steps.identify.framesOfS_one": "{count} image de {seconds} s",
+  "steps.identify.framesOfS_other": "{count} images de {seconds} s",
+  "steps.identify.framesOfS_exact0": "{count} images de {seconds} s",
   "steps.identify.fromHeader": "Lu dans l’[[en-tête|en-tete]]",
   "steps.identify.galaxy": "Galaxie",
   "steps.identify.galaxyWorkflowStretchingTakesTheBright": "Parcours adapté aux galaxies : à l’étirement, on surveille le cœur brillant.",
@@ -453,14 +424,9 @@
   "steps.stepPanel.estimatedSnr": "Rapport signal/bruit ([[SNR|snr]]) local estimé",
   "steps.stepPanel.export": "Exporter",
   "steps.stepPanel.exportAgain": "Exporter à nouveau",
-  "steps.stepPanel.exportedFiles": {
-    "countBy": "count",
-    "forms": {
-      "=0": "{count} fichier enregistré :",
-      "one": "{count} fichier enregistré :",
-      "other": "{count} fichiers enregistrés :"
-    }
-  },
+  "steps.stepPanel.exportedFiles_exact0": "{count} fichier enregistré :",
+  "steps.stepPanel.exportedFiles_one": "{count} fichier enregistré :",
+  "steps.stepPanel.exportedFiles_other": "{count} fichiers enregistrés :",
   "steps.stepPanel.fieldHeightInDegrees": "Hauteur du champ en degrés",
   "steps.stepPanel.fileExplorer": "l’Explorateur",
   "steps.stepPanel.finder": "le Finder",
@@ -471,25 +437,15 @@
   "steps.stepPanel.fullImageStarsProtected": "Image entière · étoiles protégées",
   "steps.stepPanel.gaiaCalibrationApplied": "Étalonnage Gaia appliqué",
   "steps.stepPanel.gaiaComparesStarColoursInThe": "Gaia compare les couleurs des étoiles de l’image à celles du catalogue.",
-  "steps.stepPanel.gaiaReferences": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} référence Gaia DR3.",
-      "other": "{count} références Gaia DR3.",
-      "=0": "{count} références Gaia DR3."
-    }
-  },
+  "steps.stepPanel.gaiaReferences_one": "{count} référence Gaia DR3.",
+  "steps.stepPanel.gaiaReferences_other": "{count} références Gaia DR3.",
+  "steps.stepPanel.gaiaReferences_exact0": "{count} références Gaia DR3.",
   "steps.stepPanel.installStarnetAndAcceptItsLicence": "Installe StarNet et accepte sa licence dans Réglages.",
   "steps.stepPanel.learnMore": "En savoir plus",
   "steps.stepPanel.leaveThisBlankToUseThe": "Laisse ce champ vide pour utiliser les données de l’image.",
-  "steps.stepPanel.localPsf": {
-    "countBy": "count",
-    "forms": {
-      "one": "Forme corrigée par PSF locale sur {count} étoile",
-      "other": "Forme corrigée par PSF locale sur {count} étoiles",
-      "=0": "Forme corrigée par PSF locale sur {count} étoiles"
-    }
-  },
+  "steps.stepPanel.localPsf_one": "Forme corrigée par PSF locale sur {count} étoile",
+  "steps.stepPanel.localPsf_other": "Forme corrigée par PSF locale sur {count} étoiles",
+  "steps.stepPanel.localPsf_exact0": "Forme corrigée par PSF locale sur {count} étoiles",
   "steps.stepPanel.measuringBlur": "Mesure du flou…",
   "steps.stepPanel.measuringNoise": "Mesure du bruit…",
   "steps.stepPanel.measuringTheSkyBackground": "Mesure du ciel…",
@@ -514,30 +470,15 @@
   "steps.stepPanel.protectBrightStars": "Protéger les étoiles brillantes",
   "steps.stepPanel.reEnableInAVariant": "Réactiver dans une variante…",
   "steps.stepPanel.reEnableThisStep": "Réactiver cette étape",
-  "steps.stepPanel.referenceStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} étoile de référence",
-      "other": "{count} étoiles de référence",
-      "=0": "{count} étoiles de référence"
-    }
-  },
-  "steps.stepPanel.refinedProfiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "Profil affiné sur {count} étoile isolée",
-      "other": "Profils affinés sur {count} étoiles isolées",
-      "=0": "Profils affinés sur {count} étoiles isolées"
-    }
-  },
-  "steps.stepPanel.refinedShapes": {
-    "countBy": "count",
-    "forms": {
-      "one": "Forme affinée sur {count} étoile",
-      "other": "Forme affinée sur {count} étoiles",
-      "=0": "Forme affinée sur {count} étoiles"
-    }
-  },
+  "steps.stepPanel.referenceStars_one": "{count} étoile de référence",
+  "steps.stepPanel.referenceStars_other": "{count} étoiles de référence",
+  "steps.stepPanel.referenceStars_exact0": "{count} étoiles de référence",
+  "steps.stepPanel.refinedProfiles_one": "Profil affiné sur {count} étoile isolée",
+  "steps.stepPanel.refinedProfiles_other": "Profils affinés sur {count} étoiles isolées",
+  "steps.stepPanel.refinedProfiles_exact0": "Profils affinés sur {count} étoiles isolées",
+  "steps.stepPanel.refinedShapes_one": "Forme affinée sur {count} étoile",
+  "steps.stepPanel.refinedShapes_other": "Forme affinée sur {count} étoiles",
+  "steps.stepPanel.refinedShapes_exact0": "Forme affinée sur {count} étoiles",
   "steps.stepPanel.returnToBeforeStretching": "Repartir avant l’étirement…",
   "steps.stepPanel.returnToTheSettingsWithoutApplying": "Retrouve les réglages sans appliquer de traitement.",
   "steps.stepPanel.revealFile": "Afficher dans {location}",

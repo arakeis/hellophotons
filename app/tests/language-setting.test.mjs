@@ -4,20 +4,20 @@ import test from "node:test";
 import { readPreference, resolveLanguage } from "../src/i18n/language.ts";
 import { installLanguageSetting } from "../src/ui/language-setting.ts";
 
+globalThis.document = { createElement: () => ({}) };
 const html = readFileSync(new URL("../index.html", import.meta.url), "utf8");
-const markup = html.match(/<fieldset id="language-setting"[\s\S]*?<\/fieldset>/)[0];
+const markup = html.match(/<section id="language-setting"[\s\S]*?<\/section>/)[0];
 
 function setup(system, saved = null) {
-  const radios = [...markup.matchAll(/type="radio" name="language" value="(\w+)"/g)]
-    .map(([, value]) => Object.assign(new EventTarget(), { value, focus() { group.focus = value; } }));
+  const select = Object.assign(new EventTarget(), { replaceChildren(...options) { select.options = options; } });
   const controls = new Map([...markup.matchAll(/ id="([^"]+)"/g)].map(([, id]) => ["#" + id, {}]));
-  controls.set("legend", {});
+  controls.set("label", {});
+  controls.set("select", select);
   const notice = controls.get("#language-notice");
   notice.classList = { toggle(name, on) { notice[name] = on; } };
   const group = {
     hidden: true,
     querySelector: selector => controls.get(selector),
-    querySelectorAll: selector => selector === "input[type=radio]" ? radios : [],
   };
   const storage = {
     getItem: key => key === "hp.language" ? saved : null,
@@ -29,29 +29,30 @@ function setup(system, saved = null) {
   installLanguageSetting(group, { choice, language, system }, storage);
   assert.equal(group.hidden, false);
   assert.equal(group.lang, language);
-  assert.equal(controls.get("legend").textContent, language === "fr" ? "Langue de l’application" : "App language");
+  assert.equal(controls.get("label").textContent, language === "fr" ? "Langue de l’application" : "App language");
   function choose(value) {
-    for (const radio of radios) radio.checked = radio.value === value;
-    radios.find(radio => radio.checked).dispatchEvent(new Event("change"));
+    select.value = value;
+    select.dispatchEvent(new Event("change"));
   }
-  const selected = () => radios.filter(radio => radio.checked).map(radio => radio.value);
-  return { language, group, notice, hint: controls.get("#language-hint"), choose, selected, storage };
+  const selected = () => select.value;
+  return { language, group, select, notice, hint: controls.get("#language-hint"), choose, selected, storage };
 }
 
-test("Réglages : groupe natif masqué par défaut, noms dans leur langue et avis accessible", () => {
+test("Réglages : liste native masquée par défaut, noms dans leur langue et avis accessible", () => {
   assert.ok(html.indexOf(markup) > html.indexOf('<dialog id="external-tools"'));
   assert.ok(html.indexOf(markup) < html.indexOf('id="project-naming"'));
-  assert.match(markup, /hidden aria-describedby="language-hint language-notice"/);
-  assert.match(markup, /<legend>/);
-  assert.match(markup, /<label><input type="radio" name="language" value="fr"><span lang="fr">Français<\/span><\/label>/);
-  assert.match(markup, /<label><input type="radio" name="language" value="en"><span lang="en">English<\/span><\/label>/);
+  assert.match(markup, /class="settings-reading" hidden>/);
+  assert.match(markup, /<label for="language-choice"><\/label>/);
+  assert.match(markup, /<select id="language-choice" aria-describedby="language-hint language-notice">/);
+  const options = setup("fr").select.options.map(option => [option.value, option.textContent, option.lang]);
+  assert.deepEqual(options, [["auto", "Suivre la langue du système", "fr"], ["fr", "Français", "fr"], ["en", "English", "en"]]);
   assert.match(markup, /id="language-notice" role="status" aria-live="polite"/);
 });
 
 test("Suivi du système : avis uniquement si le prochain démarrage change la langue", () => {
   const { language, group, notice, hint, choose, selected, storage } = setup("fr-CA");
   assert.equal(language, "fr");
-  assert.deepEqual(selected(), ["auto"]);
+  assert.equal(selected(), "auto");
   assert.match(hint.textContent, /système/);
   assert.equal(notice.textContent, "");
   choose("fr");
@@ -65,19 +66,18 @@ test("Suivi du système : avis uniquement si le prochain démarrage change la la
   choose("auto");
   assert.equal(storage.getItem("hp.language"), null);
   assert.equal(notice.textContent, "");
-  assert.deepEqual(selected(), ["auto"]);
+  assert.equal(selected(), "auto");
 });
 
 test("Choix explicite anglais : échec de suppression ou d’écriture, restauration et reprise", () => {
-  const { group, notice, hint, choose, selected, storage } = setup("fr", "en");
+  const { notice, hint, group, choose, selected, storage } = setup("fr", "en");
   assert.equal(group.lang, "en");
   const deny = () => { throw Error("Storage unavailable"); };
   const remove = storage.removeItem;
   storage.removeItem = storage.setItem = deny;
   for (const value of ["auto", "fr"]) {
     choose(value);
-    assert.deepEqual(selected(), ["en"]);
-    assert.equal(group.focus, "en");
+    assert.equal(selected(), "en");
     assert.equal(hint.textContent, "");
     assert.equal(notice.error, true);
     assert.equal(notice.textContent, "Could not save your language preference. Your previous choice has been kept.");
@@ -87,8 +87,7 @@ test("Choix explicite anglais : échec de suppression ou d’écriture, restaura
   assert.equal(notice.error, false);
   assert.match(notice.textContent, /next time you open HelloPhotons/);
   choose("en");
-  assert.deepEqual(selected(), ["auto"]);
-  assert.equal(group.focus, "auto");
+  assert.equal(selected(), "auto");
   assert.match(hint.textContent, /system language/);
   assert.doesNotMatch(notice.textContent, /next time/);
 });

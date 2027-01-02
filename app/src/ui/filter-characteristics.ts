@@ -6,7 +6,8 @@ import { nm } from "./spectrum-chart.ts";
 type BuiltIn = (typeof filterCatalogue)[number];
 type Band = BuiltIn["passbands"][number];
 const line = (b: Band) => b.lines.split(" / ")[sessionLanguage === "fr" ? 0 : 1] ?? b.lines;
-const local = (s?: { fr: string; en: string }) => (typeof s?.[sessionLanguage] === "string" ? s[sessionLanguage] : "");
+// Les notes du catalogue de filtres existent en français et en anglais seulement.
+const local = (s?: { fr: string; en: string }) => s?.[sessionLanguage === "fr" ? "fr" : "en"] ?? "";
 const antlia = ["antlia-triband-rgb-ultra", "antlia-triband-rgb-ultra-ii"];
 const sv240 = ["svbony-sv240-w9191a", "svbony-sv240-w9191b"];
 
@@ -148,7 +149,7 @@ function sources(r: BuiltIn, archived: boolean) {
       : "";
   const explanation =
     local(r.sourceDetails) ||
-    (archived ? r.notes[sessionLanguage] : t(independent ? "steps.filter.testLimits" : "steps.catalogue.uncertain"));
+    (archived ? local(r.notes) : t(independent ? "steps.filter.testLimits" : "steps.catalogue.uncertain"));
   return `<div class="fc-evidence"><details><summary>${e(t("steps.catalogue.origin"))}<small aria-label="${e(t("steps.catalogue.reviewed", { date }))}">${e(date)}</small></summary>
  ${gap}<p>${e(explanation)}</p>${links || e(t("steps.catalogue.noSource"))}</details>
  <details><summary>${e(t("steps.catalogue.reading"))}<small>${e(t("steps.catalogue.noCurve"))}</small></summary>
@@ -172,7 +173,7 @@ function card(r: BuiltIn, picker: boolean) {
  <div class="fc-meta">${e(provenance)} · ${e(t("steps.catalogue.revision", { revision: r.revision }))}</div>
  ${controls && sv240.includes(r.id) ? `<section class="fc-plot"><div class="fc-head"><strong>${e(t("steps.catalogue.diameter"))}</strong><small>${e(t("steps.catalogue.formats"))}</small></div>${controls}</section>` : controls}
  ${plot(r)}
- <div class="fc-note ${warning ? "fc-warning" : ""}"><span aria-hidden="true">${warning ? "⚠" : "ⓘ"}</span><div>${e(archived ? t("steps.catalogue.archive") : r.notes[sessionLanguage])}</div></div>
+ <div class="fc-note ${warning ? "fc-warning" : ""}"><span aria-hidden="true">${warning ? "⚠" : "ⓘ"}</span><div>${e(archived ? t("steps.catalogue.archive") : local(r.notes))}</div></div>
  ${sources(r, archived)}</div>`;
 }
 

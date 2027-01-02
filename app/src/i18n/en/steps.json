@@ -106,13 +106,8 @@
   "steps.colorForm.filter": "Filter",
   "steps.colorForm.gaiaCalibrationWithSpectralProfile": "Gaia calibration with spectral profile",
   "steps.colorForm.gaiaColourCalibration": "Gaia colour calibration",
-  "steps.colorForm.gaiaMatchedStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "B − R · {count} matched star",
-      "other": "B − R · {count} matched stars"
-    }
-  },
+  "steps.colorForm.gaiaMatchedStars_one": "B − R · {count} matched star",
+  "steps.colorForm.gaiaMatchedStars_other": "B − R · {count} matched stars",
   "steps.colorForm.gaiaMeasuredColour": "B − R · Measured {measured} mag · Gaia {catalogue} mag",
   "steps.colorForm.gaiaSolarWhite": "Gaia · solar white",
   "steps.colorForm.gaiaSpectralProfile": "Gaia spectral profile",
@@ -148,21 +143,11 @@
   "steps.cropForm.aspectRatio": "Aspect ratio",
   "steps.cropForm.automaticallyCroppedEdges": "Automatically cropped edges",
   "steps.cropForm.bottom": "Bottom",
-  "steps.cropForm.croppedColumns": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} column",
-      "other": "{count} columns"
-    }
-  },
+  "steps.cropForm.croppedColumns_one": "{count} column",
+  "steps.cropForm.croppedColumns_other": "{count} columns",
   "steps.cropForm.croppedEdge": "{side}: {size} · {reason}",
-  "steps.cropForm.croppedRows": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} row",
-      "other": "{count} rows"
-    }
-  },
+  "steps.cropForm.croppedRows_one": "{count} row",
+  "steps.cropForm.croppedRows_other": "{count} rows",
   "steps.cropForm.dragTheCropHandlesOnThe": "Drag the crop handles on the image. With the keyboard, use Tab to select the frame or a handle, then use the arrow keys. Hold Shift to move 10 pixels at a time.",
   "steps.cropForm.emptyPixels": "empty pixels",
   "steps.cropForm.finalImagePx": "Final image: {width} × {height} px",
@@ -208,8 +193,9 @@
   "steps.exportForm.addTheDetectedEquipment": "Add the detected equipment",
   "steps.exportForm.annotateTheField": "Annotate the field",
   "steps.exportForm.annotationsAndSignature": "Annotations and signature",
-  "steps.exportForm.bitDepth32": "32-bit",
   "steps.exportForm.bitTiff": "16-bit TIFF",
+  "steps.exportForm.fitsFormat": "32-bit [[FITS|fits]]",
+  "steps.exportForm.xisfFormat": "32-bit [[XISF|xisf]]",
   "steps.exportForm.bothImages": "Both images",
   "steps.exportForm.bottomLeft": "Bottom left",
   "steps.exportForm.bottomRight": "Bottom right",
@@ -273,13 +259,8 @@
   "steps.gradientForm.undoLastMarker": "Undo last marker",
   "steps.gradientForm.undoLastVertex": "Undo last vertex",
   "steps.gradientForm.useTheArrowKeysToMove": "Use the arrow keys to move the marker on the image. Hold Shift to move faster.",
-  "steps.gradientForm.validSamplesOpenImageToSee": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} valid sample. Open “Image” to see the corrected preview.",
-      "other": "{count} valid samples. Open “Image” to see the corrected preview."
-    }
-  },
+  "steps.gradientForm.validSamplesOpenImageToSee_one": "{count} valid sample. Open “Image” to see the corrected preview.",
+  "steps.gradientForm.validSamplesOpenImageToSee_other": "{count} valid samples. Open “Image” to see the corrected preview.",
   "steps.graxpertGradient.allExposuresWereFlatFieldCorrected": "All exposures were flat-field corrected.",
   "steps.graxpertGradient.allFourCornersAreDarkerBefore": "All four corners are darker before correction.",
   "steps.graxpertGradient.backgroundEstimatedByGraxpert": "Background estimated by GraXpert",
@@ -296,13 +277,8 @@
   "steps.graxpertGradient.someExposuresWereFlatFieldCorrected": "Some exposures were flat-field corrected.",
   "steps.graxpertGradient.subtraction": "Subtraction",
   "steps.graxpertGradient.theMedianInEachPxCorner": "The median {measurement} in each 128 × 128 px corner is compared with the field median. This difference measures how uniform the background is.",
-  "steps.history.actionCount": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} action",
-      "other": "{count} actions"
-    }
-  },
+  "steps.history.actionCount_one": "{count} action",
+  "steps.history.actionCount_other": "{count} actions",
   "steps.history.brightHalo": "Bright halo",
   "steps.history.channels": "Channels",
   "steps.history.correctedAreas": "Corrected areas",
@@ -340,13 +316,8 @@
   "steps.identify.editObject": "Edit object",
   "steps.identify.exposurePerFrame": "{seconds} s per frame",
   "steps.identify.field": "[[Field of view|champ]]",
-  "steps.identify.framesOfS": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} frame of {seconds} s",
-      "other": "{count} frames of {seconds} s"
-    }
-  },
+  "steps.identify.framesOfS_one": "{count} frame of {seconds} s",
+  "steps.identify.framesOfS_other": "{count} frames of {seconds} s",
   "steps.identify.fromHeader": "Read from the [[header|en-tete]]",
   "steps.identify.galaxy": "Galaxy",
   "steps.identify.galaxyWorkflowStretchingTakesTheBright": "Galaxy workflow: stretching takes the bright core into account.",
@@ -447,13 +418,8 @@
   "steps.stepPanel.estimatedSnr": "Estimated local signal-to-noise ratio ([[SNR|snr]])",
   "steps.stepPanel.export": "Export",
   "steps.stepPanel.exportAgain": "Export again",
-  "steps.stepPanel.exportedFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} file saved:",
-      "other": "{count} files saved:"
-    }
-  },
+  "steps.stepPanel.exportedFiles_one": "{count} file saved:",
+  "steps.stepPanel.exportedFiles_other": "{count} files saved:",
   "steps.stepPanel.fieldHeightInDegrees": "Field height in degrees",
   "steps.stepPanel.fileExplorer": "File Explorer",
   "steps.stepPanel.finder": "Finder",
@@ -464,23 +430,13 @@
   "steps.stepPanel.fullImageStarsProtected": "Full image · stars protected",
   "steps.stepPanel.gaiaCalibrationApplied": "Gaia calibration applied",
   "steps.stepPanel.gaiaComparesStarColoursInThe": "Gaia compares star colours in the image with those in the catalogue.",
-  "steps.stepPanel.gaiaReferences": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} Gaia DR3 reference.",
-      "other": "{count} Gaia DR3 references."
-    }
-  },
+  "steps.stepPanel.gaiaReferences_one": "{count} Gaia DR3 reference.",
+  "steps.stepPanel.gaiaReferences_other": "{count} Gaia DR3 references.",
   "steps.stepPanel.installStarnetAndAcceptItsLicence": "Install StarNet and accept its licence in Settings.",
   "steps.stepPanel.learnMore": "Learn more",
   "steps.stepPanel.leaveThisBlankToUseThe": "Leave this blank to use the image data.",
-  "steps.stepPanel.localPsf": {
-    "countBy": "count",
-    "forms": {
-      "one": "Shape corrected by local PSF on {count} star",
-      "other": "Shape corrected by local PSF on {count} stars"
-    }
-  },
+  "steps.stepPanel.localPsf_one": "Shape corrected by local PSF on {count} star",
+  "steps.stepPanel.localPsf_other": "Shape corrected by local PSF on {count} stars",
   "steps.stepPanel.measuringBlur": "Measuring blur…",
   "steps.stepPanel.measuringNoise": "Measuring noise…",
   "steps.stepPanel.measuringTheSkyBackground": "Measuring the sky background…",
@@ -505,27 +461,12 @@
   "steps.stepPanel.protectBrightStars": "Protect bright stars",
   "steps.stepPanel.reEnableInAVariant": "Re-enable in a variant…",
   "steps.stepPanel.reEnableThisStep": "Re-enable this step",
-  "steps.stepPanel.referenceStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} reference star",
-      "other": "{count} reference stars"
-    }
-  },
-  "steps.stepPanel.refinedProfiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "Profiles refined on {count} isolated star",
-      "other": "Profiles refined on {count} isolated stars"
-    }
-  },
-  "steps.stepPanel.refinedShapes": {
-    "countBy": "count",
-    "forms": {
-      "one": "Shapes refined on {count} star",
-      "other": "Shapes refined on {count} stars"
-    }
-  },
+  "steps.stepPanel.referenceStars_one": "{count} reference star",
+  "steps.stepPanel.referenceStars_other": "{count} reference stars",
+  "steps.stepPanel.refinedProfiles_one": "Profiles refined on {count} isolated star",
+  "steps.stepPanel.refinedProfiles_other": "Profiles refined on {count} isolated stars",
+  "steps.stepPanel.refinedShapes_one": "Shapes refined on {count} star",
+  "steps.stepPanel.refinedShapes_other": "Shapes refined on {count} stars",
   "steps.stepPanel.returnToBeforeStretching": "Return to before stretching…",
   "steps.stepPanel.returnToTheSettingsWithoutApplying": "Return to the settings without applying any processing.",
   "steps.stepPanel.revealFile": "Show in {location}",

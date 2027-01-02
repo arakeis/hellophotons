@@ -11,7 +11,7 @@ const sign = (value: number, language: Language) => value.toLocaleString(locales
 export function constellationArticles(language: Language = "fr"): Article[] {
   const { t } = constellationTranslator(language);
   return data.map(item => {
-    const name = language === "en" ? constellationLabel(item.key, language) : item.name;
+    const name = language === "fr" ? item.name : constellationLabel(item.key, language);
     return {
       id: `constellation-${item.key.toLowerCase()}`,
       category: "Objets",

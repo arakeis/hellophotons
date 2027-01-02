@@ -165,12 +165,9 @@
   "wiki.south": "Surtout visible de l’hémisphère sud",
   "wiki.both": "Visible des deux hémisphères",
   "wiki.source": "Source {agency}",
-  "wiki.count": {
-    "countBy": "count",
-    "forms": {
-      "=0": "Aucune fiche trouvée",
-      "one": "{count} fiche",
-      "other": "{count} fiches"
-    }
-  }
+  "wiki.count_exact0": "Aucune fiche trouvée",
+  "wiki.count_one": "{count} fiche",
+  "wiki.count_other": "{count} fiches",
+  "wiki.relief.diagram": "Schéma 3D",
+  "wiki.relief.note": "Schéma simplifié, distances et proportions illustratives."
 }
