@@ -105,6 +105,58 @@ impl NoisePreviews {
     }
 }
 
+/// Réglages automatiques de l'étirement déjà mesurés sur l'image témoin : avec une courbe commune,
+/// puis avec une courbe par couleur.
+/// Le type d'objet et le filtre changent les réglages proposés : ils servent de clé.
+type WitnessCache = Arc<Mutex<Option<((ObjectKind, bool), [Params; 2])>>>;
+
+/// De quoi proposer un étirement, sans garder le projet verrouillé pendant le calcul.
+pub struct StretchBasis {
+    source: Arc<Shown>,
+    /// L'image d'avant le débruitage intégré et son intensité, si `source` en est le résultat.
+    before: Option<(Arc<Shown>, u8)>,
+    ctx: Context,
+}
+
+impl StretchBasis {
+    /// Après le débruitage intégré, la courbe se mesure sur une image témoin et pas sur l'image
+    /// nettoyée : sinon, moins il reste de grain, plus le noir remonte et plus l'image durcit.
+    pub fn automatic(&self, linked: Option<bool>, job: &Job) -> Result<Params, ProcessError> {
+        let linked = linked.unwrap_or(!self.ctx.narrowband) || self.source.image().channels() == 1;
+        let measure = |image: &Image, linked| {
+            serde_json::to_value(hp_process::ghs::auto_params(image, &self.ctx, linked)).unwrap_or_default()
+        };
+        let Some((before, intensity)) = &self.before else {
+            return Ok(measure(self.source.image(), linked));
+        };
+        let key = (self.ctx.object, self.ctx.narrowband);
+        let mut cache = self.source.witness.acquire();
+        if let Some((saved_key, saved)) = &*cache
+            && *saved_key == key
+        {
+            return Ok(saved[usize::from(!linked)].clone());
+        }
+        let witness = hp_process::denoise::legacy::witness(before.image(), &self.ctx, *intensity, job)?;
+        let (common, separate) = rayon::join(|| measure(&witness, true), || measure(&witness, false));
+        let saved = [common, separate];
+        let params = saved[usize::from(!linked)].clone();
+        *cache = Some((key, saved));
+        Ok(params)
+    }
+
+    pub fn uses_witness(&self) -> bool {
+        self.before.is_some()
+    }
+
+    /// Mesure l'image témoin à l'avance, s'il en faut une.
+    pub fn prepare(&self, job: &Job) -> Result<(), ProcessError> {
+        if self.uses_witness() {
+            self.automatic(None, job)?;
+        }
+        Ok(())
+    }
+}
+
 /// Une image prête à l'affichage : sa pyramide de tailles et son étirement d'écran.
 pub struct Shown {
     measurements: Arc<OnceLock<FrameMetrics>>,
@@ -126,6 +178,7 @@ pub struct Shown {
     psf: Arc<OnceLock<Option<hp_analyze::psf::Psf>>>,
     sharp_patch: Arc<Mutex<Option<hp_process::deconvolution::Restoration>>>,
     pub integrated_noise: IntegratedNoiseCache,
+    witness: WitnessCache,
     pub integrated_color: IntegratedColorCache,
     pub star_previews: StarPreviewsCache,
 }
@@ -157,6 +210,7 @@ impl Shown {
             psf: Arc::default(),
             sharp_patch: Arc::default(),
             integrated_noise: Arc::default(),
+            witness: Arc::default(),
             integrated_color: Arc::default(),
             star_previews: Arc::default(),
             pyramid,
@@ -183,6 +237,7 @@ impl Shown {
             psf: self.psf.clone(),
             sharp_patch: self.sharp_patch.clone(),
             integrated_noise: self.integrated_noise.clone(),
+            witness: self.witness.clone(),
             integrated_color: self.integrated_color.clone(),
             star_previews: self.star_previews.clone(),
         }
@@ -1208,7 +1263,10 @@ impl Project {
                             || (step == 6
                                 && matches!(
                                     entry.process.as_str(),
-                                    "noise.rc-astro.nxt" | "denoise.graxpert" | crate::graxpert::DENOISE
+                                    hp_process::denoise::legacy::ID
+                                        | "noise.rc-astro.nxt"
+                                        | "denoise.graxpert"
+                                        | crate::graxpert::DENOISE
                                 ))
                             || (step == 5
                                 && matches!(
@@ -1263,11 +1321,31 @@ impl Project {
         if step == 9 {
             return serde_json::to_value(self.boost_settings(&Params::Null)?).map_err(UiMessage::unknown);
         }
-        let mut ctx = self.ctx.clone();
-        if let Some(l) = linked {
-            ctx.narrowband = !l;
+        if step == 7 {
+            return self
+                .stretch_basis(self.source(step))
+                .automatic(linked, &Job::new())
+                .map_err(UiMessage::from);
         }
-        Ok(p.default_params(self.source(step).image(), &ctx))
+        Ok(p.default_params(self.source(step).image(), &self.ctx))
+    }
+
+    /// `source` : l'image linéaire à étirer.
+    pub fn stretch_basis(&self, source: Arc<Shown>) -> StretchBasis {
+        let before = self
+            .noise_checkpoint
+            .as_ref()
+            .filter(|checkpoint| Arc::ptr_eq(&checkpoint.after.pyramid, &source.pyramid))
+            .and_then(|checkpoint| {
+                let entry = self.recipe.entries().get(checkpoint.index)?;
+                let settings = Settings::parse(&entry.params).ok()?;
+                (entry.process == hp_process::denoise::ID).then(|| (checkpoint.before.clone(), settings.intensity))
+            });
+        StretchBasis {
+            source,
+            before,
+            ctx: self.ctx.clone(),
+        }
     }
 
     /// Passe une étape : une ligne dans l'historique, l'image ne change pas.

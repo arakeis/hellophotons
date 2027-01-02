@@ -49,6 +49,8 @@ Automatisation HelloPhotons inspirée du [tutoriel GHS de David Payne](https://s
 5. **Seconde passe éventuelle** : si le niveau atteint reste sous 80 % de la cible, ajout d’une seule passe avec `b = 2`. Il n’y a pas de recherche de pente droite ni de détection de second pic.
 6. **Canaux liés** : la courbe GHS est commune, mais les points noirs peuvent différer par canal pour neutraliser le fond. Leur plafonnement utilise un décalage commun. Sans liaison, le réglage est calculé par canal.
 
+**Image témoin, depuis le 2 janvier 2027.** Après le débruitage HelloPhotons version 2, les réglages proposés se mesurent sur l’image d’avant l’étape 6, passée dans le débruitage version 1 à l’intensité choisie, sans dépasser l’intensité proposée. La courbe est ensuite appliquée à l’image nettoyée. Sans cela, moins il reste de grain, plus le point noir remonte et plus l’image durcit. NoiseXTerminator, GraXpert, les anciens projets et une image importée déjà débruitée gardent la mesure directe. Les réglages enregistrés dans une recette ne changent pas. Voir le [plan des points noirs](../PLAN-POINTS-NOIRS.md).
+
 L’ajustement de luminosité du ciel vient ensuite et reste distinct du réglage GHS. Voir les [sources et adaptations](../REFERENCES-SCIENTIFIQUES.md#ghs).
 
 ### L'histogramme (`hp-analyze`)

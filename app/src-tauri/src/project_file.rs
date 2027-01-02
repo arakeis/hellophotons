@@ -1218,6 +1218,29 @@ mod tests {
     }
 
     #[test]
+    fn reopening_keeps_the_stretch_proposed_after_the_noise() {
+        let registry = hp_process::Registry::new();
+        let params = serde_json::json!({"intensity": 60, "protection": 70});
+        let mut p = Project::open("test.fits".into(), genfits::generate(160, 128));
+        let process = registry.for_step(6).unwrap();
+        let result = process.run(p.current.image(), &params, &hp_core::Job::new()).unwrap();
+        p.apply(6, process.id(), "Bruit", params, Shown::new(result, false), 0);
+        let proposed = p.default_params(7, None, &registry).unwrap();
+        let mut history = Timeline::default();
+        history.record(&p);
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bruit.hellophotons");
+        save(&path, &history.past, &[], 9, None).unwrap();
+        let (history, _, _) = load(&path).unwrap();
+        let reopened = history.past.last().unwrap();
+        assert_eq!(reopened.current.image(), p.current.image());
+        assert_eq!(reopened.recipe, p.recipe);
+        assert_eq!(reopened.default_params(7, None, &registry).unwrap(), proposed);
+        let basis = reopened.stretch_basis(reopened.source(7));
+        assert!(basis.uses_witness(), "l'image d'avant le bruit est retrouvée");
+    }
+
+    #[test]
     fn replay_restores_the_revised_noise_not_a_matching_length() {
         let image = |value| hp_core::Image::from_planes(2, 1, 1, vec![value, 0.9]).unwrap();
         let mut p = Project::open("test.fits".into(), image(0.1));

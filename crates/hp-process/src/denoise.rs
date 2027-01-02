@@ -2,23 +2,45 @@
 //! Contexte : Starck et Murtagh (1998), https://doi.org/10.1086/316124 .
 //! Variante HelloPhotons, pas une reproduction de leur estimateur itératif complet :
 //! médiane des amplitudes absolues par bande sur les références de ciel, luminance/chroma,
-//! seuillage atténué et protections interéchelles empiriques. Voir docs/lots/LOT-10.md
-//! et docs/REFERENCES-SCIENTIFIQUES.md pour les sources et les adaptations.
+//! seuillage atténué et protections interéchelles empiriques.
+//!
+//! Version 2 :
+//! - le bruit est mesuré par zone de 64 pixels, pas une seule fois pour toute l'image ;
+//! - avant chaque lissage, un pixel très écarté de ses voisins est remplacé par leur médiane.
+//!   Une étoile ne s'étale donc plus dans les grandes couches, où elle protégeait le grain
+//!   autour d'elle (principe de la transformée médiane-ondelettes, Starck, Murtagh et Bertero,
+//!   Handbook of Mathematical Methods in Imaging, 2011) ;
+//! - les creux plus profonds que le grain normal de leur zone sont remontés (`hollows`).
+//!
+//! La version 1 reste dans `legacy`. Voir docs/PLAN-POINTS-NOIRS.md, docs/lots/LOT-10.md
+//! et docs/REFERENCES-SCIENTIFIQUES.md pour les mesures, les sources et les adaptations.
+mod hollows;
+pub mod legacy;
+mod median;
+
 use hp_analyze::{
     Frame,
     noise::{self, References},
 };
 use hp_core::{Advice, Context, Image, Job, Level, ObjectKind, Params, Process, ProcessError, stats::median_in_place};
+use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::OnceLock;
 
 use crate::local_contrast::{blur, luminance};
 
+use hollows::{ZONE, Zones};
+
+pub const ID: &str = "noise.integre.v2";
+
 const SCALES: usize = 5;
-// Deux pixels de chaque côté à chaque lissage. Ce support vaut pour l'aperçu et les tuiles.
-const MARGIN: usize = 2 * ((1 << SCALES) - 1);
-const TILE: usize = 384;
+// À chaque couche, deux pas pour la médiane des voisins, puis deux pour le lissage.
+const MARGIN: usize = 4 * ((1 << SCALES) - 1);
+/// Hauteur des bandes calculées l'une après l'autre : un nombre entier de zones de bruit.
+const STRIP: usize = 16 * ZONE;
+/// Un pixel plus loin que cela de la médiane de ses voisins ne se propage pas dans les couches suivantes.
+const APART: f32 = 5.0;
 const GREEN_WEIGHT: f32 = 0.7152;
 
 pub struct Denoise;
@@ -97,7 +119,7 @@ pub fn advice(references: &References) -> Advice {
 
 impl Process for Denoise {
     fn id(&self) -> &'static str {
-        "noise.integre"
+        ID
     }
     fn done_label(&self) -> &'static str {
         "Bruit réduit"
@@ -147,59 +169,6 @@ impl Process for Denoise {
     }
 }
 
-pub struct Basis {
-    pub references: References,
-    sigma: [[f32; SCALES]; 3],
-    quality: OnceLock<crate::noise_quality::Checks>,
-}
-
-impl Basis {
-    pub fn prepare(img: &Image, job: &Job) -> Result<Self, ProcessError> {
-        let references = noise::references(img, job)?;
-        let mut samples = Vec::new();
-        for &frame in &references.frames {
-            let halo = expanded(img, frame);
-            let mut metrics = [[0.0; SCALES]; 3];
-            let work = components(img, halo);
-            for (c, data) in work.into_iter().enumerate() {
-                bands(data, halo.width, halo.height, |scale, fine, coarse| {
-                    let mut details: Vec<_> = positions(frame, halo).map(|i| (fine[i] - coarse[i]).abs()).collect();
-                    metrics[c][scale] = 1.4826 * median_in_place(&mut details);
-                });
-                job.step(0.20)?;
-            }
-            samples.push(metrics);
-        }
-        let floor = if references.reliable { 1e-8 } else { 1e-7 };
-        let sigma = std::array::from_fn(|c| {
-            std::array::from_fn(|scale| {
-                let mut values: Vec<_> = samples.iter().map(|sample| sample[c][scale]).collect();
-                median_in_place(&mut values).max(floor)
-            })
-        });
-        Ok(Self {
-            references,
-            sigma,
-            quality: OnceLock::new(),
-        })
-    }
-    pub fn quality(&self, img: &Image) -> &crate::noise_quality::Checks {
-        self.quality
-            .get_or_init(|| crate::noise_quality::Checks::prepare(img, &self.references))
-    }
-}
-
-fn expanded(img: &Image, frame: Frame) -> Frame {
-    let x = frame.x.saturating_sub(MARGIN);
-    let y = frame.y.saturating_sub(MARGIN);
-    Frame {
-        x,
-        y,
-        width: (frame.x + frame.width + MARGIN).min(img.width()) - x,
-        height: (frame.y + frame.height + MARGIN).min(img.height()) - y,
-    }
-}
-
 fn positions(frame: Frame, halo: Frame) -> impl Iterator<Item = usize> {
     let x = frame.x - halo.x;
     let y = frame.y - halo.y;
@@ -222,112 +191,280 @@ pub fn extract(img: &Image, frame: Frame) -> Image {
     Image::from_planes(frame.width, frame.height, img.channels(), data).expect("zone valide")
 }
 
-fn components(img: &Image, halo: Frame) -> Vec<Vec<f32>> {
-    let planes: Vec<_> = (0..img.channels()).map(|c| img.plane(c)).collect();
-    let mut out = vec![Vec::with_capacity(halo.width * halo.height); planes.len()];
-    for i in positions(halo, Frame::full(img)) {
-        let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
-        let r = finite(planes[0][i]);
-        if planes.len() == 1 {
-            out[0].push(r);
-        } else {
-            let g = finite(planes[1][i]);
-            let b = finite(planes[2][i]);
-            let l = luminance([r, g, b]);
-            out[0].push(l);
-            out[1].push(r - l);
-            out[2].push(b - l);
+pub struct Basis {
+    pub references: References,
+    /// Bruit de chaque couche dans les références de ciel.
+    sigma: [[f32; SCALES]; 3],
+    /// Écart à la médiane des voisins au-delà duquel un pixel est mis à part.
+    apart: [[f32; SCALES]; 3],
+    /// Bruit de la couche la plus fine, zone par zone : les vrais détails y pèsent le moins.
+    zones: Vec<Zones>,
+    floor: f32,
+    quality: OnceLock<crate::noise_quality::Checks>,
+}
+
+impl Basis {
+    pub fn prepare(img: &Image, job: &Job) -> Result<Self, ProcessError> {
+        let references = noise::references(img, job)?;
+        let floor = if references.reliable { 1e-8 } else { 1e-7 };
+        let frames = &references.frames;
+        let halos: Vec<Frame> = frames.iter().map(|&f| expanded(img, f, MARGIN)).collect();
+        let mut work: Vec<Vec<Vec<f32>>> = halos.iter().map(|&halo| components(img, halo)).collect();
+        // Niveau typique d'une mesure : sa médiane dans chaque référence, puis la médiane des références.
+        let typical = |value: &dyn Fn(usize, usize) -> f32| {
+            let mut levels: Vec<f32> = (0..frames.len())
+                .map(|n| {
+                    let mut v: Vec<f32> = positions(frames[n], halos[n]).map(|i| value(n, i)).collect();
+                    1.4826 * median_in_place(&mut v)
+                })
+                .collect();
+            median_in_place(&mut levels)
+        };
+        let (mut sigma, mut apart) = ([[floor; SCALES]; 3], [[0.0; SCALES]; 3]);
+        for c in 0..img.channels() {
+            let mut fine: Vec<Vec<f32>> = work.iter_mut().map(|planes| std::mem::take(&mut planes[c])).collect();
+            for scale in 0..SCALES {
+                let middle: Vec<Vec<f32>> = fine
+                    .iter()
+                    .zip(&halos)
+                    .map(|(plane, halo)| median::neighbours(plane, halo.width, 1 << scale))
+                    .collect();
+                apart[c][scale] = APART * typical(&|n, i| (fine[n][i] - middle[n][i]).abs()).max(1e-8);
+                let coarse: Vec<Vec<f32>> = fine
+                    .iter()
+                    .zip(&halos)
+                    .map(|(plane, halo)| {
+                        let mut layers = Layers::new(plane.clone(), halo.width);
+                        layers.descend(scale, apart[c][scale]);
+                        layers.coarse
+                    })
+                    .collect();
+                sigma[c][scale] = typical(&|n, i| (fine[n][i] - coarse[n][i]).abs()).max(floor);
+                fine = coarse;
+            }
+        }
+        // Le bruit par zone demande la première couche de toute l'image.
+        let mut raw = vec![Vec::new(); img.channels()];
+        for y in (0..img.height()).step_by(STRIP) {
+            job.step(0.20 * y as f32 / img.height() as f32)?;
+            let strip = Frame {
+                x: 0,
+                y,
+                width: img.width(),
+                height: STRIP.min(img.height() - y),
+            };
+            let halo = expanded(img, strip, 4);
+            for (c, data) in components(img, halo).into_iter().enumerate() {
+                let mut layers = Layers::new(data, halo.width);
+                layers.descend(0, apart[c][0]);
+                raw[c].extend(hollows::levels(strip, |i| layers.detail(i), halo));
+            }
+        }
+        job.step(0.20)?;
+        Ok(Self {
+            references,
+            sigma,
+            apart,
+            zones: raw.into_iter().map(|v| Zones::smoothed(v, img.width())).collect(),
+            floor,
+            quality: OnceLock::new(),
+        })
+    }
+
+    pub fn quality(&self, img: &Image) -> &crate::noise_quality::Checks {
+        self.quality
+            .get_or_init(|| crate::noise_quality::Checks::prepare(img, &self.references))
+    }
+}
+
+/// Une composante de l'image (luminance ou écart de couleur), descendue couche par couche.
+struct Layers {
+    fine: Vec<f32>,
+    coarse: Vec<f32>,
+    calm: Vec<f32>,
+    scratch: Vec<f32>,
+    width: usize,
+}
+
+impl Layers {
+    fn new(fine: Vec<f32>, width: usize) -> Self {
+        Self {
+            coarse: vec![0.0; fine.len()],
+            calm: vec![0.0; fine.len()],
+            scratch: vec![0.0; fine.len()],
+            fine,
+            width,
         }
     }
-    out
-}
 
-fn bands(mut fine: Vec<f32>, width: usize, height: usize, mut band: impl FnMut(usize, &[f32], &[f32])) {
-    let mut scratch = vec![0.0; fine.len()];
-    let mut coarse = vec![0.0; fine.len()];
-    for scale in 0..SCALES {
-        blur(&fine, &mut scratch, &mut coarse, width, height, 1 << scale);
-        band(scale, &fine, &coarse);
-        std::mem::swap(&mut fine, &mut coarse);
+    /// Calcule `coarse` : les pixels mis à part sont remplacés, puis l'image est lissée.
+    fn descend(&mut self, scale: usize, apart: f32) {
+        let (w, h) = (self.width, self.fine.len() / self.width);
+        median::replace_outliers(&self.fine, &mut self.calm, w, 1 << scale, apart);
+        blur(&self.calm, &mut self.scratch, &mut self.coarse, w, h, 1 << scale);
+    }
+
+    fn detail(&self, i: usize) -> f32 {
+        self.fine[i] - self.coarse[i]
+    }
+
+    fn next(&mut self) {
+        std::mem::swap(&mut self.fine, &mut self.coarse);
     }
 }
 
-pub fn region(img: &Image, basis: &Basis, settings: Settings, frame: Frame) -> Image {
+fn expanded(img: &Image, frame: Frame, margin: usize) -> Frame {
+    let x = frame.x.saturating_sub(margin);
+    let y = frame.y.saturating_sub(margin);
+    Frame {
+        x,
+        y,
+        width: (frame.x + frame.width + margin).min(img.width()) - x,
+        height: (frame.y + frame.height + margin).min(img.height()) - y,
+    }
+}
+
+/// Luminance, puis écarts du rouge et du bleu à la luminance.
+fn components(img: &Image, halo: Frame) -> Vec<Vec<f32>> {
+    let finite = |v: f32| if v.is_finite() { v } else { 0.0 };
+    let at = |p: usize| (halo.y + p / halo.width) * img.width() + halo.x + p % halo.width;
+    let size = halo.width * halo.height;
+    if img.channels() == 1 {
+        let plane = img.plane(0);
+        return vec![(0..size).into_par_iter().map(|p| finite(plane[at(p)])).collect()];
+    }
+    let [r, g, b] = [0, 1, 2].map(|c| img.plane(c));
+    let light: Vec<f32> = (0..size)
+        .into_par_iter()
+        .map(|p| luminance([r, g, b].map(|plane| finite(plane[at(p)]))))
+        .collect();
+    let apart = |plane: &[f32]| {
+        light
+            .par_iter()
+            .enumerate()
+            .map(|(p, l)| finite(plane[at(p)]) - l)
+            .collect()
+    };
+    let (red, blue) = (apart(r), apart(b));
+    vec![light, red, blue]
+}
+
+/// Les couches réduites selon le bruit de leur zone, avant la limite des creux.
+fn smoothed(img: &Image, basis: &Basis, settings: Settings, frame: Frame) -> Image {
     let mut output = extract(img, frame);
-    if settings.intensity == 0 {
-        return output;
-    }
-    let halo = expanded(img, frame);
+    let halo = expanded(img, frame, MARGIN);
     let strength = settings.intensity as f32 / 100.0;
     let protect = settings.protection as f32 / 100.0;
-    let mut guide = vec![0.0; output.plane_len()];
-    let mut structure = vec![0.0; output.plane_len()];
-    let mut deltas = vec![vec![0.0; output.plane_len()]; img.channels()];
+    let size = output.plane_len();
+    let width = frame.width;
+    let mut guide = vec![0.0f32; size];
+    let mut structure = vec![0.0f32; size];
+    let mut deltas = vec![vec![0.0f32; size]; img.channels()];
     for (c, data) in components(img, halo).into_iter().enumerate() {
-        bands(data, halo.width, halo.height, |scale, fine, coarse| {
-            let sigma = basis.sigma[c][scale];
-            let scale_weight = [1.0, 0.95, 0.80, 0.60, 0.45][scale];
-            let threshold = sigma * if c == 0 { 2.8 } else { 3.6 };
-            for (p, i) in positions(frame, halo).enumerate() {
-                let detail = fine[i] - coarse[i];
-                let significance = detail.abs() / sigma;
-                if c == 0 && scale >= 1 {
-                    let coherent = ((significance - 2.5) / 4.0).clamp(0.0, 1.0);
-                    guide[p] = f32::max(guide[p], coherent);
-                    if scale <= 2 {
-                        structure[p] = f32::max(structure[p], ((detail / sigma - 5.0) / 7.0).clamp(0.0, 1.0));
-                    }
-                }
-                // Le seuillage doux s'efface progressivement quand le coefficient est significatif.
-                let taper = (1.0 - (significance - 2.5) / (4.0 - 2.0 * protect)).clamp(0.0, 1.0);
-                deltas[c][p] -= detail.signum() * detail.abs().min(threshold) * taper * scale_weight;
+        let mut layers = Layers::new(data, halo.width);
+        let zones = basis.zones[c].columns(frame.x, width);
+        for scale in 0..SCALES {
+            layers.descend(scale, basis.apart[c][scale]);
+            let level = basis.sigma[c][scale] / basis.sigma[c][0];
+            let weight = [1.0, 0.95, 0.80, 0.60, 0.45][scale];
+            let cut = if c == 0 { 2.8 } else { 3.6 };
+            deltas[c]
+                .par_chunks_exact_mut(width)
+                .zip(guide.par_chunks_exact_mut(width))
+                .zip(structure.par_chunks_exact_mut(width))
+                .enumerate()
+                .for_each_init(
+                    || vec![0.0f32; width],
+                    |sigma, (y, ((delta, guide), structure))| {
+                        zones.row(frame.y + y, sigma);
+                        let start = (frame.y - halo.y + y) * halo.width + frame.x - halo.x;
+                        let fine = &layers.fine[start..start + width];
+                        let coarse = &layers.coarse[start..start + width];
+                        for x in 0..width {
+                            let sigma = (level * sigma[x]).max(basis.floor);
+                            let detail = fine[x] - coarse[x];
+                            let significance = detail.abs() / sigma;
+                            if c == 0 && scale >= 1 {
+                                let coherent = ((significance - 2.5) / 4.0).clamp(0.0, 1.0);
+                                guide[x] = f32::max(guide[x], coherent);
+                                if scale <= 2 {
+                                    let bright = ((detail / sigma - 5.0) / 7.0).clamp(0.0, 1.0);
+                                    structure[x] = f32::max(structure[x], bright);
+                                }
+                            }
+                            // Le seuillage doux s'efface progressivement quand le coefficient est significatif.
+                            let taper = (1.0 - (significance - 2.5) / (4.0 - 2.0 * protect)).clamp(0.0, 1.0);
+                            delta[x] -= detail.signum() * detail.abs().min(cut * sigma) * taper * weight;
+                        }
+                    },
+                );
+            layers.next();
+        }
+    }
+    let mix = |i: usize| strength * (1.0 - protect * guide[i] * 0.86) * (1.0 - 0.98 * structure[i]);
+    let usable = |v: f32| v.is_finite() && v < 0.985;
+    if let [l] = deltas.as_slice() {
+        output.data_mut().par_iter_mut().enumerate().for_each(|(i, v)| {
+            if usable(*v) {
+                *v += l[i] * mix(i);
             }
         });
+        return output;
     }
-    let rgb = img.channels() == 3;
-    for i in 0..output.plane_len() {
-        if (0..img.channels()).any(|c| !output.plane(c)[i].is_finite() || output.plane(c)[i] >= 0.985) {
-            continue;
-        }
-        let mix = strength * (1.0 - protect * guide[i] * 0.86) * (1.0 - 0.98 * structure[i]);
-        let l = deltas[0][i] * mix;
-        if rgb {
-            let r = deltas[1][i] * mix;
-            let b = deltas[2][i] * mix;
-            output.plane_mut(0)[i] += l + r;
-            output.plane_mut(1)[i] += l - (0.2126 * r + 0.0722 * b) / GREEN_WEIGHT;
-            output.plane_mut(2)[i] += l + b;
-        } else {
-            output.plane_mut(0)[i] += l;
-        }
-    }
+    let (red, rest) = output.data_mut().split_at_mut(size);
+    let (green, blue) = rest.split_at_mut(size);
+    red.par_iter_mut()
+        .zip(green)
+        .zip(blue)
+        .enumerate()
+        .for_each(|(i, ((red, green), blue))| {
+            if [*red, *green, *blue].into_iter().all(usable) {
+                let mix = mix(i);
+                let [l, r, b] = [0, 1, 2].map(|c| deltas[c][i] * mix);
+                *red += l + r;
+                *green += l - (0.2126 * r + 0.0722 * b) / GREEN_WEIGHT;
+                *blue += l + b;
+            }
+        });
     output
+}
+
+/// Une zone du résultat, identique aux mêmes pixels de l'image entière.
+pub fn region(img: &Image, basis: &Basis, settings: Settings, frame: Frame) -> Image {
+    if settings.intensity == 0 {
+        return extract(img, frame);
+    }
+    let window = hollows::reach(frame, img.width(), img.height());
+    let mut output = smoothed(img, basis, settings, window);
+    hollows::raise(&mut output, window, frame, [img.width(), img.height()]);
+    let inside = Frame {
+        x: frame.x - window.x,
+        y: frame.y - window.y,
+        ..frame
+    };
+    extract(&output, inside)
 }
 
 pub fn apply(img: &Image, basis: &Basis, settings: Settings, job: &Job) -> Result<Image, ProcessError> {
     let mut out = img.clone();
     if settings.intensity != 0 {
-        let total = img.height().div_ceil(TILE) * img.width().div_ceil(TILE);
-        let mut count = 0;
-        for y in (0..img.height()).step_by(TILE) {
-            for x in (0..img.width()).step_by(TILE) {
-                job.step(0.20 + 0.79 * count as f32 / total as f32)?;
-                let frame = Frame {
-                    x,
-                    y,
-                    width: TILE.min(img.width() - x),
-                    height: TILE.min(img.height() - y),
-                };
-                let tile = region(img, basis, settings, frame);
-                for c in 0..img.channels() {
-                    for (dy, row) in tile.plane(c).chunks_exact(frame.width).enumerate() {
-                        let start = (y + dy) * img.width() + x;
-                        out.plane_mut(c)[start..start + frame.width].copy_from_slice(row);
-                    }
-                }
-                count += 1;
+        for y in (0..img.height()).step_by(STRIP) {
+            job.step(0.20 + 0.65 * y as f32 / img.height() as f32)?;
+            let strip = Frame {
+                x: 0,
+                y,
+                width: img.width(),
+                height: STRIP.min(img.height() - y),
+            };
+            let result = smoothed(img, basis, settings, strip);
+            for c in 0..img.channels() {
+                let start = y * img.width();
+                out.plane_mut(c)[start..start + result.plane_len()].copy_from_slice(result.plane(c));
             }
         }
+        job.step(0.85)?;
+        let full = Frame::full(img);
+        hollows::raise(&mut out, full, full, [img.width(), img.height()]);
     }
     job.step(1.0)?;
     Ok(out)
@@ -468,5 +605,106 @@ mod tests {
             apply(&source, &basis, settings, &job),
             Err(ProcessError::Cancelled)
         ));
+    }
+
+    /// Ciel bruité plus large que haut, ou l'inverse, avec une étoile, un trait sombre et un bord vide.
+    fn sky(width: usize, height: usize, channels: usize) -> Image {
+        let mut rng = 5u32;
+        let data = (0..channels * width * height)
+            .map(|i| {
+                let (x, y) = (i % width, i / width % height);
+                let noise = (0..6)
+                    .map(|_| {
+                        rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+                        (rng >> 8) as f32 / 16777216.0
+                    })
+                    .sum::<f32>()
+                    - 3.0;
+                let star = (x as f32 - 90.0).powi(2) + (y as f32 - 120.0).powi(2);
+                let line = if (x, y / 60) == (40, 3) { 0.010 } else { 0.0 };
+                if y < 12 {
+                    return 0.0;
+                }
+                0.05 + 0.0014 * noise + 0.3 * (-star / 6.0).exp() - line
+            })
+            .collect();
+        Image::from_planes(width, height, channels, data).unwrap()
+    }
+
+    #[test]
+    fn region_matches_the_whole_image_across_strips_and_noise_zones() {
+        for (channels, height) in [(1, STRIP + 150), (3, 300)] {
+            let source = sky(201, height, channels);
+            let basis = Basis::prepare(&source, &Job::new()).unwrap();
+            for intensity in [25, 100] {
+                let settings = Settings {
+                    intensity,
+                    ..Settings::default()
+                };
+                let whole = apply(&source, &basis, settings, &Job::new()).unwrap();
+                for (x, y) in [(0, 0), (62, 61), (201 - 48, height - 48), (30, height - 180)] {
+                    let frame = Frame {
+                        x,
+                        y,
+                        width: 48,
+                        height: 48,
+                    };
+                    assert_eq!(extract(&whole, frame), region(&source, &basis, settings, frame));
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn deep_pits_rise_while_dark_lines_and_empty_borders_stay() {
+        for channels in [1, 3] {
+            let mut source = sky(200, 300, channels);
+            let pits = [(60, 60), (120, 90), (150, 220), (77, 260)];
+            for c in 0..channels {
+                for (x, y) in pits {
+                    source.plane_mut(c)[y * 200 + x] -= 0.012;
+                }
+            }
+            let basis = Basis::prepare(&source, &Job::new()).unwrap();
+            let settings = Settings::default();
+            let result = apply(&source, &basis, settings, &Job::new()).unwrap();
+            let before = smoothed(&source, &basis, settings, Frame::full(&source));
+            for c in 0..channels {
+                let plane = result.plane(c);
+                // Le lissage déborde à peine sur le vide, comme en version 1. La limite des creux n'y ajoute rien.
+                assert_eq!(plane[..12 * 200], before.plane(c)[..12 * 200]);
+                assert!(plane[..12 * 200].iter().all(|v| v.abs() < 0.0014));
+                assert!(plane.iter().zip(before.plane(c)).all(|(after, before)| after >= before));
+                for (x, y) in pits {
+                    assert!(plane[y * 200 + x] > 0.046, "creux {x},{y} : {}", plane[y * 200 + x]);
+                }
+                let line = (185..235).map(|y| plane[y * 200 + 40]).sum::<f32>() / 50.0;
+                let source_line = (185..235).map(|y| source.plane(c)[y * 200 + 40]).sum::<f32>() / 50.0;
+                let kept = (0.05 - line) / (0.05 - source_line);
+                assert!(kept > 0.7, "trait sombre gardé à {kept}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_version_keeps_its_own_regions_and_result() {
+        let source = sky(420, 400, 3);
+        let job = Job::new();
+        let basis = legacy::Basis::prepare(&source, &job).unwrap();
+        let settings = Settings::default();
+        let whole = legacy::run(&source, &json!(settings), &job).unwrap();
+        let frame = Frame {
+            x: 370,
+            y: 350,
+            width: 40,
+            height: 50,
+        };
+        assert_eq!(extract(&whole, frame), legacy::region(&source, &basis, settings, frame));
+        assert_ne!(whole, Denoise.run(&source, &json!(settings), &job).unwrap());
+        // Au-delà du réglage proposé, l'image témoin ne bouge plus.
+        let witness = |intensity| legacy::witness(&source, &Context::default(), intensity, &job).unwrap();
+        assert_eq!(witness(0), source);
+        assert_ne!(witness(30), witness(60));
+        assert_eq!(witness(100), witness(60));
     }
 }

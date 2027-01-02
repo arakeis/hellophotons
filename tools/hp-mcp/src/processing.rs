@@ -98,6 +98,7 @@ impl Processing {
         };
         // Chaque variante repart de la source. Une étape libère le résultat de la précédente.
         let mut result = None;
+        let mut witness = None;
         if let Some(selection) = &self.dust {
             let params = found.ok_or("Détection manquante.")?.recipe(&selection.ids)?;
             result = Some(
@@ -143,6 +144,13 @@ impl Processing {
         if let Some(n) = &self.denoise
             && n.intensity > 0
         {
+            if self.stretch {
+                let before = result.as_ref().unwrap_or(image);
+                witness = Some(
+                    denoise::legacy::witness(before, &ctx, n.intensity, job)
+                        .map_err(|_| "Réduction du bruit impossible sur cette image.")?,
+                );
+            }
             result = Some(
                 denoise::Denoise
                     .run(result.as_ref().unwrap_or(image), &json!(n), job)
@@ -151,7 +159,8 @@ impl Processing {
         }
         if self.stretch {
             let input = result.as_ref().unwrap_or(image);
-            let params = ghs::Ghs.default_params(input, &ctx);
+            // Après le débruitage, la courbe se mesure sur l'image témoin, comme dans l'application.
+            let params = ghs::Ghs.default_params(witness.as_ref().unwrap_or(input), &ctx);
             result = Some(
                 ghs::Ghs
                     .run(input, &params, job)

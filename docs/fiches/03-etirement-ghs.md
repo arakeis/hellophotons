@@ -113,6 +113,8 @@ Le curseur **Luminosité du ciel** ajuste immédiatement l’aperçu. Il ne rel�
 
 Cette mesure est une estimation, notamment si l’objet remplit tout le champ. Avec trop peu de cases fiables, l’ajustement automatique du ciel n’est pas proposé. Une ancienne recette conserve exactement son rendu tant que ses réglages ne sont pas modifiés.
 
+Après le débruitage HelloPhotons, ces mesures viennent d’une **image témoin** : l’image d’avant, débruitée plus simplement. Un ciel mieux nettoyé a moins de grain. Mesuré directement, il ferait remonter le point noir et durcirait l’image. Avec le témoin, mieux nettoyer le ciel ne change presque pas le contraste.
+
 En bi-bande, chaque couleur est étirée **séparément** : le rouge (Hα) et le bleu-vert (OIII) n'ont pas le même fond.
 
 ### 5. Pseudo-code

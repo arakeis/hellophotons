@@ -4889,16 +4889,24 @@ async function autotestSliders(file: string, stop?: number): Promise<string> {
   const state = () => panel.querySelector<HTMLElement>(".noise-warning")?.dataset.state;
   const stable = () => wait(() => state() === "clear" || state() === "warning", "Contrôle du lissage inachevé.", 15000);
   await measure("noise-protection", [20, 50], stable);
-  await measure("noise-intensity", [80, 53, 54, 80], async value => {
+  const intensity = range("noise-intensity");
+  // Première intensité signalée sur cette image : elle dépend du calcul du bruit.
+  let clear = 0, warned = 80;
+  while (warned - clear > 1) {
+    const middle = Math.round((clear + warned) / 2);
+    move(intensity, middle);
     await stable();
-    const warning = value >= 54;
+    if (state() === "warning") warned = middle; else clear = middle;
+  }
+  await measure("noise-intensity", [80, clear, warned, 80], async value => {
+    await stable();
+    const warning = value >= warned;
     if (warning !== (state() === "warning") || panel.querySelector<HTMLButtonElement>(".noise-warning button")!.hidden === warning)
       throw Error("Alerte incohérente à " + value);
   });
-  const intensity = range("noise-intensity");
   panel.querySelector<HTMLButtonElement>(".noise-warning button")!.click();
   await stable();
-  if (state() !== "clear" || intensity.valueAsNumber !== 48 || document.activeElement !== intensity)
+  if (state() !== "clear" || intensity.valueAsNumber <= 0 || intensity.valueAsNumber >= warned || document.activeElement !== intensity)
     throw Error("Réglage plus doux incorrect.");
 
   // Activer les commandes BXT pour le test sans lancer de logiciel externe.

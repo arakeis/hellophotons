@@ -36,20 +36,30 @@ On fabrique cinq versions de plus en plus lissées. La différence entre deux ve
 
 Le seuillage doux retire jusqu’à une valeur seuil au coefficient. Dans l’application, cette correction décroît dès qu’un coefficient devient nettement plus fort que le bruit. Un masque réduit aussi la correction autour des structures cohérentes et des étoiles. En couleur, la clarté et les écarts de couleur sont traités séparément.
 
+Avant chaque lissage, un pixel très différent de ses voisins est remplacé par leur valeur du milieu. Sans cela, une étoile s’étalerait dans les grandes couches et protégerait le grain autour d’elle. L’étoile elle-même reste dans l’image.
+
 ```math
 d=x_{\mathrm{fin}}-x_{\mathrm{lissé}}
 \qquad
 d_{\mathrm{adouci}} = \operatorname{signe}(d)\max\left(|d|-t,\,0\right)
 ```
 
+### Remonter les creux
+
+Dans le grain, quelques pixels tombent bien plus bas que les autres. L’étirement les transforme en **points noirs**. Le moteur compare chaque pixel au carré de 9 pixels de côté qui l’entoure. S’il descend de plus de deux fois le bruit de sa zone, il est remonté jusqu’à cette limite. Cette limite n’assombrit jamais un pixel.
+
+Un vrai trait sombre, comme une fine traînée de poussière, se prolonge sur plusieurs pixels. Un creux aligné avec ses voisins est donc mieux conservé. Un trait très fin et très faible peut quand même s’éclaircir un peu : vérifie-le dans la loupe.
+
 ### Pseudo-code
 
 ```text
 mesurer le bruit des couches sur plusieurs zones de ciel
+mesurer le bruit de chaque zone de 64 pixels
 pour chaque couche de détail
     calculer la correction de seuillage dans le ciel et sur l’objet
     réduire cette correction là où la couche révèle une structure
 ajouter les corrections à l’image, dosées par l’intensité
+remonter les creux trop profonds, sauf ceux qui forment un trait
 ```
 
 ### Le calcul en PHP

@@ -162,7 +162,10 @@ pub(super) fn validate(entry: &Entry, channels: usize) -> Result<(), UiMessage> 
         (5, "sharp.rc-astro.bxt") => {
             typed::<crate::rc_astro::Sharpen>(p)?.validate()?;
         }
-        (6, "noise.integre" | "noise.rc-astro.nxt" | "denoise.graxpert" | "denoise.graxpert.v2") => {
+        (
+            6,
+            "noise.integre" | "noise.integre.v2" | "noise.rc-astro.nxt" | "denoise.graxpert" | "denoise.graxpert.v2",
+        ) => {
             typed::<crate::noise_preview::NoiseParams>(p)?;
             denoise::Settings::parse(p).map_err(UiMessage::from)?;
         }
@@ -231,6 +234,11 @@ mod tests {
             (3, "gradient.integre", json!({"intensity":75})),
             (5, "sharp.deconvolution", json!({"strength":16})),
             (6, "noise.integre", json!({"intensity":60})),
+            (
+                6,
+                "noise.integre.v2",
+                json!({"intensity":60,"protection":70,"engine":"integrated"}),
+            ),
             (11, "optics.rc-astro.bxt", json!({"correctOnly":true,"version":"2.7.0"})),
         ] {
             validate(&entry(step, process, p), 3).unwrap();

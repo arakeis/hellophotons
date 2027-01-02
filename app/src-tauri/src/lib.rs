@@ -611,7 +611,8 @@ fn draft_source_key(step: u8, state: State<'_, AppState>) -> Result<String, UiMe
 
 /// Réglages par défaut d'une étape (affichés dans les options avancées).
 /// `linked` : pour l'étirement, faux = chaque couleur a ses propres réglages (bi-bande).
-#[tauri::command(rename = "default_params")]
+// Hors du fil principal : l'image témoin de l'étirement peut demander une seconde de calcul.
+#[tauri::command(rename = "default_params", async)]
 fn default_params_ipc(
     step: u8,
     linked: Option<bool>,
@@ -698,6 +699,16 @@ fn default_params(
     automatic: Option<bool>,
     state: State<'_, AppState>,
 ) -> Result<Params, UiMessage> {
+    if step == 7 {
+        // Mesurer l'image témoin sans bloquer le projet. Le résultat reste en mémoire pour la suite.
+        let basis = with_project(&state, |p| {
+            let proposes = automatic == Some(true) || linked.is_some() || !p.can_adjust(step);
+            Ok(proposes.then(|| p.stretch_basis(p.source(step))))
+        })?;
+        if let Some(basis) = basis {
+            basis.prepare(&Job::new()).map_err(UiMessage::from)?;
+        }
+    }
     with_project(&state, |p| {
         if automatic == Some(true) {
             p.suggested_params(step, linked, &state.registry)
@@ -1349,7 +1360,7 @@ async fn render_stretch_comparison(
     after: bool,
     region: Region,
 ) -> Result<Response, UiMessage> {
-    let (source, committed, ctx, reference, draft_lut) = with_project(state, |p| {
+    let (source, committed, basis, reference, draft_lut) = with_project(state, |p| {
         let source = if p.stretch_result_custom().is_some() {
             p.previous.clone().ok_or(UiMessage::new(
                 "error.stretch.beforeUnavailable",
@@ -1369,7 +1380,8 @@ async fn render_stretch_comparison(
             .filter(|(params, _)| Some(params) == comparison.draft.as_ref())
             .map(|(_, lut)| lut.clone());
         let committed = (p.stretch_result_custom().is_some() && comparison.draft.is_none()).then(|| p.current.clone());
-        Ok((source, committed, p.ctx.clone(), p.stretch_reference.clone(), draft_lut))
+        let basis = p.stretch_basis(source.clone());
+        Ok((source, committed, basis, p.stretch_reference.clone(), draft_lut))
     })?;
     let process = state
         .registry
@@ -1402,7 +1414,7 @@ async fn render_stretch_comparison(
         }
         let lut = if comparison.custom {
             if reference.get().is_none() {
-                let params = process.default_params(source.image(), &ctx);
+                let params = basis.automatic(None, &Job::new()).map_err(UiMessage::from)?;
                 let _ = reference.set(make_lut(&params)?);
             }
             reference.get().expect("référence GHS calculée")
@@ -1635,7 +1647,7 @@ async fn render_view(
                 shown.stretch.clone()
             };
             let automatic = (!after && step == 7 && p.stretch_result_custom() == Some(true))
-                .then(|| (p.stretch_reference.clone(), p.ctx.clone()));
+                .then(|| (p.stretch_reference.clone(), p.stretch_basis(shown.clone())));
             (shown, offset, stretch, automatic)
         };
         let stretch_process = state.registry.for_step(7);
@@ -1645,11 +1657,11 @@ async fn render_view(
             ..region
         };
         return tauri::async_runtime::spawn_blocking(move || {
-            let curve = if let Some((reference, ctx)) = automatic {
+            let curve = if let Some((reference, basis)) = automatic {
                 if reference.get().is_none() {
                     let process =
                         stretch_process.ok_or(UiMessage::new("error.stretch.unavailable", "étirement indisponible"))?;
-                    let params = process.default_params(shown.image(), &ctx);
+                    let params = basis.automatic(None, &Job::new()).map_err(UiMessage::from)?;
                     let curves =
                         process
                             .curves(shown.image(), &params)

@@ -34,7 +34,9 @@ La [correction optique native](../crates/hp-process/src/optics.rs) est un traite
 
 [denoise.rs](../crates/hp-process/src/denoise.rs) en utilise cinq. En RVB, il traite la luminance pondérée et les différences rouge−luminance et bleu−luminance. Pour chaque composante et chaque couche, il mesure `1,4826 × médiane(|détail|)` dans chaque référence de ciel, puis prend la médiane des mesures, avec un plancher numérique. Il ne déduit donc pas tous les seuils d'un unique bruit global et ne reproduit pas l'estimateur itératif complet de 1998.
 
-Les seuils de base valent 2,8 fois la mesure en luminance et 3,6 en chroma. La correction est pondérée selon l'échelle, s'efface pour les coefficients significatifs et diminue près des structures cohérentes. Les pixels non finis ou atteignant 0,985 dans un canal sont conservés. Ces seuils, protections et choix de mélange sont empiriques. Voir [LOT-10](lots/LOT-10.md) et [la fiche bruit](fiches/10-reduire-le-bruit.md).
+Les seuils de base valent 2,8 fois la mesure en luminance et 3,6 en chroma. La correction est pondérée selon l'échelle, s'efface pour les coefficients significatifs et diminue près des structures cohérentes. Les pixels non finis ou atteignant 0,985 dans un canal sont conservés. Ces seuils, protections et choix de mélange sont empiriques.
+
+Depuis la version 2, un pixel très écarté de ses 25 voisins est remplacé par leur médiane avant chaque lissage. Le principe vient de la transformée médiane-ondelettes décrite par Starck, Murtagh et Bertero (2011), *Handbook of Mathematical Methods in Imaging* ; le seuil de 5 bruits et l'usage d'une seule médiane par couche sont des choix HelloPhotons. Le bruit par zone de 64 pixels, la limite des creux à 2 bruits, la recherche des traits sombres et l'image témoin de l'étirement sont des règles propres à HelloPhotons, sans publication de référence. Voir [LOT-10](lots/LOT-10.md) et [la fiche bruit](fiches/10-reduire-le-bruit.md).
 
 ## Drizzle et intégration ciel profond
 

@@ -122,7 +122,9 @@ fn apply_in_project(
     let source = project.source(6);
     let settings = Settings::parse(params)?;
     let t = Instant::now();
-    let segment = job.segment(0.0, interval);
+    // Sans étape à refaire ensuite, la fin du calcul prépare la courbe proposée à l'étirement.
+    let prepares_stretch = external.is_none() && later.is_empty();
+    let segment = job.segment(0.0, interval * if prepares_stretch { 0.8 } else { 1.0 });
     let (shown, id, label) = if let Some((cli, runner)) = external {
         let pyramid = noise_preview::rc_result(&source, cli, runner, settings.intensity, &segment)?;
         let (id, name) = if params["engine"] == "graxpert" {
@@ -153,6 +155,11 @@ fn apply_in_project(
         saved["version"] = serde_json::json!(version);
     }
     project.apply(6, id, &label, saved, shown, t.elapsed().as_millis() as u64);
+    if prepares_stretch {
+        project
+            .stretch_basis(project.current.clone())
+            .prepare(&job.segment(0.8, 1.0))?;
+    }
     let mut stage = 1;
     for entry in later {
         job.step(interval * stage as f32)?;
@@ -390,5 +397,68 @@ mod tests {
         revisited.restart_stretch().unwrap();
         assert!(revisited.can_adjust(6) && Arc::ptr_eq(&source, &revisited.source(6)));
         assert!(!revisited.ctx.stretched);
+    }
+
+    /// Ciel bruité où le débruitage change nettement la courbe proposée.
+    fn grainy() -> Project {
+        let mut rng = 3u32;
+        let data = (0..3 * 256 * 256)
+            .map(|i| {
+                let noise = (0..6)
+                    .map(|_| {
+                        rng = rng.wrapping_mul(1664525).wrapping_add(1013904223);
+                        (rng >> 8) as f32 / 16777216.0
+                    })
+                    .sum::<f32>()
+                    - 3.0;
+                let (x, y) = ((i % 256) as f32 - 140.0, (i / 256 % 256) as f32 - 120.0);
+                0.02 + 0.0015 * noise + 0.02 * (-(x * x + y * y) / 900.0).exp()
+            })
+            .collect();
+        Project::open("Ciel".into(), hp_core::Image::from_planes(256, 256, 3, data).unwrap())
+    }
+
+    #[test]
+    fn stretch_is_measured_on_a_witness_only_after_the_new_integrated_noise() {
+        let registry = Registry::new();
+        let job = Arc::new(Job::new());
+        let stretch = |p: &Project| p.default_params(7, None, &registry).unwrap();
+        let measured =
+            |p: &Project, image: &hp_core::Image| registry.for_step(7).unwrap().default_params(image, &p.ctx);
+
+        let untouched = grainy();
+        assert_eq!(stretch(&untouched), measured(&untouched, untouched.current.image()));
+
+        let denoised = |intensity: u8| {
+            let mut p = grainy();
+            apply_in_project(&mut p, &registry, &json!({ "intensity": intensity }), None, &job).unwrap();
+            p
+        };
+        for (intensity, used) in [(30, 30), (60, 60), (95, 60)] {
+            let p = denoised(intensity);
+            let witness = denoise::legacy::witness(p.source(6).image(), &p.ctx, used, &Job::new()).unwrap();
+            assert_eq!(stretch(&p), measured(&p, &witness), "{intensity} %");
+            assert_ne!(stretch(&p), measured(&p, p.current.image()), "{intensity} %");
+        }
+        // Une courbe par couleur : même image témoin.
+        let p = denoised(60);
+        let separate = p.default_params(7, Some(false), &registry).unwrap();
+        assert_ne!(separate, stretch(&p));
+
+        // Ancien débruitage et moteurs externes : la courbe se mesure sur leur résultat, comme avant.
+        for id in [denoise::legacy::ID, "noise.rc-astro.nxt", crate::graxpert::DENOISE] {
+            let mut p = grainy();
+            let result = denoise::legacy::run(p.current.image(), &json!({ "intensity": 60 }), &Job::new()).unwrap();
+            p.apply(
+                6,
+                id,
+                "Bruit",
+                json!({ "intensity": 60 }),
+                crate::project::Shown::new(result, false),
+                0,
+            );
+            assert_eq!(stretch(&p), measured(&p, p.current.image()), "{id}");
+            assert_eq!(p.default_params(6, None, &registry).unwrap()["intensity"], 60, "{id}");
+        }
     }
 }

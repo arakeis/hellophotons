@@ -38,20 +38,30 @@ The undecimated B3 filter comes from the à trous wavelet transform. HelloPhoton
 
 Soft thresholding subtracts up to one threshold value from the coefficient’s magnitude. In the app this correction decreases once a coefficient becomes substantially stronger than the noise. A mask also reduces correction around coherent structures and stars. In colour images, lightness and colour differences are processed separately.
 
+Before each smoothing pass, a pixel that differs strongly from its neighbours is replaced with their median. Otherwise a star would spread into the broader layers and protect the grain around it. The star itself stays in the image.
+
 ```math
 d=x_{\mathrm{fine}}-x_{\mathrm{smooth}}
 \qquad
 d_{\mathrm{soft}} = \operatorname{sign}(d)\max\left(|d|-t,\,0\right)
 ```
 
+### Raise deep pits
+
+In grain, a few pixels fall much lower than the others. Stretching turns them into **black specks**. The engine compares each pixel with the 9-pixel square around it. If it drops by more than twice the noise of its area, it is raised to that limit. This limit never darkens a pixel.
+
+A real dark line, such as a thin dust lane, continues across several pixels. A pit that lines up with its neighbours is therefore better preserved. A very thin, very faint line may still brighten slightly, so check it in the loupe.
+
 ### Pseudocode
 
 ```text
 measure layer noise in several sky patches
+measure the noise of each 64-pixel area
 for each detail layer
     calculate the threshold correction on the sky and the object
     reduce the correction where the layer reveals a structure
 add the corrections to the image, scaled by strength
+raise pits that are too deep, except those forming a line
 ```
 
 ### The calculation in PHP

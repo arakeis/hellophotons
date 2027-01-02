@@ -41,6 +41,14 @@ Le principe des ondelettes à trous et l’estimation multirésolution sont docu
 4. Les seuils de base valent 2,8 fois cette mesure en luminance et 3,6 en chroma. La correction de seuillage doux est pondérée selon l’échelle et s’efface pour les coefficients significatifs. Des protections interéchelles limitent la correction sur les structures cohérentes. Ces coefficients et protections sont empiriques.
 5. Les corrections sont recomposées et dosées par l’intensité. Les pixels non finis ou atteignant 0,985 dans un canal sont conservés. Le traitement ne garantit pas de distinguer toute nébulosité faible du bruit.
 
+**Version 2, depuis le 2 janvier 2027** (`noise.integre.v2`). Les seuils et protections ci-dessus restent. Trois changements, sans nouveau réglage à l’écran :
+
+- Le bruit est mesuré par zone de 64 pixels sur la couche la plus fine, puis étendu aux autres couches selon les rapports mesurés sur le ciel.
+- Avant chaque lissage, un pixel à plus de 5 bruits de la médiane de ses 25 voisins prend cette médiane. Une étoile ne s’étale plus dans les grandes couches.
+- Un creux à plus de 2 bruits sous la médiane d’un carré de 9 pixels est remonté à cette limite, de la même quantité dans chaque canal. Un creux aligné avec ses voisins est mieux conservé.
+
+À 0 %, rien ne change. La loupe donne les mêmes pixels que l’image entière. La version 1 (`noise.integre`) est gardée dans `denoise/legacy.rs` pour rejouer les anciennes recettes et préparer l’image témoin de l’[étirement](LOT-03.md). Une version antérieure de HelloPhotons refuse un projet débruité avec la version 2. Mesures et limites dans le [plan des points noirs](../PLAN-POINTS-NOIRS.md).
+
 Les [sources et adaptations](../REFERENCES-SCIENTIFIQUES.md#ondelettes-et-débruitage) distinguent cette variante des méthodes publiées.
 
 ### Application

@@ -654,7 +654,9 @@ $$\tilde d = \operatorname{signe}(d)\,\max(|d| - t,\ 0)$$
 
 Exemple avec $t = 2$ sur `[-7, -3, -2, -1, 0, 1, 3, 8]` : on obtient `[-5, -1, 0, 0, 0, 0, 1, 6]`. Mélangé à 50 % avec l'original : `[-6 ; -2 ; -1 ; −0,5 ; 0 ; 0,5 ; 2 ; 7]`.
 
-Dans le moteur, les cinq couches sont mesurées directement sur les références de ciel : `1,4826 × médiane(|détail|)` par zone, composante et couche, puis médiane des mesures. Les seuils de base valent 2,8 fois la mesure en luminance et 3,6 en chroma. La correction est pondérée selon l’échelle, décroît pour les coefficients significatifs et diminue près des structures cohérentes. Les pixels non finis ou atteignant 0,985 dans un canal sont conservés. Ces adaptations HelloPhotons ne reproduisent pas l’estimateur itératif complet de Starck et Murtagh. Voir [LOT-10](lots/LOT-10.md) et les [sources](REFERENCES-SCIENTIFIQUES.md#ondelettes-et-débruitage).
+Dans le moteur, les cinq couches sont mesurées directement sur les références de ciel : `1,4826 × médiane(|détail|)` par zone, composante et couche, puis médiane des mesures. Les seuils de base valent 2,8 fois la mesure en luminance et 3,6 en chroma. La correction est pondérée selon l’échelle, décroît pour les coefficients significatifs et diminue près des structures cohérentes. Les pixels non finis ou atteignant 0,985 dans un canal sont conservés. Ces adaptations HelloPhotons ne reproduisent pas l’estimateur itératif complet de Starck et Murtagh.
+
+**Remonter les creux.** L'étirement transforme les pixels les plus bas du grain en points noirs. Depuis la version 2, un pixel qui descend de plus de deux bruits sous la médiane d'un carré de 9 pixels est remonté à cette limite. Un creux aligné avec ses voisins est mieux conservé, car c'est peut-être un vrai trait sombre. Voir [LOT-10](lots/LOT-10.md) et les [sources](REFERENCES-SCIENTIFIQUES.md#ondelettes-et-débruitage).
 
 ### Parallèle PHP
 
@@ -740,6 +742,8 @@ Le fond (0,01) devient 7 fois plus clair. Le cœur (0,5) gagne à peine.
 $$x' = \frac{x - \text{noir}}{1 - \text{noir}}, \qquad \text{résultat} = \frac{T(x') - T(0)}{T(1) - T(0)}$$
 
 Le point noir automatique vaut $\min(\text{centile}_{0,1\%},\ \max(0,\ m - 2{,}8\,\sigma))$.
+
+Après le débruitage HelloPhotons, la médiane $m$ et le bruit $\sigma$ se mesurent sur une **image témoin**, moins nettoyée. Sinon, un ciel plus propre a un $\sigma$ plus petit, le point noir remonte et l'image durcit.
 
 **La recherche de D par dichotomie.** La courbe monte toujours quand la force monte. On coupe l'intervalle en deux 60 fois, comme au jeu « plus grand, plus petit », jusqu'à ce que le fond atteigne sa cible (0,18 galaxie, 0,22 nébuleuse, 0,15 amas). Après 60 tours, la précision vaut 12 / 2⁶⁰.
 

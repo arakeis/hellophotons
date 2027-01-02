@@ -52,6 +52,7 @@ const historyKeys = {
   "sharp.deconvolution.v2": "history.sharp",
   "sharp.rc-astro.bxt": "history.sharpBxt",
   "noise.integre": "history.noise",
+  "noise.integre.v2": "history.noise",
   "noise.rc-astro.nxt": "history.noiseNxt",
   "denoise.graxpert": "history.noiseGraxpert",
   "denoise.graxpert.v2": "history.noiseGraxpert",
@@ -171,7 +172,7 @@ export function nativeTranslator(language: Language) {
     if (process === "sharp.deconvolution" || process === "sharp.deconvolution.v2") {
       return render({ code: "history.deconvolutionStrength", args: { percent: params.strength } });
     }
-    if (process === "noise.integre") {
+    if (process === "noise.integre" || process === "noise.integre.v2") {
       return render({
         code: "history.noiseStrength",
         args: { strength: params.intensity, detail: params.protection },

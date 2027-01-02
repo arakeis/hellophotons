@@ -100,6 +100,8 @@ The app turns the method in the public GHS tutorial into a set of rules:
 
 The **Sky brightness** slider immediately adjusts the preview. The black point stays put, tones stay in order and levels above 75% are preserved. A dark curve still makes faint detail harder to see, so compare filaments before applying. **No sky adjustment** restores the GHS curve alone. Advanced options remain available.
 
+After HelloPhotons noise reduction, these measurements come from a **reference image**: the image before that step, denoised more simply. A cleaner sky has less grain. Measured directly, it would raise the black point and harden the image. With the reference image, cleaning the sky barely changes the contrast.
+
 The background estimate is uncertain when the object fills the field. With too few reliable patches, the app does not suggest automatic sky adjustment. An older recipe keeps its exact appearance until you change its settings.
 
 For dual-band data, each colour is stretched **separately** because red (Hα) and blue-green (OIII) have different backgrounds.
