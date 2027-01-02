@@ -3,9 +3,10 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { inspect, translatedLanguages } from "../scripts/translations.mjs";
 
-const app = new URL("../", import.meta.url).pathname;
+const app = fileURLToPath(new URL("../", import.meta.url));
 function folder(context, files) {
   const root = mkdtempSync(join(tmpdir(), "hp-traductions-"));
   context.after(() => rmSync(root, { recursive: true }));
