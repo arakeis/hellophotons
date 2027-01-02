@@ -32,7 +32,7 @@ La 0.3.5 déclare 10.13 dans les deux `Info.plist`. Sur les copies de diffusion,
 
 Le minimum commun retenu est **macOS 13.0 Ventura**, qui [fournit WebKit de Safari 16.1](https://webkit.org/blog/13399/webkit-features-in-safari-16-1/) dès l’installation. Des versions antérieures mises à jour peuvent disposer de WebKit 16. Leur fonctionnement n’est pas garanti. La [configuration Tauri](../app/src-tauri/tauri.conf.json) et le contrôle de paquet alignent les prochains lots. Un essai sur Ventura reste à faire. Les DMG 0.3.5 en ligne conservent leurs métadonnées et leur ancien texte.
 
-[Aide Mac FR/EN](../README.md#première-ouverture-sur-mac) · [Gatekeeper depuis macOS 15](https://developer.apple.com/news/?id=saqachfa) · [Procédure et délai Apple](https://support.apple.com/fr-fr/guide/mac-help/mh40616/mac). Les instructions d’exception sont réservées aux copies alpha vérifiées. En cas d’alerte sur une bêta signée, arrêter la diffusion et examiner la signature.
+Aide Mac en [français](../README.fr.md#première-ouverture-sur-mac) et en [anglais](../README.md#first-launch-on-mac) · [Gatekeeper depuis macOS 15](https://developer.apple.com/news/?id=saqachfa) · [Procédure et délai Apple](https://support.apple.com/fr-fr/guide/mac-help/mh40616/mac). Les instructions d’exception sont réservées aux copies alpha vérifiées. En cas d’alerte sur une bêta signée, arrêter la diffusion et examiner la signature.
 
 ## Alpha 0.3.0 du 30 décembre 2026
 

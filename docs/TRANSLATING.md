@@ -88,6 +88,10 @@ Some texts also end in `_exact0` or `_exact1`. They are special sentences for ex
 
 Help articles work the same way: copy an article from `app/wiki-en/` to the same place in `app/wiki-es/` and translate it whole. In its header, translate `titre`, `resume` and `mots`. Under `image`, translate only `constellation`, `distance`, `telescope` and `license`. Keep the same `##` sections in the same order.
 
+### The project page
+
+You can also translate [README.md](../README.md), the page people see first on GitHub. Save your version next to it, for example as `README.es.md`, and add your language to the links at the top of each version.
+
 ## When your language appears in HelloPhotons
 
 Arnaud publishes a language once the main screens are translated and someone has read them in the application. Settings then show it with its progress, for example “Español · 62%”.

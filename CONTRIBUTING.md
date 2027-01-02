@@ -2,7 +2,7 @@
 
 ## Avant de commencer
 
-Lire le [README](README.md) pour l’installation et les commandes de vérification, puis
+Lire le [README](README.fr.md) pour l’installation et les commandes de vérification, puis
 l’[architecture](docs/ARCHITECTURE.md) et la documentation du domaine concerné.
 
 Le code original du projet et les contributions à ce code sont sous **GPL-3.0-only** ; voir
@@ -30,6 +30,7 @@ les pixels produits. Les maquettes de travail sont conservées localement.
 Le [guide des traducteurs](docs/TRANSLATING.md), en anglais, explique comment ajouter ou compléter une langue. Une traduction peut être incomplète : les textes absents s’affichent en anglais. Le français et l’anglais restent toujours complets.
 
 - Les traductions sont sous **GPL-3.0-only**, comme le code.
+- Le [README anglais](README.md) est la page d’accueil du dépôt. Reporter chaque changement dans le [README français](README.fr.md).
 - Les commits des traducteurs, y compris ceux de Weblate, sont conservés avec leur auteur et leur message. Ils n’ont pas à être signés par Arnaud ni rédigés en français.
 - Arnaud intègre la pull request avec un commit de fusion signé, sans regrouper les commits : sinon, Weblate ne reconnaît plus son travail et crée des conflits.
 - `npm run translations`, depuis `app/`, affiche l’avancement et les erreurs. Les tests refusent une clé inconnue ou un paramètre, un lien ou une balise modifiés.
@@ -51,7 +52,7 @@ Les projets synthétiques sous `fixtures/` restent versionnables pour les tests.
 
 ## Vérification et revue
 
-Exécuter les contrôles adaptés au changement, décrits dans le [README](README.md#vérifier-les-changements). Ajouter un test quand il couvre un comportement utile. Pour un traitement d’image, vérifier la reproductibilité, les anciens projets et recettes concernés, et le résultat sur des données représentatives.
+Exécuter les contrôles adaptés au changement, décrits dans le [README](README.fr.md#vérifier-les-changements). Ajouter un test quand il couvre un comportement utile. Pour un traitement d’image, vérifier la reproductibilité, les anciens projets et recettes concernés, et le résultat sur des données représentatives.
 
 Décrire le problème, le comportement obtenu, les vérifications effectuées et les limites restantes. Les explications visibles par l’utilisateur viennent du mini-wiki ; mettre à jour les décisions et les validations dans la documentation concernée.
 
