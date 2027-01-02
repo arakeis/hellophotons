@@ -7,7 +7,7 @@ import "./dialog.css";
 
 const sections = ["visual", "principle", "maths", "engine", "papers"] as const;
 type Section = (typeof sections)[number];
-const pages = import.meta.glob<string>("./{fr,en}/*.md", { query: "?raw", import: "default" });
+const pages = import.meta.glob<string>("./*/*.md", { query: "?raw", import: "default" });
 
 /** La fiche reste au-dessus du projet, du lecteur et des fenêtres modales d’empilement. */
 export async function openScience(topic: ScienceTopic, trigger: HTMLButtonElement) {
@@ -93,7 +93,7 @@ export async function openScience(topic: ScienceTopic, trigger: HTMLButtonElemen
   // Le texte et la scène sont indépendants. Chacun reste utilisable si l’autre échoue.
   async function loadText() {
     try {
-      const source = await pages[`./${sessionLanguage}/${topic}.md`]();
+      const source = await (pages[`./${sessionLanguage}/${topic}.md`] ?? pages[`./en/${topic}.md`])();
       copy = source.split(/^---\r?$/m);
     } catch (error) {
       if (signal.aborted) return;

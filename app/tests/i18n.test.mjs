@@ -4,7 +4,7 @@ import test from "node:test";
 import { parse } from "yaml";
 import { catalogs, schema, translator } from "../src/i18n/index.ts";
 import { nativeSchema } from "../src/i18n/native-schema.ts";
-import { checkCatalog, createTranslator } from "../src/i18n/messages.ts";
+import { catalogEntry, checkCatalog, createTranslator } from "../src/i18n/messages.ts";
 import { formatters, parseDecimal } from "../src/i18n/format.ts";
 import { locales, readPreference, resolveLanguage, savePreference, startupLanguage } from "../src/i18n/language.ts";
 
@@ -19,10 +19,10 @@ test("catalogues embarqués complets, clés uniques par domaine, paramètres con
       assert.deepEqual(domain, JSON.parse(raw));
       for (const [key, value] of Object.entries(domain)) {
         // Les messages du moteur gardent leurs codes métier, dont l’identifiant numérique d’étape.
-        const native = Object.hasOwn(nativeSchema, key);
+        const native = !!catalogEntry(nativeSchema, key);
         assert.match(key, native && /^step\.\d/.test(key)
           ? /^step\.[1-9]\d*\.[a-z][A-Za-z0-9]*$/
-          : /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+$/);
+          : /^[a-z][A-Za-z0-9]*(\.[a-z][A-Za-z0-9]*)+(_(one|other|exact\d+))?$/);
         assert.equal(file, native ? "native.json" : key.split(".")[0] + ".json");
         assert.ok(!Object.hasOwn(all, key));
         all[key] = value;
@@ -102,30 +102,31 @@ test("saisie décimale stricte, sans changement des valeurs stockées", () => {
 
 test("pluriel exact puis règles cardinales, zéro, un, plusieurs et grands nombres", () => {
   const rules = { frames: { count: "count" } };
-  const fr = { frames: { countBy: "count", forms: { one: "{count} pose", other: "{count} poses" } } };
-  const en = { frames: { countBy: "count", forms: { one: "{count} exposure", other: "{count} exposures" } } };
+  const fr = { frames_one: "{count} pose", frames_other: "{count} poses" };
+  const en = { frames_one: "{count} exposure", frames_other: "{count} exposures" };
   const counts = [0, 1, 2, 1000000];
   const format = language => counts.map(count => createTranslator(language, rules, { fr, en }).t("frames", { count }));
   checkCatalog(rules, fr);
   checkCatalog(rules, en);
   assert.deepEqual(format("fr"), ["0 pose", "1 pose", "2 poses", "1\u202f000\u202f000 poses"]);
   assert.deepEqual(format("en"), ["0 exposures", "1 exposure", "2 exposures", "1,000,000 exposures"]);
-  fr.frames.forms["=0"] = "Aucune pose";
+  fr.frames_exact0 = "Aucune pose";
   checkCatalog(rules, fr);
   assert.equal(format("fr")[0], "Aucune pose");
-  assert.throws(() => checkCatalog(rules, {frames: {countBy: "wrong", forms: fr.frames.forms}}));
-  assert.throws(() => checkCatalog(rules, {frames: {countBy: "count", forms: {one: "{count}"}}}));
-  assert.throws(() => checkCatalog(rules, {frames: "{count}"}));
+  assert.throws(() => checkCatalog(rules, {...fr, frames_plural: "{count}"}), /unknown key/);
+  assert.throws(() => checkCatalog(rules, {frames_one: "{count}"}), /frames_other · missing/);
+  assert.throws(() => checkCatalog(rules, {...fr, frames: "{count}"}));
 });
 
 test("repli local unique, sans exposer les données ni accepter un argument invalide", t => {
   const warn = t.mock.method(console, "warn", () => {});
-  const en = { ...catalogs.en };
-  delete en["recipe.open"];
-  const { t: translate } = createTranslator("en", schema, { fr: catalogs.fr, en });
-  assert.equal(translate("recipe.open"), "Ouvrir une recette…");
-  assert.equal(translate("recipe.open"), "Ouvrir une recette…");
+  const fr = { ...catalogs.fr }, en = { ...catalogs.en };
+  delete fr["recipe.open"];
+  const french = createTranslator("fr", schema, { fr, en });
+  assert.equal(french.t("recipe.open"), catalogs.en["recipe.open"]);
+  assert.equal(french.t("recipe.open"), catalogs.en["recipe.open"]);
   assert.equal(warn.mock.callCount(), 1);
+  const { t: translate } = createTranslator("en", schema, { fr, en });
   const fallback = catalogs.en["common.unavailable"];
   for (const invalid of [null, [], {}, {index: 1}, {index: 1, total: NaN}, {index: "secret", total: 3}, {index: 1, total: 2, extra: 3}]) {
     assert.equal(translate("recipe.displayCaption", invalid), fallback);

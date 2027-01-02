@@ -140,13 +140,8 @@
   "advice.stretch.linear.generic": "The image is very dark. Until now, you were seeing a brightened preview. Stretching will brighten the image.",
   "advice.stretch.linear.nebula": "The image is very dark. Until now, you were seeing a brightened preview. Stretching will brighten the image. For a nebula, look for faint areas around the bright regions.",
   "advice.stretch.linear.title": "Image still linear",
-  "dust.history.corrected": {
-    "countBy": "count",
-    "forms": {
-      "one": "ByeByeDonut · {count} area corrected",
-      "other": "ByeByeDonut · {count} areas corrected"
-    }
-  },
+  "dust.history.corrected_one": "ByeByeDonut · {count} area corrected",
+  "dust.history.corrected_other": "ByeByeDonut · {count} areas corrected",
   "error.astrometry.astapUnavailable": "ASTAP or the catalogue folder is unavailable.",
   "error.astrometry.catalogueDownload": "ASTAP catalogue {catalogue} is unavailable.",
   "error.astrometry.catalogueMissing": "Catalogue missing.",
@@ -292,14 +287,9 @@
   "error.stack.align.referenceNotInGroup": "The reference frame is outside the group.",
   "error.stack.align.referenceTooFewStars": "{frame} · Too few stars to use this as a reference.",
   "error.stack.align.tooFewForDrizzle": "Drizzle needs at least three aligned frames.",
-  "error.stack.align.tooFewFrameStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "Only {count} reliable star.",
-      "other": "Only {count} reliable stars.",
-      "=0": "No reliable stars."
-    }
-  },
+  "error.stack.align.tooFewFrameStars_one": "Only {count} reliable star.",
+  "error.stack.align.tooFewFrameStars_other": "Only {count} reliable stars.",
+  "error.stack.align.tooFewFrameStars_exact0": "No reliable stars.",
   "error.stack.align.tooFewStars": "Too few stars in any frame to align them.",
   "error.stack.align.uncertainScale": "Signal scale is uncertain.",
   "error.stack.calibration.association": "{frame} · Incompatible or duplicate calibration association.",
@@ -527,14 +517,9 @@
   "stack.inventory.processedCopy": "Processed version of {frame}",
   "stack.inventory.nonFits": "Outside the FITS inventory · {author}",
   "stack.inventory.nonFitsUnknown": "Unsupported format for stacking",
-  "stack.progress.aligned": {
-    "countBy": "excluded",
-    "forms": {
-      "=0": "References checked",
-      "one": "{excluded} frame could not be aligned and was set aside",
-      "other": "{excluded} frames could not be aligned and were set aside"
-    }
-  },
+  "stack.progress.aligned_exact0": "References checked",
+  "stack.progress.aligned_one": "{excluded} frame could not be aligned and was set aside",
+  "stack.progress.aligned_other": "{excluded} frames could not be aligned and were set aside",
   "stack.progress.buildingComparisons": "Preparing comparisons",
   "stack.progress.channel": "{channel} · {percent}%",
   "stack.progress.checkingFits": "Reading back the FITS file",
@@ -544,13 +529,8 @@
   "stack.progress.fullField": "Full field calculated",
   "stack.progress.inventoryDone": "Scan complete",
   "stack.progress.outputsChecked": "Files checked",
-  "stack.progress.projected": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} frame aligned",
-      "other": "{count} frames aligned"
-    }
-  },
+  "stack.progress.projected_one": "{count} frame aligned",
+  "stack.progress.projected_other": "{count} frames aligned",
   "stack.progress.writingFits": "32-bit linear FITS image",
   "stack.progress.writingReport": "Self-contained report and cutouts",
   "stack.stage.align": "Alignment",

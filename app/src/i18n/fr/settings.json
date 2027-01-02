@@ -1,7 +1,8 @@
 {
   "settings.language.label": "Langue de l’application",
   "settings.language.system": "Suivre la langue du système",
-  "settings.language.systemHint": "Français si ton système est en français, anglais sinon.",
+  "settings.language.systemHint": "La langue de ton système si elle est disponible, l’anglais sinon.",
+  "settings.language.partial": "Traduction en cours. Ce qui manque s’affiche en anglais.",
   "settings.language.nextLaunch": "La langue changera au prochain démarrage de {app}.",
   "settings.language.saveError": "Impossible d’enregistrer la langue. Le choix précédent est conservé.",
   "settings.multizone.enable": "Autoriser les essais multizones (expérimental)",

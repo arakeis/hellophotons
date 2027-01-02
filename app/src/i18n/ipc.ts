@@ -17,7 +17,7 @@ const localisedCommands = new Set([
 
 /** La demande ne change que le format des rejets des commandes compatibles. */
 export function invoke<T>(command: string, args?: InvokeArgs, explicit?: InvokeOptions): Promise<T> {
-  const options = explicit ?? (sessionLanguage === "en" && localisedCommands.has(command) ? nativeInvokeOptions : undefined);
+  const options = explicit ?? (sessionLanguage !== "fr" && localisedCommands.has(command) ? nativeInvokeOptions : undefined);
   return tauriInvoke<T>(command, args, options).catch(error => {
     // Un rejet peut être traité localement sans atteindre unhandledrejection.
     // Ne jamais transmettre les paramètres ou le texte de l'erreur.

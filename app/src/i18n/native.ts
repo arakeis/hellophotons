@@ -3,12 +3,19 @@ import commonEn from "./en/common.json" with { type: "json" };
 import nativeFr from "./fr/native.json" with { type: "json" };
 import nativeEn from "./en/native.json" with { type: "json" };
 import { nativeSchema } from "./native-schema.ts";
-import { locales, type Language } from "./language.ts";
-import { createTranslator, type Catalog } from "./messages.ts";
+import { languageCodes, locales, type Language } from "./language.ts";
+import { createTranslator, type Catalogs, type CompleteCatalog } from "./messages.ts";
+import { translationFile } from "./translations.ts";
 import { catalogueObjectLabel } from "../wiki/sky-names.ts";
 
 export const nativeInvokeOptions = { headers: { "x-hp-native-messages": "1" } };
-export const nativeCatalogs = { fr: nativeFr, en: nativeEn } satisfies Record<Language, Catalog & Record<NativeKey, unknown>>;
+const complete = {
+  fr: { ...commonFr, ...nativeFr }, en: { ...commonEn, ...nativeEn },
+} satisfies Record<"fr" | "en", CompleteCatalog<typeof nativeSchema>>;
+const nativeCatalogs: Catalogs = {
+  ...Object.fromEntries(languageCodes.map(code => [code, { ...translationFile(code, "common"), ...translationFile(code, "native") }])),
+  ...complete,
+};
 
 type NativeKey = keyof typeof nativeSchema;
 type Arguments = Record<string, string | number>;
@@ -75,9 +82,7 @@ export function nativeCancelled(value: unknown): boolean {
 }
 
 export function nativeTranslator(language: Language) {
-  const renderer = createTranslator(language, nativeSchema, {
-    fr: { ...commonFr, ...nativeFr }, en: { ...commonEn, ...nativeEn },
-  });
+  const renderer = createTranslator(language, nativeSchema, nativeCatalogs);
   const list = new Intl.ListFormat(locales[language]);
   const t = renderer.t as (key: NativeKey, args?: Arguments) => string;
 

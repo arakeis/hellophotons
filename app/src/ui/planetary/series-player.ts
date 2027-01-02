@@ -1,6 +1,7 @@
 import { comparison } from "./series-comparison.ts";
 import { dirname, join } from "@tauri-apps/api/path";
 import { display, displayPercent, sessionLanguage, t } from "../../i18n/session.ts";
+import { decimalSeparator } from "../../i18n/format.ts";
 import { zoomView } from "./curves.ts";
 import { openFinish } from "./finish.ts";
 import { conflict, groupRows, ticks, timeline, type SeriesReport, type SeriesRow } from "./series-model.ts";
@@ -8,7 +9,7 @@ import { seriesError, type Controls } from "./series.ts";
 
 const num=(n:number)=>display.number(n);
 const seconds=(n:number)=>display.number(n,{maximumFractionDigits:n<0.01?7:2})+" s";
-const clock=(s:string)=>s.slice(11,23).replace(".",sessionLanguage==="fr"?",":".");
+const clock=(s:string)=>s.slice(11,23).replace(".",decimalSeparator(sessionLanguage));
 const date=(s:string)=>new Date(s.slice(0,23)+"Z").toLocaleDateString(sessionLanguage,{timeZone:"UTC",dateStyle:"long"});
 
 function markup(){

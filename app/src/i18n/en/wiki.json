@@ -165,12 +165,9 @@
   "wiki.south": "Best seen from the southern hemisphere",
   "wiki.both": "Visible from both hemispheres",
   "wiki.source": "{agency} source",
-  "wiki.count": {
-    "countBy": "count",
-    "forms": {
-      "=0": "No articles found",
-      "one": "{count} article",
-      "other": "{count} articles"
-    }
-  }
+  "wiki.count_exact0": "No articles found",
+  "wiki.count_one": "{count} article",
+  "wiki.count_other": "{count} articles",
+  "wiki.relief.diagram": "3D diagram",
+  "wiki.relief.note": "Simplified model with illustrative distances and proportions."
 }

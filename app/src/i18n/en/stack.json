@@ -107,128 +107,43 @@
   "stack.calibration.unknownFilter": "Unknown filter",
   "stack.calibration.unknownKind": "To identify",
   "stack.calibration.unknownTemperature": "Unknown temperature",
-  "stack.calibration.unknownTemperatures": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} unknown",
-      "other": "{count} unknown"
-    }
-  },
+  "stack.calibration.unknownTemperatures_one": "{count} unknown",
+  "stack.calibration.unknownTemperatures_other": "{count} unknown",
   "stack.calibration.variation": "Variation",
   "stack.calibration.widthPx": "Width (px)",
   "stack.calibration.winsorisedRejection": "Winsorised rejection",
-  "stack.count.bias": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} bias",
-      "other": "{count} biases"
-    }
-  },
-  "stack.count.calibration": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} calibration",
-      "other": "{count} calibrations"
-    }
-  },
-  "stack.count.dark": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dark",
-      "other": "{count} darks"
-    }
-  },
-  "stack.count.darkFlat": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dark flat",
-      "other": "{count} dark flats"
-    }
-  },
-  "stack.count.excludedFlat": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} excluded flat",
-      "other": "{count} excluded flats"
-    }
-  },
-  "stack.count.file": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} file",
-      "other": "{count} files"
-    }
-  },
-  "stack.count.flat": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat",
-      "other": "{count} flats"
-    }
-  },
-  "stack.count.folder": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} folder",
-      "other": "{count} folders"
-    }
-  },
-  "stack.count.image": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image",
-      "other": "{count} images"
-    }
-  },
-  "stack.count.importedImage": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} imported image",
-      "other": "{count} imported images"
-    }
-  },
-  "stack.count.light": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} light",
-      "other": "{count} lights"
-    }
-  },
-  "stack.count.master": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} master",
-      "other": "{count} masters"
-    }
-  },
-  "stack.count.night": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} night",
-      "other": "{count} nights"
-    }
-  },
-  "stack.count.pose": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure",
-      "other": "{count} exposures"
-    }
-  },
-  "stack.count.possibleTrail": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} possible trail",
-      "other": "{count} possible trails"
-    }
-  },
-  "stack.count.proposal": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} suggested exclusion",
-      "other": "{count} suggested exclusions"
-    }
-  },
+  "stack.count.bias_one": "{count} bias",
+  "stack.count.bias_other": "{count} biases",
+  "stack.count.calibration_one": "{count} calibration",
+  "stack.count.calibration_other": "{count} calibrations",
+  "stack.count.dark_one": "{count} dark",
+  "stack.count.dark_other": "{count} darks",
+  "stack.count.darkFlat_one": "{count} dark flat",
+  "stack.count.darkFlat_other": "{count} dark flats",
+  "stack.count.excludedFlat_one": "{count} excluded flat",
+  "stack.count.excludedFlat_other": "{count} excluded flats",
+  "stack.count.file_one": "{count} file",
+  "stack.count.file_other": "{count} files",
+  "stack.count.flat_one": "{count} flat",
+  "stack.count.flat_other": "{count} flats",
+  "stack.count.folder_one": "{count} folder",
+  "stack.count.folder_other": "{count} folders",
+  "stack.count.image_one": "{count} image",
+  "stack.count.image_other": "{count} images",
+  "stack.count.importedImage_one": "{count} imported image",
+  "stack.count.importedImage_other": "{count} imported images",
+  "stack.count.light_one": "{count} light",
+  "stack.count.light_other": "{count} lights",
+  "stack.count.master_one": "{count} master",
+  "stack.count.master_other": "{count} masters",
+  "stack.count.night_one": "{count} night",
+  "stack.count.night_other": "{count} nights",
+  "stack.count.pose_one": "{count} exposure",
+  "stack.count.pose_other": "{count} exposures",
+  "stack.count.possibleTrail_one": "{count} possible trail",
+  "stack.count.possibleTrail_other": "{count} possible trails",
+  "stack.count.proposal_one": "{count} suggested exclusion",
+  "stack.count.proposal_other": "{count} suggested exclusions",
   "stack.date.firstDay": "1",
   "stack.date.nightTitle": "Night of {date}",
   "stack.date.sharedMonth": "{day} and {date}",
@@ -243,13 +158,8 @@
   "stack.home.biasOne": "bias",
   "stack.home.cKey": "C key",
   "stack.home.calibrationLibrary": "Calibration library · {contents}",
-  "stack.home.unavailableFolders": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} of {total} folders unavailable",
-      "other": "{count} of {total} folders unavailable"
-    }
-  },
+  "stack.home.unavailableFolders_one": "{count} of {total} folders unavailable",
+  "stack.home.unavailableFolders_other": "{count} of {total} folders unavailable",
   "stack.home.unavailable": "Unavailable",
   "stack.home.reconnectLibrary": "Check the drive or server connection and your access to the folder.",
   "stack.home.change": "Change…",
@@ -279,13 +189,8 @@
   "stack.home.lightOne": "light",
   "stack.home.manage": "Manage…",
   "stack.home.missingOrUnreadableIsItsDriveConnected": "Missing or unreadable. Is its drive connected?",
-  "stack.home.moreUnread": {
-    "countBy": "count",
-    "forms": {
-      "one": "And {count} more.",
-      "other": "And {count} more."
-    }
-  },
+  "stack.home.moreUnread_one": "And {count} more.",
+  "stack.home.moreUnread_other": "And {count} more.",
   "stack.home.notAFitsFile": "unsupported format for stacking",
   "stack.home.olderItems": "Older items · {count}",
   "stack.home.orChooseFitsFiles": "or choose FITS or XISF files",
@@ -308,13 +213,8 @@
   "stack.home.unidentifiedLabel": "to identify",
   "stack.home.unknownTarget": "Unknown target",
   "stack.home.unreachableFolder": "Results · folder unavailable ({folder})",
-  "stack.home.unread": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} unread item",
-      "other": "{count} unread items"
-    }
-  },
+  "stack.home.unread_one": "{count} unread item",
+  "stack.home.unread_other": "{count} unread items",
   "stack.home.yesterday": "Yesterday",
   "stack.home.yourDarksFlatsAndBiasesAreAvailable": "On each import, HelloPhotons looks for compatible darks, flats and biases in accessible folders. Your files stay where they are.",
   "stack.import.areTheseImagesDarks": "Are these {count} images darks?",
@@ -327,13 +227,8 @@
   "stack.import.exposureCaption": "{label} · {seconds} s",
   "stack.import.exposuresBeforeSortingChooseATargetTo": "{count} exposures before sorting. Choose a target to start.",
   "stack.import.exposuresTakenWithTheSameFilterWill": "Exposures taken with the same filter will give one image.",
-  "stack.import.filterForExposuresSeries": {
-    "countBy": "count",
-    "forms": {
-      "one": "Filter for {night}, {count} exposure, series {series}",
-      "other": "Filter for {night}, {count} exposures, series {series}"
-    }
-  },
+  "stack.import.filterForExposuresSeries_one": "Filter for {night}, {count} exposure, series {series}",
+  "stack.import.filterForExposuresSeries_other": "Filter for {night}, {count} exposures, series {series}",
   "stack.import.fitsHeader": "Image header",
   "stack.import.gain": "Gain",
   "stack.import.giveTheSameNameOnlyToSeries": "Give the same name only to series taken with the same physical filter.",
@@ -372,29 +267,14 @@
   "stack.pile.anyFlats": "Any flats?",
   "stack.pile.chooseAnOption": "Choose an option",
   "stack.pile.detailsAndSettings": "Details and settings",
-  "stack.pile.detectedStars": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} detected star",
-      "other": "{count} detected stars"
-    }
-  },
+  "stack.pile.detectedStars_one": "{count} detected star",
+  "stack.pile.detectedStars_other": "{count} detected stars",
   "stack.pile.dividedBy": "divided by",
   "stack.pile.eachNightNeedsAtLeastTwoExposures": "Each night needs at least two exposures.",
-  "stack.pile.excluded": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} excluded",
-      "other": "{count} excluded"
-    }
-  },
-  "stack.pile.exposuresSetAside": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure set aside",
-      "other": "{count} exposures set aside"
-    }
-  },
+  "stack.pile.excluded_one": "{count} excluded",
+  "stack.pile.excluded_other": "{count} excluded",
+  "stack.pile.exposuresSetAside_one": "{count} exposure set aside",
+  "stack.pile.exposuresSetAside_other": "{count} exposures set aside",
   "stack.pile.gives": "gives",
   "stack.pile.minus": "minus",
   "stack.pile.mono": "Mono",
@@ -432,13 +312,8 @@
   "stack.progress.circlesMarkTheDetectedStars": "Circles mark the detected stars",
   "stack.progress.collapseLog": "Collapse log",
   "stack.progress.combined": "{exposures} combined",
-  "stack.progress.combinedExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure combined",
-      "other": "{count} exposures combined"
-    }
-  },
+  "stack.progress.combinedExposures_one": "{count} exposure combined",
+  "stack.progress.combinedExposures_other": "{count} exposures combined",
   "stack.progress.comparedWithASingleExposure": "compared with a single exposure",
   "stack.progress.detectingYourStars": "Detecting your stars",
   "stack.progress.durationOfRecentOperations": "Duration of recent operations",
@@ -498,13 +373,8 @@
   "stack.report.global": "Global",
   "stack.report.howDoIReadThisMeasurement": "How do I read this measurement?",
   "stack.report.imageArea": "Image area",
-  "stack.report.imagesCreated": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image created",
-      "other": "{count} images created"
-    }
-  },
+  "stack.report.imagesCreated_one": "{count} image created",
+  "stack.report.imagesCreated_other": "{count} images created",
   "stack.report.inspectDetectedTrail": "A trail was detected in exposure {file}. Check whether a mark remains in the stacked image.",
   "stack.report.latestCalculation": "Latest calculation",
   "stack.report.local": "Local",
@@ -611,31 +481,16 @@
   "stack.summary.exposureTimeRange": "{exposures} of {minimum} to {maximum}{untimed}",
   "stack.summary.exposuresThatCannotBeAlignedWillBe": "Exposures that cannot be aligned will be set aside and listed in the report.",
   "stack.summary.exposuresWithDifferentGainOrOffsetCannot": "Exposures with different gain or offset cannot be combined. The others will be set aside.",
-  "stack.summary.exposuresWithTrail": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure may have a trail.",
-      "other": "{count} exposures may have a trail."
-    }
-  },
+  "stack.summary.exposuresWithTrail_one": "{count} exposure may have a trail.",
+  "stack.summary.exposuresWithTrail_other": "{count} exposures may have a trail.",
   "stack.summary.fewStarsDetected": "few stars detected",
-  "stack.summary.fewUsable": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure looks weak. Leaving it out would leave fewer than two.",
-      "other": "{count} exposures look weak. Leaving them out would leave fewer than two."
-    }
-  },
+  "stack.summary.fewUsable_one": "{count} exposure looks weak. Leaving it out would leave fewer than two.",
+  "stack.summary.fewUsable_other": "{count} exposures look weak. Leaving them out would leave fewer than two.",
   "stack.summary.fewUsableExposures": "Few usable exposures",
   "stack.summary.flatsExcluded": "Automatically excluded · {reasons}.",
   "stack.summary.flatsForLights": "Flats {flatFilter} for lights {lightFilter}.",
-  "stack.summary.flatsOutsideRange": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat outside the focal length range",
-      "other": "{count} flats outside the focal length range"
-    }
-  },
+  "stack.summary.flatsOutsideRange_one": "{count} flat outside the focal length range",
+  "stack.summary.flatsOutsideRange_other": "{count} flats outside the focal length range",
   "stack.summary.focusMayHaveShiftedForExampleAfter": "Focus may have shifted, for example after the meridian flip or with temperature. Sky conditions may also have worsened.",
   "stack.summary.for": ", for {night}",
   "stack.summary.for2": "{bias} for {exposures}",
@@ -670,13 +525,8 @@
   "stack.summary.masterLinked": "Linked master {calibration} frames · {count}",
   "stack.summary.minutes": "{minutes} min",
   "stack.summary.missingExposureTime": "Missing exposure time",
-  "stack.summary.missingFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} missing file",
-      "other": "{count} missing files"
-    }
-  },
+  "stack.summary.missingFiles_one": "{count} missing file",
+  "stack.summary.missingFiles_other": "{count} missing files",
   "stack.summary.monoResult": "Monochrome stack",
   "stack.summary.nightOf": "the night of {date}",
   "stack.summary.noBayer": "No Bayer pattern specified. If you used a colour camera, check the light frame headers before stacking.",
@@ -694,13 +544,8 @@
   "stack.summary.reason": "Reason: ",
   "stack.summary.refreshInventory": "Refresh inventory",
   "stack.summary.restoreTheSuggestedSelection": "Restore the suggested selection",
-  "stack.summary.retained": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure kept",
-      "other": "{count} exposures kept"
-    }
-  },
+  "stack.summary.retained_one": "{count} exposure kept",
+  "stack.summary.retained_other": "{count} exposures kept",
   "stack.summary.reviewIndividualExposuresInAdjustEachStep": "Review individual exposures in ‘Adjust each step’.",
   "stack.summary.sameExposureTimeAsTheLights": "{duration}{temperature} · same exposure time as the lights.",
   "stack.summary.sameFilterAsTheLightsConfirmThat": "Same filter as the lights. Confirm that the optical setup also matches.",
@@ -709,36 +554,21 @@
   "stack.summary.sameFilterOnBothNights": "Same filter on both nights?",
   "stack.summary.sameOpticalSetupAsTheFlats": "Same optical setup as the flats?",
   "stack.summary.saturatedFlat": "saturated flat",
-  "stack.summary.saturatedFlats": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} saturated flat",
-      "other": "{count} saturated flats"
-    }
-  },
+  "stack.summary.saturatedFlats_one": "{count} saturated flat",
+  "stack.summary.saturatedFlats_other": "{count} saturated flats",
   "stack.summary.setAside": "{exposures} set aside",
   "stack.summary.setItAside": "Set it aside",
   "stack.summary.setThemAside": "Set them aside",
-  "stack.summary.softExcluded": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} less sharp exposure set aside at your request",
-      "other": "{count} less sharp exposures set aside at your request"
-    }
-  },
+  "stack.summary.softExcluded_one": "{count} less sharp exposure set aside at your request",
+  "stack.summary.softExcluded_other": "{count} less sharp exposures set aside at your request",
   "stack.summary.someGroupsCalibrated": "{calibrations} for {count} of {total} exposures",
   "stack.summary.specifyTheFilterAtIdentifyTheImages": "Specify the filter {appliesTo} in “Check files”.",
   "stack.summary.stackOnlyTheSharpExposures": "Stack only the sharp exposures",
   "stack.summary.stackingNeedsTwoExposures": "{nights}. Stacking needs two exposures.",
   "stack.summary.stackingSupportsRggbGrbgGbrgAndBggr": "Stacking supports the RGGB, GRBG, GBRG and BGGR Bayer patterns.",
   "stack.summary.starsAreWider": "{night}, {time}, stars are {percent}% wider.",
-  "stack.summary.suggestedExclusions": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure suggested to set aside",
-      "other": "{count} exposures suggested to set aside"
-    }
-  },
+  "stack.summary.suggestedExclusions_one": "{count} exposure suggested to set aside",
+  "stack.summary.suggestedExclusions_other": "{count} exposures suggested to set aside",
   "stack.summary.temperatureUnspecified": "temperature unspecified",
   "stack.summary.theAvailableFlatsAreForFilter": "The available flats are for filter ‘{filter}’.",
   "stack.summary.theAvailableFlatsHaveDarkFlatsCheck": "The available flats have dark flats. Check them: {reasons}.",
@@ -770,20 +600,10 @@
   "stack.summary.unevenBackground": "uneven background",
   "stack.summary.unknownBayerPattern": "Unknown Bayer pattern",
   "stack.summary.unknownBayerPattern2": "Unknown Bayer pattern · {pattern}",
-  "stack.summary.unknownMatchingExposure": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} image of unknown type has the same exposure time as the lights ({duration}). Check its type.",
-      "other": "{count} images of unknown type have the same exposure time as the lights ({duration}). Check their type."
-    }
-  },
-  "stack.summary.weakRetained": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} weaker exposure remains in the stack.",
-      "other": "{count} weaker exposures remain in the stack."
-    }
-  },
+  "stack.summary.unknownMatchingExposure_one": "{count} image of unknown type has the same exposure time as the lights ({duration}). Check its type.",
+  "stack.summary.unknownMatchingExposure_other": "{count} images of unknown type have the same exposure time as the lights ({duration}). Check their type.",
+  "stack.summary.weakRetained_one": "{count} weaker exposure remains in the stack.",
+  "stack.summary.weakRetained_other": "{count} weaker exposures remain in the stack.",
   "stack.summary.whichSettingsShouldBeStacked": "Which settings should be stacked?",
   "stack.summary.whichSettingsShouldBeStackedFor": "Which settings should be stacked for {night}?",
   "stack.summary.withAnUnknownDate": "with an unknown date",
@@ -804,32 +624,17 @@
   "stack.workflow.advancedOptions": "Advanced options",
   "stack.workflow.after": "After",
   "stack.workflow.alignTheStars": "Align the stars",
-  "stack.workflow.alignmentAsides": {
-    "countBy": "count",
-    "forms": {
-      "one": "⚠ {count} exposure set aside · alignment failed",
-      "other": "⚠ {count} exposures set aside · alignment failed"
-    }
-  },
-  "stack.workflow.allSetsGroupsSelectFilesOrA": {
-    "countBy": "groups",
-    "forms": {
-      "one": "All sets · {groups} group · select files or a range",
-      "other": "All sets · {groups} groups · select files or a range"
-    }
-  },
+  "stack.workflow.alignmentAsides_one": "⚠ {count} exposure set aside · alignment failed",
+  "stack.workflow.alignmentAsides_other": "⚠ {count} exposures set aside · alignment failed",
+  "stack.workflow.allSetsGroupsSelectFilesOrA_one": "All sets · {groups} group · select files or a range",
+  "stack.workflow.allSetsGroupsSelectFilesOrA_other": "All sets · {groups} groups · select files or a range",
   "stack.workflow.anOperationIsAlreadyInProgress": "An operation is already in progress.",
   "stack.workflow.applyToProject": "Apply to project",
   "stack.workflow.automatic": "Automatic",
   "stack.workflow.automaticReference": "Automatic reference",
   "stack.workflow.automatically": " automatically",
-  "stack.workflow.automaticallyExcludedFlats": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} flat automatically excluded",
-      "other": "{count} flats automatically excluded"
-    }
-  },
+  "stack.workflow.automaticallyExcludedFlats_one": "{count} flat automatically excluded",
+  "stack.workflow.automaticallyExcludedFlats_other": "{count} flats automatically excluded",
   "stack.workflow.back": "← Back",
   "stack.workflow.backToCalibrations": "Back to calibrations",
   "stack.workflow.backToSummary": "Back to summary",
@@ -858,13 +663,8 @@
   "stack.workflow.checkFilters": "Check filters →",
   "stack.workflow.checkImageTypes": "Check image types →",
   "stack.workflow.checkLinks": "Check links →",
-  "stack.workflow.checkPossibleDarksOfS": {
-    "countBy": "count",
-    "forms": {
-      "one": "Check {count} possible {duration} s dark",
-      "other": "Check {count} possible darks of {duration} s"
-    }
-  },
+  "stack.workflow.checkPossibleDarksOfS_one": "Check {count} possible {duration} s dark",
+  "stack.workflow.checkPossibleDarksOfS_other": "Check {count} possible darks of {duration} s",
   "stack.workflow.checkSavedSet": "Check saved set",
   "stack.workflow.checkTheLinksAgain": "Check the links again.",
   "stack.workflow.checkThisGroup": "check this group",
@@ -878,13 +678,8 @@
   "stack.workflow.chooseWhereToCreateMastersAndResults": "Choose where to create masters and results.",
   "stack.workflow.classification": "Classification",
   "stack.workflow.classificationAppliesToThisProjectOnly": "Classification applies to this project only.",
-  "stack.workflow.classifyDarkFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "Classify {count} file as a dark",
-      "other": "Classify {count} files as darks"
-    }
-  },
+  "stack.workflow.classifyDarkFiles_one": "Classify {count} file as a dark",
+  "stack.workflow.classifyDarkFiles_other": "Classify {count} files as darks",
   "stack.workflow.clearTheFieldToRestoreAutomaticDetection": "Clear the field to restore automatic detection.",
   "stack.workflow.closeSelection": "Close selection",
   "stack.workflow.combination": "Combination",
@@ -907,20 +702,10 @@
   "stack.workflow.creatingSoftware": "Creating software",
   "stack.workflow.criterion": "Criterion",
   "stack.workflow.currentBatch": "image {index} of {total} · {filter} · {nights}",
-  "stack.workflow.darkSetAction": {
-    "countBy": "count",
-    "forms": {
-      "one": "{action} the {count} dark of {duration} s",
-      "other": "{action} the {count} darks of {duration} s"
-    }
-  },
-  "stack.workflow.darksClassifiedInThisProject": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} dark classified in this project",
-      "other": "{count} darks classified in this project"
-    }
-  },
+  "stack.workflow.darkSetAction_one": "{action} the {count} dark of {duration} s",
+  "stack.workflow.darkSetAction_other": "{action} the {count} darks of {duration} s",
+  "stack.workflow.darksClassifiedInThisProject_one": "{count} dark classified in this project",
+  "stack.workflow.darksClassifiedInThisProject_other": "{count} darks classified in this project",
   "stack.workflow.decisionNeeded": "Decision needed",
   "stack.workflow.detail": "Detail ",
   "stack.workflow.detectedStars": "Detected stars",
@@ -944,23 +729,13 @@
   "stack.workflow.exposureRetained": "Exposure retained",
   "stack.workflow.exposureSetAside": "Exposure set aside",
   "stack.workflow.exposureTimeSuffix": " of exposure time",
-  "stack.workflow.exposuresAligned": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} aligned exposure",
-      "other": "{count} aligned exposures"
-    }
-  },
+  "stack.workflow.exposuresAligned_one": "{count} aligned exposure",
+  "stack.workflow.exposuresAligned_other": "{count} aligned exposures",
   "stack.workflow.faintSignal": "Faint signal",
   "stack.workflow.file": "File",
   "stack.workflow.filesStayWhereTheyAreRefreshThe": "Files stay where they are. Refresh the inventory after changes.",
-  "stack.workflow.filesToCheck": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} file to check",
-      "other": "{count} files to check"
-    }
-  },
+  "stack.workflow.filesToCheck_one": "{count} file to check",
+  "stack.workflow.filesToCheck_other": "{count} files to check",
   "stack.workflow.filter": "Filter",
   "stack.workflow.filterAcrossNights": "Filter across nights",
   "stack.workflow.filterModel": "Filter model",
@@ -981,14 +756,9 @@
   "stack.workflow.groupConfirmed": "group confirmed",
   "stack.workflow.groupToCalibrate": "Group to calibrate",
   "stack.workflow.h": " h",
-  "stack.workflow.headersCorrected": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} FITS file updated. {failure}",
-      "other": "{count} FITS files updated. {failure}",
-      "=0": "No FITS files updated. {failure}"
-    }
-  },
+  "stack.workflow.headersCorrected_one": "{count} FITS file updated. {failure}",
+  "stack.workflow.headersCorrected_other": "{count} FITS files updated. {failure}",
+  "stack.workflow.headersCorrected_exact0": "No FITS files updated. {failure}",
   "stack.workflow.hellophotonsReport": "HelloPhotons report",
   "stack.workflow.highThreshold": "High threshold (σ)",
   "stack.workflow.howShouldYourLightsBeCalibrated": "How should your lights be calibrated?",
@@ -1021,35 +791,20 @@
   "stack.workflow.lightTemperatures": "Light temperatures · {temperatures}",
   "stack.workflow.lightUnderInspection": "Light under inspection",
   "stack.workflow.linkCalibrationFrames": "Link calibration frames",
-  "stack.workflow.linked": {
-    "countBy": "count",
-    "forms": {
-      "one": "→ {count} linked",
-      "other": "→ {count} linked"
-    }
-  },
+  "stack.workflow.linked_one": "→ {count} linked",
+  "stack.workflow.linked_other": "→ {count} linked",
   "stack.workflow.locateReport": "Locate report…",
   "stack.workflow.lowThreshold": "Low threshold (σ)",
   "stack.workflow.master": "Master · ",
   "stack.workflow.masterLabel": "Master",
-  "stack.workflow.masterWorkspace": {
-    "countBy": "count",
-    "forms": {
-      "one": "All groups · {count} master to create or reuse · estimated {size} excluding temporary files",
-      "other": "All groups · {count} masters to create or reuse · estimated {size} excluding temporary files"
-    }
-  },
+  "stack.workflow.masterWorkspace_one": "All groups · {count} master to create or reuse · estimated {size} excluding temporary files",
+  "stack.workflow.masterWorkspace_other": "All groups · {count} masters to create or reuse · estimated {size} excluding temporary files",
   "stack.workflow.mastersAndTheLibraryAreExcludedA": "XISF files, masters and library files are excluded. A backup of each header will be kept next to its FITS file.",
   "stack.workflow.mastersUsed": "Masters used · {count}",
   "stack.workflow.matchedStarsTranslationPxRotation": "{stars} matched stars · translation {x} / {y} px · rotation {rotation}°",
   "stack.workflow.measurementsAndReferenceSelection": "Measurements and reference selection",
-  "stack.workflow.measurementsForImages": {
-    "countBy": "count",
-    "forms": {
-      "one": "Measurements for {count} image",
-      "other": "Measurements for {count} images"
-    }
-  },
+  "stack.workflow.measurementsForImages_one": "Measurements for {count} image",
+  "stack.workflow.measurementsForImages_other": "Measurements for {count} images",
   "stack.workflow.median": "Median",
   "stack.workflow.medianOffset": " · Median offset ",
   "stack.workflow.middle": "Middle",
@@ -1058,13 +813,8 @@
   "stack.workflow.mmLightsAt": " mm · lights at ",
   "stack.workflow.mmSaturation": "{file} · {focalLength} mm · saturation {saturation}%",
   "stack.workflow.more": " more",
-  "stack.workflow.moreFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": " and {count} more",
-      "other": " and {count} more"
-    }
-  },
+  "stack.workflow.moreFiles_one": " and {count} more",
+  "stack.workflow.moreFiles_other": " and {count} more",
   "stack.workflow.multiTargetSummary": "{exposures} exposures · {duration} · {images} images",
   "stack.workflow.needsChecking": "Needs checking",
   "stack.workflow.new": "New",
@@ -1103,22 +853,12 @@
   "stack.workflow.priority": "Priority",
   "stack.workflow.project": "Project",
   "stack.workflow.px": "{width} px",
-  "stack.workflow.readFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "Files read · {count} of {total}",
-      "other": "Files read · {count} of {total}"
-    }
-  },
+  "stack.workflow.readFiles_one": "Files read · {count} of {total}",
+  "stack.workflow.readFiles_other": "Files read · {count} of {total}",
   "stack.workflow.readingStoppedNoNewImagesWereImported": "Reading stopped. No new images were imported.",
   "stack.workflow.readyToStack": "Ready to stack ",
-  "stack.workflow.readyToStackExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "Ready to stack {count} exposure",
-      "other": "Ready to stack {count} exposures"
-    }
-  },
+  "stack.workflow.readyToStackExposures_one": "Ready to stack {count} exposure",
+  "stack.workflow.readyToStackExposures_other": "Ready to stack {count} exposures",
   "stack.workflow.recalculateWith": "Recalculate with",
   "stack.workflow.recentProcessingProjects": "Recent processing projects",
   "stack.workflow.recentProjectsAndReports": "Recent projects and reports",
@@ -1136,22 +876,12 @@
   "stack.workflow.resumeAndCheckWorkingFiles": "Resume and check working files",
   "stack.workflow.retained": " retained",
   "stack.workflow.retained3": "Retained",
-  "stack.workflow.retainedExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} exposure retained",
-      "other": "{count} exposures retained"
-    }
-  },
+  "stack.workflow.retainedExposures_one": "{count} exposure retained",
+  "stack.workflow.retainedExposures_other": "{count} exposures retained",
   "stack.workflow.returnToTheProject": "Return to the project",
   "stack.workflow.review": "Review",
-  "stack.workflow.reviewChangedHeaders": {
-    "countBy": "count",
-    "forms": {
-      "one": "Review {count} corrected header…",
-      "other": "Review {count} corrected headers…"
-    }
-  },
+  "stack.workflow.reviewChangedHeaders_one": "Review {count} corrected header…",
+  "stack.workflow.reviewChangedHeaders_other": "Review {count} corrected headers…",
   "stack.workflow.reviewCorrectedHeaders": "Review corrected headers…",
   "stack.workflow.reviewReport": "Review report",
   "stack.workflow.reviewSuggestedExclusions": "Review suggested exclusions…",
@@ -1170,35 +900,20 @@
   "stack.workflow.setAside3": "Set aside ",
   "stack.workflow.setTheseExposuresAside": "Set these exposures aside",
   "stack.workflow.setThisExposureAside": "Set this exposure aside",
-  "stack.workflow.setsCompatibility": {
-    "countBy": "count",
-    "forms": {
-      "one": "{count} set · compatibility",
-      "other": "{count} sets · compatibility"
-    }
-  },
+  "stack.workflow.setsCompatibility_one": "{count} set · compatibility",
+  "stack.workflow.setsCompatibility_other": "{count} sets · compatibility",
   "stack.workflow.sharpness": "Sharpness",
   "stack.workflow.source": "Source…",
-  "stack.workflow.sources": {
-    "countBy": "count",
-    "forms": {
-      "one": "{file} · {count} source",
-      "other": "{file} · {count} sources"
-    }
-  },
+  "stack.workflow.sources_one": "{file} · {count} source",
+  "stack.workflow.sources_other": "{file} · {count} sources",
   "stack.workflow.sourcesLibraryAndWorkingFolder": "Sources, library and working folder",
   "stack.workflow.sourcesProjectAndLibrary": "Sources · {projects} project and {library} library",
   "stack.workflow.spaceMayRunOutFreeSomeSpace": "Space may run out. Free some space or choose another drive.",
   "stack.workflow.spaceSuffix": " · free space ",
   "stack.workflow.specifyTheFilter": "Specify the filter",
   "stack.workflow.specifyTheFilterModel": "Specify the filter model.",
-  "stack.workflow.stackExposures": {
-    "countBy": "count",
-    "forms": {
-      "one": "▶  Stack {count} exposure",
-      "other": "▶  Stack {count} exposures"
-    }
-  },
+  "stack.workflow.stackExposures_one": "▶  Stack {count} exposure",
+  "stack.workflow.stackExposures_other": "▶  Stack {count} exposures",
   "stack.workflow.stackingProject": "Stacking project",
   "stack.workflow.stackingProjectOrReport": "Stacking project or report",
   "stack.workflow.stackingReadsFitsFitAndFtsFiles": "{result}. Stacking supports .fits, .fit, .fts and .xisf (PixInsight) files.",
@@ -1245,14 +960,9 @@
   "stack.workflow.unknownOffset": "unknown offset",
   "stack.workflow.unmeasured": "Unmeasured",
   "stack.workflow.unreadableExposureSelection": "Unreadable exposure selection.",
-  "stack.workflow.updateTheHeadersOfOriginalFitsFiles": {
-    "countBy": "count",
-    "forms": {
-      "one": "Update the headers of {count} original FITS files as shown? The pixels stay unchanged and each header will be backed up.",
-      "other": "Update the headers of {count} original FITS files as shown? The pixels stay unchanged and each header will be backed up.",
-      "=1": "Update the header of the original FITS file as shown? The pixels will stay unchanged and the header will be backed up."
-    }
-  },
+  "stack.workflow.updateTheHeadersOfOriginalFitsFiles_one": "Update the headers of {count} original FITS files as shown? The pixels stay unchanged and each header will be backed up.",
+  "stack.workflow.updateTheHeadersOfOriginalFitsFiles_other": "Update the headers of {count} original FITS files as shown? The pixels stay unchanged and each header will be backed up.",
+  "stack.workflow.updateTheHeadersOfOriginalFitsFiles_exact1": "Update the header of the original FITS file as shown? The pixels will stay unchanged and the header will be backed up.",
   "stack.workflow.use": "Use",
   "stack.workflow.utc100": "{file} · {utc} UTC · {score}/100",
   "stack.workflow.utcSpan": "{start} – {end} {nextDay} UTC · span {span}",
@@ -1340,11 +1050,13 @@
   "stack.scan.searching": "Finding files",
   "stack.scan.title": "Identifying and analysing images",
   "stack.scan.explain": "Your light and calibration frames are identified and measured before you choose what to stack.",
-  "stack.scan.checked": {"countBy": "count", "forms": {"one": "{count} checked", "other": "{count} checked"}},
+  "stack.scan.checked_one": "{count} checked",
+  "stack.scan.checked_other": "{count} checked",
   "stack.scan.current": "File being analysed",
   "stack.scan.remaining": "{count} to check",
   "stack.scan.includingCurrent": "Including the current file",
-  "stack.scan.count": {"countBy": "count", "forms": {"one": "{count} file checked out of {total}", "other": "{count} files checked out of {total}"}},
+  "stack.scan.count_one": "{count} file checked out of {total}",
+  "stack.scan.count_other": "{count} files checked out of {total}",
   "stack.scan.filesChecked": "Files checked",
   "stack.scan.preview": "Preview of {file}",
   "stack.scan.elapsed": "Elapsed: {duration}",

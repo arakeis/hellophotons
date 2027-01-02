@@ -46,6 +46,8 @@ export interface Article {
   catalog?: string;
   image?: ObjectImage;
   sections: Partial<Record<Section, string>>;
+  /** Fiche anglaise affichée faute de traduction. */
+  untranslated?: true;
 }
 
 export const termPattern = /\[\[([^\]|\n]+)(?:\|([a-z0-9-]+))?\]\]/g;
@@ -80,8 +82,71 @@ export function catalogArticles(articles: readonly Article[]): Map<string, Artic
   return index;
 }
 
+/** `null` pour un titre qui reste dans le texte de sa section. */
+type Headings = (Section | null)[];
+
+function knownSection(title: string): Section | null {
+  if (/^L['’]idée$|^The idea$/.test(title)) return "idea";
+  if (/^Les maths$|^The maths$/.test(title)) return "maths";
+  return /^Exercice$|^Exercise$/.test(title) ? "exercise" : null;
+}
+
+function splitSections(text: string, model?: Headings): { sections: Article["sections"]; headings: Headings } {
+  const sections: Article["sections"] = { idea: "" };
+  const headings: Headings = [];
+  let section: Section = "idea";
+  const body = text.trim().replace(/^# [^\n]+\n?/, "");
+  let fence = "";
+  for (const line of body.split("\n")) {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (marker && !fence) fence = marker;
+    else if (marker && marker.startsWith(fence) && line.trim() === marker) fence = "";
+    const title = fence ? undefined : line.match(/^## (.*?)\s*$/)?.[1];
+    if (title !== undefined) headings.push(model ? model[headings.length] ?? null : knownSection(title));
+    const next = title === undefined ? null : headings.at(-1)!;
+    if (next) {
+      section = next;
+      sections[section] ??= "";
+    } else sections[section] += (title === undefined ? line : "#" + line) + "\n";
+  }
+  return { sections, headings };
+}
+
+const splitHeader = (raw: string) => raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/);
+
+/**
+ * Fiche traduite à partir de la fiche anglaise. Les titres se reconnaissent à leur position,
+ * et l’anglais garde la main sur les identifiants, les adresses, les crédits et les catégories.
+ */
+export function translateArticle(path: string, english: string, translated: string): Article {
+  const source = parseArticle(path, english);
+  const match = splitHeader(translated);
+  const fail = (why: string): never => { throw new Error(`${path} · ${why}`); };
+  if (!match) return fail("missing header");
+  const { titre, resume, mots, image } = parse(match[1]) ?? {};
+  if (typeof titre !== "string" || !titre.trim()) fail("missing title (titre)");
+  if (typeof resume !== "string" || !resume.trim()) fail("missing summary (resume)");
+  const model = splitSections(splitHeader(english)![2]).headings;
+  const { sections, headings } = splitSections(match[2], model);
+  if (headings.length !== model.length) fail(`${headings.length} level 2 headings instead of ${model.length}`);
+  const words = Array.isArray(mots) ? mots.filter(word => typeof word === "string") : [];
+  const local = (value: unknown, fallback: string) => typeof value === "string" && value.trim() ? value : fallback;
+  return {
+    ...source, title: titre, summary: resume, sections,
+    // Les mots anglais restent des portes d’entrée courantes en astrophotographie.
+    related: [...new Set([...words, ...source.related])],
+    ...(source.image ? { image: {
+      ...source.image,
+      constellation: local(image?.constellation, source.image.constellation),
+      distance: local(image?.distance, source.image.distance),
+      telescope: local(image?.telescope, source.image.telescope),
+      license: local(image?.license, source.image.license),
+    } } : {}),
+  };
+}
+
 export function parseArticle(path: string, raw: string): Article {
-  const match = raw.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/);
+  const match = splitHeader(raw);
   const id = path.split("/").at(-1)!.replace(/\.md$/, "");
   if (!match) throw new Error(`Mini-wiki : en-tête absent dans ${path}`);
   const { rubrique, titre, resume, mots = [], abreviation, catalogue, image } = parse(match[1]);
@@ -92,23 +157,7 @@ export function parseArticle(path: string, raw: string): Article {
       || (image != null && [image.source, image.licenseUrl].some(url => typeof url !== "string" || !url.startsWith("https://")))) {
     throw new Error(`Mini-wiki : en-tête invalide dans ${path}`);
   }
-  const sections: Article["sections"] = { idea: "" };
-  let section: Section = "idea";
-  const body = match[2].trim().replace(/^# [^\n]+\n?/, "");
-  let fence = "";
-  for (const line of body.split("\n")) {
-    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
-    if (marker && !fence) fence = marker;
-    else if (marker && marker.startsWith(fence) && line.trim() === marker) fence = "";
-    const heading = !fence && line.match(/^## (L['’]idée|Les maths|Exercice|The idea|The maths|Exercise)\s*$/);
-    if (heading) {
-      section = ["Les maths", "The maths"].includes(heading[1]) ? "maths" : ["Exercice", "Exercise"].includes(heading[1]) ? "exercise" : "idea";
-      sections[section] ??= "";
-    } else {
-      const content = /^## /.test(line) && !fence ? "#" + line : line;
-      sections[section] += content + "\n";
-    }
-  }
+  const { sections } = splitSections(match[2]);
   return { id, category: rubrique, title: titre, summary: resume, related: mots, abbreviation: abreviation, catalog: catalogue, image, sections };
 }
 

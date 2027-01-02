@@ -1,4 +1,4 @@
-import { display, escapeHtml, sessionLanguage, t } from "../i18n/session.ts";
+import { display, escapeHtml, t } from "../i18n/session.ts";
 import { opticalDialog } from "./optical-dialog";
 import { setupDecision, setupText, type ResponseProfile } from "./optical-setup.ts";
 import { profileKeys, readProfile } from "./filter-profile.ts";
@@ -53,7 +53,7 @@ export interface ColorView {
 
 const decimal = (n: number) => display.number(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const ratios = (values: number[]) =>
-  values.map((value, c) => `${["R", sessionLanguage === "fr" ? "V" : "G", "B"][c]} ${decimal(value / values[1])}`).join(" · ");
+  values.map((value, c) => `${["R", t("common.greenInitial"), "B"][c]} ${decimal(value / values[1])}`).join(" · ");
 
 function gaiaChart(colors: GaiaColor[], gains: ColorView["gains"], solar: ColorView["gaiaSolar"]): string {
   const values = colors.flatMap(({ catalog, measured }) => [catalog, measured]);

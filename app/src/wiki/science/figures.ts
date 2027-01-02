@@ -1,4 +1,5 @@
-import { sessionLanguage, t, display, displayPercent as percent } from "../../i18n/session";
+import { t, display, displayPercent as percent } from "../../i18n/session";
+import { scienceCopy } from "./copy";
 import type { layout } from "./player";
 import type { ExampleTopic, Step, Relief } from "./examples";
 import data from "./assets/calibration.json";
@@ -7,7 +8,7 @@ import en from "./en/figures.json";
 import linear from "../visual/linear.json";
 import soft from "../visual/soft.json";
 import ghs from "../visual/ghs.json";
-const copy = sessionLanguage === "fr" ? fr : en;
+const copy = scienceCopy("figures", fr, en);
 const hists = [linear, soft, ghs];
 const sky = [0.008437688, 0.014375825, 0.0150872795];
 const num = (v: number, d = 1) => display.number(v, { minimumFractionDigits: d, maximumFractionDigits: d });

@@ -4,6 +4,10 @@ import { createModel, palette } from "./model";
 import fr from "./fr.json";
 import en from "./en.json";
 import "./view.css";
+import { overlay } from "../../i18n/translations";
+
+const translations = import.meta.glob(["./*.json", "!./fr.json", "!./en.json"], { eager: true, import: "default" });
+const copy = sessionLanguage === "fr" ? fr : overlay(en, translations[`./${sessionLanguage}.json`]);
 
 const photos = import.meta.glob<string>("./*.jpg", {
   eager: true,
@@ -15,12 +19,11 @@ export function mountRelief(
   signal: AbortSignal,
   id: ObjectId,
 ) {
-  const french = sessionLanguage === "fr";
-  const text = (french ? fr : en)[id],
+  const text = copy[id],
     photo = objects[id];
   const [a, b] = palette(id);
   const source = photos[`./${id}.jpg`] ?? `welcome/${id}.jpg`;
-  const label = french ? "Schéma 3D" : "3D diagram";
+  const label = t("wiki.relief.diagram");
   content.innerHTML = `<section class="sky-relief">
  <h3>${text.question}</h3>
  <div class="sky-stage">
@@ -31,7 +34,7 @@ export function mountRelief(
  <div class="sky-key"><span style="--dot:${a}">${text.first}</span><span style="--dot:${b}">${text.second}</span></div>
  <div class="sky-controls"><button type="button"></button><div><input type="range" min="0" max="100" aria-label="${text.start} → ${text.end}"><div class="sky-ends"><span>${text.start}</span><span>${text.end}</span></div></div></div>
  <p id="sky-caption">${text.caption}</p></div>
- <div class="wcredit">${french ? "Schéma simplifié, distances et proportions illustratives." : "Simplified model with illustrative distances and proportions."}<br>
+ <div class="wcredit">${t("wiki.relief.note")}<br>
  <a href="${photo.url}" data-wiki-external>Photo ↗</a> · ${photo.credit}</div></section>`;
   const canvas = content.querySelector("canvas")!,
     slider = content.querySelector("input")!,
@@ -54,9 +57,7 @@ export function mountRelief(
           ? t("wiki.noise.replay")
           : phase
             ? t("wiki.noise.resume")
-            : french
-              ? "▶ Lire"
-              : "▶ Play";
+            : "▶ " + t("wiki.noise.play");
   }
   function pause() {
     cancelAnimationFrame(frame);

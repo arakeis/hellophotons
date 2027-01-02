@@ -1,4 +1,4 @@
-import { sessionLanguage } from "../../i18n/session";
+import { scienceCopy } from "./copy";
 import { layout, player, rotation } from "./player";
 import { figures } from "./figures";
 import fr from "./fr/lessons.json";
@@ -28,6 +28,8 @@ import detail from "../visual/detail.webp";
 import boost from "../visual/boost.webp";
 
 export type ExampleTopic = keyof typeof fr;
+// `mode`, `a` et `b` désignent une figure ou une image, pas un texte.
+const lessons = scienceCopy<typeof fr | typeof en>("lessons", fr, en, ["mode", "a", "b"]);
 export type Step = {
   name: string;
   q: string;
@@ -52,7 +54,7 @@ const sources: Record<ExampleTopic, Record<string, string>> = {
 
 export async function mount(root: HTMLElement, signal: AbortSignal, principle: () => void, topic: ScienceTopic) {
   if (topic === "gradient" || topic === "deconvolution") throw new Error(topic);
-  const lesson = (sessionLanguage === "en" ? en : fr)[topic];
+  const lesson = lessons[topic];
   const steps: Step[] = lesson.steps;
   const images: Record<string, HTMLImageElement> = {};
   await Promise.all(

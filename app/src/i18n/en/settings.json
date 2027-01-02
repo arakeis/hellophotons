@@ -1,7 +1,8 @@
 {
   "settings.language.label": "App language",
   "settings.language.system": "Use system language",
-  "settings.language.systemHint": "French if your system language is French, English otherwise.",
+  "settings.language.systemHint": "Your system language if it is available, English otherwise.",
+  "settings.language.partial": "Translation in progress. Anything missing appears in English.",
   "settings.language.nextLaunch": "The language will change the next time you open {app}.",
   "settings.language.saveError": "Could not save your language preference. Your previous choice has been kept.",
   "settings.multizone.enable": "Allow multizone trials (experimental)",

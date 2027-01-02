@@ -1,12 +1,10 @@
-import fr from "./fr/stack.json" with { type: "json" };
-import en from "./en/stack.json" with { type: "json" };
 import { createTranslator } from "./messages.ts";
+import { catalogs } from "./index.ts";
 import { locales, type Language } from "./language.ts";
 import { escapeHtml, native, sessionLanguage, t } from "./session.ts";
 import { stackSchema } from "./stack-schema.ts";
 
-export const stackCatalogs = { fr, en };
-export const stackTranslator = (language: Language) => createTranslator(language, stackSchema, stackCatalogs);
+export const stackTranslator = (language: Language) => createTranslator(language, stackSchema, catalogs);
 export const st: ReturnType<typeof stackTranslator>["t"] = t;
 export const sh: typeof st = (key, ...args) => escapeHtml(st(key, ...args));
 export const stackLocale = locales[sessionLanguage];

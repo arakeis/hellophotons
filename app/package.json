@@ -9,6 +9,7 @@
     "build": "tsc && vite build",
     "tauri": "node scripts/tauri.mjs",
     "test": "node --import ./tests/locale-fixture.mjs --test tests/*.test.mjs",
+    "translations": "node scripts/translations.mjs",
     "test:wiki": "node --test tests/wiki.test.mjs"
   },
   "dependencies": {

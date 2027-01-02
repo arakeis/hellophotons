@@ -1,4 +1,5 @@
 import { escapeHtml as e, sessionLanguage, t } from "../i18n/session.ts";
+import { decimalSeparator } from "../i18n/format.ts";
 import { bindChart, chartMarkup, nm } from "./spectrum-chart.ts";
 import {
   maxBands,
@@ -40,7 +41,7 @@ let bandId = 0;
 function bandFields(b?: Band) {
   const errorId = "sp-error-" + ++bandId;
   const field = (key: string, title: string, x?: number | null) =>
-    `<label>${e(title)}<input type="text" aria-describedby="${errorId}" inputmode="decimal" data-field="${key}" value="${x == null ? "" : String(x).replace(".", sessionLanguage === "fr" ? "," : ".")}"></label>`;
+    `<label>${e(title)}<input type="text" aria-describedby="${errorId}" inputmode="decimal" data-field="${key}" value="${x == null ? "" : String(x).replace(".", decimalSeparator(sessionLanguage))}"></label>`;
   return `<div data-band><div class="sp-fields">
  <label>${e(t("steps.spectrum.band"))}<input aria-describedby="${errorId}" data-field="label" maxlength="80" value="${e(b?.label ?? "")}"></label>
  ${field("center", t("steps.spectrum.center"), b?.centerNm)}${field("width", "FWHM", b?.fwhmNm)}

@@ -1,4 +1,5 @@
-import { sessionLanguage, displayPercent, display } from "../../i18n/session";
+import { displayPercent, display, t } from "../../i18n/session";
+import { scienceCopy } from "./copy";
 import { layout, player, rotation } from "./player";
 import fr from "./fr/gradient.json";
 import en from "./en/gradient.json";
@@ -8,7 +9,7 @@ import skyData from "./assets/sky.json";
 import linear from "./assets/gradient.bin?url";
 type Pen = CanvasRenderingContext2D;
 
-const copy = sessionLanguage === "en" ? en : fr;
+const copy = scienceCopy("gradient", fr, en);
 const min = Math.min,
   max = Math.max,
   PI = Math.PI;
@@ -524,7 +525,7 @@ export async function mount(root: HTMLElement, signal: AbortSignal, principle: (
       const delta = (100 * (m - estimate)) / (ref[1] + estimate);
       const diff = Math.abs(delta) < 0.05 ? "≈ 0" : (delta > 0 ? "+" : "−") + fmt(Math.abs(delta));
       text("meterTitle", copy.ring);
-      text("difference", diff + (sessionLanguage === "en" ? "%" : " %") + copy.light);
+      text("difference", t("common.percent", { value: diff }).replace(" ", "\u00a0") + copy.light);
       text("meterNote", copy.estimate);
     }
     const key = (a: string, b: string, c: string, d: string) =>

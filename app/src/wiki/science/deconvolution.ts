@@ -1,4 +1,5 @@
-import { sessionLanguage, displayPercent, display } from "../../i18n/session";
+import { displayPercent, display } from "../../i18n/session";
+import { scienceCopy } from "./copy";
 import { layout, player, rotation } from "./player";
 import fr from "./fr/deconvolution.json";
 import en from "./en/deconvolution.json";
@@ -7,7 +8,7 @@ import after from "./assets/deconvolution-after.png";
 import star from "./assets/star.json";
 import field from "./assets/deconvolution-field.jpg";
 
-const copy = sessionLanguage === "en" ? en : fr;
+const copy = scienceCopy("deconvolution", fr, en);
 const min = Math.min,
   max = Math.max,
   PI = Math.PI;

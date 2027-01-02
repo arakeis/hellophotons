@@ -169,6 +169,8 @@ export const wikiSchema = {
   "wiki.source": {
     "agency": "text"
   },
+  "wiki.relief.diagram": {},
+  "wiki.relief.note": {},
   "wiki.count": {
     "count": "count"
   }

@@ -119,6 +119,8 @@ npm run build
 npm test
 ```
 
+`npm run translations` affiche l’avancement des traductions et leurs erreurs.
+
 Avec `cargo-deny` installé, `cargo deny check licenses` vérifie les licences des dépendances. Pour un changement de traitement, consultez aussi les [scénarios de non-régression sur de vraies images](docs/NON-REGRESSION.md).
 
 ## Explorer le dépôt
@@ -129,6 +131,7 @@ Avec `cargo-deny` installé, `cargo deny check licenses` vérifie les licences d
 | L’application de bureau | [Interface](app/src) · [Commandes Tauri](app/src-tauri) · [Architecture](docs/ARCHITECTURE.md) |
 | Les explications dans l’application | [Mini-wiki](app/wiki) · [Livret des processus](docs/LIVRET-PROCESSUS.md) · [Fiches pédagogiques](docs/fiches) |
 | L’examen d’images et de projets en lecture seule | [Serveur MCP local](tools/hp-mcp/README.md) |
+| Les traductions | [Guide des traducteurs](docs/TRANSLATING.md) (en anglais) · [Réglages de Weblate](docs/i18n/WEBLATE.md) |
 | Les tests et la distribution | [Scripts](scripts) · [Outils](tools) · [Intégration continue](.github/workflows/ci.yml) |
 | Le site [hellophotons.org](https://hellophotons.org/) | [Page et images](website) |
 
